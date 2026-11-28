@@ -32,6 +32,8 @@ data class HomeUiState(
     val flaggedToday: Int = 0,
     /** Adresy w pobranych i włączonych feedach (0 = tylko heurystyki). */
     val feedEntries: Int = 0,
+    /** Sygnatury skanera (skróty złośliwych plików). */
+    val signatures: Int = 0,
 ) {
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
     val callShield: ModuleStatus
@@ -47,7 +49,9 @@ data class HomeUiState(
             else -> ModuleStatus.OFF
         }
 
-    private val modules get() = listOf(linkShield, callShield, messageShield)
+    val scanner: ModuleStatus get() = if (signatures > 0) ModuleStatus.ACTIVE else ModuleStatus.NEEDS_SETUP
+
+    private val modules get() = listOf(linkShield, callShield, messageShield, scanner)
     val activeCount: Int get() = modules.count { it == ModuleStatus.ACTIVE }
     val availableCount: Int get() = modules.count { it != ModuleStatus.COMING_SOON }
 }
@@ -65,9 +69,13 @@ class HomeViewModel(
         calls.blockedSince(startOfToday()),
         messages.flaggedSince(startOfToday()),
         feeds.status,
-    ) { s, blocked, flagged, feedStatus ->
+        feeds.malwareHashCount,
+    ) { s, blocked, flagged, feedStatus, hashCount ->
         HomeUiState(
-            feedEntries = feedStatus.values.filter { it.source.service in s.serviceConsent }.sumOf { it.entryCount },
+            signatures = hashCount,
+            feedEntries = feedStatus.values
+                .filter { it.source.service in s.serviceConsent && it.source.service.area == io.github.jack4b.shield.data.services.ServiceArea.LINKS }
+                .sumOf { it.entryCount },
             linkShieldEnabled = s.linkShieldEnabled,
             callShieldEnabled = s.callPolicy.enabled,
             blockedToday = blocked,

@@ -1,0 +1,294 @@
+package io.github.jack4b.shield.feature.scan
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.GppMaybe
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.jack4b.shield.data.scan.Detection
+import io.github.jack4b.shield.data.scan.ScanProgress
+import io.github.jack4b.shield.data.scan.ScanTarget
+import io.github.jack4b.shield.data.services.OnlineVerdict
+import io.github.jack4b.shield.feature.links.UrlOpener
+import io.github.jack4b.shield.ui.components.GroupCard
+import io.github.jack4b.shield.ui.components.GroupItem
+import io.github.jack4b.shield.ui.components.IconBubble
+import io.github.jack4b.shield.ui.components.ListRow
+import io.github.jack4b.shield.ui.components.SectionHeader
+import io.github.jack4b.shield.ui.components.StatusCard
+import io.github.jack4b.shield.ui.components.SwitchRow
+import io.github.jack4b.shield.ui.theme.ShieldTheme
+import io.github.jack4b.shield.ui.theme.Spacing
+
+data class ScanActions(
+    val onScanApps: () -> Unit = {},
+    val onScanFolder: () -> Unit = {},
+    val onCancel: () -> Unit = {},
+    val onIncludeSystem: (Boolean) -> Unit = {},
+    val onUninstall: (Detection) -> Unit = {},
+    val onDelete: (Detection) -> Unit = {},
+    val onVirusTotal: (Detection) -> Unit = {},
+    val onOpenUrl: (String) -> Unit = {},
+    val onManageSignatures: () -> Unit = {},
+)
+
+@Composable
+fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit) {
+    val viewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(viewModel::scanFolder)
+    }
+    ScanContent(
+        state = state,
+        onBack = onBack,
+        actions = ScanActions(
+            onScanApps = viewModel::scanApps,
+            onScanFolder = { folderPicker.launch(null) },
+            onCancel = viewModel::cancel,
+            onIncludeSystem = viewModel::setIncludeSystem,
+            onUninstall = { d ->
+                val pkg = (d.target as? ScanTarget.App)?.packageName ?: return@ScanActions
+                context.startActivity(Intent(Intent.ACTION_DELETE, "package:$pkg".toUri()))
+                viewModel.markRemoved(d)
+            },
+            onDelete = { viewModel.deleteDocument(context.contentResolver, it) },
+            onVirusTotal = viewModel::checkVirusTotal,
+            onOpenUrl = { UrlOpener.open(context, it) },
+            onManageSignatures = onManageSignatures,
+        ),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit) {
+    val s = ShieldTheme.status
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Skaner") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(Spacing.screen),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            item {
+                StatusCard(
+                    icon = if (state.signatures > 0) Icons.Rounded.Security else Icons.Rounded.GppMaybe,
+                    color = if (state.signatures > 0) s.safe else s.suspicious,
+                    title = if (state.signatures > 0) "Baza: ${state.signatures} sygnatur" else "Brak bazy sygnatur",
+                    subtitle = if (state.signatures > 0) {
+                        "Skróty najnowszych złośliwych aplikacji (MalwareBazaar, ThreatFox). Skanowanie offline."
+                    } else {
+                        "Pobierz bazę MalwareBazaar (darmowy klucz abuse.ch — ten sam co URLhaus), żeby skanować aplikacje i pliki."
+                    },
+                ) {
+                    if (state.signatures == 0) {
+                        Button(onClick = actions.onManageSignatures, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Pobierz bazę sygnatur") }
+                    } else {
+                        TextButton(onClick = actions.onManageSignatures) { Text("Zarządzaj bazą") }
+                    }
+                }
+            }
+
+            item {
+                GroupCard {
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Button(
+                            onClick = actions.onScanApps,
+                            enabled = state.signatures > 0 && !state.running,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.primaryButtonHeight),
+                        ) {
+                            Icon(Icons.Rounded.Apps, null)
+                            Text("  Skanuj aplikacje")
+                        }
+                        OutlinedButton(
+                            onClick = actions.onScanFolder,
+                            enabled = state.signatures > 0 && !state.running,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, null, Modifier.size(18.dp))
+                            Text("  Skanuj folder… (np. Pobrane)")
+                        }
+                    }
+                    SwitchRow(
+                        title = "Także aplikacje systemowe",
+                        subtitle = "Dłużej trwa; zwykle wystarczą aplikacje zainstalowane przez Ciebie",
+                        checked = state.includeSystem,
+                        onCheckedChange = actions.onIncludeSystem,
+                        enabled = !state.running,
+                    )
+                }
+            }
+
+            when (val p = state.progress) {
+                is ScanProgress.Running -> item { RunningCard(p, state.scanKind, actions) }
+                is ScanProgress.Done -> {
+                    item { ResultSummary(p, state.scanKind) }
+                    if (p.detections.isNotEmpty()) {
+                        item { SectionHeader("Wykryte zagrożenia (${p.detections.size})") }
+                        items(p.detections, key = { it.sha256 + it.target.label }) { d ->
+                            DetectionCard(d, state, actions)
+                        }
+                    }
+                }
+                null -> Unit
+            }
+
+            item {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large) {
+                    Row(Modifier.padding(Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                        Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "Jak Hypatia: liczymy skrót SHA-256 każdej aplikacji i pliku i porównujemy z lokalną bazą. " +
+                                "Nic nie opuszcza telefonu. Wykrywa znane zagrożenia z ostatnich dni — nie zastępuje Play Protect.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunningCard(p: ScanProgress.Running, kind: String, actions: ScanActions) {
+    GroupCard {
+        GroupItem(Modifier.padding(Spacing.l)) {
+            Text(if (p.total == 0) "Przygotowuję…" else "Skanuję $kind: ${p.done} z ${p.total}", style = MaterialTheme.typography.titleMedium)
+            if (p.total == 0) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                LinearProgressIndicator(progress = { p.done.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
+            }
+            Text(p.current, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = actions.onCancel) { Text("Anuluj") }
+        }
+    }
+}
+
+@Composable
+private fun ResultSummary(p: ScanProgress.Done, kind: String) {
+    val s = ShieldTheme.status
+    val clean = p.detections.isEmpty()
+    StatusCard(
+        icon = if (clean) Icons.Rounded.VerifiedUser else Icons.Rounded.GppBad,
+        color = if (clean) s.safe else s.danger,
+        title = if (clean) "Nic nie znaleziono" else "Znaleziono zagrożenia: ${p.detections.size}",
+        subtitle = "Sprawdzono ${p.scanned} $kind w ${"%.1f".format(p.durationMs / 1000.0)} s" +
+            if (p.skipped > 0) " · pominięto ${p.skipped} (brak dostępu)" else "",
+    )
+}
+
+@Composable
+private fun DetectionCard(d: Detection, state: ScanUiState, actions: ScanActions) {
+    val s = ShieldTheme.status
+    val removed = d.sha256 in state.removed
+    GroupCard {
+        ListRow(
+            title = d.target.label,
+            subtitle = listOfNotNull(
+                (d.target as? ScanTarget.App)?.packageName,
+                d.family?.let { "Rodzina: $it" },
+                "Źródło: ${runCatching { io.github.jack4b.shield.data.feeds.FeedSource.valueOf(d.source).service.displayName }.getOrDefault(d.source)}",
+            ).joinToString(" · "),
+            leading = { IconBubble(Icons.Rounded.BugReport, container = s.danger.container, content = s.danger.onContainer, size = 40) },
+            trailing = null,
+        )
+        GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    removed -> Text("Usunięto", style = MaterialTheme.typography.labelLarge, color = s.safe.content, modifier = Modifier.weight(1f))
+                    d.target is ScanTarget.App -> Button(onClick = { actions.onUninstall(d) }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
+                        Text(" Odinstaluj")
+                    }
+                    else -> Button(onClick = { actions.onDelete(d) }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
+                        Text(" Usuń plik")
+                    }
+                }
+                if (state.virusTotalReady) {
+                    FilledTonalButton(onClick = { actions.onVirusTotal(d) }, enabled = !state.online.containsKey(d.sha256)) {
+                        if (state.online.containsKey(d.sha256) && state.online[d.sha256] == null) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        } else {
+                            Text("VirusTotal")
+                        }
+                    }
+                }
+            }
+            state.online[d.sha256]?.let { v ->
+                val color = when (v.level) {
+                    OnlineVerdict.Level.MALICIOUS -> s.danger
+                    OnlineVerdict.Level.SUSPICIOUS -> s.suspicious
+                    OnlineVerdict.Level.CLEAN -> s.safe
+                    else -> s.unknown
+                }
+                Surface(color = color.container, contentColor = color.onContainer, shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.fillMaxWidth().padding(Spacing.m)) {
+                        Text(v.title, style = MaterialTheme.typography.titleSmall)
+                        v.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        v.reportUrl?.let { url -> TextButton(onClick = { actions.onOpenUrl(url) }) { Text("Pełny raport", color = color.onContainer) } }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Info, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(" SHA-256: ${d.sha256.take(16)}…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

@@ -30,6 +30,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object MessageShieldRoute
 
+@Serializable data object ScanRoute
+
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(
     val route: Any,

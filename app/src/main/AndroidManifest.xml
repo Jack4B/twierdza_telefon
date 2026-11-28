@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Opcjonalne: powiadomienie o zatrzymanym połączeniu z akcją "Odblokuj". -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Skaner: lista zainstalowanych aplikacji (jak Hypatia) — APK są haszowane lokalnie, nic nie jest wysyłane. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- Skaner: przycisk "Odinstaluj" przy wykrytej aplikacji (systemowe okno potwierdzenia). -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- Widoczność przeglądarek: żeby "Otwórz link" mogło ominąć samą Tarczę. -->
     <queries>

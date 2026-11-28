@@ -190,3 +190,26 @@ class PhoneBlockParserTest {
         assertEquals(NumberFeed(emptyList(), null), PhoneBlockParser.parse("<html>"))
     }
 }
+
+class HashFeedParserTest {
+    private val a = "a".repeat(64)
+    private val b = "B".repeat(64)
+
+    @Test
+    fun `malwarebazaar apk`() {
+        val json = """{"query_status":"ok","data":[
+            {"sha256_hash":"$a","signature":"SpyNote","file_type":"apk"},
+            {"sha256_hash":"$b","signature":null},
+            {"sha256_hash":"nie-hash","signature":"X"}]}"""
+        assertEquals(listOf(HashEntry(a, "SpyNote"), HashEntry(b.lowercase(), null)), HashFeedParser.malwareBazaar(json))
+    }
+
+    @Test
+    fun `threatfox tylko sha256`() {
+        val json = """{"data":[
+            {"ioc":"$a","ioc_type":"sha256_hash","malware_printable":"Remcos"},
+            {"ioc":"evil.example","ioc_type":"domain","malware_printable":"X"},
+            {"ioc":"$b","ioc_type":"sha256_hash","malware_printable":"Unknown malware"}]}"""
+        assertEquals(listOf(HashEntry(a, "Remcos"), HashEntry(b.lowercase(), null)), HashFeedParser.threatFox(json))
+    }
+}

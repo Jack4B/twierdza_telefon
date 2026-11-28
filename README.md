@@ -9,7 +9,8 @@ Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko 
 - **Call Shield** — blokowanie / wyciszanie spamowych połączeń
 - **Message Shield** — ostrzeżenia o podejrzanych SMS-ach i wiadomościach z komunikatorów (przez powiadomienia, bez uprawnień SMS)
 - **Link Shield** — analiza linków przed otwarciem
-- **Otwarte bazy** — CERT Polska i OpenPhish (bez klucza), URLhaus i ThreatFox (darmowy klucz abuse.ch); w planach PhoneBlock
+- **Skaner** — aplikacje i pliki sprawdzane po skrótach znanego złośliwego oprogramowania (jak Hypatia), offline
+- **Otwarte bazy** — CERT Polska i OpenPhish (bez klucza), URLhaus / ThreatFox / MalwareBazaar (darmowy klucz abuse.ch), PhoneBlock (darmowe konto)
 - **Opcjonalne API** — VirusTotal, AbuseIPDB, Google Safe Browsing (własny klucz)
 - **Pełna praca offline**
 - **Zero telemetrii, zero konta, zero reklam**
@@ -23,7 +24,7 @@ Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko 
 
 ## Status
 
-**v0.5.** Działa: **Link Shield** (offline: heurystyki, przekierowania, trackery, bazy CERT Polska / OpenPhish / URLhaus / ThreatFox; online na żądanie: VirusTotal, Google Safe Browsing, AbuseIPDB; rozwijanie skrótów), **Call Shield**, **Message Shield**, wspólna **Historia**, import/eksport reguł CSV. Przetestowane na Realme GT7T (Android 16).
+**v0.6.** Działa: **Link Shield** (offline: heurystyki, przekierowania, trackery, bazy CERT Polska / OpenPhish / URLhaus / ThreatFox; online na żądanie: VirusTotal, Google Safe Browsing, AbuseIPDB), **Call Shield** (reguły, wyjątki, STIR/SHAKEN, lokalna lista PhoneBlock), **Message Shield**, **Skaner aplikacji i plików** (jak Hypatia, skróty MalwareBazaar/ThreatFox, offline), wspólna **Historia**, import/eksport reguł CSV. Nowy wygląd Material 3 (paleta generowana algorytmem HCT). Przetestowane na Realme GT7T (Android 16).
 
 ## Budowanie
 

@@ -3,10 +3,13 @@ package io.github.jack4b.shield.data.feeds
 import io.github.jack4b.shield.data.db.FeedDao
 import io.github.jack4b.shield.data.db.FeedEntryEntity
 import io.github.jack4b.shield.data.db.FeedStatusEntity
+import io.github.jack4b.shield.data.db.MalwareHashDao
+import io.github.jack4b.shield.data.db.MalwareHashEntity
 import io.github.jack4b.shield.data.db.NumberReputationDao
 import io.github.jack4b.shield.data.db.NumberReputationEntity
 import io.github.jack4b.shield.engine.call.NumberReputation
 import io.github.jack4b.shield.engine.call.ReputationVerdict
+import io.github.jack4b.shield.engine.feed.HashFeedParser
 import io.github.jack4b.shield.engine.feed.NumberEntry
 import io.github.jack4b.shield.engine.feed.PhoneBlockParser
 import io.github.jack4b.shield.data.services.ExternalService
@@ -48,6 +51,9 @@ enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
 
     /** Lista numerów spamowych PhoneBlock (token konta). Zapis do tabeli numerów, nie domen. */
     PHONEBLOCK(ExternalService.PHONEBLOCK, FeedFormat.PHONEBLOCK_JSON),
+
+    /** Skróty najnowszych złośliwych APK (MalwareBazaar) — dla skanera. */
+    MALWAREBAZAAR(ExternalService.MALWAREBAZAAR, FeedFormat.MALWAREBAZAAR_JSON),
     ;
 
     /** @param sinceVersion wersja listy do synchronizacji przyrostowej (tylko PhoneBlock). */
@@ -63,6 +69,14 @@ enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
                     mapOf("Auth-Key" to it, "Content-Type" to "application/json"),
                     method = "POST",
                     body = """{"query":"get_iocs","days":3}""",
+                )
+            }
+            MALWAREBAZAAR -> key?.let {
+                FeedRequest(
+                    "https://mb-api.abuse.ch/api/v1/",
+                    mapOf("Auth-Key" to it, "Content-Type" to "application/x-www-form-urlencoded"),
+                    method = "POST",
+                    body = "query=get_file_type&file_type=apk&limit=1000",
                 )
             }
             PHONEBLOCK -> key?.let {
@@ -94,6 +108,7 @@ sealed interface FeedUpdateResult {
 class FeedRepository(
     private val dao: FeedDao,
     private val numbers: NumberReputationDao? = null,
+    private val hashes: MalwareHashDao? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val download: suspend (FeedRequest) -> ByteArray = ::httpGet,
 ) {
@@ -131,6 +146,7 @@ class FeedRepository(
 
     suspend fun update(source: FeedSource, apiKey: String?): FeedUpdateResult = withContext(Dispatchers.IO) {
         if (source == FeedSource.PHONEBLOCK) return@withContext updatePhoneBlock(apiKey)
+        if (source == FeedSource.MALWAREBAZAAR) return@withContext updateHashes(source, apiKey)
         val request = source.request(apiKey) ?: return@withContext FeedUpdateResult.MissingKey
         val bytes = try {
             download(request)
@@ -149,6 +165,9 @@ class FeedRepository(
 
         val entries = FeedParser.parse(source.format, text)
         if (entries.isEmpty()) return@withContext FeedUpdateResult.Failure("Pobrany plik nie zawiera adresów")
+        if (source == FeedSource.THREATFOX) {
+            hashes?.replace(source.name, HashFeedParser.threatFox(text).map { MalwareHashEntity(it.sha256, source.name, it.family) })
+        }
 
         dao.replace(
             source.name,
@@ -202,12 +221,60 @@ class FeedRepository(
         return FeedUpdateResult.Success(count)
     }
 
+    /** MalwareBazaar: pełna podmiana listy skrótów. */
+    private suspend fun updateHashes(source: FeedSource, apiKey: String?): FeedUpdateResult {
+        val hashDao = hashes ?: return FeedUpdateResult.Failure("Brak bazy skrótów")
+        val first = source.request(apiKey) ?: return FeedUpdateResult.MissingKey
+        // Najnowsze APK + próbki znanych rodzin malware na Androida (do 1000 na rodzinę).
+        val requests = listOf(first) + ANDROID_FAMILIES.map { family ->
+            first.copy(body = "query=get_siginfo&signature=$family&limit=1000")
+        }
+        val all = LinkedHashMap<String, io.github.jack4b.shield.engine.feed.HashEntry>()
+        for ((index, request) in requests.withIndex()) {
+            val text = try {
+                decode(download(request))
+            } catch (e: HttpStatusException) {
+                if (index == 0) {
+                    return if (e.code == 401 || e.code == 403) FeedUpdateResult.InvalidKey else FeedUpdateResult.Failure("Serwer odpowiedział: HTTP ${e.code}")
+                }
+                continue // pojedyncza rodzina nie psuje całości
+            } catch (e: IOException) {
+                if (index == 0) return FeedUpdateResult.Failure(e.message ?: "Błąd sieci")
+                continue
+            }
+            if (API_KEY_ERROR.containsMatchIn(text)) return FeedUpdateResult.InvalidKey
+            HashFeedParser.malwareBazaar(text).forEach { all.putIfAbsent(it.sha256, it) }
+            if (index < requests.lastIndex) kotlinx.coroutines.delay(REQUEST_PAUSE_MS)
+        }
+        val entries = all.values.toList()
+        if (entries.isEmpty()) return FeedUpdateResult.Failure("Odpowiedź nie zawiera skrótów")
+        hashDao.replace(source.name, entries.map { MalwareHashEntity(it.sha256, source.name, it.family) })
+        dao.upsertStatus(FeedStatusEntity(source.name, clock(), entries.size))
+        return FeedUpdateResult.Success(entries.size)
+    }
+
+    /** Skrót pliku w lokalnej bazie (tylko źródła z włączoną zgodą). */
+    suspend fun findMalware(sha256: String): MalwareHashEntity? =
+        hashes?.find(sha256.lowercase())?.takeIf { hit -> enabledSources.any { it.name == hit.source } }
+
+    val malwareHashCount: Flow<Int> = hashes?.observeCount() ?: kotlinx.coroutines.flow.flowOf(0)
+
     suspend fun clear(source: FeedSource) {
         dao.clear(source.name)
         if (source == FeedSource.PHONEBLOCK) numbers?.deleteSource(source.name)
+        if (source == FeedSource.MALWAREBAZAAR || source == FeedSource.THREATFOX) hashes?.deleteSource(source.name)
     }
 
     companion object {
+        /** Rodziny malware na Androida pobierane z MalwareBazaar (`get_siginfo`, do 1000 próbek każda). */
+        val ANDROID_FAMILIES = listOf(
+            "SpyNote", "Hydra", "Joker", "Cerberus", "Coper", "Anubis", "Ermac", "Hook", "BRATA", "Medusa",
+            "FluBot", "SharkBot", "AhMyth", "TeaBot", "GodFather", "Vultur", "Octo", "AndroRAT", "Chameleon", "CraxsRAT",
+        )
+
+        /** Przerwa między zapytaniami do API (szacunek dla darmowej usługi). */
+        internal var REQUEST_PAUSE_MS = 300L
+
         /** Próg z PhoneBlock: od tylu głosów numer uznajemy za spam. */
         const val MIN_PHONEBLOCK_VOTES = 4
 

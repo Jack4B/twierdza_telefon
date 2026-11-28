@@ -59,6 +59,30 @@ class VirusTotalClient {
         }
     }
 
+    /** Wyszukanie pliku po SHA-256 — wysyłany jest tylko skrót, nie plik. */
+    suspend fun lookupFile(apiKey: String, sha256: String): VirusTotalResult = withContext(Dispatchers.IO) {
+        val connection = URL("$API/files/$sha256").openConnection() as HttpsURLConnection
+        try {
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.setRequestProperty("x-apikey", apiKey)
+            connection.setRequestProperty("Accept", "application/json")
+            when (val code = connection.responseCode) {
+                200 -> parse(connection.inputStream.bufferedReader().use { it.readText() }).let {
+                    if (it is VirusTotalResult.Found) it.copy(reportUrl = "https://www.virustotal.com/gui/file/$sha256") else it
+                }
+                404 -> VirusTotalResult.NotFound
+                401, 403 -> VirusTotalResult.InvalidKey
+                429 -> VirusTotalResult.RateLimited
+                else -> VirusTotalResult.Failure("HTTP $code")
+            }
+        } catch (e: IOException) {
+            VirusTotalResult.Failure(e.message ?: "Błąd sieci")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     internal fun parse(body: String): VirusTotalResult = try {
         val data = JSONObject(body).getJSONObject("data")
         val attributes = data.getJSONObject("attributes")

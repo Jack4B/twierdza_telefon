@@ -68,11 +68,12 @@
 |------|--------|
 | 1. Design system + podstawowy UI | ✅ `docs/design-system.md`, `docs/ux-flows.md`, motyw + komponenty w kodzie |
 | 3. Link Shield (offline) + miejsce na VirusTotal | ✅ silnik + ekran + arkusz „Otwórz za pomocą / Udostępnij / zaznacz tekst” |
-| 6. Ustawienia → Serwisy zewnętrzne | ✅ Bazy offline: CERT Polska, OpenPhish, URLhaus, ThreatFox; online: VirusTotal, Google Safe Browsing, AbuseIPDB; kreatory kluczy + „Testuj klucz”; PhishTank/PhoneBlock wstrzymane (powody niżej) |
+| 6. Ustawienia → Serwisy zewnętrzne | ✅ Bazy offline: CERT Polska, OpenPhish, URLhaus, ThreatFox, MalwareBazaar; online: VirusTotal, Google Safe Browsing, AbuseIPDB; numery: PhoneBlock (lista lokalna); kreatory kluczy + „Testuj klucz”; PhishTank wstrzymany |
 | 2. Call Shield | ✅ CallScreeningService, reguły numer/prefiks (Room), wyjątki, STIR/SHAKEN, powiadomienie z „Odblokuj”, Historia połączeń, ekran Reguł |
 | 4. Message Shield | ✅ NotificationListenerService (SMS + komunikatory), heurystyki PL, ostrzeżenia z akcjami, tester w aplikacji, słowa kluczowe, zaufani nadawcy |
 | 5. Historia + Room + feedy | ✅ Room v3 (migracje 1→2→3 testowane), feedy OpenPhish + URLhaus (Auth-Key) w lokalnej bazie i indeksie w pamięci, historia linków, wspólna Historia z filtrami, import/eksport reguł CSV |
-| 7. Testy i dopracowanie UX | 🔄 pierwszy test na Realme GT7T / Android 16 (0.4.0) ✅ instalacja + moduły; poprawki UI dla dużej czcionki; dalej: teksty → strings.xml, TalkBack, onboarding |
+| 7. Testy i dopracowanie UX | 🔄 test na Realme GT7T / Android 16 ✅; **redesign 0.6** (paleta M3 generowana, listy segmentowe, karty stanu); dalej: teksty → strings.xml, TalkBack, onboarding |
+| 8. Skaner (jak Hypatia) | ✅ SHA-256 aplikacji (APK + split) i plików z folderu (SAF) vs lokalna baza skrótów (MalwareBazaar: najnowsze APK + 20 rodzin Android; ThreatFox); Odinstaluj / Usuń / VirusTotal po skrócie |
 
 ## Architektura
 
@@ -86,16 +87,20 @@
   engine/feed  FeedParser (URL, domeny, CSV/JSON URLhaus, JSON ThreatFox; kotlinx-serialization), FeedEntries,
                FeedMatcher (wspólna reguła dopasowania), FeedIndex (w pamięci, testy), RulesCsv
   engine/link  + RedirectUnwrapper (google.com/url, l.facebook.com, SafeLinks… — offline)
+  engine/feed  + PhoneBlockParser (lista numerów), HashFeedParser (skróty MalwareBazaar/ThreatFox)
 :app           Android (Compose, M3)
   data/        settings (DataStore, w tym CallPolicy), secrets (ApiKeyStore → EncryptedSharedPreferences),
                services (ExternalService – katalog, VirusTotalClient),
-               db (Room v4: …, feed_entries z indeksem host; schematy w app/schemas), calls, messages,
+               db (Room v6: …, feed_entries z indeksem host, number_reputation, malware_hashes; schematy w app/schemas),
+               scan (MalwareScanner), calls, messages,
                feeds (FeedRepository — wyszukiwanie w bazie), links (LinkHistoryRepository, Unshortener),
                services (Http, SafeBrowsingClient, AbuseIpDbClient, OnlineVerdict, KeyTester)
   ui/          theme (tokeny), components, navigation (type-safe routes, dolny pasek)
   feature/     home, links (+ LinkInterceptActivity), calls (ShieldCallScreeningService, CallNotifier,
                CallActionReceiver, CallShieldScreen, rola/uprawnienia), messages (ShieldNotificationListener,
-               MessageNotifier, MessageActionReceiver, MessageShieldScreen z testerem), history, rules, settings
+               MessageNotifier, MessageActionReceiver, MessageShieldScreen z testerem), scan (ScanScreen), history,
+               rules, settings
+  ui/theme     Color.kt + StatusColors.kt WYGENEROWANE skryptem docs/palette-gen.mjs (nie edytować ręcznie)
   ShieldApp.kt AppContainer — ręczne DI
 ```
 
@@ -135,7 +140,9 @@
 - **Rozwijanie skrótów online** (`Unshortener`, na żądanie): HEAD/GET **tylko do hostów skracaczy** bez podążania za przekierowaniem — nigdy nie łączy się ze stroną docelową (pułapki rejestrujące kliknięcia). Maks. 5 przeskoków.
 - **Kreator klucza**: `ExternalService.keySteps` (tekst + link do właściwej strony), „Testuj klucz” = lekkie zapytanie (VT: lookup google.com; URLhaus: recent/limit/1; ThreatFox: search_ioc; GSB: oficjalny URL testowy; AbuseIPDB: 127.0.0.1).
 - Serwisy w Ustawieniach pogrupowane wg `ServiceKind`: Bazy offline / Sprawdzanie online / Numery — od razu widać, co wysyła dane.
-- **PhoneBlock wstrzymany**: publiczne `GET /phoneblock/api/num/{numer}` działa bez konta, ale wysyła pełny numer (sprzeczne z zasadą hashowania); `check-prefix` i inne wymagają tokenu konta, dokumentacja tylko po zalogowaniu.
+- **PhoneBlock = lista lokalna** (z kodu źródłowego haumacher/phoneblock): `GET /phoneblock/api/blocklist` z `Authorization: Bearer <klucz API z ustawień konta>`; pełna lista najwyżej raz na 30 dni, potem `?since=wersja` (votes=0 = usuń). Numery w `number_reputation`, sprawdzane lokalnie w `CallScreeningService` — **numer dzwoniącego nigdy nie jest wysyłany**. Spam od 4 głosów. Odrzucone alternatywy: `/api/num/{numer}` (pełny numer), `/api/check?sha1=` (SHA-1 numeru da się odwrócić słownikiem — to pseudonimizacja, nie anonimowość).
+- **Skaner (jak Hypatia)**: skrót SHA-256 całego pliku/APK porównany z `malware_hashes` (Room). Źródła: MalwareBazaar (`get_file_type apk` + `get_siginfo` dla 20 rodzin Android, ~2000 skrótów, przerwa 300 ms między zapytaniami) i skróty `sha256_hash` z ThreatFox (~800). Na żywo 28.11.2026: 2757 sygnatur. ClamAV (`database.clamav.net`) zwraca 403 poza freshclam, serwer baz Hypatii (divested.dev) nie odpowiada przez proxy — do ponownej próby. Aplikacje: `QUERY_ALL_PACKAGES` (jak Hypatia), domyślnie tylko instalowane przez użytkownika; foldery przez SAF (bez uprawnień do pamięci), limit 5000 plików / 512 MB. VirusTotal po skrócie (nigdy plik).
+- **Redesign 0.6**: paleta z `@material/material-color-utilities` (SchemeFidelity, seed `#3B5BDB`), statusy zharmonizowane (czerwień bez harmonizacji), stonowane kontenery; kolor statusu tylko w ikonach/pigułkach, karty stanu neutralne (`StatusCard`) — brak konfliktu z dynamic color; listy segmentowe (`GroupCard`/`GroupItem`, styl Androida 16); kompaktowe nagłówki; pigułki w `FlowRow` (duża czcionka).
 - **PhishTank**: od dawna nie wydaje nowych kluczy — pozostaje „wkrótce” z wyjaśnieniem.
 - **Granulacja blokady z feedu**: host + subdomeny; na hostingach współdzielonych (docs.google.com, github.com, dropbox…) tylko konkretna ścieżka; platformy (blogspot.com, github.io, pages.dev…) nigdy w całości. Na prawdziwym feedzie OpenPhish (300 linii → 283 wpisy) żadna popularna domena nie jest blokowana.
 - **URLhaus od 21.10.2026 wymaga Auth-Key** (darmowy, auth.abuse.ch); stare adresy eksportu zwracają 410. Używamy **API `GET urlhaus-api.abuse.ch/v1/urls/recent/` z nagłówkiem `Auth-Key`** (JSON, 1000 najnowszych adresów ≈ ostatnia doba, ~690 KB) — klucz nigdy w adresie URL. Odpowiedź 200 z `query_status: unknown_auth_key` traktowana jako zły klucz.
@@ -160,7 +167,8 @@
 - Google Safe Browsing i AbuseIPDB testowane tylko na odpowiedziach przykładowych (brak kluczy w środowisku); VirusTotal/URLhaus/ThreatFox/CERT/OpenPhish — na żywo.
 - UI przy czcionce 130% sprawdzane zrzutami (`*_large_font`); TalkBack jeszcze nie.
 - Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi. **Call Shield wymaga sprawdzenia na prawdziwym telefonie** (rola, odrzucanie/wyciszanie, powiadomienie, „Odblokuj” z powiadomienia).
-- Call Shield: brak integracji PhoneBlock (`NumberReputation.NONE`).
+- PhoneBlock testowany na przykładowych odpowiedziach (brak tokenu w środowisku); ewentualne prywatne zapytania online (k-anonimowość) — do rozważenia.
+- Skaner: brak skanowania w czasie rzeczywistym (Hypatia: FileObserver) i automatycznego skanu nowo instalowanych aplikacji; brak „Udostępnij plik → Tarcza” do skanu pojedynczego pliku; baza obejmuje znane próbki z ostatnich tygodni — nie zastępuje Play Protect.
 - `PhoneNumbers.format` grupuje cyfry w przybliżeniu (dokładnie tylko dla PL).
 - Message Shield do sprawdzenia na telefonie: wyodrębnianie treści z powiadomień różnych aplikacji (MessagingStyle vs zwykłe), deduplikacja, Android 13+ „ustawienia z ograniczeniami” dla instalacji spoza sklepu.
 - Android 15+ ukrywa treść powiadomień z kodami jednorazowymi przed NotificationListenerami bez uprawnienia systemowego — Tarcza takich SMS-ów nie widzi (świadome ograniczenie systemu).
@@ -176,4 +184,4 @@
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
-*Ostatnia aktualizacja: 28 listopada 2026 (0.5.0: nowe serwisy, kreatory kluczy, przekierowania, UI dla dużej czcionki)*
+*Ostatnia aktualizacja: 28 listopada 2026 (0.6.0: redesign UI, PhoneBlock, Skaner jak Hypatia)*

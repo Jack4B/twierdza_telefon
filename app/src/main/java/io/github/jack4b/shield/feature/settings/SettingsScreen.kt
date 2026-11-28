@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudOff
@@ -58,7 +59,12 @@ import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
 @Composable
-fun SettingsScreen(onOpenService: (ExternalService) -> Unit, onOpenCallShield: () -> Unit, onOpenMessageShield: () -> Unit) {
+fun SettingsScreen(
+    onOpenService: (ExternalService) -> Unit,
+    onOpenCallShield: () -> Unit,
+    onOpenMessageShield: () -> Unit,
+    onOpenScanner: () -> Unit = {},
+) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     SettingsContent(
@@ -66,6 +72,7 @@ fun SettingsScreen(onOpenService: (ExternalService) -> Unit, onOpenCallShield: (
         onOpenService = onOpenService,
         onOpenCallShield = onOpenCallShield,
         onOpenMessageShield = onOpenMessageShield,
+        onOpenScanner = onOpenScanner,
         onThemeMode = viewModel::setThemeMode,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
@@ -78,6 +85,7 @@ fun SettingsContent(
     onOpenService: (ExternalService) -> Unit,
     onOpenCallShield: () -> Unit = {},
     onOpenMessageShield: () -> Unit = {},
+    onOpenScanner: () -> Unit = {},
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
@@ -112,6 +120,12 @@ fun SettingsContent(
                         subtitle = "Ostrzeżenia o oszustwach w SMS-ach i komunikatorach",
                         leading = { IconBubble(Icons.Rounded.Sms, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenMessageShield),
+                    )
+                    ListRow(
+                        title = "Skaner",
+                        subtitle = "Aplikacje i pliki — skróty znanego złośliwego oprogramowania, offline",
+                        leading = { IconBubble(Icons.Rounded.BugReport, size = 40) },
+                        modifier = Modifier.clickable(onClick = onOpenScanner),
                     )
                 }
             }

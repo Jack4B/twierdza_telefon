@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.5.0-preview
+# Test na telefonie — Tarcza 0.6.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `tarcza-0.5.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `tarcza-0.6.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -69,6 +69,13 @@ Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamię
 - [ ] Połączenia → **Wycisz** zamiast Odrzuć → telefon nie dzwoni, ale można odebrać.
 - [ ] Zadzwoń 2× w ciągu 5 min z numeru zatrzymanego tylko heurystyką → drugie przechodzi.
 - [ ] Historia → wpis z „Odblokuj” / ⋮ „Blokuj na stałe” / Cofnij.
+
+### Nowe w 0.6.0
+- [ ] Nowy wygląd: Pulpit (logo, karta stanu z pigułkami modułów), Ustawienia jako lista kafelków — w trybie ciemnym, jasnym i z „Kolorami z tapety”.
+- [ ] Skaner → Pobierz bazę sygnatur (MalwareBazaar, ten sam klucz abuse.ch) → ~2000 skrótów → **Skanuj aplikacje** → wynik i czas.
+- [ ] Skaner → **Skanuj folder…** → wybierz Pobrane.
+- [ ] PhoneBlock: konto na phoneblock.net → Ustawienia konta → klucz API → w Tarczy wklej → Testuj klucz → Pobierz teraz.
+- [ ] Uprawnienie „widoczność wszystkich aplikacji” (QUERY_ALL_PACKAGES) — Play Protect może ostrzegać mocniej; instalacja jak wcześniej.
 
 ### Nowe w 0.5.0
 - [ ] Pulpit → **Wzmocnij ochronę linków** → CERT Polska → Pobierz teraz (~127 tys. wpisów, kilka sekund).

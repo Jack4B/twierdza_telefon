@@ -2,6 +2,8 @@ package io.github.jack4b.shield.feature.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -86,6 +89,7 @@ fun HomeScreen(
     onOpenMessageShield: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenService: (ExternalService) -> Unit = {},
+    onOpenScanner: () -> Unit = {},
 ) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -107,6 +111,7 @@ fun HomeScreen(
         onOpenMessageShield = onOpenMessageShield,
         onOpenHistory = onOpenHistory,
         onOpenService = onOpenService,
+        onOpenScanner = onOpenScanner,
     )
 }
 
@@ -123,6 +128,7 @@ fun HomeContent(
     onOpenMessageShield: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenService: (ExternalService) -> Unit = {},
+    onOpenScanner: () -> Unit = {},
 ) {
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = { HomeTopBar() }) { padding ->
         LazyColumn(
@@ -168,6 +174,14 @@ fun HomeContent(
                             onSetup = onSetupMessageShield,
                             onClick = onOpenMessageShield,
                         )
+                        ModuleRow(
+                            icon = Icons.Rounded.BugReport,
+                            title = "Skaner",
+                            description = if (state.signatures > 0) "Aplikacje i pliki · ${formatCount(state.signatures)} sygnatur" else "Pobierz bazę sygnatur (jak Hypatia)",
+                            status = state.scanner,
+                            onSetup = { onOpenService(ExternalService.MALWAREBAZAAR) },
+                            onClick = onOpenScanner,
+                        )
                     }
                 }
             }
@@ -198,6 +212,7 @@ private fun HomeTopBar() {
  * Stan ochrony. Kolor statusu tylko w ikonie i pigułkach modułów — tło karty jest neutralne,
  * dzięki czemu nic nie gryzie się z kolorami marki ani z kolorami z tapety.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusHero(state: HomeUiState, onEnable: () -> Unit, onOpenHistory: () -> Unit) {
     val active = state.activeCount > 0
@@ -236,10 +251,16 @@ private fun StatusHero(state: HomeUiState, onEnable: () -> Unit, onOpenHistory: 
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
-                ModulePill("Linki", state.linkShield, Modifier.weight(1f))
-                ModulePill("Połączenia", state.callShield, Modifier.weight(1f))
-                ModulePill("SMS", state.messageShield, Modifier.weight(1f))
+            // FlowRow: przy dużej czcionce pigułki przechodzą do nowej linii zamiast się ucinać.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ModulePill("Linki", state.linkShield)
+                ModulePill("Połączenia", state.callShield)
+                ModulePill("SMS", state.messageShield)
+                ModulePill("Skaner", state.scanner)
             }
             val today = listOfNotNull(
                 state.blockedToday.takeIf { it > 0 }?.let { "$it ${callsWord(it)}" },
@@ -252,10 +273,14 @@ private fun StatusHero(state: HomeUiState, onEnable: () -> Unit, onOpenHistory: 
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                    ) {
                         Icon(Icons.Rounded.History, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            "  Dziś zatrzymano: ${today.joinToString(", ")}",
+                            "Dziś zatrzymano: ${today.joinToString(", ")}",
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.weight(1f),
                         )
@@ -271,7 +296,7 @@ private fun StatusHero(state: HomeUiState, onEnable: () -> Unit, onOpenHistory: 
 }
 
 @Composable
-private fun ModulePill(label: String, status: ModuleStatus, modifier: Modifier) {
+private fun ModulePill(label: String, status: ModuleStatus, modifier: Modifier = Modifier) {
     val s = ShieldTheme.status
     val (color, icon) = when (status) {
         ModuleStatus.ACTIVE -> s.safe to Icons.Rounded.CheckCircle
@@ -282,10 +307,10 @@ private fun ModulePill(label: String, status: ModuleStatus, modifier: Modifier) 
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = Spacing.s, vertical = 6.dp),
+            modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         ) {
             Icon(icon, null, Modifier.size(16.dp))
-            Text(" $label", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(" $label", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
     }
 }

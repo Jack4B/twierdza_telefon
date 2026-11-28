@@ -162,6 +162,14 @@ object KeyTester {
                 if (v.level == OnlineVerdict.Level.MALICIOUS) KeyTestResult.Valid
                 else if (v.title.contains("odrzucony")) KeyTestResult.Invalid else KeyTestResult.Failed(v.title)
             }
+            ExternalService.MALWAREBAZAAR -> {
+                val r = Http.request(
+                    "https://mb-api.abuse.ch/api/v1/", "POST",
+                    mapOf("Auth-Key" to key, "Content-Type" to "application/x-www-form-urlencoded"),
+                    "query=get_file_type&file_type=apk&limit=1",
+                )
+                if (r.code == 200 && "\"ok\"" in r.body) KeyTestResult.Valid else classify(r.code, ok = emptySet())
+            }
             ExternalService.PHONEBLOCK -> {
                 val r = Http.request("https://phoneblock.net/phoneblock/api/test", headers = mapOf("Authorization" to "Bearer $key"))
                 classify(r.code, ok = setOf(200))

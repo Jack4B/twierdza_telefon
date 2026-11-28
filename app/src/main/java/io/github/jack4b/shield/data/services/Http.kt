@@ -34,7 +34,9 @@ object Http {
             headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
             if (body != null) {
                 connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json")
+                if (headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                    connection.setRequestProperty("Content-Type", "application/json")
+                }
                 connection.outputStream.use { it.write(body.toByteArray()) }
             }
             val code = connection.responseCode

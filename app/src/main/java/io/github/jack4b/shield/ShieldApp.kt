@@ -7,6 +7,7 @@ import io.github.jack4b.shield.data.db.ShieldDatabase
 import io.github.jack4b.shield.data.feeds.FeedRepository
 import io.github.jack4b.shield.data.feeds.FeedSource
 import io.github.jack4b.shield.data.links.LinkHistoryRepository
+import io.github.jack4b.shield.data.scan.MalwareScanner
 import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
 import io.github.jack4b.shield.data.secrets.EncryptedApiKeyStore
@@ -37,10 +38,13 @@ class AppContainer(context: Context) {
 
     // Feedy (CERT Polska, OpenPhish, URLhaus, ThreatFox) w Room — LinkAnalyzer pyta je bez sieci.
     val database: ShieldDatabase by lazy { ShieldDatabase.create(context) }
-    val feedRepository: FeedRepository by lazy { FeedRepository(database.feeds(), database.numberReputation()) }
+    val feedRepository: FeedRepository by lazy { FeedRepository(database.feeds(), database.numberReputation(), database.malwareHashes()) }
     val linkHistoryRepository: LinkHistoryRepository by lazy { LinkHistoryRepository(database.checkedLinks()) }
     private val domainReputation = DomainReputation { host, path -> feedRepository.reputation.lookup(host, path) }
     val linkAnalyzer = LinkAnalyzer(domainReputation)
+
+    // Skaner plików i aplikacji (skróty SHA-256 z MalwareBazaar/ThreatFox)
+    val malwareScanner: MalwareScanner by lazy { MalwareScanner(context.applicationContext, feedRepository) }
 
     // Call Shield
     val callShieldRepository: CallShieldRepository by lazy {

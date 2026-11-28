@@ -34,7 +34,7 @@ class LiveFeedTest {
             .allowMainThreadQueries()
             .build()
         try {
-            val repo = FeedRepository(db.feeds())
+            val repo = FeedRepository(db.feeds(), db.numberReputation(), db.malwareHashes())
             val openPhish = repo.update(FeedSource.OPENPHISH, null)
             println("LIVE openphish=$openPhish")
             assertIs<FeedUpdateResult.Success>(openPhish)
@@ -51,6 +51,9 @@ class LiveFeedTest {
                 val threatFox = repo.update(FeedSource.THREATFOX, key)
                 println("LIVE threatfox=$threatFox")
                 assertIs<FeedUpdateResult.Success>(threatFox)
+                val bazaar = repo.update(FeedSource.MALWAREBAZAAR, key)
+                println("LIVE malwarebazaar=$bazaar hashes=${repo.malwareHashCount.first()}")
+                assertIs<FeedUpdateResult.Success>(bazaar)
             }
             val status = repo.status.first()
             println("LIVE status=${status.values.map { "${it.source}:${it.entryCount}" }}")

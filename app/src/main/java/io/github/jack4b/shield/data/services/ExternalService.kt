@@ -2,7 +2,7 @@ package io.github.jack4b.shield.data.services
 
 enum class KeyRequirement { REQUIRED, OPTIONAL, NONE }
 
-enum class ServiceArea(val label: String) { LINKS("Linki"), CALLS("Połączenia"), IP("Adresy IP") }
+enum class ServiceArea(val label: String) { LINKS("Linki"), CALLS("Połączenia"), IP("Adresy IP"), FILES("Pliki i aplikacje") }
 
 /** Sposób działania — decyduje o tym, gdzie serwis jest pokazany i co wysyła. */
 enum class ServiceKind(val label: String, val explanation: String) {
@@ -104,6 +104,22 @@ enum class ExternalService(
         keySteps = ABUSE_CH_STEPS,
         keyId = ABUSE_CH_KEY,
         note = "Ten sam klucz co URLhaus — wystarczy wpisać go raz.",
+    ),
+    MALWAREBAZAAR(
+        id = "malwarebazaar",
+        displayName = "MalwareBazaar",
+        description = "Skróty (SHA-256) złośliwych aplikacji Android z abuse.ch: najnowsze APK + 20 znanych rodzin (SpyNote, Hydra, Joker, Cerberus…). Baza dla skanera.",
+        area = ServiceArea.FILES,
+        kind = ServiceKind.FEED,
+        keyRequirement = KeyRequirement.REQUIRED,
+        host = "mb-api.abuse.ch",
+        dataSent = "Tylko Twój Auth-Key (w nagłówku). Pobierana jest lista skrótów; Twoje pliki i aplikacje NIGDY nie opuszczają telefonu.",
+        keyUrl = "https://auth.abuse.ch/",
+        keyHint = "Auth-Key z auth.abuse.ch",
+        implemented = true,
+        keySteps = ABUSE_CH_STEPS,
+        keyId = ABUSE_CH_KEY,
+        note = "Ten sam klucz co URLhaus i ThreatFox. Skróty z ThreatFox też trafiają do skanera.",
     ),
     VIRUSTOTAL(
         id = "virustotal",
@@ -211,5 +227,5 @@ private const val ABUSE_CH_KEY = "abuse_ch"
 private val ABUSE_CH_STEPS = listOf(
     KeyStep("Zaloguj się w abuse.ch (konto Google, GitHub, X lub LinkedIn — bez nowego hasła).", "https://auth.abuse.ch/", "auth.abuse.ch"),
     KeyStep("Na stronie konta wygeneruj Auth-Key (sekcja „Optional” → „Generate Key”) i skopiuj go."),
-    KeyStep("Wklej klucz tutaj. Ten sam klucz działa dla URLhaus i ThreatFox."),
+    KeyStep("Wklej klucz tutaj. Ten sam klucz działa dla URLhaus, ThreatFox i MalwareBazaar."),
 )

@@ -27,6 +27,7 @@ import io.github.jack4b.shield.feature.history.HistoryScreen
 import io.github.jack4b.shield.feature.home.HomeScreen
 import io.github.jack4b.shield.feature.links.LinkCheckScreen
 import io.github.jack4b.shield.feature.messages.MessageShieldScreen
+import io.github.jack4b.shield.feature.scan.ScanScreen
 import io.github.jack4b.shield.feature.rules.RulesScreen
 import io.github.jack4b.shield.feature.settings.ServiceDetailScreen
 import io.github.jack4b.shield.feature.settings.SettingsScreen
@@ -83,6 +84,7 @@ fun ShieldNavHost(
                     onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
+                    onOpenScanner = { navController.navigate(ScanRoute) },
                 )
             }
             composable<HistoryRoute> { HistoryScreen(onCheckLink = { navController.navigate(LinkCheckRoute(it)) }) }
@@ -92,6 +94,13 @@ fun ShieldNavHost(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
+                    onOpenScanner = { navController.navigate(ScanRoute) },
+                )
+            }
+            composable<ScanRoute> {
+                ScanScreen(
+                    onBack = { navController.popBackStack() },
+                    onManageSignatures = { navController.navigate(ServiceRoute(ExternalService.MALWAREBAZAAR.id)) },
                 )
             }
             composable<MessageShieldRoute> {

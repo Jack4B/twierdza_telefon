@@ -28,6 +28,9 @@ enum class FeedFormat {
 
     /** Lista numerów PhoneBlock — parsowana przez [PhoneBlockParser], nie daje wpisów domen. */
     PHONEBLOCK_JSON,
+
+    /** Skróty plików MalwareBazaar — parsowane przez [HashFeedParser], nie dają wpisów domen. */
+    MALWAREBAZAAR_JSON,
 }
 
 object FeedParser {
@@ -43,7 +46,7 @@ object FeedParser {
             .distinct()
             .toList()
 
-        FeedFormat.PHONEBLOCK_JSON -> emptyList()
+        FeedFormat.PHONEBLOCK_JSON, FeedFormat.MALWAREBAZAAR_JSON -> emptyList()
 
         FeedFormat.THREATFOX_JSON -> objects(text, "data")
             .mapNotNull(::threatFoxEntry)

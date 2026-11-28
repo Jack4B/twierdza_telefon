@@ -55,7 +55,7 @@ class FeedRepositoryTest {
 
     private var now = 5_000L
 
-    private fun newRepo() = FeedRepository(db.feeds(), db.numberReputation(), { now }) { url ->
+    private fun newRepo() = FeedRepository(db.feeds(), db.numberReputation(), db.malwareHashes(), { now }) { url ->
         requested += url
         response()
     }
@@ -195,12 +195,12 @@ class FeedRepositoryTest {
     }
 
     @Test
-    fun `migracja 1 do 5 zachowuje dane`() {
+    fun `migracja 1 do 6 zachowuje dane`() {
         migrations.createDatabase(TEST_DB, 1).apply {
             execSQL("INSERT INTO call_rules (list, kind, value, createdAt) VALUES ('BLOCK', 'PREFIX', '+48801', 1)")
             close()
         }
-        val db3 = migrations.runMigrationsAndValidate(TEST_DB, 5, true)
+        val db3 = migrations.runMigrationsAndValidate(TEST_DB, 6, true)
         db3.query("SELECT value FROM call_rules").use {
             it.moveToFirst()
             assertEquals("+48801", it.getString(0))

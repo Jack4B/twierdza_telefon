@@ -181,6 +181,35 @@ data class NumberReputationEntity(
     val rating: String?,
 )
 
+/** Skrót SHA-256 złośliwego pliku (MalwareBazaar, ThreatFox) — jak sygnatury .hsb w Hypatii. */
+@Entity(tableName = "malware_hashes")
+data class MalwareHashEntity(
+    @PrimaryKey val sha256: String,
+    val source: String,
+    val family: String?,
+)
+
+@Dao
+interface MalwareHashDao {
+    @Query("SELECT * FROM malware_hashes WHERE sha256 = :sha256 LIMIT 1")
+    suspend fun find(sha256: String): MalwareHashEntity?
+
+    @Query("SELECT COUNT(*) FROM malware_hashes")
+    fun observeCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<MalwareHashEntity>)
+
+    @Query("DELETE FROM malware_hashes WHERE source = :source")
+    suspend fun deleteSource(source: String)
+
+    @Transaction
+    suspend fun replace(source: String, entries: List<MalwareHashEntity>) {
+        deleteSource(source)
+        entries.chunked(FeedDao.INSERT_CHUNK).forEach { upsertAll(it) }
+    }
+}
+
 @Dao
 interface NumberReputationDao {
     /** Blokujące — wołane z usługi filtrowania (poza wątkiem głównym). */
@@ -307,14 +336,16 @@ interface CheckedLinkDao {
         FeedStatusEntity::class,
         CheckedLinkEntity::class,
         NumberReputationEntity::class,
+        MalwareHashEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class ShieldDatabase : RoomDatabase() {
@@ -325,6 +356,7 @@ abstract class ShieldDatabase : RoomDatabase() {
     abstract fun feeds(): FeedDao
     abstract fun checkedLinks(): CheckedLinkDao
     abstract fun numberReputation(): NumberReputationDao
+    abstract fun malwareHashes(): MalwareHashDao
 
     companion object {
         fun create(context: Context): ShieldDatabase =

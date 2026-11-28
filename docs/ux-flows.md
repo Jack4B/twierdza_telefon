@@ -75,3 +75,14 @@ Reguły → ⋮ → **Eksportuj do pliku CSV** (systemowy wybór miejsca, np. Dy
 - Natychmiastowy feedback: wynik offline < 100 ms, zapytania sieciowe z widocznym postępem i możliwością anulowania.
 - Każde zablokowanie można cofnąć jednym tapem.
 - Żadnych zapytań sieciowych bez akcji użytkownika i bez włączonej zgody dla danego serwisu.
+
+## F11. Skaner aplikacji i plików ✅ (jak Hypatia, offline)
+
+Pulpit → moduł **Skaner** (lub Ustawienia → Skaner) → jeśli brak bazy: „Pobierz bazę sygnatur” → MalwareBazaar (klucz abuse.ch, ten sam co URLhaus) → Pobierz teraz.
+Potem **Skanuj aplikacje** (postęp na żywo, Anuluj) albo **Skanuj folder…** (np. Pobrane — systemowy wybór folderu, bez uprawnień do pamięci).
+Wynik: „Nic nie znaleziono — sprawdzono 143 aplikacje w 11 s” albo lista zagrożeń z rodziną (np. SpyNote) i akcjami **Odinstaluj** / **Usuń plik** / **VirusTotal** (wysyła tylko skrót).
+
+## F12. PhoneBlock ✅
+
+Ustawienia → Serwisy zewnętrzne → Numery telefonów → PhoneBlock → kreator (konto → ustawienia konta → klucz API) → Testuj klucz → **Pobierz teraz**.
+Od teraz Call Shield blokuje numery z ≥ 4 głosami społeczności — sprawdzanie na telefonie, numer dzwoniącego nigdy nie jest wysyłany. „Odśwież” pobiera tylko zmiany.

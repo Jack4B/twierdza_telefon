@@ -460,6 +460,44 @@ class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    fun scanner_results() = capture("27_scanner_results") {
+        val evil = io.github.jack4b.shield.data.scan.Detection(
+            io.github.jack4b.shield.data.scan.ScanTarget.App("Poczta Polska Śledzenie", "com.pp.tracking.update", listOf("/x")),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "MALWAREBAZAAR",
+            "SpyNote",
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.scan.ScanContent(
+                state = io.github.jack4b.shield.feature.scan.ScanUiState(
+                    signatures = 1342,
+                    progress = io.github.jack4b.shield.data.scan.ScanProgress.Done(143, 0, listOf(evil), 11_400),
+                    scanKind = "aplikacji",
+                    virusTotalReady = true,
+                ),
+                actions = io.github.jack4b.shield.feature.scan.ScanActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun scanner_setup() = capture("28_scanner_setup") {
+        ShieldTheme(ThemeMode.LIGHT) {
+            io.github.jack4b.shield.feature.scan.ScanContent(
+                state = io.github.jack4b.shield.feature.scan.ScanUiState(
+                    signatures = 1342,
+                    progress = io.github.jack4b.shield.data.scan.ScanProgress.Running(57, 143, "WhatsApp"),
+                    scanKind = "aplikacji",
+                ),
+                actions = io.github.jack4b.shield.feature.scan.ScanActions(),
+                onBack = {},
+            )
+        }
+    }
+
     @Composable
     private fun LargeFont(content: @Composable () -> Unit) {
         val density = LocalDensity.current
