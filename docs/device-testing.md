@@ -1,0 +1,84 @@
+# Test na telefonie — Tarcza 0.4.0-preview
+
+Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
+`io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
+
+> ⚠️ Kolejny build z innej sesji może mieć inny klucz testowy → aktualizacja wymaga odinstalowania
+> (Historia i reguły zostaną usunięte — wcześniej zrób eksport reguł: Reguły → ⋮ → Eksportuj).
+
+## 1. Instalacja (Realme UI / Android 16)
+
+1. Pobierz `tarcza-0.4.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
+3. Play Protect może ostrzec („aplikacja nieznana”) → **Więcej szczegółów → Zainstaluj mimo to**.
+   Możesz też wybrać „Skanuj aplikację” — Tarcza nie ma reklam ani śledzenia.
+
+## 2. Odblokuj „ustawienia z ograniczeniami” (zrób to od razu)
+
+Android 13+ blokuje dostęp do powiadomień dla aplikacji zainstalowanych z pliku. Bez tego
+**Message Shield nie da się włączyć** (przełącznik będzie wyszarzony).
+
+1. Ustawienia → Aplikacje → **Tarcza** (lub przytrzymaj ikonę → Informacje o aplikacji).
+2. **⋮** (prawy górny róg) → **Zezwól na ustawienia z ograniczeniami** → potwierdź PIN-em/odciskiem.
+   > Opcja pojawia się dopiero po pierwszej próbie włączenia dostępu do powiadomień — jeśli jej nie ma,
+   > najpierw kliknij w Tarczy „Zezwól na dostęp do powiadomień”, wróć i spróbuj ponownie.
+
+## 3. Uprawnienia — co, po co i kiedy
+
+| Uprawnienie | Po co | Gdzie / kiedy | Wymagane? |
+|---|---|---|---|
+| **Aplikacja do filtrowania połączeń** (rola) | Call Shield — decyzja przed dzwonkiem | Pulpit → Połączenia → **Włącz** (okno systemu). Ręcznie: Ustawienia → Aplikacje → Aplikacje domyślne → *Identyfikacja rozmówcy i spam* | Dla Call Shield |
+| **Powiadomienia** | Info o zatrzymanym połączeniu (z „Odblokuj”), ostrzeżenia o SMS | Zaraz po włączeniu filtrowania połączeń | Zalecane |
+| **Dostęp do powiadomień** | Message Shield — czytanie SMS/komunikatorów (tylko na telefonie) | Pulpit → Wiadomości → **Włącz** → przełącznik przy Tarczy | Dla Message Shield |
+| **Kontakty** | Wyjątek „kontakty zawsze przechodzą” | Dopiero przy włączeniu tego wyjątku (Połączenia → Kontakty) | Opcjonalne |
+| **Internet** | Tylko VirusTotal / pobieranie OpenPhish, URLhaus — po Twoim kliknięciu | Nie wymaga zgody | — |
+
+Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamięć.
+
+## 4. Realme: żeby nic nie było usypiane
+
+- Ustawienia → Aplikacje → Tarcza → **Użycie baterii** → *Zezwól na działanie w tle* (i, jeśli jest, *Zezwól na autostart*).
+- Skrót: Tarcza → Wiadomości → **Działanie w tle**.
+- Call Shield działa nawet bez tego (system sam budzi usługę przy połączeniu), Message Shield — może się zatrzymywać.
+
+## 5. Lista kontrolna testu
+
+### Link Shield (bez żadnych uprawnień)
+- [ ] Pulpit → wklej `http://inpost-doplata.top/paczka.apk` → **Niebezpieczny link** z powodami.
+- [ ] W dowolnej aplikacji zaznacz tekst z linkiem → menu → **Sprawdź w Tarczy** → arkusz nad aplikacją.
+- [ ] Udostępnij link z przeglądarki/SMS → **Tarcza** → arkusz; „Otwórz bez trackerów” otwiera przeglądarkę (nie Tarczę).
+- [ ] Ustawienia → Serwisy zewnętrzne → **OpenPhish → Pobierz teraz** → „Pobrano ~280 adresów”.
+- [ ] URLhaus: wpisz swój Auth-Key → Pobierz teraz → ~750 adresów.
+- [ ] Sprawdź link z listy OpenPhish (np. pierwszy z https://openphish.com) → „Na liście niebezpiecznych stron (OpenPhish)”.
+- [ ] (Opcjonalnie) klucz VirusTotal → przycisk **VirusTotal** przy linku.
+
+### Call Shield
+- [ ] Pulpit → Połączenia → **Włącz** → wybierz Tarczę → wróć: karta „Aktywny”.
+- [ ] Reguły → **Dodaj regułę** → Numer → wpisz drugi telefon (np. bliskiej osoby) → Blokuj.
+- [ ] Zadzwoń z niego → połączenie odrzucone, **powiadomienie** „Odrzucone: +48 …” z przyciskiem **Odblokuj**.
+- [ ] Kliknij **Odblokuj** w powiadomieniu → Toast „dodany do zaufanych” → kolejne połączenie przechodzi.
+- [ ] Połączenia → **Wycisz** zamiast Odrzuć → telefon nie dzwoni, ale można odebrać.
+- [ ] Zadzwoń 2× w ciągu 5 min z numeru zatrzymanego tylko heurystyką → drugie przechodzi.
+- [ ] Historia → wpis z „Odblokuj” / ⋮ „Blokuj na stałe” / Cofnij.
+
+### Message Shield
+- [ ] Odblokuj ustawienia z ograniczeniami (pkt 2) → Wiadomości → **Włącz** → przełącznik Tarczy.
+- [ ] Wiadomości → **Wypróbuj** → wklej SMS o dopłacie do paczki → Niebezpieczna wiadomość.
+- [ ] Poproś kogoś o SMS: *„Twoja paczka czeka, dopłać 1,99 zł: http://inpost-doplata.top/x”*
+      → ostrzeżenie Tarczy z **Sprawdź link** i **To nie oszustwo**.
+- [ ] Ten sam test przez Signal / WhatsApp / Messenger.
+- [ ] Zwykły SMS („Hej, będę o 18”) → **brak** ostrzeżenia.
+- [ ] Historia → filtr Wiadomości → wpis z fragmentem treści.
+
+> Android 15+ ukrywa przed aplikacjami treść powiadomień z **kodami jednorazowymi** (np. SMS z kodem z banku).
+> Tarcza takich wiadomości nie zobaczy — to celowe zabezpieczenie systemu, nie błąd.
+
+### Ogólne
+- [ ] Ustawienia → Wygląd → Jasny / Systemowy / Kolory z tapety.
+- [ ] Reguły → ⋮ → Eksportuj do CSV → Importuj ten plik → „Dodano 0, już było N”.
+- [ ] Obróć telefon / zmień rozmiar czcionki (Ustawienia → Wyświetlacz) — czy coś się nie mieści?
+
+## 6. Jak zgłosić problem
+
+Napisz, **który punkt** nie działa, co się stało i (jeśli się da) zrzut ekranu.
+Przy awarii (aplikacja się zamyka): Ustawienia → Aplikacje → Tarcza → godzina awarii — wystarczy opis kroków.

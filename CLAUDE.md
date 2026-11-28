@@ -100,7 +100,8 @@
 
 - Pakiet / applicationId: `io.github.jack4b.shield` (debug: `.debug`). minSdk 29, target/compile 36.
 - Toolchain: AGP 8.13.2, Gradle 8.14.3, Kotlin 2.2.21, Compose BOM 2025.12.01 (stabilne, sprawdzone; aktualizacja do AGP 9 / Kotlin 2.4 — osobny krok).
-- Komendy: `./gradlew :core:engine:test`, `:app:testDebugUnitTest`, `:app:recordRoborazziDebug` (zrzuty → kopiować do `docs/screenshots/`), `:app:assembleRelease` (~3,5 MB po R8).
+- Komendy: `./gradlew :core:engine:test`, `:app:testDebugUnitTest`, `:app:recordRoborazziDebug` (zrzuty → kopiować do `docs/screenshots/`), `:app:assembleRelease` (~4 MB po R8), `:app:assemblePreview` (APK do testów na telefonie: R8 + podpis debug, pakiet `.preview`).
+- Test na urządzeniu: `docs/device-testing.md` (instalacja, ustawienia z ograniczeniami, uprawnienia, Realme/bateria, lista kontrolna).
 
 ## Decyzje
 
@@ -149,6 +150,8 @@
 - Call Shield: brak integracji PhoneBlock (`NumberReputation.NONE`).
 - `PhoneNumbers.format` grupuje cyfry w przybliżeniu (dokładnie tylko dla PL).
 - Message Shield do sprawdzenia na telefonie: wyodrębnianie treści z powiadomień różnych aplikacji (MessagingStyle vs zwykłe), deduplikacja, Android 13+ „ustawienia z ograniczeniami” dla instalacji spoza sklepu.
+- Android 15+ ukrywa treść powiadomień z kodami jednorazowymi przed NotificationListenerami bez uprawnienia systemowego — Tarcza takich SMS-ów nie widzi (świadome ograniczenie systemu).
+- APK preview podpisany kluczem debug kontenera — kolejna sesja = inny klucz → aktualizacja wymaga odinstalowania. Docelowo: stały klucz testowy jako sekret środowiska albo podpis release.
 - Heurystyki wiadomości są tylko po polsku; brak lokalnego AI (TFLite) z koncepcji v1.5.
 - Nazwy aplikacji (`MessageApps.label`) mogą być niedostępne przez widoczność pakietów (Android 11+) — wtedy wyświetlany jest tylko nadawca.
 

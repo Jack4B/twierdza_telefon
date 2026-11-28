@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.FilterAlt
@@ -170,6 +171,21 @@ fun MessageShieldContent(
                         onCheckedChange = actions.onStoreText,
                         icon = if (state.storeText) Icons.Rounded.Notes else Icons.Rounded.SpeakerNotesOff,
                     )
+                }
+            }
+
+            if (accessGranted) {
+                item { SectionHeader("Niezawodność") }
+                item {
+                    GroupCard {
+                        ListRow(
+                            title = "Działanie w tle",
+                            subtitle = "Realme, Oppo, OnePlus i Xiaomi potrafią usypiać aplikacje. Jeśli ostrzeżenia nie przychodzą: " +
+                                "Informacje o aplikacji → Użycie baterii → zezwól na działanie w tle.",
+                            leading = { IconBubble(Icons.Rounded.BatteryChargingFull, size = 40) },
+                            modifier = Modifier.clickable(onClick = actions.onOpenAppInfo),
+                        )
+                    }
                 }
             }
 

@@ -32,6 +32,15 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        // Do testów na telefonie: kod jak w release (R8, ~4 MB), podpis kluczem debug.
+        // Osobny applicationId — można mieć obok wersji z F-Droid. NIE do dystrybucji.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     compileOptions {
