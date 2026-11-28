@@ -122,3 +122,11 @@ Szacunek: E1–E3 to główna praca. Moduł działa sensownie po E3, a dopracowa
 - [x] E4 ekran „Bloker reklam” (stan, licznik, wstrzymaj 5 min / 1 h, listy, bazy bezpieczeństwa, pomijane aplikacje z wyszukiwarką, własne domeny blokuj/zezwól, dziennik 300 zapytań z aplikacją i „Zezwól/Blokuj” jednym tapnięciem, serwer DNS, NXDOMAIN, Always-on), ostrzeżenie o Prywatnym DNS z nazwą serwera.
 - [x] E5 (część) kafelek w Szybkich ustawieniach, kafelek w Centrum kontroli, wpis w Ustawieniach → Ochrona.
 - [ ] Dalej: Test działania (VPN aktywny, Prywatny DNS, domena testowa), statystyki dzienne (top domen/aplikacji), DoH/DoT do serwera DNS, blokada znanych DoH przeglądarek, test na telefonie (Realme GT7T / Android 16), bateria po 24 h.
+
+## Następna runda (prośba użytkownika, 28.11.2026 wieczorem — start po resecie o 21:10)
+
+1. **Stałe powiadomienie z informacją o działaniu**: „Tarcza blokuje reklamy · zablokowano N dziś”, licznik odświeżany (co ~10 s, bez dźwięku), stan wstrzymania z godziną, akcje Wstrzymaj / Wyłącz / Dziennik. Kanał o ważności LOW (MIN chowa ikonę), prośba o zgodę na powiadomienia przy włączaniu.
+2. **Tymczasowe odblokowanie aplikacji**: 15 min / 1 h / do odwołania — z dziennika („Odblokuj tę aplikację”) i z listy aplikacji; automatyczny powrót (ponowne zestawienie tunelu po czasie); widoczne odliczanie.
+3. **Efektowny dziennik VPN** (osobny ekran): wykres zapytań/blokad na godzinę, filtry Wszystkie / Zablokowane / Dozwolone, wyszukiwarka, grupowanie po aplikacji, top domen i aplikacji, kolorowe pigułki, akcje Zezwól / Blokuj / Odblokuj aplikację, aktualizacja na żywo.
+4. **Więcej ustawień**: blokada znanych DoH przeglądarek (dns.google, cloudflare-dns.com…), IPv6 wł./wył., autostart po restarcie, automatyczne odświeżanie list (co 7 dni, tylko Wi-Fi), treść powiadomienia, czas pamięci podręcznej.
+5. **Test działania** dla blokera: VPN aktywny, Prywatny DNS, domena testowa zablokowana.
