@@ -125,7 +125,8 @@ fun NetworkAppContent(
     val settings = state.settings
     val mode = modeOf(settings, packageName)
     val until = settings.tempExcluded[packageName]?.takeIf { it > System.currentTimeMillis() }
-    val label = app?.label ?: appWeek?.label ?: packageName
+    val real = isRealPackage(packageName)
+    val label = if (packageName == "?") "Nieustalona aplikacja" else app?.label ?: appWeek?.label ?: packageName
     val recent: List<QueryLogEntry> = state.log.filter { it.packageName == packageName }.take(30)
     Scaffold(
         topBar = {
@@ -150,7 +151,17 @@ fun NetworkAppContent(
                                 MetaRow(packageName)
                             }
                         }
-                        Text(
+                        if (!real) {
+                            Text(
+                                if (packageName == "?") {
+                                    "Android nie podał, która aplikacja wysłała te zapytania. Od wersji 0.19 Tarcza ustala to przed odpowiedzią, " +
+                                        "więc takich wpisów będzie mało — zostają głównie dane z poprzednich dni i zapytania wysłane z pominięciem systemowego DNS."
+                                } else {
+                                    "Usługa systemowa bez własnej aplikacji (np. DNS, stos sieciowy). Nie da się jej odciąć internetu — można zezwolić domenom poniżej."
+                                },
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else Text(
                             when (mode) {
                                 AppMode.FILTERED -> "Filtrowana — reklamy i trackery są blokowane, reszta działa normalnie."
                                 AppMode.BYPASS -> "Bez filtra — aplikacja omija Tarczę (nic nie jest blokowane ani liczone)."
@@ -167,8 +178,8 @@ fun NetworkAppContent(
                     }
                 }
             }
-            item { SectionHeader("Zapora") }
-            item {
+            if (real) item { SectionHeader("Zapora") }
+            if (real) item {
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

@@ -223,14 +223,23 @@ class ShieldVpnService : VpnService() {
             write(output, packet.reply(query.blockedResponse(nxdomain = true)))
             return
         }
-        // Aplikacja bez internetu: każde jej zapytanie → „domena nie istnieje” (także przy wstrzymaniu).
+        // Właściciel zapytania — ustalany OD RAZU, zanim odpowiemy: po odpowiedzi systemowy resolver
+        // zamyka gniazdo i Android nie zna już aplikacji (wcześniej dlatego było dużo „Nieznanej aplikacji”).
         val blockedApps = s.effectiveBlockedApps()
-        val appOwner = if (blockedApps.isNotEmpty()) ownerApp(packet) else null
-        if (appOwner != null && appOwner.first in blockedApps) {
+        val quiet = if (s.isPaused()) emptyList() else quietRules
+        val needOwner = blockedApps.isNotEmpty() || quiet.isNotEmpty() || s.logEnabled || s.statsEnabled
+        val owner = if (needOwner) ownerApp(packet) else null
+        // Aplikacja bez internetu (na stałe albo w cichych godzinach): każde zapytanie → „domena nie istnieje”.
+        val cutReason = when {
+            owner == null -> null
+            owner.pkg in blockedApps -> "Aplikacja bez internetu"
+            else -> quiet.firstOrNull { it.cuts(owner.pkg, owner.system) }?.let { "Ciche godziny: ${it.name}" }
+        }
+        if (owner != null && cutReason != null) {
             runtime.count(true)
             runtime.blocked.incrementAndGet()
-            if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, "Aplikacja bez internetu", appOwner.second, appOwner.first))
-            if (s.statsEnabled) runtime.appStats.record(appOwner.first, appOwner.second, query.name)
+            if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, cutReason, owner.label, owner.pkg))
+            if (s.statsEnabled) runtime.appStats.record(owner.pkg, owner.label, query.name)
             runtime.domainCounter.record(query.name)
             write(output, packet.reply(query.blockedResponse(nxdomain = true)))
             return
@@ -249,9 +258,8 @@ class ShieldVpnService : VpnService() {
         val wantStats = blocked && s.statsEnabled
         if (s.logEnabled || wantStats) {
             pool.execute {
-                val owner = appOwner ?: ownerApp(packet)
-                if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), owner?.second, owner?.first))
-                if (wantStats) runtime.appStats.record(owner?.first ?: "?", owner?.second ?: "Nieznana aplikacja", decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
+                if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), owner?.label, owner?.pkg))
+                if (wantStats) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: UNKNOWN_LABEL, decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
             }
         }
         if (blocked) {
@@ -266,12 +274,16 @@ class ShieldVpnService : VpnService() {
         }
     }
 
+    /** Aktywne ciche godziny (reguły harmonogramu odcinające aplikacjom internet). */
+    @Volatile private var quietRules: List<io.github.jack4b.shield.data.adblock.ScheduleRule> = emptyList()
+
     /** Aktywne reguły harmonogramu z gotowymi zbiorami domen (odświeżane co 15 s). */
     @Volatile private var activeRules: List<Pair<String, List<io.github.jack4b.shield.engine.dns.DomainSet>>> = emptyList()
 
     private fun refreshSchedules() {
         val sets = container.adblockRepository.categorySets
         val active = settings.schedules.filter { it.isActive() }
+        quietRules = active.filter { it.cutsInternet }
         activeRules = active.map { rule ->
             rule.name to (rule.categories.mapNotNull { sets[it] } + io.github.jack4b.shield.engine.dns.DomainSet.Builder().addAll(rule.domains).build())
         }
@@ -363,10 +375,12 @@ class ShieldVpnService : VpnService() {
         runCatching { output.write(bytes) }
     }
 
-    private val labelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private data class Owner(val pkg: String, val label: String, val system: Boolean)
 
-    /** Aplikacja, która zapytała: (pakiet, nazwa) — do blokady aplikacji, dziennika i raportu. */
-    private fun ownerApp(packet: IpUdpPacket): Pair<String, String>? = runCatching {
+    private val ownerCache = java.util.concurrent.ConcurrentHashMap<Int, Owner>()
+
+    /** Aplikacja, która zapytała — do blokady aplikacji, cichych godzin, dziennika i raportu. */
+    private fun ownerApp(packet: IpUdpPacket): Owner? = runCatching {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val cm = getSystemService(ConnectivityManager::class.java)
         val local = InetSocketAddress(InetAddress.getByAddress(packet.source), packet.sourcePort)
@@ -375,9 +389,29 @@ class ShieldVpnService : VpnService() {
         if (uid < 0) return null
         val pkgs = packageManager.getPackagesForUid(uid).orEmpty()
         // Kilka pakietów z jednym UID: preferuj zablokowany, żeby blokada działała.
-        val pkg = pkgs.firstOrNull { it in settings.blockedApps } ?: pkgs.firstOrNull() ?: return null
-        pkg to (labelCache.getOrPut(pkg) { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) })
+        val preferred = pkgs.firstOrNull { it in settings.blockedApps }
+        if (preferred != null) return describe(uid, preferred, pkgs.size)
+        ownerCache.getOrPut(uid) { pkgs.firstOrNull()?.let { describe(uid, it, pkgs.size) } ?: systemOwner(uid) }
     }.getOrNull()
+
+    private fun describe(uid: Int, pkg: String, shared: Int): Owner {
+        val info = runCatching { packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
+        val label = info?.let { packageManager.getApplicationLabel(it).toString() } ?: pkg
+        val system = info != null && info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+        // Wspólny UID (np. system Androida = wiele pakietów) — jeden wpis „System Android”.
+        return if (shared > 1 && uid % 100_000 < android.os.Process.FIRST_APPLICATION_UID) {
+            Owner("uid:${uid % 100_000}", SYSTEM_UIDS[uid % 100_000] ?: "System Android", true)
+        } else {
+            Owner(pkg, label, system || uid % 100_000 < android.os.Process.FIRST_APPLICATION_UID)
+        }
+    }
+
+    /** UID bez pakietu (usługi systemowe: resolver DNS, stos sieciowy, root). */
+    private fun systemOwner(uid: Int): Owner {
+        val app = uid % 100_000
+        val name = SYSTEM_UIDS[app] ?: packageManager.getNameForUid(uid)?.substringBefore(':')?.let { "Usługa systemowa ($it)" } ?: "Usługa systemowa (UID $app)"
+        return Owner("uid:$app", name, true)
+    }
 
     /** DNS sieci pod spodem (nie VPN) + czy działa Prywatny DNS z nazwą serwera (omija filtr). */
     private fun underlyingNetworkInfo(): Pair<List<InetAddress>, Boolean> {
@@ -526,6 +560,13 @@ class ShieldVpnService : VpnService() {
     }
 
     companion object {
+        const val UNKNOWN_OWNER = "?"
+        const val UNKNOWN_LABEL = "Nieustalona aplikacja"
+        private val SYSTEM_UIDS = mapOf(
+            0 to "System (root)", 1000 to "System Android", 1001 to "Telefon i sieć komórkowa", 1051 to "Systemowy DNS",
+            1052 to "Stos sieciowy", 1073 to "Stos sieciowy", 1013 to "Multimedia", 1041 to "Audio", 1002 to "Bluetooth",
+        )
+
         private const val TAG = "ShieldVpn"
         const val V4_CLIENT = "10.111.222.2"
         const val V4_DNS = "10.111.222.1"

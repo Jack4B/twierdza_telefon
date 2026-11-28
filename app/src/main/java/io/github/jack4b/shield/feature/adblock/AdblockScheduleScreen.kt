@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -69,7 +72,12 @@ fun ScheduleRule.describe(): String {
         0b1100000 -> "weekend"
         else -> DAY_LABELS.filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(", ").lowercase()
     }
-    val what = (categories.map { it.label } + domains).joinToString()
+    val internet = when {
+        allApps -> "bez internetu: wszystkie aplikacje"
+        apps.isNotEmpty() -> "bez internetu: ${apps.size} " + if (apps.size == 1) "aplikacja" else if (apps.size % 10 in 2..4 && apps.size % 100 !in 12..14) "aplikacje" else "aplikacji"
+        else -> null
+    }
+    val what = (categories.map { it.label } + domains + listOfNotNull(internet)).joinToString()
     return "$dayText · ${hm(startMinute)}–${hm(endMinute)} · ${what.ifBlank { "nic nie wybrano" }}"
 }
 
@@ -123,11 +131,26 @@ fun AdblockScheduleContent(
         ) {
             item {
                 Text(
-                    "Blokuj wybrane kategorie lub strony o określonych porach — np. media społecznościowe w czasie pracy albo nauki. Działa, gdy bloker reklam jest włączony.",
+                    "Blokuj wybrane kategorie, strony albo cały internet aplikacji o określonych porach — np. media społecznościowe w pracy, ciche godziny w nocy. Działa, gdy bloker reklam jest włączony.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs),
                 )
+            }
+            if (settings.schedules.none { it.cutsInternet }) {
+                item {
+                    GroupCard {
+                        GroupItem(Modifier.padding(Spacing.l)) {
+                            Text("Ciche godziny", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "W nocy zainstalowane aplikacje nie łączą się z internetem — bez powiadomień z komunikatorów i mediów społecznościowych. " +
+                                    "Połączenia, SMS-y i aplikacje systemowe działają.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedButton(onClick = { editing = quietPreset() }, modifier = Modifier.fillMaxWidth()) { Text("Ustaw ciche godziny 22:00–7:00") }
+                        }
+                    }
+                }
             }
             if (settings.schedules.isEmpty()) {
                 item {
@@ -175,12 +198,19 @@ private fun Int.dp() = androidx.compose.ui.unit.Dp(this.toFloat())
 private fun newRule(name: String, cats: Set<ContentCategory>, days: Int, start: Int, end: Int) =
     ScheduleRule(UUID.randomUUID().toString().take(8), name, cats, emptySet(), days, start, end)
 
+fun quietPreset() = ScheduleRule(UUID.randomUUID().toString().take(8), "Ciche godziny", emptySet(), emptySet(), ScheduleRule.ALL_DAYS, 22 * 60, 7 * 60, allApps = true)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (ScheduleRule) -> Unit) {
     val context = LocalContext.current
     var rule by remember { mutableStateOf(initial) }
     var domains by remember { mutableStateOf(initial.domains.joinToString(", ")) }
+    var choosing by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf(false) }
+    if (picker) {
+        AppPickerDialog(selected = rule.apps, onDismiss = { picker = false }, onDone = { rule = rule.copy(apps = it); picker = false })
+    }
     fun hm(m: Int) = "%d:%02d".format(m / 60, m % 60)
     fun pick(current: Int, set: (Int) -> Unit) {
         TimePickerDialog(context, { _, h, m -> set(h * 60 + m) }, current / 60, current % 60, true).show()
@@ -205,6 +235,24 @@ private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (Sc
                     value = domains, onValueChange = { domains = it },
                     label = { Text("Inne strony, np. youtube.com, netflix.com") },
                 )
+                Text("Odetnij internet aplikacjom", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    FilterChip(selected = !rule.cutsInternet && !choosing, onClick = { choosing = false; rule = rule.copy(allApps = false, apps = emptySet()) }, label = { Text("Nie") })
+                    FilterChip(
+                        selected = !rule.allApps && (rule.apps.isNotEmpty() || choosing),
+                        onClick = { choosing = true; rule = rule.copy(allApps = false); picker = true },
+                        label = { Text(if (rule.apps.isEmpty()) "Wybranym" else "Wybranym (${rule.apps.size})") },
+                    )
+                    FilterChip(selected = rule.allApps, onClick = { choosing = false; rule = rule.copy(allApps = true, apps = emptySet()) }, label = { Text("Wszystkim") })
+                }
+                if (rule.allApps) {
+                    Text(
+                        "Wszystkie zainstalowane aplikacje. Systemowe (połączenia, SMS, aktualizacje) i ustawione „Bez filtra” działają dalej.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (rule.apps.isNotEmpty() || choosing) {
+                    TextButton(onClick = { picker = true }) { Text(if (rule.apps.isEmpty()) "Wybierz aplikacje" else "Zmień aplikacje (${rule.apps.size})") }
+                }
                 Text("Dni", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     DAY_LABELS.forEachIndexed { i, label ->
@@ -224,9 +272,57 @@ private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (Sc
                     val parsed = domains.split(',', ' ', '\n').mapNotNull { AdblockRepository.normalizeDomain(it) }.toSet()
                     onSave(rule.copy(domains = parsed, name = rule.name.ifBlank { "Reguła" }))
                 },
-                enabled = rule.days != 0 && (rule.categories.isNotEmpty() || domains.isNotBlank()),
+                enabled = rule.days != 0 && (rule.categories.isNotEmpty() || domains.isNotBlank() || rule.cutsInternet),
             ) { Text("Zapisz") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
 }
+
+/** Wybór aplikacji (z wyszukiwaniem) — do cichych godzin. */
+@Composable
+fun AppPickerDialog(selected: Set<String>, onDismiss: () -> Unit, onDone: (Set<String>) -> Unit) {
+    val context = LocalContext.current
+    val apps by androidx.compose.runtime.produceState<List<AppEntry>?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadApps(context).filter { !it.system }.sortedBy { it.label.lowercase() } }
+    }
+    var chosen by remember { mutableStateOf(selected) }
+    var query by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Aplikacje bez internetu") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true, label = { Text("Szukaj") }, modifier = Modifier.fillMaxWidth())
+                val list = apps
+                if (list == null) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    // Zaznaczone na górze.
+                    val shown = list.filter { query.isBlank() || it.label.contains(query.trim(), true) }
+                        .sortedBy { if (it.packageName in chosen) 0 else 1 }
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp())) {
+                        items(shown, key = { it.packageName }) { app ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                                modifier = Modifier.fillMaxWidth()
+                                    .toggleable(value = app.packageName in chosen, role = androidx.compose.ui.semantics.Role.Checkbox) { on ->
+                                        chosen = if (on) chosen + app.packageName else chosen - app.packageName
+                                    }
+                                    .padding(vertical = Spacing.xs),
+                            ) {
+                                androidx.compose.material3.Checkbox(checked = app.packageName in chosen, onCheckedChange = null)
+                                app.icon?.let { androidx.compose.foundation.Image(it, null, Modifier.size(28.dp())) }
+                                Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(chosen) }) { Text("Gotowe (${chosen.size})") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
+}
+

@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
@@ -45,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.data.adblock.NetworkInsights
 import io.github.jack4b.shield.feature.adblock.AppMode
+import io.github.jack4b.shield.feature.adblock.describe
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.breakableHost
 import io.github.jack4b.shield.ui.theme.ShieldTheme
@@ -190,7 +194,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             val a = installed[pkg]
             val w = weeks[pkg]
             AppLine(
-                pkg, a?.label ?: w?.label ?: pkg, a?.icon, a?.system ?: false,
+                pkg, if (pkg == "?") "Nieustalona aplikacja" else a?.label ?: w?.label ?: pkg, a?.icon, a?.system ?: false,
                 liveToday[pkg]?.blocked ?: w?.today ?: 0, w?.total ?: 0,
             )
         }
@@ -226,6 +230,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
                 }
             }
         }
+        item { QuietHoursCard(settings.schedules, actions.onOpenSchedule) }
         item {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
@@ -249,17 +254,67 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
         } else if (visible.isEmpty()) {
             item { Hint(if (category == AppsCategory.TRACKERS && weeks.isEmpty()) "Brak danych — raport zbiera się, gdy bloker działa." else "Nic nie pasuje.") }
         } else {
+            val quietNow = settings.schedules.filter { it.cutsInternet && it.isActive() }
             paged(visible, shown, onMore = { shown += PAGE }, key = { it.packageName }) { _, l ->
-                AppLineRow(l, modeOf(settings, l.packageName), settings.tempExcluded[l.packageName], max, category == AppsCategory.TRACKERS) {
-                    actions.onOpenApp(l.packageName)
-                }
+                val mode = modeOf(settings, l.packageName)
+                AppLineRow(
+                    l, mode, settings.tempExcluded[l.packageName], max, category == AppsCategory.TRACKERS,
+                    quiet = quietNow.firstOrNull { isRealPackage(l.packageName) && mode != AppMode.BYPASS && it.cuts(l.packageName, l.system) }?.name,
+                    onToggleInternet = if (isRealPackage(l.packageName)) {
+                        { actions.apps.onMode(l.packageName, if (mode == AppMode.BLOCKED) AppMode.FILTERED else AppMode.BLOCKED) }
+                    } else null,
+                ) { actions.onOpenApp(l.packageName) }
             }
         }
     }
 }
 
+/** Prawdziwa aplikacja (nie „nieustalona” ani usługa systemowa bez pakietu). */
+internal fun isRealPackage(pkg: String) = pkg != "?" && !pkg.startsWith("uid:")
+
 @Composable
-private fun AppLineRow(l: AppLine, mode: AppMode, tempUntil: Long?, max: Int, showBar: Boolean, onClick: () -> Unit) {
+internal fun QuietHoursCard(rules: List<io.github.jack4b.shield.data.adblock.ScheduleRule>, onOpen: () -> Unit) {
+    val s = ShieldTheme.status
+    val quiet = rules.filter { it.cutsInternet }
+    val active = quiet.filter { it.isActive() }
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clickable(onClick = onOpen).padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            IconBubble(
+                Icons.Rounded.Bedtime, size = 40,
+                container = if (active.isNotEmpty()) s.suspicious.container else MaterialTheme.colorScheme.secondaryContainer,
+                content = if (active.isNotEmpty()) s.suspicious.onContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Column(Modifier.weight(1f)) {
+                Text("Ciche godziny", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        active.isNotEmpty() -> "Teraz aktywne: " + active.joinToString { it.name }
+                        quiet.isNotEmpty() -> quiet.filter { it.enabled }.joinToString(" · ") { it.describe() }.ifBlank { "Wyłączone" }
+                        else -> "Odetnij aplikacjom internet o wybranych porach, np. w nocy"
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+        }
+    }
+}
+
+@Composable
+private fun AppLineRow(
+    l: AppLine,
+    mode: AppMode,
+    tempUntil: Long?,
+    max: Int,
+    showBar: Boolean,
+    quiet: String? = null,
+    onToggleInternet: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val s = ShieldTheme.status
     val until = tempUntil?.takeIf { it > System.currentTimeMillis() }
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -279,11 +334,23 @@ private fun AppLineRow(l: AppLine, mode: AppMode, tempUntil: Long?, max: Int, sh
                 when {
                     until != null -> Pill("Odblokowana do ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(until))}", s.suspicious)
                     mode == AppMode.BLOCKED -> Pill(mode.label, s.danger)
+                    quiet != null -> Pill("Ciche godziny", s.suspicious)
                     mode == AppMode.BYPASS -> Pill(mode.label, s.suspicious)
                     else -> Unit
                 }
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+            if (onToggleInternet != null) {
+                val off = mode == AppMode.BLOCKED
+                IconButton(onClick = onToggleInternet) {
+                    Icon(
+                        if (off) Icons.Rounded.WifiOff else Icons.Rounded.Wifi,
+                        if (off) "Przywróć internet: ${l.label}" else "Odetnij internet: ${l.label}",
+                        tint = if (off) s.danger.content else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+            }
         }
     }
 }

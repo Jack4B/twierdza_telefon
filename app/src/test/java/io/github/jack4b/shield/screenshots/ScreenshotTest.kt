@@ -767,6 +767,19 @@ open class ScreenshotTest {
             WithBottomBar(TopLevelDestination.NETWORK) {
                 io.github.jack4b.shield.feature.network.NetworkContent(
                     data = base.copy(
+                        state = base.state.copy(
+                            settings = base.state.settings.copy(
+                                schedules = listOf(
+                                    io.github.jack4b.shield.data.adblock.ScheduleRule(
+                                        "q", "Ciche godziny", emptySet(), emptySet(), io.github.jack4b.shield.data.adblock.ScheduleRule.ALL_DAYS,
+                                        0, 24 * 60 - 1, allApps = true,
+                                    ),
+                                ),
+                            ),
+                        ),
+                        week = base.week.dropLast(1) + base.week.last().copy(
+                            apps = base.week.last().apps + ("?" to io.github.jack4b.shield.data.adblock.AppStat("Nieznana aplikacja", 12, mapOf("gemius.pl" to 12))),
+                        ),
                         apps = listOf(
                             io.github.jack4b.shield.feature.adblock.AppEntry("pl.onet", "Onet", false, null),
                             io.github.jack4b.shield.feature.adblock.AppEntry("com.puzzle", "Gra Puzzle", false, null),
@@ -844,6 +857,9 @@ open class ScreenshotTest {
                         io.github.jack4b.shield.data.adblock.ScheduleRule(
                             "a", "Praca", setOf(io.github.jack4b.shield.data.adblock.ContentCategory.SOCIAL), emptySet(),
                             io.github.jack4b.shield.data.adblock.ScheduleRule.WEEKDAYS, 9 * 60, 17 * 60,
+                        ),
+                        io.github.jack4b.shield.data.adblock.ScheduleRule(
+                            "c", "Ciche godziny", emptySet(), emptySet(), io.github.jack4b.shield.data.adblock.ScheduleRule.ALL_DAYS, 22 * 60, 7 * 60, allApps = true,
                         ),
                         io.github.jack4b.shield.data.adblock.ScheduleRule(
                             "b", "Noc", setOf(io.github.jack4b.shield.data.adblock.ContentCategory.SOCIAL, io.github.jack4b.shield.data.adblock.ContentCategory.SHOPPING),

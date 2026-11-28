@@ -331,8 +331,8 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         modifier = Modifier.clickable(onClick = actions.onOpenFamily),
                     )
                     ListRow(
-                        title = "Harmonogram",
-                        subtitle = if (settings.schedules.isEmpty()) "Np. media społecznościowe zablokowane w godzinach pracy" else {
+                        title = "Harmonogram i ciche godziny",
+                        subtitle = if (settings.schedules.isEmpty()) "Ciche godziny w nocy, media społecznościowe zablokowane w pracy" else {
                             val active = settings.schedules.filter { it.isActive() }.map { it.name }
                             "Reguł: ${settings.schedules.size}" + if (active.isNotEmpty()) " · teraz: ${active.joinToString()}" else ""
                         },

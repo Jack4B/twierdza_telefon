@@ -40,7 +40,16 @@ data class ScheduleRule(
     val startMinute: Int,
     val endMinute: Int,
     val enabled: Boolean = true,
+    /** Ciche godziny: aplikacje bez internetu w tym czasie. */
+    val apps: Set<String> = emptySet(),
+    /** Ciche godziny dla wszystkich zainstalowanych aplikacji (systemowe i „Bez filtra” działają dalej). */
+    val allApps: Boolean = false,
 ) {
+    val cutsInternet: Boolean get() = allApps || apps.isNotEmpty()
+
+    /** Czy ta reguła odcina internet aplikacji [pkg] ([system] = aplikacja systemowa). */
+    fun cuts(pkg: String, system: Boolean): Boolean = pkg in apps || (allApps && !system)
+
     fun isActive(now: LocalDateTime = LocalDateTime.now()): Boolean {
         if (!enabled) return false
         val minute = now.hour * 60 + now.minute
@@ -57,6 +66,7 @@ data class ScheduleRule(
     fun encode(): String = listOf(
         id, name.replace('|', ' '), categories.joinToString(",") { it.name }, domains.joinToString(","),
         days.toString(), startMinute.toString(), endMinute.toString(), enabled.toString(),
+        apps.joinToString(","), allApps.toString(),
     ).joinToString("|")
 
     companion object {
@@ -70,6 +80,8 @@ data class ScheduleRule(
                 p[2].split(',').filter { it.isNotBlank() }.mapNotNull { runCatching { ContentCategory.valueOf(it) }.getOrNull() }.toSet(),
                 p[3].split(',').filter { it.isNotBlank() }.toSet(),
                 p[4].toInt(), p[5].toInt(), p[6].toInt(), p[7].toBoolean(),
+                p.getOrNull(8).orEmpty().split(',').filter { it.isNotBlank() }.toSet(),
+                p.getOrNull(9)?.toBoolean() ?: false,
             )
         }.getOrNull()
     }

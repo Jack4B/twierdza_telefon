@@ -136,6 +136,7 @@ fun ShieldNavHost(
                     initialTab = entry.toRoute<NetworkRoute>().tab,
                     onOpenBlocker = { navController.navigate(AdblockRoute) },
                     onOpenApp = { navController.navigate(NetworkAppRoute(it)) },
+                    onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
                 )
             }
             composable<NetworkAppRoute> { entry ->

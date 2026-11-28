@@ -104,6 +104,7 @@ data class NetworkData(
 data class NetworkActions(
     val onOpenBlocker: () -> Unit = {},
     val onOpenApp: (String) -> Unit = {},
+    val onOpenSchedule: () -> Unit = {},
     val onAllowDomain: (String) -> Unit = {},
     val onStats: (Boolean) -> Unit = {},
     val onClearStats: () -> Unit = {},
@@ -116,7 +117,7 @@ data class NetworkActions(
  * Ustawienia samego blokera (listy, DNS, tryb rodzinny) zostają na ekranie Bloker reklam.
  */
 @Composable
-fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (String) -> Unit) {
+fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (String) -> Unit, onOpenSchedule: () -> Unit = {}) {
     val context = LocalContext.current
     val c = context.appContainer
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
@@ -136,6 +137,7 @@ fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (St
         actions = NetworkActions(
             onOpenBlocker = onOpenBlocker,
             onOpenApp = onOpenApp,
+            onOpenSchedule = onOpenSchedule,
             onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
             onStats = { v -> scope.launch { c.adblockRepository.setStatsEnabled(v) } },
             onClearStats = {

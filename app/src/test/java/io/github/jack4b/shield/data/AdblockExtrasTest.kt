@@ -47,6 +47,22 @@ class AdblockExtrasTest {
     }
 
     @Test
+    fun `ciche godziny odcinaja aplikacje`() {
+        val quiet = ScheduleRule("q", "Ciche godziny", emptySet(), emptySet(), ScheduleRule.ALL_DAYS, 22 * 60, 7 * 60, allApps = true)
+        assertTrue(quiet.cutsInternet)
+        assertTrue(quiet.cuts("com.tiktok", system = false))
+        assertFalse(quiet.cuts("com.android.phone", system = true)) // systemowe działają
+        val chosen = quiet.copy(allApps = false, apps = setOf("com.tiktok"))
+        assertTrue(chosen.cuts("com.tiktok", system = false))
+        assertFalse(chosen.cuts("pl.mbank", system = false))
+        assertEquals(quiet, ScheduleRule.decode(quiet.encode()))
+        assertEquals(chosen, ScheduleRule.decode(chosen.encode()))
+        // Stary zapis (sprzed 0.19, 8 pól) dalej się wczytuje.
+        val old = ScheduleRule.decode("a|Praca|SOCIAL||31|540|1020|true")!!
+        assertFalse(old.cutsInternet)
+    }
+
+    @Test
     fun `pin tylko jako skrot`() {
         val stored = Pin.hash("1234")
         assertFalse("1234" in stored)
