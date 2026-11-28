@@ -2,44 +2,53 @@ package io.github.jack4b.shield.feature.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GppMaybe
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.TipsAndUpdates
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,24 +56,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.feature.calls.rememberCallShieldAccess
 import io.github.jack4b.shield.feature.messages.rememberMessageAccess
+import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.IconBubble
+import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
-import io.github.jack4b.shield.ui.components.StatusBadge
-import io.github.jack4b.shield.ui.components.StatusVisual
-import io.github.jack4b.shield.ui.components.TopLevelScaffold
 import io.github.jack4b.shield.ui.components.rememberClipboard
-import io.github.jack4b.shield.ui.theme.MonoStyle
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
@@ -113,10 +124,10 @@ fun HomeContent(
     onOpenHistory: () -> Unit = {},
     onOpenService: (ExternalService) -> Unit = {},
 ) {
-    TopLevelScaffold(title = "Tarcza") { padding ->
+    Scaffold(contentWindowInsets = WindowInsets(0), topBar = { HomeTopBar() }) { padding ->
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
-            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
+            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.l),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item { StatusHero(state, onEnable = { onLinkShieldToggle(true) }, onOpenHistory = onOpenHistory) }
@@ -124,157 +135,210 @@ fun HomeContent(
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
-            item { SectionHeader("Moduły ochrony") }
             item {
-                ModuleCard(
-                    icon = Icons.Rounded.Link,
-                    title = "Linki",
-                    description = "Sprawdzanie przez „Otwórz za pomocą”, „Udostępnij” i zaznaczenie tekstu." +
-                        if (state.feedEntries > 0) " Baza phishingu: ${state.feedEntries} adresów." else "",
-                    status = state.linkShield,
-                    onToggle = onLinkShieldToggle,
-                )
-            }
-            item {
-                ModuleCard(
-                    icon = Icons.Rounded.Call,
-                    title = "Połączenia",
-                    description = if (state.callShield == ModuleStatus.NEEDS_SETUP) {
-                        "Blokowanie spamu przed pierwszym dzwonkiem. Wymaga jednej zgody systemu."
-                    } else {
-                        "Reguły, wyjątki dla kontaktów i powtórnych połączeń."
-                    },
-                    status = state.callShield,
-                    onToggle = onCallShieldToggle,
-                    onSetup = onSetupCallShield,
-                    onClick = onOpenCallShield,
-                )
-            }
-            item {
-                ModuleCard(
-                    icon = Icons.Rounded.Sms,
-                    title = "Wiadomości",
-                    description = if (state.messageShield == ModuleStatus.NEEDS_SETUP) {
-                        "Ostrzeżenia o oszustwach w SMS-ach i komunikatorach. Wymaga dostępu do powiadomień."
-                    } else {
-                        "Analiza SMS-ów i komunikatorów na telefonie: linki, prośby o BLIK, dopłaty."
-                    },
-                    status = state.messageShield,
-                    onToggle = onMessageShieldToggle,
-                    onSetup = onSetupMessageShield,
-                    onClick = onOpenMessageShield,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    SectionHeader("Moduły ochrony", Modifier.padding(start = 0.dp))
+                    GroupCard {
+                        ModuleRow(
+                            icon = Icons.Rounded.Link,
+                            title = "Linki",
+                            description = if (state.feedEntries > 0) {
+                                "Offline + bazy phishingu: ${formatCount(state.feedEntries)} wpisów"
+                            } else {
+                                "Udostępnij, Otwórz za pomocą, zaznacz tekst"
+                            },
+                            status = state.linkShield,
+                            onToggle = onLinkShieldToggle,
+                        )
+                        ModuleRow(
+                            icon = Icons.Rounded.Call,
+                            title = "Połączenia",
+                            description = if (state.callShield == ModuleStatus.NEEDS_SETUP) "Wymaga jednej zgody systemu" else "Reguły, kontakty, powtórne połączenia",
+                            status = state.callShield,
+                            onToggle = onCallShieldToggle,
+                            onSetup = onSetupCallShield,
+                            onClick = onOpenCallShield,
+                        )
+                        ModuleRow(
+                            icon = Icons.Rounded.Sms,
+                            title = "Wiadomości",
+                            description = if (state.messageShield == ModuleStatus.NEEDS_SETUP) "Wymaga dostępu do powiadomień" else "SMS i komunikatory: linki, BLIK, dopłaty",
+                            status = state.messageShield,
+                            onToggle = onMessageShieldToggle,
+                            onSetup = onSetupMessageShield,
+                            onClick = onOpenMessageShield,
+                        )
+                    }
+                }
             }
             item { HowToTip() }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeTopBar() {
+    TopAppBar(
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(36.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                    }
+                }
+                Text("Tarcza", style = MaterialTheme.typography.headlineSmall)
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+    )
+}
+
+/**
+ * Stan ochrony. Kolor statusu tylko w ikonie i pigułkach modułów — tło karty jest neutralne,
+ * dzięki czemu nic nie gryzie się z kolorami marki ani z kolorami z tapety.
+ */
 @Composable
 private fun StatusHero(state: HomeUiState, onEnable: () -> Unit, onOpenHistory: () -> Unit) {
     val active = state.activeCount > 0
-    val color = if (active) ShieldTheme.status.safe else ShieldTheme.status.suspicious
+    val full = state.activeCount == state.availableCount && state.availableCount > 0
+    val s = ShieldTheme.status
+    val color = when {
+        full -> s.safe
+        active -> s.suspicious
+        else -> s.danger
+    }
     Card(
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = color.container, contentColor = color.content),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xl),
-            modifier = Modifier.padding(Spacing.xxl),
-        ) {
-            Icon(if (active) Icons.Rounded.Shield else Icons.Rounded.GppMaybe, null, Modifier.size(56.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(
-                    if (active) "Ochrona aktywna" else "Ochrona wyłączona",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    "Aktywne moduły: ${state.activeCount} z ${state.availableCount} dostępnych · działa offline",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                val today = listOfNotNull(
-                    state.blockedToday.takeIf { it > 0 }?.let { "$it ${callsWord(it)}" },
-                    state.flaggedToday.takeIf { it > 0 }?.let { "$it ${messagesWord(it)}" },
-                )
-                if (today.isNotEmpty()) {
-                    // Zwykły klikalny tekst (nie TextButton) — przy dużej czcionce zawija się bez ucinania.
+        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                Surface(shape = CircleShape, color = color.container, contentColor = color.onContainer, modifier = Modifier.size(64.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(if (full) Icons.Rounded.VerifiedUser else Icons.Rounded.GppMaybe, null, Modifier.size(34.dp))
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Dziś zatrzymano: ${today.joinToString(", ")} →",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = color.content,
-                        modifier = Modifier
-                            .padding(top = Spacing.xs)
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable(onClick = onOpenHistory)
-                            .padding(vertical = Spacing.xs),
+                        when {
+                            full -> "Jesteś chroniony"
+                            active -> "Ochrona częściowa"
+                            else -> "Ochrona wyłączona"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(
+                        "${state.activeCount} z ${state.availableCount} modułów · działa offline",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (!active) {
-                    Button(onClick = onEnable, modifier = Modifier.padding(top = Spacing.s)) { Text("Włącz ochronę linków") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
+                ModulePill("Linki", state.linkShield, Modifier.weight(1f))
+                ModulePill("Połączenia", state.callShield, Modifier.weight(1f))
+                ModulePill("SMS", state.messageShield, Modifier.weight(1f))
+            }
+            val today = listOfNotNull(
+                state.blockedToday.takeIf { it > 0 }?.let { "$it ${callsWord(it)}" },
+                state.flaggedToday.takeIf { it > 0 }?.let { "$it ${messagesWord(it)}" },
+            )
+            if (today.isNotEmpty()) {
+                Surface(
+                    onClick = onOpenHistory,
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.History, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "  Dziś zatrzymano: ${today.joinToString(", ")}",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+                    }
                 }
+            }
+            if (!active) {
+                Button(onClick = onEnable, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Włącz ochronę linków") }
             }
         }
     }
 }
 
+@Composable
+private fun ModulePill(label: String, status: ModuleStatus, modifier: Modifier) {
+    val s = ShieldTheme.status
+    val (color, icon) = when (status) {
+        ModuleStatus.ACTIVE -> s.safe to Icons.Rounded.CheckCircle
+        ModuleStatus.OFF, ModuleStatus.NEEDS_SETUP -> s.suspicious to Icons.Rounded.ErrorOutline
+        ModuleStatus.COMING_SOON -> s.unknown to Icons.Rounded.Schedule
+    }
+    Surface(shape = CircleShape, color = color.container, contentColor = color.onContainer, modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = Spacing.s, vertical = 6.dp),
+        ) {
+            Icon(icon, null, Modifier.size(16.dp))
+            Text(" $label", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Pole w stylu paska wyszukiwania: wklej → sprawdź. Jedno dotknięcie ze schowka. */
 @Composable
 private fun QuickLinkCheck(onCheckLink: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val clipboard = rememberClipboard()
     val submit = { if (text.isNotBlank()) onCheckLink(text.trim()).also { text = "" } }
 
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Text("Sprawdź link", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text("Wklej link lub treść SMS-a") },
-                singleLine = true,
-                textStyle = MonoStyle,
-                trailingIcon = {
-                    when {
-                        text.isNotEmpty() -> IconButton(onClick = { text = "" }) { Icon(Icons.Rounded.Close, "Wyczyść") }
-                        // Jedno dotknięcie: wklej ze schowka i od razu sprawdź.
-                        clipboard.hasText -> IconButton(onClick = { clipboard.read()?.let(onCheckLink) }) {
-                            Icon(Icons.Rounded.ContentPaste, "Sprawdź ze schowka")
-                        }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        TextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = { Text("Wklej link lub treść SMS-a") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = {
+                when {
+                    text.isNotEmpty() -> IconButton(onClick = submit) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Sprawdź", tint = MaterialTheme.colorScheme.primary)
                     }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submit() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (text.isBlank() && clipboard.hasText) {
-                FilledTonalButton(
-                    onClick = { clipboard.read()?.let(onCheckLink) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp))
-                    Text("  Sprawdź ze schowka")
+                    clipboard.hasText -> IconButton(onClick = { clipboard.read()?.let(onCheckLink) }) {
+                        Icon(Icons.Rounded.ContentPaste, "Sprawdź ze schowka")
+                    }
                 }
-            } else {
-                Button(
-                    onClick = submit,
-                    enabled = text.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
-                    Text("  Sprawdź")
-                }
+            },
+            singleLine = true,
+            shape = CircleShape,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { submit() }),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        )
+        if (text.isBlank() && clipboard.hasText) {
+            FilledTonalButton(
+                onClick = { clipboard.read()?.let(onCheckLink) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp))
+                Text("  Sprawdź ze schowka")
             }
         }
     }
 }
 
 @Composable
-private fun ModuleCard(
+private fun ModuleRow(
     icon: ImageVector,
     title: String,
     description: String,
@@ -284,34 +348,36 @@ private fun ModuleCard(
     onClick: (() -> Unit)? = null,
 ) {
     val s = ShieldTheme.status
-    val badge = when (status) {
-        ModuleStatus.ACTIVE -> StatusVisual("Aktywny", Icons.Rounded.Shield, s.safe)
-        ModuleStatus.OFF -> StatusVisual("Wyłączony", Icons.Rounded.GppMaybe, s.suspicious)
-        ModuleStatus.NEEDS_SETUP -> StatusVisual("Nieaktywny", Icons.Rounded.GppMaybe, s.suspicious)
-        ModuleStatus.COMING_SOON -> StatusVisual("Wkrótce", Icons.Rounded.TipsAndUpdates, s.unknown)
+    val (statusText, statusColor) = when (status) {
+        ModuleStatus.ACTIVE -> "Aktywny" to s.safe
+        ModuleStatus.OFF -> "Wyłączony" to s.suspicious
+        ModuleStatus.NEEDS_SETUP -> "Nieaktywny" to s.suspicious
+        ModuleStatus.COMING_SOON -> "Wkrótce" to s.unknown
     }
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-    ) {
-        // Układ odporny na dużą czcionkę: tytuł + plakietka w kolumnie, opis na pełną szerokość.
-        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
-                IconBubble(icon)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    StatusBadge(badge)
-                }
-                when {
-                    status == ModuleStatus.NEEDS_SETUP && onSetup != null -> FilledTonalButton(onClick = onSetup) { Text("Włącz") }
-                    onToggle != null && status != ModuleStatus.COMING_SOON ->
-                        Switch(checked = status == ModuleStatus.ACTIVE, onCheckedChange = onToggle)
-                }
+    ListRow(
+        title = title,
+        subtitle = null,
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        leading = { IconBubble(icon, size = 44) },
+        trailing = {
+            when {
+                status == ModuleStatus.NEEDS_SETUP && onSetup != null -> FilledTonalButton(onClick = onSetup) { Text("Włącz") }
+                onToggle != null && status != ModuleStatus.COMING_SOON ->
+                    Switch(checked = status == ModuleStatus.ACTIVE, onCheckedChange = onToggle)
             }
-            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+        },
+        supporting = {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = statusColor.content, fontWeight = FontWeight.SemiBold)) { append(statusText) }
+                    append(" · ")
+                    append(description)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+    )
 }
 
 /** Zachęta do pobrania polskiej listy ostrzeżeń — największy zysk ochrony jednym dotknięciem. */
@@ -321,23 +387,26 @@ private fun BoostTip(onClick: () -> Unit) {
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Download, null)
-            Column(Modifier.weight(1f)) {
+        Row(Modifier.padding(Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Download, null, Modifier.size(28.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Wzmocnij ochronę linków", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Pobierz listę ostrzeżeń CERT Polska — 130 tys. polskich stron wyłudzających dane, sprawdzanych offline. Bez klucza.",
+                    "Pobierz listę CERT Polska — 130 tys. polskich stron wyłudzających dane, sprawdzanych offline. Bez klucza.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
         }
     }
 }
+
+private fun formatCount(n: Int): String = "%,d".format(n).replace(',', ' ')
 
 private fun plural(n: Int, one: String, few: String, many: String): String = when {
     n == 1 -> one
@@ -352,19 +421,19 @@ private fun messagesWord(n: Int) = plural(n, "wiadomość", "wiadomości", "wiad
 @Composable
 private fun HowToTip() {
     Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth().padding(top = Spacing.s, bottom = Spacing.l),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Icon(Icons.AutoMirrored.Rounded.Send, null)
+            Icon(Icons.Rounded.TipsAndUpdates, null, tint = MaterialTheme.colorScheme.tertiary)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text("Najszybciej: prosto z SMS-a", style = MaterialTheme.typography.titleMedium)
+                Text("Najszybciej: prosto z SMS-a", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "Przytrzymaj link → Udostępnij → Tarcza. Albo zaznacz tekst → „Sprawdź w Tarczy”. " +
                         "Wynik pojawi się od razu, bez wychodzenia z wiadomości.",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

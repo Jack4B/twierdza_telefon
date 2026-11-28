@@ -11,39 +11,44 @@ Implementacja: `app/src/main/java/io/github/jack4b/shield/ui/theme/` oraz `ui/co
 4. **Duże cele dotyku.** Min. 48 dp, główne przyciski 56 dp, karty z paddingiem 20 dp.
 5. **Bez niespodzianek sieciowych.** Każda akcja, która wysyła dane na zewnątrz, ma ikonę chmury i jest uruchamiana wyłącznie ręcznie.
 
-## 2. Kolory
+## 2. Kolory (od 0.6 — redesign)
 
-### Marka (statyczny schemat, domyślny)
+### Zasady
+- **Jedna paleta z jednego koloru bazowego**: indygo `#3B5BDB`, schemat **Fidelity** z oficjalnej biblioteki
+  `@material/material-color-utilities` (HCT — ta sama matematyka co Material You). Wszystkie role M3
+  (primary…surfaceContainerHighest) są wygenerowane, nie dobierane ręcznie → pełna harmonia i kontrast.
+- **Kolor statusu tylko tam, gdzie niesie informację**: ikona, pigułka modułu, nagłówek werdyktu linku.
+  Karty stanu (Pulpit, Połączenia, Wiadomości) mają neutralne tło `surfaceContainerHigh` — dzięki temu nic
+  nie gryzie się z kolorami marki ani z kolorami z tapety (dynamic color).
+- **Statusy zharmonizowane z marką** (`Blend.harmonize`): zieleń, bursztyn, szary; **czerwień celowo bez
+  harmonizacji** (ostrzeżenie ma wyglądać jak ostrzeżenie). Kontenery statusów mają ograniczoną chromę
+  (stonowane tła), tekst/ikony pełne nasycenie.
+- Każdy status: `content` (na zwykłym tle), `container` (tło), `onContainer` (tekst na tle).
 
-Tarcza = morski turkus (zaufanie, spokój), neutralne grafity w tle.
+### Główne tokeny
 
 | Rola | Ciemny | Jasny |
 |------|--------|-------|
-| `primary` | `#5ED6C3` | `#006B5E` |
-| `onPrimary` | `#00382F` | `#FFFFFF` |
-| `primaryContainer` | `#0F4D44` | `#9EF2E1` |
-| `onPrimaryContainer` | `#A6F2E3` | `#00201B` |
-| `secondary` | `#B1CCC5` | `#4A635D` |
-| `tertiary` | `#A9C9E8` | `#43617C` |
-| `background` / `surface` | `#0E1214` | `#F6FAF8` |
-| `surfaceContainerLow` | `#151B1E` | `#EFF5F2` |
-| `surfaceContainer` | `#1A2124` | `#E9EFEC` |
-| `surfaceContainerHigh` | `#222A2E` | `#E3E9E6` |
-| `outline` | `#8A9895` | `#6F7976` |
-| `error` | `#FFB4AB` | `#BA1A1A` |
+| `primary` | `#B8C3FF` | `#1A40C2` |
+| `primaryContainer` | `#3B5BDB` | `#3B5BDB` |
+| `secondaryContainer` | `#394475` | `#BCC6FF` |
+| `tertiary` (akcent) | `#FFB691` | `#863700` |
+| `surface` | `#12131A` | `#FBF8FF` |
+| `surfaceContainer` | `#1E1F27` | `#EEEDF8` |
+| `surfaceContainerHigh` | `#282932` | `#E8E7F2` |
 
-**Dynamic color (Material You)** — opcjonalny przełącznik w Ustawieniach → Wygląd, domyślnie **wyłączony**, by marka i statusy były spójne.
+| Status | content (ciemny / jasny) | container (ciemny / jasny) |
+|--------|--------------------------|----------------------------|
+| Bezpieczne | `#61DCB0` / `#006C50` | `#1B4F3D` / `#CDF0DF` |
+| Podejrzane | `#FFB86A` / `#895200` | `#623F14` / `#FFE3CA` |
+| Niebezpieczne | `#FFB3B0` / `#B5242F` | `#842326` / `#FFE1E0` |
+| Nieznane | `#BCC6E1` / `#545E75` | `#3D475D` / `#E0E8FF` |
 
-### Kolory statusów (semantyczne, NIGDY nie podlegają dynamic color)
+### Generowanie palety
+`docs/palette-gen.mjs` (Node + `@material/material-color-utilities@0.3.0`) wypisuje gotowy Kotlin
+do `ui/theme/Color.kt` i `StatusColors.kt`. Zmiana marki = zmiana `SEED` i ponowne uruchomienie — bez ręcznych poprawek.
 
-| Status | Znaczenie | Ikona | Ciemny (fg / container) | Jasny (fg / container) |
-|--------|-----------|-------|------------------------|------------------------|
-| **Bezpieczne** | Brak sygnałów ryzyka | `VerifiedUser` | `#6FDCA4` / `#123A2A` | `#146C43` / `#C2F0D6` |
-| **Podejrzane** | Heurystyki ostrzegają | `GppMaybe` | `#F5C451` / `#3D2F0C` | `#7A5900` / `#FFE08F` |
-| **Niebezpieczne / Zablokowane** | Lista blokad, krytyczny sygnał | `GppBad` | `#FF8A80` / `#4A1512` | `#B3261E` / `#FFDAD5` |
-| **Nieznane** | Brak danych | `HelpOutline` | `#9EB3BF` / `#22303A` | `#4D616C` / `#D6E4EC` |
-
-Kontrast tekstu `fg` na `container` ≥ 4.5:1 w obu motywach.
+Dynamic color (Material You) — opcjonalny przełącznik, domyślnie wyłączony; statusy zostają stałe.
 
 ## 3. Typografia
 
@@ -66,16 +71,19 @@ URL-e i numery: `FontFamily.Monospace` w kontenerze `surfaceContainerHigh` — �
 
 - Siatka 4 dp. Tokeny: `xs 4`, `s 8`, `m 12`, `l 16`, `xl 20`, `xxl 24`, `xxxl 32`.
 - Margines ekranu: 16 dp. Odstęp między kartami: 12 dp.
-- Kształty: `small 12 dp` (chipy, pola), `medium 16 dp` (elementy listy), `large 24 dp` (karty), `extraLarge 28 dp` (hero, bottom sheet).
+- Kształty: `small 12`, `medium 16`, `large 24`, `extraLarge 32 dp` (karty stanu, werdykt, arkusze).
+- **Listy segmentowe** (jak ustawienia Androida 16): `GroupCard` = osobne kafelki `surfaceContainer`,
+  przerwa 2 dp, zewnętrzny promień 24 dp, wewnętrzny 6 dp. Dowolna treść w grupie → `GroupItem`.
+- Nagłówki ekranów: kompaktowy `TopAppBar` (bez pustej przestrzeni dużego nagłówka); Pulpit z logo.
 - Elewacja: płasko — hierarchię budują kolory `surfaceContainer*`, nie cienie.
 
 ## 5. Komponenty
 
 | Komponent | Opis |
 |-----------|------|
-| `StatusHero` | Duża karta na Pulpicie: ikona tarczy, stan ochrony („Ochrona aktywna” / „Częściowa: 1 z 3”), CTA do naprawy. |
-| `QuickLinkCheck` | Pole „Wklej link” + chip „Ze schowka” + przycisk Sprawdź — sprawdzenie linku w 1–2 tapnięciach. |
-| `ModuleCard` | Moduł (Połączenia / Wiadomości / Linki): ikona, status, przełącznik, krótka linia stanu. Tap = szczegóły. |
+| `StatusCard` / `StatusHero` | Karta stanu: neutralne tło, status w kolorowym kole z ikoną, tytuł, opis, akcje. Na Pulpicie dodatkowo pigułki modułów i „Dziś zatrzymano”. |
+| `QuickLinkCheck` | Pole w stylu paska wyszukiwania (pigułka) z ikoną wklejania; „Sprawdź ze schowka” jednym dotknięciem. |
+| `ModuleRow` | Moduł w liście segmentowej: ikona, nazwa, kolorowe słowo statusu + opis, przełącznik lub „Włącz”. |
 | `StatusBadge` | Pastylka statusu: kolor + ikona + słowo. |
 | `VerdictHeader` | Nagłówek wyniku analizy: duży werdykt + jedno zdanie „dlaczego”. |
 | `FindingRow` | Pojedynczy powód (ikona ważności + tytuł + opis). |

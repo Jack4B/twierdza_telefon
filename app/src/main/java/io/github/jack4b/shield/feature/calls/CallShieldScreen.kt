@@ -29,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -46,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.engine.call.BlockAction
 import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.GroupDivider
+import io.github.jack4b.shield.ui.components.GroupItem
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
@@ -139,7 +141,7 @@ fun CallShieldContent(
                 item { SectionHeader("Niechciane połączenia") }
                 item {
                     GroupCard {
-                        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                        GroupItem(Modifier.padding(Spacing.l)) {
                             val options = listOf(BlockAction.REJECT to "Odrzuć", BlockAction.SILENCE to "Wycisz")
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 options.forEachIndexed { i, (action, label) ->
@@ -252,45 +254,30 @@ fun CallShieldContent(
 private fun StatusCard(state: CallShieldUiState, access: CallAccessState, actions: CallShieldActions) {
     val s = ShieldTheme.status
     val active = access.roleHeld && state.policy.enabled
-    val color = if (active) s.safe else s.suspicious
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = color.container, contentColor = color.content),
-        modifier = Modifier.fillMaxWidth(),
+    io.github.jack4b.shield.ui.components.StatusCard(
+        icon = if (active) Icons.Rounded.Shield else Icons.Rounded.PhoneLocked,
+        color = if (active) s.safe else s.suspicious,
+        title = when {
+            !access.roleHeld -> "Filtrowanie nieaktywne"
+            active -> "Filtrowanie aktywne"
+            else -> "Filtrowanie wstrzymane"
+        },
+        subtitle = when {
+            !access.roleAvailable -> "Ten telefon nie obsługuje filtrowania połączeń przez aplikacje."
+            !access.roleHeld -> "Ustaw Tarczę jako aplikację do filtrowania połączeń. Twoja aplikacja Telefon zostaje bez zmian."
+            else -> "Dziś zatrzymano: ${state.blockedToday} · reguł: ${state.ruleCount} · decyzje na telefonie"
+        },
     ) {
-        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
-                Icon(if (active) Icons.Rounded.Shield else Icons.Rounded.PhoneLocked, null, Modifier.size(44.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        when {
-                            !access.roleHeld -> "Filtrowanie nieaktywne"
-                            active -> "Filtrowanie aktywne"
-                            else -> "Filtrowanie wstrzymane"
-                        },
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    Text(
-                        when {
-                            !access.roleAvailable -> "Ten telefon nie obsługuje filtrowania połączeń przez aplikacje."
-                            !access.roleHeld -> "Ustaw Tarczę jako aplikację do filtrowania połączeń. Twoja aplikacja Telefon zostaje bez zmian."
-                            else -> "Dziś zatrzymano: ${state.blockedToday} · reguł: ${state.ruleCount} · decyzje na telefonie"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+        when {
+            !access.roleHeld && access.roleAvailable -> Button(
+                onClick = actions.onRequestRole,
+                modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight),
+            ) { Text("Włącz filtrowanie połączeń") }
+            access.roleHeld && state.policy.enabled -> OutlinedButton(onClick = { actions.onEnabled(false) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Wstrzymaj filtrowanie")
             }
-            when {
-                !access.roleHeld && access.roleAvailable -> Button(
-                    onClick = actions.onRequestRole,
-                    modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight),
-                ) { Text("Włącz filtrowanie połączeń") }
-                access.roleHeld && state.policy.enabled -> TextButton(onClick = { actions.onEnabled(false) }) {
-                    Text("Wstrzymaj", color = color.content)
-                }
-                access.roleHeld -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Wznów filtrowanie")
-                }
+            access.roleHeld -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Wznów filtrowanie")
             }
         }
     }

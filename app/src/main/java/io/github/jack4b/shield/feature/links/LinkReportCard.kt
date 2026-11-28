@@ -97,7 +97,7 @@ fun LinkReportCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         // Werdykt: kolor + ikona + słowo + jedno zdanie "dlaczego".
-        Surface(color = visual.color.container, contentColor = visual.color.content, modifier = Modifier.fillMaxWidth()) {
+        Surface(color = visual.color.container, contentColor = visual.color.onContainer, modifier = Modifier.fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.l),
@@ -329,7 +329,7 @@ private fun OnlineVerdictView(verdict: OnlineVerdict, actions: LinkActions) {
         OnlineVerdict.Level.CLEAN -> s.safe
         OnlineVerdict.Level.UNKNOWN, OnlineVerdict.Level.ERROR -> s.unknown
     }
-    Surface(color = color.container, contentColor = color.content, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = color.container, contentColor = color.onContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(verdict.title, style = MaterialTheme.typography.titleMedium)
             verdict.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

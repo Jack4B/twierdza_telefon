@@ -46,6 +46,8 @@ import io.github.jack4b.shield.data.services.KeyRequirement
 import io.github.jack4b.shield.data.services.ServiceArea
 import io.github.jack4b.shield.data.services.ServiceKind
 import io.github.jack4b.shield.data.settings.ThemeMode
+import io.github.jack4b.shield.ui.components.GroupCard
+import io.github.jack4b.shield.ui.components.GroupItem
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
@@ -161,7 +163,7 @@ fun SettingsContent(
             item { SectionHeader("Wygląd") }
             item {
                 SettingsCard {
-                    Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                    GroupItem(Modifier.padding(Spacing.l)) {
                         Text("Motyw", style = MaterialTheme.typography.titleMedium)
                         val modes = listOf(ThemeMode.DARK to "Ciemny", ThemeMode.SYSTEM to "Systemowy", ThemeMode.LIGHT to "Jasny")
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -230,20 +232,10 @@ fun SettingsContent(
 }
 
 @Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
-        content = content,
-    )
-}
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) = GroupCard(content = content)
 
 @Composable
-private fun Divider() = HorizontalDivider(
-    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-    modifier = Modifier.padding(horizontal = Spacing.l),
-)
+private fun Divider() = Unit
 
 fun ExternalService.icon(): ImageVector = when {
     area == ServiceArea.CALLS -> Icons.Rounded.Call

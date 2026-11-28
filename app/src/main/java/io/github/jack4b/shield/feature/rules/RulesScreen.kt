@@ -306,7 +306,7 @@ private fun RuleRow(rule: CallRule, onDelete: (CallRule) -> Unit) {
     ListRow(
         title = display(rule),
         subtitle = CallTexts.listLabel(rule.list, rule.kind),
-        leading = { IconBubble(icon, container = color.container, content = color.content, size = 40) },
+        leading = { IconBubble(icon, container = color.container, content = color.onContainer, size = 40) },
         trailing = {
             IconButton(onClick = { onDelete(rule) }) { Icon(Icons.Rounded.DeleteOutline, "Usuń regułę") }
         },

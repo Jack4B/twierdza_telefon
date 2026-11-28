@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -35,7 +36,7 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = Spacing.xs, top = Spacing.l, bottom = Spacing.s),
+        modifier = modifier.padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs),
     )
 }
 
@@ -117,11 +118,17 @@ fun ListRow(
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+    supporting: (@Composable () -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.l),
-        modifier = modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
+        modifier = Modifier
+            .fillMaxWidth()
+            .segmentBackground()
+            .then(modifier)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f)) {
@@ -129,6 +136,7 @@ fun ListRow(
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            supporting?.invoke()
         }
         trailing?.invoke()
     }

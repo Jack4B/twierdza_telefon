@@ -216,7 +216,7 @@ private fun HistoryRow(
 
     Card(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs)) {
@@ -315,12 +315,12 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
 
     Card(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                IconBubble(Icons.Rounded.Sms, container = color.container, content = color.content, size = 40)
+                IconBubble(Icons.Rounded.Sms, container = color.container, content = color.onContainer, size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(m.sender ?: m.appLabel ?: "Nieznany nadawca", style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     Text(
@@ -388,12 +388,12 @@ private fun LinkRow(item: LinkItem, actions: HistoryActions) {
     var menu by remember { mutableStateOf(false) }
     Card(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                IconBubble(Icons.Rounded.Link, container = visual.color.container, content = visual.color.content, size = 40)
+                IconBubble(Icons.Rounded.Link, container = visual.color.container, content = visual.color.onContainer, size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(l.host, style = MonoStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(

@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -54,6 +55,7 @@ import io.github.jack4b.shield.engine.message.MessageReport
 import io.github.jack4b.shield.engine.message.MessageSignal
 import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.GroupDivider
+import io.github.jack4b.shield.ui.components.GroupItem
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
@@ -127,7 +129,7 @@ fun MessageShieldContent(
             item { SectionHeader("Co sprawdzamy") }
             item {
                 GroupCard {
-                    Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                    GroupItem(Modifier.padding(Spacing.l)) {
                         val options = listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to "Wszystkie aplikacje")
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             options.forEachIndexed { i, (scope, label) ->
@@ -215,49 +217,39 @@ fun MessageShieldContent(
 private fun StatusCard(state: MessageShieldUiState, accessGranted: Boolean, actions: MessageShieldActions) {
     val s = ShieldTheme.status
     val active = accessGranted && state.enabled
-    val color = if (active) s.safe else s.suspicious
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = color.container, contentColor = color.content),
-        modifier = Modifier.fillMaxWidth(),
+    io.github.jack4b.shield.ui.components.StatusCard(
+        icon = if (active) Icons.Rounded.Shield else Icons.Rounded.SpeakerNotesOff,
+        color = if (active) s.safe else s.suspicious,
+        title = when {
+            !accessGranted -> "Ochrona wiadomości nieaktywna"
+            active -> "Ochrona wiadomości aktywna"
+            else -> "Ochrona wiadomości wstrzymana"
+        },
+        subtitle = if (accessGranted) {
+            "Dziś ostrzeżeń: ${state.flaggedToday} · analiza na telefonie"
+        } else {
+            "Tarcza potrzebuje dostępu do powiadomień, żeby ostrzegać o oszustwach w SMS-ach i komunikatorach. Niczego nie blokuje ani nie wysyła."
+        },
     ) {
-        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
-                Icon(if (active) Icons.Rounded.Shield else Icons.Rounded.SpeakerNotesOff, null, Modifier.size(44.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        when {
-                            !accessGranted -> "Ochrona wiadomości nieaktywna"
-                            active -> "Ochrona wiadomości aktywna"
-                            else -> "Ochrona wiadomości wstrzymana"
-                        },
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    Text(
-                        if (accessGranted) {
-                            "Dziś ostrzeżeń: ${state.flaggedToday} · analiza na telefonie"
-                        } else {
-                            "Tarcza potrzebuje dostępu do powiadomień, żeby ostrzegać o oszustwach w SMS-ach i komunikatorach. Niczego nie blokuje ani nie wysyła."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+        when {
+            !accessGranted -> {
+                Button(onClick = actions.onGrantAccess, modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight)) {
+                    Text("Zezwól na dostęp do powiadomień")
                 }
-            }
-            when {
-                !accessGranted -> {
-                    Button(onClick = actions.onGrantAccess, modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight)) {
-                        Text("Zezwól na dostęp do powiadomień")
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text(
+                            "Przełącznik jest wyszarzony? Android 13+ blokuje go dla aplikacji spoza sklepu Google: " +
+                                "Informacje o aplikacji → ⋮ → „Zezwól na ustawienia z ograniczeniami”.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = actions.onOpenAppInfo) { Text("Informacje o aplikacji") }
                     }
-                    Text(
-                        "Przełącznik jest wyszarzony? Android 13+ blokuje go dla aplikacji spoza sklepu Google: " +
-                            "Informacje o aplikacji → ⋮ → „Zezwól na ustawienia z ograniczeniami”.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    TextButton(onClick = actions.onOpenAppInfo) { Text("Informacje o aplikacji", color = color.content) }
                 }
-                state.enabled -> TextButton(onClick = { actions.onEnabled(false) }) { Text("Wstrzymaj", color = color.content) }
-                else -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) { Text("Wznów ochronę") }
             }
+            state.enabled -> OutlinedButton(onClick = { actions.onEnabled(false) }, modifier = Modifier.fillMaxWidth()) { Text("Wstrzymaj ochronę") }
+            else -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) { Text("Wznów ochronę") }
         }
     }
 }
@@ -265,7 +257,7 @@ private fun StatusCard(state: MessageShieldUiState, accessGranted: Boolean, acti
 @Composable
 private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldActions) {
     GroupCard {
-        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        GroupItem(Modifier.padding(Spacing.l)) {
             OutlinedTextField(
                 value = state.testInput,
                 onValueChange = actions.onTestInput,
@@ -291,7 +283,7 @@ private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldAction
 @Composable
 fun MessageReportView(report: MessageReport) {
     val visual = report.verdict.visual()
-    Surface(color = visual.color.container, contentColor = visual.color.content, shape = MaterialTheme.shapes.medium) {
+    Surface(color = visual.color.container, contentColor = visual.color.onContainer, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Icon(visual.icon, null, Modifier.size(32.dp))
