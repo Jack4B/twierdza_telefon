@@ -69,6 +69,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                 categories = p[FAMILY_CATS]?.mapNotNull { runCatching { ContentCategory.valueOf(it) }.getOrNull() }?.toSet()
                     ?: FamilySettings().categories,
                 pin = p[FAMILY_PIN],
+                safeSearch = p[FAMILY_SAFESEARCH] ?: true,
             ),
             schedules = p[SCHEDULES].orEmpty().mapNotNull(ScheduleRule::decode).sortedBy { it.startMinute },
             blockedApps = p[BLOCKED_APPS] ?: emptySet(),
@@ -81,6 +82,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         val cur = it[FAMILY_CATS] ?: FamilySettings().categories.map { x -> x.name }.toSet()
         it[FAMILY_CATS] = if (on) cur + c.name else cur - c.name
     }
+    suspend fun setFamilySafeSearch(v: Boolean) = store.edit { it[FAMILY_SAFESEARCH] = v }
     suspend fun setFamilyPin(pin: String?) = store.edit { if (pin.isNullOrBlank()) it.remove(FAMILY_PIN) else it[FAMILY_PIN] = Pin.hash(pin) }
     suspend fun saveSchedule(rule: ScheduleRule) = store.edit {
         it[SCHEDULES] = it[SCHEDULES].orEmpty().filterNot { e -> e.startsWith(rule.id + "|") }.toSet() + rule.encode()
@@ -307,6 +309,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val FAMILY = booleanPreferencesKey("family_enabled")
         private val FAMILY_CATS = stringSetPreferencesKey("family_categories")
         private val FAMILY_PIN = stringPreferencesKey("family_pin")
+        private val FAMILY_SAFESEARCH = booleanPreferencesKey("family_safesearch")
         private val SCHEDULES = stringSetPreferencesKey("schedules")
         private val BLOCKED_APPS = stringSetPreferencesKey("blocked_apps")
 

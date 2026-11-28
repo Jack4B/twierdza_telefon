@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 data class FamilyActions(
     val onEnabled: (Boolean) -> Unit = {},
     val onCategory: (ContentCategory, Boolean) -> Unit = { _, _ -> },
+    val onSafeSearch: (Boolean) -> Unit = {},
     val onSetPin: () -> Unit = {},
     val onRemovePin: () -> Unit = {},
     val onUnlock: () -> Unit = {},
@@ -76,6 +77,7 @@ fun AdblockFamilyScreen(onBack: () -> Unit) {
         actions = FamilyActions(
             onEnabled = { on -> scope.launch { repo.setFamilyEnabled(on) }; if (on && settings.family.pin == null) setPin = true },
             onCategory = { c, on -> scope.launch { repo.setFamilyCategory(c, on) } },
+            onSafeSearch = { on -> scope.launch { repo.setFamilySafeSearch(on) } },
             onSetPin = { setPin = true },
             onRemovePin = { scope.launch { repo.setFamilyPin(null) } },
             onUnlock = { askPin = true },
@@ -157,6 +159,16 @@ fun AdblockFamilyContent(
                             onCheckedChange = { if (!locked) actions.onCategory(c, it) else actions.onUnlock() },
                         )
                     }
+                }
+            }
+            item {
+                GroupCard {
+                    SwitchRow(
+                        title = "Bezpieczne wyszukiwanie",
+                        subtitle = "Google i Bing zawsze z filtrem treści dla dorosłych, YouTube w trybie ograniczonym",
+                        checked = family.safeSearch,
+                        onCheckedChange = { if (!locked) actions.onSafeSearch(it) else actions.onUnlock() },
+                    )
                 }
             }
             item { SectionHeader("PIN") }

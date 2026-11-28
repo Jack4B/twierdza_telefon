@@ -229,6 +229,13 @@ class ShieldVpnService : VpnService() {
             write(output, packet.reply(query.blockedResponse(nxdomain = true)))
             return
         }
+        // Tryb rodzinny: bezpieczne wyszukiwanie — Google/Bing/YouTube dostają adres wersji z filtrem treści.
+        if (s.family.enabled && s.family.safeSearch) {
+            io.github.jack4b.shield.engine.dns.SafeSearch.target(query.name)?.let { t ->
+                write(output, packet.reply(query.addressResponse(t.v4, t.v6)))
+                return
+            }
+        }
         val decision = decide(query.name, s)
         val blocked = decision?.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)

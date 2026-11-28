@@ -80,6 +80,8 @@ data class FamilySettings(
     val categories: Set<ContentCategory> = setOf(ContentCategory.GAMBLING, ContentCategory.ADULT),
     /** „sól:skrót” SHA-256 — PIN nigdy nie jest zapisywany wprost. */
     val pin: String? = null,
+    /** Wymuś bezpieczne wyszukiwanie (Google, Bing) i tryb ograniczony YouTube. */
+    val safeSearch: Boolean = true,
 ) {
     /** Zmiany chronione PIN-em: wyłączenie, wstrzymanie, wyjątki, tryb rodzinny. */
     val locked: Boolean get() = enabled && pin != null

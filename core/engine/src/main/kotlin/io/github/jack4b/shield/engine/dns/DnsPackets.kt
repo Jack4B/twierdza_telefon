@@ -147,6 +147,33 @@ class DnsQuery private constructor(val raw: ByteArray, val id: Int, val name: St
         return out
     }
 
+    /** Odpowiedź z podanym adresem (np. SafeSearch): A → [v4], AAAA → [v6], inne typy → NODATA. */
+    fun addressResponse(v4: ByteArray?, v6: ByteArray?, ttl: Int = 300): ByteArray {
+        val question = raw.copyOfRange(12, questionEnd)
+        val data = when (type) {
+            TYPE_A -> v4
+            TYPE_AAAA -> v6
+            else -> null
+        }
+        val out = ByteArray(12 + question.size + if (data != null) 12 + data.size else 0)
+        IpUdpPacket.put16(out, 0, id)
+        out[2] = (0x80 or (raw[2].toInt() and 0x01)).toByte()
+        out[3] = 0x80.toByte()
+        IpUdpPacket.put16(out, 4, 1)
+        IpUdpPacket.put16(out, 6, if (data != null) 1 else 0)
+        question.copyInto(out, 12)
+        if (data != null) {
+            var o = 12 + question.size
+            IpUdpPacket.put16(out, o, 0xC00C); o += 2
+            IpUdpPacket.put16(out, o, type); o += 2
+            IpUdpPacket.put16(out, o, 1); o += 2
+            out[o] = (ttl ushr 24).toByte(); out[o + 1] = (ttl ushr 16).toByte(); out[o + 2] = (ttl ushr 8).toByte(); out[o + 3] = ttl.toByte(); o += 4
+            IpUdpPacket.put16(out, o, data.size); o += 2
+            data.copyInto(out, o)
+        }
+        return out
+    }
+
     companion object {
         const val TYPE_A = 1
         const val TYPE_AAAA = 28

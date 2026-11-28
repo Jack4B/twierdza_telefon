@@ -121,6 +121,21 @@ class DnsTest {
         assertEquals(5, r.skipped)
     }
 
+    @Test
+    fun `bezpieczne wyszukiwanie`() {
+        assertEquals("forcesafesearch.google.com", SafeSearch.target("www.google.pl")?.name)
+        assertEquals("forcesafesearch.google.com", SafeSearch.target("google.com")?.name)
+        assertEquals("forcesafesearch.google.com", SafeSearch.target("www.google.co.uk")?.name)
+        assertEquals("restrict.youtube.com", SafeSearch.target("m.youtube.com")?.name)
+        assertEquals("strict.bing.com", SafeSearch.target("www.bing.com")?.name)
+        assertNull(SafeSearch.target("mail.google.com"))
+        assertNull(SafeSearch.target("google.pl.evil.com"))
+        val q = DnsQuery.parse(query("www.google.pl", DnsQuery.TYPE_A))!!
+        val r = q.addressResponse(SafeSearch.target(q.name)!!.v4, null)
+        assertEquals(1, IpUdpPacket.u16(r, 6))
+        assertContentEquals(byteArrayOf(216.toByte(), 239.toByte(), 38, 120), r.copyOfRange(r.size - 4, r.size))
+    }
+
     /** Prawdziwa lista: `ADBLOCK_SAMPLE=/ścieżka ./gradlew :core:engine:test --tests '*RealAdblockListTest*'`. */
     @Test
     fun `prawdziwa lista reklam`() {
