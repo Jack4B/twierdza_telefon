@@ -164,22 +164,6 @@ class ShieldVpnService : VpnService() {
                 }
             }
             launch { container.adblockRuntime.stopRequests.collect { shutdown() } }
-            // Automatyczne odświeżanie list: co 7 dni, tylko w sieci bez limitu (Wi-Fi). Tarcza omija VPN, więc pobiera bezpośrednio.
-            launch {
-                while (isActive) {
-                    val s = settings
-                    if (s.autoRefresh && unmetered()) {
-                        val stale = container.adblockRepository.staleLists(s, 7L * 24 * 3600 * 1000)
-                        if (stale.isNotEmpty()) {
-                            stale.forEach { container.adblockRepository.download(it) }
-                            val f = container.adblockRepository.rebuild()
-                            cache.clear()
-                            container.adblockRuntime.update { st -> st.copy(blockedDomains = f.blockedCount) }
-                        }
-                    }
-                    delay(6L * 3600 * 1000)
-                }
-            }
             launch {
                 var tick = 0
                 while (isActive) {
@@ -416,16 +400,6 @@ class ShieldVpnService : VpnService() {
         }
         @Suppress("MissingPermission")
         runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, n) }
-    }
-
-    private fun unmetered(): Boolean {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
-        @Suppress("DEPRECATION")
-        return cm.allNetworks.any { n ->
-            val c = cm.getNetworkCapabilities(n) ?: return@any false
-            !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
-                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        }
     }
 
     private fun fmt(n: Int) = "%,d".format(n).replace(',', '\u00A0')

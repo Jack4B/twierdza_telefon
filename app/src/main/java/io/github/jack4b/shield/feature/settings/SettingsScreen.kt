@@ -84,6 +84,7 @@ fun SettingsScreen(
         onOpenLinks = onOpenLinks,
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenAdblock = onOpenAdblock,
+        autoRefresh = { AutoRefreshCardConnected(state.settings) },
         onThemeMode = viewModel::setThemeMode,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
@@ -100,6 +101,7 @@ fun SettingsContent(
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
+    autoRefresh: (@Composable () -> Unit)? = null,
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
@@ -165,6 +167,7 @@ fun SettingsContent(
                     modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                 )
             }
+            autoRefresh?.let { slot -> item(key = "auto_refresh") { slot() } }
             ServiceKind.entries.forEach { kind ->
                 val services = ExternalService.entries.filter { it.kind == kind }.sortedBy { !it.implemented }
                 item(key = "kind_${kind.name}") {

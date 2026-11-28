@@ -45,6 +45,10 @@ data class AppSettings(
     val autoOpenSafeLinks: Boolean = false,
     /** Pakiet przeglądarki, do której Tarcza przekazuje linki (null = systemowy wybór). */
     val targetBrowser: String? = null,
+    /** Automatyczne odświeżanie pobranych baz (tylko już pobranych, z zgodą). */
+    val autoRefresh: Boolean = true,
+    val autoRefreshDays: Int = 1,
+    val autoRefreshWifiOnly: Boolean = true,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -68,6 +72,9 @@ class SettingsRepository(context: Context) {
             scanNewApps = p[SCAN_NEW_APPS] ?: true,
             autoOpenSafeLinks = p[AUTO_OPEN_SAFE] ?: false,
             targetBrowser = p[TARGET_BROWSER],
+            autoRefresh = p[AUTO_REFRESH] ?: true,
+            autoRefreshDays = p[AUTO_REFRESH_DAYS] ?: 1,
+            autoRefreshWifiOnly = p[AUTO_REFRESH_WIFI] ?: true,
         )
     }
 
@@ -92,6 +99,10 @@ class SettingsRepository(context: Context) {
     suspend fun setMessageScope(scope: MessageScope) = store.edit { it[MESSAGE_SCOPE] = scope.name }
 
     suspend fun setStoreMessageText(enabled: Boolean) = store.edit { it[MESSAGE_STORE_TEXT] = enabled }
+
+    suspend fun setAutoRefresh(enabled: Boolean) = store.edit { it[AUTO_REFRESH] = enabled }
+    suspend fun setAutoRefreshDays(days: Int) = store.edit { it[AUTO_REFRESH_DAYS] = days }
+    suspend fun setAutoRefreshWifiOnly(v: Boolean) = store.edit { it[AUTO_REFRESH_WIFI] = v }
 
     suspend fun setScanNewApps(enabled: Boolean) = store.edit { it[SCAN_NEW_APPS] = enabled }
 
@@ -145,5 +156,8 @@ class SettingsRepository(context: Context) {
         val SCAN_NEW_APPS = booleanPreferencesKey("scan_new_apps")
         val AUTO_OPEN_SAFE = booleanPreferencesKey("auto_open_safe_links")
         val TARGET_BROWSER = stringPreferencesKey("target_browser")
+        val AUTO_REFRESH = booleanPreferencesKey("auto_refresh")
+        val AUTO_REFRESH_DAYS = androidx.datastore.preferences.core.intPreferencesKey("auto_refresh_days")
+        val AUTO_REFRESH_WIFI = booleanPreferencesKey("auto_refresh_wifi")
     }
 }

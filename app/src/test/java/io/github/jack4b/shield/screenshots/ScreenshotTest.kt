@@ -193,7 +193,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1500dp")
+    @Config(qualifiers = "+h2100dp")
     fun settings() = capture("06_settings") {
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.SETTINGS) {
@@ -203,6 +203,13 @@ open class ScreenshotTest {
                         savedKeys = setOf(ExternalService.VIRUSTOTAL),
                         feedEntries = mapOf(ExternalService.OPENPHISH to 300),
                     ),
+                    autoRefresh = {
+                        io.github.jack4b.shield.feature.settings.AutoRefreshCard(
+                            settings = AppSettings(),
+                            last = io.github.jack4b.shield.data.refresh.RefreshResult(System.currentTimeMillis(), 6, listOf("ThreatFox"), 412_380),
+                            running = false, onEnabled = {}, onDays = {}, onWifiOnly = {}, onRefreshNow = {},
+                        )
+                    },
                     onOpenService = {},
                     onThemeMode = {},
                     onDynamicColor = {},
@@ -575,7 +582,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1100dp")
+    @Config(qualifiers = "+h1900dp")
     fun home_control_center() = capture("32_home_control_center") {
         ShieldTheme(ThemeMode.DARK) {
             HomeContent(
@@ -584,6 +591,14 @@ open class ScreenshotTest {
                     blockedToday = 2, flaggedToday = 1, feedEntries = 324_311, signatures = 2_757,
                 ),
                 {}, {}, animate = false,
+                stats = {
+                    io.github.jack4b.shield.feature.home.HomeStatsCard(
+                        io.github.jack4b.shield.feature.home.HomeStats(
+                            today = io.github.jack4b.shield.feature.home.StatSet(1_284, 2, 1, 3),
+                            week = io.github.jack4b.shield.feature.home.StatSet(8_912, 9, 4, 11),
+                        ),
+                    )
+                },
             )
         }
     }

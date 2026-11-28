@@ -122,6 +122,12 @@
                 android:value="Lokalny filtr DNS (bloker reklam): tunel VPN tylko dla zapytań DNS, stałe powiadomienie ze stanem" />
         </service>
 
+        <!-- Automatyczne odświeżanie pobranych baz (systemowy JobScheduler: Wi-Fi, nie przy niskiej baterii). -->
+        <service
+            android:name=".data.refresh.RefreshJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".feature.adblock.AdblockActionReceiver"
             android:exported="false" />

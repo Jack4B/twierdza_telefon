@@ -119,6 +119,7 @@ fun HomeScreen(
         onOpenLinks = onOpenLinks,
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenAdblock = onOpenAdblock,
+        stats = { HomeStatsConnected(onOpenAds = onOpenAdblock, onOpenHistory = onOpenHistory) },
     )
 }
 
@@ -140,6 +141,7 @@ fun HomeContent(
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
     animate: Boolean = true,
+    stats: (@Composable () -> Unit)? = null,
 ) {
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = { HomeTopBar() }) { padding ->
         LazyColumn(
@@ -162,6 +164,7 @@ fun HomeContent(
                     animate = animate,
                 )
             }
+            stats?.let { slot -> item { slot() } }
             item { QuickLinkCheck(onCheckLink) }
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }

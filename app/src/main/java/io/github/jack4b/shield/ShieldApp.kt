@@ -53,6 +53,9 @@ class AppContainer(context: Context) {
     val fileInspector: FileInspector by lazy { FileInspector(context.applicationContext, malwareScanner) }
     val selfTest = SelfTestBus()
     val adblockRuntime = io.github.jack4b.shield.data.adblock.AdblockRuntime()
+    val refresher: io.github.jack4b.shield.data.refresh.Refresher by lazy {
+        io.github.jack4b.shield.data.refresh.Refresher(context.applicationContext, settingsRepository, feedRepository, apiKeyStore, adblockRepository, adblockRuntime)
+    }
     val adblockStats: io.github.jack4b.shield.data.adblock.AdblockStatsStore by lazy {
         io.github.jack4b.shield.data.adblock.AdblockStatsStore(context.applicationContext)
     }
@@ -97,6 +100,11 @@ class ShieldApp : Application() {
                 .map { s -> FeedSource.entries.filter { it.service in s.serviceConsent }.toSet() }
                 .distinctUntilChanged()
                 .collect { container.feedRepository.enabledSources = it }
+        }
+        // Automatyczne odświeżanie baz — planowane w systemie (JobScheduler), zgodnie z ustawieniami.
+        container.applicationScope.launch {
+            container.settingsRepository.settings.map { Triple(it.autoRefresh, it.autoRefreshDays, it.autoRefreshWifiOnly) }.distinctUntilChanged()
+                .collect { (on, days, wifi) -> runCatching { io.github.jack4b.shield.data.refresh.Refresher.schedule(this@ShieldApp, on, days, wifi) } }
         }
         container.applicationScope.launch {
             container.settingsRepository.settings.map { it.targetBrowser }.distinctUntilChanged()
