@@ -100,7 +100,13 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
-class ScreenshotTest {
+open class ScreenshotTest {
+
+    /** Wariant zestawu (np. wąski ekran) — przedrostek nazw plików. */
+    protected open val variant: String = ""
+
+    /** Skala czcionki wariantu (1.0 = jak w ustawieniach testu). */
+    protected open val fontScale: Float = 1f
 
     @get:Rule
     val compose = createComposeRule()
@@ -110,8 +116,21 @@ class ScreenshotTest {
     private val allOnline = listOf(ExternalService.VIRUSTOTAL, ExternalService.GOOGLE_SAFE_BROWSING)
 
     private fun capture(name: String, content: @Composable () -> Unit) {
-        compose.setContent(content)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        compose.setContent {
+            if (fontScale == 1f) {
+                content()
+            } else {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = fontScale), content = content)
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$variant$name.png")
+        val issues = TextAudit.audit("$variant$name", compose)
+        TextAudit.record(issues)
+        val blocking = issues.filter { it.kind != "TRUNCATED" || it.text.length <= 20 }
+        if (blocking.isNotEmpty()) {
+            throw AssertionError("Problemy z tekstem na $variant$name:\n" + blocking.joinToString("\n") { "${it.kind}: ${it.text}" })
+        }
     }
 
     @Test
@@ -129,7 +148,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    @Config(qualifiers = "+h1100dp")
     fun link_dangerous() = capture("03_link_dangerous") {
         ShieldTheme(ThemeMode.DARK) {
             Sheet {
@@ -174,7 +193,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    @Config(qualifiers = "+h1500dp")
     fun settings() = capture("06_settings") {
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.SETTINGS) {
@@ -225,7 +244,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    @Config(qualifiers = "+h2300dp")
     fun call_shield_settings() = capture("10_call_shield_settings") {
         ShieldTheme(ThemeMode.DARK) {
             CallShieldContent(
@@ -295,7 +314,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1200dp-xxhdpi")
+    @Config(qualifiers = "+h1200dp")
     fun home_all_modules() = capture("15_home_all_modules") {
         ShieldTheme(ThemeMode.DARK) {
             HomeContent(HomeUiState(callRoleHeld = true, blockedToday = 2, messageAccessGranted = false, flaggedToday = 0), {}, {}, animate = false)
@@ -310,7 +329,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1400dp-xxhdpi")
+    @Config(qualifiers = "+h1400dp")
     fun message_shield_tester() = capture("17_message_shield_tester") {
         val sms = "Twoja paczka InPost czeka. Dopłać 1,99 zł w ciągu 24h: http://inpost-doplata.top/p"
         val report = MessageAnalyzer().analyze(null, sms)
@@ -362,7 +381,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    @Config(qualifiers = "+h1100dp")
     fun openphish_feed() = capture("19_openphish_feed") {
         ShieldTheme(ThemeMode.DARK) {
             ServiceDetailContent(
@@ -411,7 +430,7 @@ class ScreenshotTest {
     // --- Duża czcionka systemowa (130%) — jak na telefonie użytkownika ---
 
     @Test
-    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    @Config(qualifiers = "+h1300dp")
     fun home_large_font() = capture("23_home_large_font") {
         ShieldTheme(ThemeMode.DARK) {
             LargeFont {
@@ -423,7 +442,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1700dp-xxhdpi")
+    @Config(qualifiers = "+h1700dp")
     fun settings_large_font() = capture("24_settings_large_font") {
         ShieldTheme(ThemeMode.DARK) {
             LargeFont {
@@ -443,7 +462,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    @Config(qualifiers = "+h1300dp")
     fun key_wizard() = capture("25_key_wizard") {
         ShieldTheme(ThemeMode.DARK) {
             ServiceDetailContent(ServiceDetailUiState(ExternalService.GOOGLE_SAFE_BROWSING, editing = true), ServiceDetailActions(), onBack = {})
@@ -468,7 +487,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    @Config(qualifiers = "+h1300dp")
     fun scanner_results() = capture("27_scanner_results") {
         val evil = io.github.jack4b.shield.data.scan.Detection(
             io.github.jack4b.shield.data.scan.ScanTarget.App("Poczta Polska Śledzenie", "com.pp.tracking.update", listOf("/x")),
@@ -506,7 +525,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h2000dp-xxhdpi")
+    @Config(qualifiers = "+h2000dp")
     fun diagnostics() = capture("29_diagnostics") {
         ShieldTheme(ThemeMode.DARK) {
             DiagnosticsContent(state = sampleDiagnostics(), onBack = {}, onRunAll = {}, onFix = {})
@@ -529,7 +548,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    @Config(qualifiers = "+h1100dp")
     fun scan_file_sheet() = capture("31_scan_file") {
         val apk = io.github.jack4b.shield.data.scan.ApkInfo(
             packageName = "pl.kurier.sledzenie",
@@ -556,7 +575,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    @Config(qualifiers = "+h1100dp")
     fun home_control_center() = capture("32_home_control_center") {
         ShieldTheme(ThemeMode.DARK) {
             HomeContent(
@@ -627,4 +646,17 @@ class ScreenshotTest {
             ) { content() }
         }
     }
+}
+
+/** Wąski ekran (powiększony rozmiar wyświetlania, np. Realme) — te same ekrany. */
+@Config(application = Application::class, qualifiers = "w360dp-h891dp-xxhdpi")
+class NarrowScreenshotTest : ScreenshotTest() {
+    override val variant = "narrow_"
+}
+
+/** Wąski ekran + czcionka 130%. */
+@Config(application = Application::class, qualifiers = "w360dp-h891dp-xxhdpi")
+class NarrowLargeFontScreenshotTest : ScreenshotTest() {
+    override val variant = "narrow_large_"
+    override val fontScale = 1.3f
 }

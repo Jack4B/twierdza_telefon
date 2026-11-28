@@ -4,6 +4,7 @@ import io.github.jack4b.shield.data.calls.ScreenedCall
 import io.github.jack4b.shield.engine.call.Decision
 import io.github.jack4b.shield.engine.call.DecisionReason
 import io.github.jack4b.shield.engine.call.PhoneNumbers
+import io.github.jack4b.shield.engine.call.PrefixPack
 import io.github.jack4b.shield.engine.call.RuleKind
 import io.github.jack4b.shield.engine.call.RuleList
 
@@ -22,6 +23,11 @@ object CallTexts {
             if (ruleKind == RuleKind.PREFIX && ruleValue != null) "Prefiks ${prefix(ruleValue)}" else "Twoja lista blokad"
         DecisionReason.HIDDEN_NUMBER -> "Blokada numerów ukrytych"
         DecisionReason.REPUTATION -> "Zgłoszony jako spam" + (reputationSource?.let { " ($it)" } ?: "")
+        DecisionReason.PREFIX_PACK -> when (ruleValue?.let(PrefixPack::forPrefix)) {
+            PrefixPack.PL_VOIP -> "Numer VoIP (+48\u00A039…) — zwykle telemarketing"
+            else -> "Kierunek wangiri" + (ruleValue?.let { " ($it…)" } ?: "") + " — nie oddzwaniaj"
+        }
+        DecisionReason.FOREIGN_NUMBER -> "Nieznany numer zagraniczny"
         DecisionReason.VERIFICATION_FAILED -> "Nieudana weryfikacja numeru — możliwe podszywanie"
         DecisionReason.ALLOW_RULE -> "Zaufany numer"
         DecisionReason.CONTACT -> "Kontakt"

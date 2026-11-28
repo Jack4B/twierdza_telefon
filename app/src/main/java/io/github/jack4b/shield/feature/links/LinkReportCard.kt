@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.data.services.ExternalService
@@ -251,8 +252,9 @@ private fun OnlineButton(
                 services.size == 1 -> "Sprawdź w ${services.first().displayName}"
                 else -> "Sprawdź online (${services.size})"
             },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            // Dwie linie zamiast wielokropka — „Sprawdź online (2)” musi być czytelne na wąskim ekranie.
+            maxLines = 2,
+            textAlign = TextAlign.Center,
         )
     }
 }

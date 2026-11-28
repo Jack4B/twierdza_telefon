@@ -18,6 +18,9 @@ import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PhoneMissed
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.PhoneCallback
 import androidx.compose.material.icons.rounded.PhoneLocked
 import androidx.compose.material.icons.rounded.Shield
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.engine.call.BlockAction
+import io.github.jack4b.shield.engine.call.PrefixPack
 import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.GroupDivider
 import io.github.jack4b.shield.ui.components.GroupItem
@@ -73,6 +77,9 @@ data class CallShieldActions(
     val onAllowRepeated: (Boolean) -> Unit = {},
     val onBlockHidden: (Boolean) -> Unit = {},
     val onSilenceUnverified: (Boolean) -> Unit = {},
+    val onPack: (PrefixPack, Boolean) -> Unit = { _, _ -> },
+    val onPackAction: (BlockAction) -> Unit = {},
+    val onSilenceForeign: (Boolean) -> Unit = {},
     val onNotifications: (Boolean) -> Unit = {},
     val onOpenRules: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
@@ -103,6 +110,9 @@ fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory:
             onAllowRepeated = viewModel::setAllowRepeated,
             onBlockHidden = viewModel::setBlockHidden,
             onSilenceUnverified = viewModel::setSilenceUnverified,
+            onPack = viewModel::setPack,
+            onPackAction = viewModel::setPackAction,
+            onSilenceForeign = viewModel::setSilenceForeign,
             onNotifications = { enabled ->
                 viewModel.setNotifications(enabled)
                 if (enabled && !access.notificationsGranted) access.requestNotifications()
@@ -202,11 +212,57 @@ fun CallShieldContent(
                         GroupDivider()
                         SwitchRow(
                             title = "Podszywanie się pod numer",
-                            subtitle = "Wyciszaj, gdy sieć zgłosi nieudaną weryfikację numeru (STIR/SHAKEN, Android 11+, zależy od operatora)",
+                            subtitle = "Wyciszaj, gdy sieć zgłosi nieudaną weryfikację numeru (STIR/\u2060SHAKEN, Android\u00A011+, zależy od operatora)",
                             checked = policy.silenceFailedVerification,
                             onCheckedChange = actions.onSilenceUnverified,
                             icon = Icons.Rounded.GppMaybe,
                         )
+                    }
+                }
+
+                item { SectionHeader("Kierunki i prefiksy") }
+                item {
+                    GroupCard {
+                        SwitchRow(
+                            title = "Kierunki wangiri",
+                            subtitle = "Jeden sygnał i rozłączenie, żebyś oddzwonił na drogi numer: sieci satelitarne (+881, +882…) " +
+                                "i kraje znane z takich kampanii (+222, +225, +243…)",
+                            checked = PrefixPack.WANGIRI in policy.prefixPacks,
+                            onCheckedChange = { actions.onPack(PrefixPack.WANGIRI, it) },
+                            icon = Icons.Rounded.PhoneMissed,
+                        )
+                        SwitchRow(
+                            title = "Polskie numery VoIP (+48\u00A039…)",
+                            subtitle = "Zakres używany głównie przez call center i telemarketing",
+                            checked = PrefixPack.PL_VOIP in policy.prefixPacks,
+                            onCheckedChange = { actions.onPack(PrefixPack.PL_VOIP, it) },
+                            icon = Icons.Rounded.SupportAgent,
+                        )
+                        SwitchRow(
+                            title = "Wyciszaj numery zagraniczne",
+                            subtitle = "Spoza kontaktów i zaufanych. Polskie numery dzwonią normalnie",
+                            checked = policy.silenceForeign,
+                            onCheckedChange = actions.onSilenceForeign,
+                            icon = Icons.Rounded.Public,
+                        )
+                        GroupItem(Modifier.padding(Spacing.l)) {
+                            Text("Co robić z kierunkami", style = MaterialTheme.typography.titleMedium)
+                            val options = listOf(BlockAction.SILENCE to "Wycisz", BlockAction.REJECT to "Odrzuć")
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                options.forEachIndexed { i, (action, label) ->
+                                    SegmentedButton(
+                                        selected = policy.packAction == action,
+                                        onClick = { actions.onPackAction(action) },
+                                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                                    ) { Text(label) }
+                                }
+                            }
+                            Text(
+                                "Kontakty, zaufane numery i powtórne połączenie w ciągu ${policy.repeatedWindowMinutes} min zawsze przechodzą.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 

@@ -98,3 +98,8 @@ Ustawienia → **Linki** → Domyślna przeglądarka (rola systemowa) → **Otwi
 ## F15. Plik / APK → Tarcza (jak Hypatia) ✅
 
 Udostępnij plik (application/*) → **Skanuj w Tarczy** albo dotknięcie APK → „Otwórz za pomocą” → arkusz: werdykt (baza skrótów / plik testowy / ryzykowne uprawnienia), aplikacja (nazwa, pakiet, wersja, „aktualizacja zainstalowanej”), uprawnienia warte uwagi (ułatwienia dostępu, SMS, nakładki, administrator…), SHA-256 do skopiowania, **VirusTotal (tylko skrót)**. Nowe instalacje i aktualizacje są skanowane automatycznie (natychmiast, gdy działa usługa powiadomień; inaczej przy uruchomieniu Tarczy) — powiadomienie z **Odinstaluj** tylko przy wykryciu.
+
+## F16. Kierunki i prefiksy + zgłaszanie spamu ✅ (0.9)
+
+Połączenia → **Kierunki i prefiksy**: wangiri (domyślnie wł., wycisz), polskie VoIP +48 39 (wył.), numery zagraniczne (wył.), akcja Wycisz/Odrzuć. Kontakty, zaufane i powtórne połączenie zawsze przechodzą.
+Historia → ⋮ → **Zgłoś do PhoneBlock** → okno z kategoriami (oszustwo, reklama, głuchy telefon/wangiri, ankieta, hazard, inne) i informacją, że wysyłany jest tylko numer i kategoria → Snackbar „Zgłoszony”. Bez klucza: „Ustaw” → ekran PhoneBlock.

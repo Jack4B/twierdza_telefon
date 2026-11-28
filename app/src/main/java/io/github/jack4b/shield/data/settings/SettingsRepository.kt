@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.engine.call.BlockAction
+import io.github.jack4b.shield.engine.call.PrefixPack
 import io.github.jack4b.shield.engine.call.CallPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -79,6 +80,9 @@ class SettingsRepository(context: Context) {
         p[CALL_ALLOW_REPEATED] = next.allowRepeated
         p[CALL_BLOCK_HIDDEN] = next.blockHidden
         p[CALL_SILENCE_UNVERIFIED] = next.silenceFailedVerification
+        p[CALL_PACKS] = next.prefixPacks.map { it.name }.toSet()
+        p[CALL_PACK_ACTION] = next.packAction.name
+        p[CALL_SILENCE_FOREIGN] = next.silenceForeign
     }
 
     suspend fun setCallNotifications(enabled: Boolean) = store.edit { it[CALL_NOTIFICATIONS] = enabled }
@@ -115,6 +119,9 @@ class SettingsRepository(context: Context) {
         allowRepeated = p[CALL_ALLOW_REPEATED] ?: true,
         blockHidden = p[CALL_BLOCK_HIDDEN] ?: false,
         silenceFailedVerification = p[CALL_SILENCE_UNVERIFIED] ?: true,
+        prefixPacks = p[CALL_PACKS]?.mapNotNull { runCatching { PrefixPack.valueOf(it) }.getOrNull() }?.toSet() ?: setOf(PrefixPack.WANGIRI),
+        packAction = p[CALL_PACK_ACTION]?.let { runCatching { BlockAction.valueOf(it) }.getOrNull() } ?: BlockAction.SILENCE,
+        silenceForeign = p[CALL_SILENCE_FOREIGN] ?: false,
     )
 
     private companion object {
@@ -129,6 +136,9 @@ class SettingsRepository(context: Context) {
         val CALL_BLOCK_HIDDEN = booleanPreferencesKey("call_block_hidden")
         val CALL_SILENCE_UNVERIFIED = booleanPreferencesKey("call_silence_unverified")
         val CALL_NOTIFICATIONS = booleanPreferencesKey("call_notifications")
+        val CALL_PACKS = stringSetPreferencesKey("call_prefix_packs")
+        val CALL_PACK_ACTION = stringPreferencesKey("call_pack_action")
+        val CALL_SILENCE_FOREIGN = booleanPreferencesKey("call_silence_foreign")
         val MESSAGE_ENABLED = booleanPreferencesKey("message_enabled")
         val MESSAGE_SCOPE = stringPreferencesKey("message_scope")
         val MESSAGE_STORE_TEXT = booleanPreferencesKey("message_store_text")

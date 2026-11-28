@@ -12,6 +12,12 @@ data class CallPolicy(
     val blockHidden: Boolean = false,
     /** Połączenia z nieudaną weryfikacją numeru (podszywanie się pod numer) są wyciszane. */
     val silenceFailedVerification: Boolean = true,
+    /** Włączone gotowe zestawy prefiksów (domyślnie: wangiri). */
+    val prefixPacks: Set<PrefixPack> = setOf(PrefixPack.WANGIRI),
+    /** Akcja dla zestawów prefiksów — domyślnie tylko wyciszenie. */
+    val packAction: BlockAction = BlockAction.SILENCE,
+    /** Wyciszaj numery zagraniczne spoza kontaktów i zaufanych. */
+    val silenceForeign: Boolean = false,
 )
 
 /** Fakty o połączeniu zebrane przez usługę systemową. */
@@ -22,6 +28,8 @@ data class IncomingCall(
     val verification: Verification = Verification.NOT_VERIFIED,
     /** Ile razy ten numer dzwonił (i został zatrzymany) w oknie [CallPolicy.repeatedWindowMinutes]. */
     val recentAttempts: Int = 0,
+    /** Kod kraju sieci/SIM bez „+” (np. „48”) — do rozpoznania numerów zagranicznych. */
+    val homeCountryCode: String = PhoneNumbers.DEFAULT_COUNTRY_CODE,
 )
 
 enum class Decision { ALLOW, SILENCE, REJECT }
@@ -34,6 +42,8 @@ enum class DecisionReason {
     HIDDEN_NUMBER,
     REPEATED_CALL,
     REPUTATION,
+    PREFIX_PACK,
+    FOREIGN_NUMBER,
     VERIFICATION_FAILED,
     NO_MATCH,
 }
@@ -56,8 +66,10 @@ data class CallDecision(
  * 4. Numer ukryty (jeśli włączone) → akcja blokady.
  * 5. Powtórne połączenie → przepuść (ratuje przed fałszywym alarmem heurystyk i baz).
  * 6. Baza reputacji (spam) → akcja blokady.
- * 7. Nieudana weryfikacja STIR/SHAKEN → wycisz (nigdy nie odrzucaj — to tylko sygnał).
- * 8. Reszta → przepuść.
+ * 7. Gotowe zestawy prefiksów (wangiri, VoIP) → akcja zestawów (domyślnie wycisz).
+ * 8. Numer zagraniczny (jeśli włączone) → wycisz.
+ * 9. Nieudana weryfikacja STIR/SHAKEN → wycisz (nigdy nie odrzucaj — to tylko sygnał).
+ * 10. Reszta → przepuść.
  *
  * Jawne reguły użytkownika są ważniejsze niż heurystyki, a heurystyki mogą najwyżej wyciszyć.
  */
@@ -88,6 +100,17 @@ class CallScreeningEngine(
         if (number != null) {
             reputation.lookup(number)?.takeIf { it.spam }?.let {
                 return CallDecision(blocked, DecisionReason.REPUTATION, reputation = it)
+            }
+        }
+
+        if (number != null) {
+            for (pack in policy.prefixPacks) {
+                val prefix = pack.match(number, call.homeCountryCode) ?: continue
+                val decision = if (policy.packAction == BlockAction.REJECT) Decision.REJECT else Decision.SILENCE
+                return CallDecision(decision, DecisionReason.PREFIX_PACK, CallRule(list = RuleList.BLOCK, kind = RuleKind.PREFIX, value = prefix))
+            }
+            if (policy.silenceForeign && number.startsWith("+") && !number.startsWith("+${call.homeCountryCode}")) {
+                return CallDecision(Decision.SILENCE, DecisionReason.FOREIGN_NUMBER)
             }
         }
 

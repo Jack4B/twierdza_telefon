@@ -161,3 +161,50 @@ class CallScreeningEngineTest {
         assertEquals(DecisionReason.SHIELD_OFF, d.reason)
     }
 }
+
+class PrefixPackTest {
+    private val engine = CallScreeningEngine()
+
+    @Test
+    fun `wangiri domyslnie tylko wycisza`() {
+        val d = engine.evaluate(IncomingCall("+22212345678"), emptyList(), CallPolicy())
+        assertEquals(Decision.SILENCE, d.decision)
+        assertEquals(DecisionReason.PREFIX_PACK, d.reason)
+        assertEquals("+222", d.rule?.value)
+        assertEquals(PrefixPack.WANGIRI, PrefixPack.forPrefix("+222"))
+    }
+
+    @Test
+    fun `zestaw moze odrzucac, a kontakt i zaufany zawsze przechodza`() {
+        val policy = CallPolicy(packAction = BlockAction.REJECT)
+        assertEquals(Decision.REJECT, engine.evaluate(IncomingCall("+88212345678"), emptyList(), policy).decision)
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+88212345678", isContact = true), emptyList(), policy).decision)
+        val allow = CallRule(list = RuleList.ALLOW, kind = RuleKind.NUMBER, value = "+88212345678")
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+88212345678"), listOf(allow), policy).decision)
+        // Powtórne połączenie ratuje przed heurystyką.
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+88212345678", recentAttempts = 1), emptyList(), policy).decision)
+    }
+
+    @Test
+    fun `numery VoIP 39 tylko gdy wlaczone`() {
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+48391234567"), emptyList(), CallPolicy()).decision)
+        val d = engine.evaluate(IncomingCall("+48391234567"), emptyList(), CallPolicy(prefixPacks = setOf(PrefixPack.PL_VOIP)))
+        assertEquals(DecisionReason.PREFIX_PACK, d.reason)
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+48601234567"), emptyList(), CallPolicy(prefixPacks = setOf(PrefixPack.PL_VOIP))).decision)
+    }
+
+    @Test
+    fun `kierunek wlasnego kraju nie jest wangiri`() {
+        val d = engine.evaluate(IncomingCall("+22512345678", homeCountryCode = "225"), emptyList(), CallPolicy())
+        assertEquals(Decision.ALLOW, d.decision)
+    }
+
+    @Test
+    fun `wyciszanie numerow zagranicznych`() {
+        val policy = CallPolicy(silenceForeign = true)
+        assertEquals(DecisionReason.FOREIGN_NUMBER, engine.evaluate(IncomingCall("+4915112345678"), emptyList(), policy).reason)
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+48601234567"), emptyList(), policy).decision)
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("8080"), emptyList(), policy).decision)
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+4915112345678"), emptyList(), CallPolicy()).decision)
+    }
+}

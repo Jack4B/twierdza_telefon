@@ -54,13 +54,15 @@ class ShieldCallScreeningService : CallScreeningService() {
 
         val raw = details.handle?.schemeSpecificPart
         val hidden = raw.isNullOrBlank() || details.handlePresentation != TelecomManager.PRESENTATION_ALLOWED
-        val number = if (hidden) null else PhoneNumbers.normalize(raw, container.countryCodeProvider.current())
+        val home = container.countryCodeProvider.current()
+        val number = if (hidden) null else PhoneNumbers.normalize(raw, home)
 
         val call = IncomingCall(
             number = number,
             isContact = !hidden && policy.allowContacts && Contacts.isContact(this, raw.orEmpty()),
             verification = verificationOf(details),
             recentAttempts = number?.let { container.callShieldRepository.recentAttempts(it, policy.repeatedWindowMinutes) } ?: 0,
+            homeCountryCode = home,
         )
         val rules = container.callShieldRepository.currentRules()
         return number to container.callScreeningEngine.evaluate(call, rules, policy)

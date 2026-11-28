@@ -1,5 +1,12 @@
 package io.github.jack4b.shield.feature.messages
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import io.github.jack4b.shield.ui.components.breakableHost
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,9 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -130,14 +134,19 @@ fun MessageShieldContent(
             item {
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
-                        val options = listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to "Wszystkie aplikacje")
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            options.forEachIndexed { i, (scope, label) ->
-                                SegmentedButton(
-                                    selected = state.scope == scope,
-                                    onClick = { actions.onScope(scope) },
-                                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                                ) { Text(label, maxLines = 1) }
+                        // Opcje jako wiersze z przełącznikiem radiowym — na wąskim ekranie przyciski segmentowe ucinały etykiety.
+                        Column(Modifier.selectableGroup()) {
+                            listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to "Wszystkie aplikacje").forEach { (scope, label) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .selectable(selected = state.scope == scope, role = Role.RadioButton) { actions.onScope(scope) }
+                                        .padding(vertical = Spacing.xs),
+                                ) {
+                                    RadioButton(selected = state.scope == scope, onClick = null)
+                                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.m))
+                                }
                             }
                         }
                         Text(
@@ -281,6 +290,7 @@ private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldAction
 
 /** Werdykt wiadomości + powody + linki. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun MessageReportView(report: MessageReport) {
     val visual = report.verdict.visual()
     Surface(color = visual.color.container, contentColor = visual.color.onContainer, shape = MaterialTheme.shapes.medium) {
@@ -311,9 +321,13 @@ fun MessageReportView(report: MessageReport) {
                 }
             }
             report.links.forEach { link ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     StatusBadge(link.verdict.visual())
-                    Text(link.url.unicodeHost, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Text(breakableHost(link.url.unicodeHost), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (report.verdict == Verdict.SAFE && report.links.isNotEmpty()) {

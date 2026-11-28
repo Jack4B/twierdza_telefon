@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,13 +43,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.jack4b.shield.ui.components.fits
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 import io.github.jack4b.shield.ui.theme.StatusColor
@@ -114,39 +115,49 @@ fun ControlCenter(state: HomeUiState, actions: ControlCenterActions, animate: Bo
                 )
             }
 
-            // Duża czcionka systemowa: kafelki jeden pod drugim zamiast ucinania słów.
-            val large = LocalDensity.current.fontScale > 1.15f
+            // Układ zależy od faktycznej szerokości (rozmiar wyświetlania!) i czcionki — nigdy nie łamiemy słów.
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val statsInRow = fits(maxWidth, 320.dp)
+            val modulesInRow = fits(maxWidth, 310.dp)
+            // Pośrednio: siatka 2×2 z ikoną nad nazwą (węższe kafelki, a „Połączenia” wciąż w całości).
+            val modulesStacked = !modulesInRow && fits(maxWidth, 250.dp)
             val today = state.blockedToday + state.flaggedToday
             val stats: List<@Composable (Modifier) -> Unit> = listOf(
-                { m -> StatTile(compact(state.feedEntries), "groźnych stron w bazie", m, large, onClick = actions.onOpenLinks) },
-                { m -> StatTile(compact(state.signatures), "sygnatur malware", m, large, onClick = actions.onOpenScanner) },
+                { m -> StatTile(compact(state.feedEntries), "groźnych stron w bazie", m, !statsInRow, onClick = actions.onOpenLinks) },
+                { m -> StatTile(compact(state.signatures), "sygnatur malware", m, !statsInRow, onClick = actions.onOpenScanner) },
                 { m ->
                     StatTile(
-                        today.toString(), "zatrzymanych dziś", m, large,
+                        today.toString(), "zatrzymanych dziś", m, !statsInRow,
                         highlight = if (today > 0) s.danger else null, onClick = actions.onOpenHistory,
                     )
                 },
             )
             val modules: List<@Composable (Modifier) -> Unit> = listOf(
-                { m -> ModuleTile("Linki", Icons.Rounded.Link, state.linkShield, m, actions.onOpenLinks) },
-                { m -> ModuleTile("Połączenia", Icons.Rounded.Call, state.callShield, m, actions.onOpenCalls) },
-                { m -> ModuleTile("SMS", Icons.Rounded.Sms, state.messageShield, m, actions.onOpenMessages) },
-                { m -> ModuleTile("Skaner", Icons.Rounded.BugReport, state.scanner, m, actions.onOpenScanner) },
+                { m -> ModuleTile("Linki", Icons.Rounded.Link, state.linkShield, m, modulesStacked, actions.onOpenLinks) },
+                { m -> ModuleTile("Połączenia", Icons.Rounded.Call, state.callShield, m, modulesStacked, actions.onOpenCalls) },
+                { m -> ModuleTile("SMS", Icons.Rounded.Sms, state.messageShield, m, modulesStacked, actions.onOpenMessages) },
+                { m -> ModuleTile("Skaner", Icons.Rounded.BugReport, state.scanner, m, modulesStacked, actions.onOpenScanner) },
             )
-            if (large) {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
-                    stats.forEach { it(Modifier.fillMaxWidth()) }
-                    modules.forEach { it(Modifier.fillMaxWidth()) }
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
-                    stats.forEach { it(Modifier.weight(1f)) }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
-                    modules.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { pair.forEach { it(Modifier.weight(1f)) } }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.l), modifier = Modifier.fillMaxWidth()) {
+                if (statsInRow) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
+                        stats.forEach { it(Modifier.weight(1f)) }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
+                        stats.forEach { it(Modifier.fillMaxWidth()) }
                     }
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
+                    if (modulesInRow || modulesStacked) {
+                        modules.chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { pair.forEach { it(Modifier.weight(1f)) } }
+                        }
+                    } else {
+                        modules.forEach { it(Modifier.fillMaxWidth()) }
+                    }
+                }
+            }
             }
 
             if (!active) {
@@ -241,7 +252,7 @@ private fun StatTile(
 }
 
 @Composable
-private fun ModuleTile(label: String, icon: ImageVector, status: ModuleStatus, modifier: Modifier, onClick: () -> Unit) {
+private fun ModuleTile(label: String, icon: ImageVector, status: ModuleStatus, modifier: Modifier, stacked: Boolean, onClick: () -> Unit) {
     val s = ShieldTheme.status
     val (color, text) = when (status) {
         ModuleStatus.ACTIVE -> s.safe to "Aktywny"
@@ -255,20 +266,38 @@ private fun ModuleTile(label: String, icon: ImageVector, status: ModuleStatus, m
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
         modifier = modifier,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-            modifier = Modifier.padding(Spacing.m),
-        ) {
+        val bubble = @Composable {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(40.dp).clip(CircleShape).background(color.container),
             ) { Icon(icon, null, Modifier.size(22.dp), tint = color.onContainer) }
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(color.content))
-                    Text(text, style = MaterialTheme.typography.labelMedium, color = color.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val statusLine = @Composable {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(color.content))
+                Text(text, style = MaterialTheme.typography.labelMedium, color = color.content, maxLines = 1)
+            }
+        }
+        if (stacked) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier = Modifier.padding(vertical = Spacing.m, horizontal = Spacing.s),
+            ) {
+                bubble()
+                Text(label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+                statusLine()
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                modifier = Modifier.padding(Spacing.m),
+            ) {
+                bubble()
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.titleSmall)
+                    statusLine()
                 }
             }
         }

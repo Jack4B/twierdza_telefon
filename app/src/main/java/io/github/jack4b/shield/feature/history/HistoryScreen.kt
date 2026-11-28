@@ -1,5 +1,11 @@
 package io.github.jack4b.shield.feature.history
 
+import io.github.jack4b.shield.data.services.SpamCategory
+import io.github.jack4b.shield.data.services.ReportResult
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.RadioButton
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +65,8 @@ import io.github.jack4b.shield.engine.link.LinkFinding
 import io.github.jack4b.shield.engine.link.Severity
 import io.github.jack4b.shield.engine.link.Verdict
 import io.github.jack4b.shield.feature.links.LinkTexts
+import io.github.jack4b.shield.ui.components.MetaRow
+import io.github.jack4b.shield.ui.components.breakableHost
 import io.github.jack4b.shield.ui.components.visual
 import io.github.jack4b.shield.feature.calls.CallTexts
 import io.github.jack4b.shield.feature.messages.MessageTexts
@@ -76,7 +84,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HistoryScreen(onCheckLink: (String) -> Unit = {}) {
+fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Unit = {}) {
     val viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -104,6 +112,15 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}) {
                     val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.message)
                 }
+                is HistoryEvent.Reported -> when (event.result) {
+                    ReportResult.Sent -> snackbar.showSnackbar("${PhoneNumbers.format(event.number)} — zgłoszony do PhoneBlock. Dziękujemy!")
+                    ReportResult.MissingKey, ReportResult.InvalidKey -> {
+                        val text = if (event.result == ReportResult.MissingKey) "Do zgłaszania potrzebny jest darmowy klucz PhoneBlock" else "PhoneBlock odrzucił klucz"
+                        val r = snackbar.showSnackbar(text, "Ustaw", duration = SnackbarDuration.Long)
+                        if (r == SnackbarResult.ActionPerformed) onOpenPhoneBlock()
+                    }
+                    is ReportResult.Failure -> snackbar.showSnackbar("Nie udało się zgłosić: ${event.result.message}")
+                }
                 is HistoryEvent.LinkDeleted -> {
                     val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.link)
@@ -118,6 +135,7 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}) {
             onFilter = viewModel::setFilter,
             onUnblock = viewModel::unblock,
             onBlock = viewModel::block,
+            onReport = viewModel::report,
             onDeleteCall = viewModel::delete,
             onTrustSender = viewModel::trustSender,
             onDeleteMessage = viewModel::delete,
@@ -132,6 +150,7 @@ data class HistoryActions(
     val onFilter: (HistoryFilter) -> Unit = {},
     val onUnblock: (HistoryItem) -> Unit = {},
     val onBlock: (HistoryItem) -> Unit = {},
+    val onReport: (HistoryItem, SpamCategory) -> Unit = { _, _ -> },
     val onDeleteCall: (HistoryItem) -> Unit = {},
     val onTrustSender: (MessageItem) -> Unit = {},
     val onDeleteMessage: (MessageItem) -> Unit = {},
@@ -176,7 +195,7 @@ fun HistoryContent(
                 }
                 items(state.entries, key = { it.key }) { entry ->
                     when (entry) {
-                        is HistoryItem -> HistoryRow(entry, actions.onUnblock, actions.onBlock, actions.onDeleteCall)
+                        is HistoryItem -> HistoryRow(entry, actions.onUnblock, actions.onBlock, actions.onDeleteCall, actions.onReport)
                         is MessageItem -> MessageRow(entry, actions)
                         is LinkItem -> LinkRow(entry, actions)
                     }
@@ -208,11 +227,19 @@ private fun HistoryRow(
     onUnblock: (HistoryItem) -> Unit,
     onBlock: (HistoryItem) -> Unit,
     onDelete: (HistoryItem) -> Unit,
+    onReport: (HistoryItem, SpamCategory) -> Unit = { _, _ -> },
 ) {
     val s = ShieldTheme.status
     val call = item.call
     val color = if (call.decision == Decision.REJECT) s.danger else s.suspicious
     var menu by remember { mutableStateOf(false) }
+    var reportDialog by remember { mutableStateOf(false) }
+    if (reportDialog && call.number != null) {
+        ReportDialog(call.number, onDismiss = { reportDialog = false }) { category ->
+            reportDialog = false
+            onReport(item, category)
+        }
+    }
 
     Card(
         shape = MaterialTheme.shapes.large,
@@ -242,6 +269,16 @@ private fun HistoryRow(
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (call.number != null) {
+                            DropdownMenuItem(
+                                text = { Text("Zgłoś do PhoneBlock") },
+                                leadingIcon = { Icon(Icons.Rounded.Campaign, null) },
+                                onClick = {
+                                    menu = false
+                                    reportDialog = true
+                                },
+                            )
+                        }
                         if (call.number != null && !item.blockedExplicitly) {
                             DropdownMenuItem(
                                 text = { Text("Blokuj na stałe") },
@@ -264,16 +301,10 @@ private fun HistoryRow(
                 }
             }
             // Druga linia: kiedy + najważniejsza akcja (wyrównane do tekstu, nie do ikony).
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
+            MetaRow(
+                "${CallTexts.decision(call.decision)} · ${formatTime(call.timestamp)}",
+                Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
             ) {
-                Text(
-                    "${CallTexts.decision(call.decision)} · ${formatTime(call.timestamp)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
                 when {
                     item.trusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
                     call.number != null -> FilledTonalButton(onClick = { onUnblock(item) }) { Text("Odblokuj") }
@@ -322,7 +353,7 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 IconBubble(Icons.Rounded.Sms, container = color.container, content = color.onContainer, size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(m.sender ?: m.appLabel ?: "Nieznany nadawca", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Text(m.sender ?: m.appLabel ?: "Nieznany nadawca", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         m.signals.firstOrNull()?.let(MessageTexts::title) ?: MessageTexts.headline(m.verdict),
                         style = MaterialTheme.typography.bodyMedium,
@@ -362,16 +393,10 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
                     }
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
+            MetaRow(
+                listOfNotNull(m.appLabel, formatTime(m.timestamp)).joinToString(" · "),
+                Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
             ) {
-                Text(
-                    listOfNotNull(m.appLabel, formatTime(m.timestamp)).joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
                 when {
                     item.senderTrusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
                     m.links.isNotEmpty() -> FilledTonalButton(onClick = { actions.onCheckLink(m.links.first()) }) { Text("Sprawdź link") }
@@ -395,7 +420,7 @@ private fun LinkRow(item: LinkItem, actions: HistoryActions) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 IconBubble(Icons.Rounded.Link, container = visual.color.container, content = visual.color.onContainer, size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(l.host, style = MonoStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(breakableHost(l.host), style = MonoStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         l.primaryCode?.let { LinkTexts.title(LinkFinding(it, Severity.INFO, l.primaryDetail)) } ?: LinkTexts.headline(l.verdict),
                         style = MaterialTheme.typography.bodyMedium,
@@ -423,16 +448,10 @@ private fun LinkRow(item: LinkItem, actions: HistoryActions) {
                     }
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
+            MetaRow(
+                listOf(if (l.origin == LinkOrigin.SHARE) "Udostępniony" else "Sprawdzony w aplikacji", formatTime(l.timestamp)).joinToString(" · "),
+                Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
             ) {
-                Text(
-                    listOf(if (l.origin == LinkOrigin.SHARE) "Udostępniony" else "Sprawdzony w aplikacji", formatTime(l.timestamp)).joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
                 FilledTonalButton(onClick = { actions.onCheckLink(l.url) }) { Text("Szczegóły") }
             }
         }
@@ -450,4 +469,36 @@ internal fun formatTime(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()
         else -> dateTime.format(DATE)
     }
     return "$day ${dateTime.format(TIME)}"
+}
+
+/** Wybór kategorii i jasna informacja, co zostanie wysłane. */
+@Composable
+private fun ReportDialog(number: String, onDismiss: () -> Unit, onReport: (SpamCategory) -> Unit) {
+    var selected by remember { mutableStateOf(SpamCategory.FRAUD) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Campaign, null) },
+        title = { Text("Zgłoś ${PhoneNumbers.format(number)}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                SpamCategory.entries.forEach { category ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { selected = category },
+                    ) {
+                        RadioButton(selected = selected == category, onClick = { selected = category })
+                        Text(category.label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                Text(
+                    "Do phoneblock.net trafi tylko ten numer i kategoria (z Twoim kluczem PhoneBlock). Pomagasz w ten sposób innym użytkownikom.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.s),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onReport(selected) }) { Text("Zgłoś") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
 }

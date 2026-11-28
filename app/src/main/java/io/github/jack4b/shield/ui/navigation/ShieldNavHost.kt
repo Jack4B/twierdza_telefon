@@ -91,7 +91,12 @@ fun ShieldNavHost(
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                 )
             }
-            composable<HistoryRoute> { HistoryScreen(onCheckLink = { navController.navigate(LinkCheckRoute(it)) }) }
+            composable<HistoryRoute> {
+                HistoryScreen(
+                    onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
+                    onOpenPhoneBlock = { navController.navigate(ServiceRoute(ExternalService.PHONEBLOCK.id)) },
+                )
+            }
             composable<RulesRoute> { RulesScreen() }
             composable<SettingsRoute> {
                 SettingsScreen(

@@ -9,6 +9,7 @@ import io.github.jack4b.shield.ShieldApp
 import io.github.jack4b.shield.data.calls.CallShieldRepository
 import io.github.jack4b.shield.data.settings.SettingsRepository
 import io.github.jack4b.shield.engine.call.BlockAction
+import io.github.jack4b.shield.engine.call.PrefixPack
 import io.github.jack4b.shield.engine.call.CallPolicy
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,9 @@ class CallShieldViewModel(
     fun setAllowRepeated(enabled: Boolean) = update { it.copy(allowRepeated = enabled) }
     fun setBlockHidden(enabled: Boolean) = update { it.copy(blockHidden = enabled) }
     fun setSilenceUnverified(enabled: Boolean) = update { it.copy(silenceFailedVerification = enabled) }
+    fun setPack(pack: PrefixPack, enabled: Boolean) = update { it.copy(prefixPacks = if (enabled) it.prefixPacks + pack else it.prefixPacks - pack) }
+    fun setPackAction(action: BlockAction) = update { it.copy(packAction = action) }
+    fun setSilenceForeign(enabled: Boolean) = update { it.copy(silenceForeign = enabled) }
     fun setNotifications(enabled: Boolean) {
         viewModelScope.launch { settings.setCallNotifications(enabled) }
     }

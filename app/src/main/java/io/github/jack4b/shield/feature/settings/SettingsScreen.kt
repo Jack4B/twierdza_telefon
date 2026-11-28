@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.feature.settings
 
+import androidx.compose.ui.unit.dp
+import io.github.jack4b.shield.ui.components.fits
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -166,6 +169,9 @@ fun SettingsContent(
                     }
                 }
                 item(key = "list_${kind.name}") {
+                  BoxWithConstraints {
+                    // Wąski ekran / duża czcionka: status pod nazwą, żeby nazwy serwisów nie łamały się w środku słowa.
+                    val wide = fits(maxWidth, 380.dp)
                     SettingsCard {
                         services.forEachIndexed { index, service ->
                             if (index > 0) Divider()
@@ -179,11 +185,13 @@ fun SettingsContent(
                                 title = service.displayName,
                                 subtitle = serviceSubtitle(service, state.feedEntries[service]),
                                 leading = { IconBubble(service.icon(), size = 40) },
-                                trailing = { StatusBadge(status) },
+                                trailing = if (wide) ({ StatusBadge(status) }) else null,
+                                supporting = if (wide) null else ({ StatusBadge(status, Modifier.padding(top = Spacing.xs)) }),
                                 modifier = Modifier.clickable { onOpenService(service) },
                             )
                         }
                     }
+                  }
                 }
             }
 

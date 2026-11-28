@@ -75,12 +75,15 @@ sealed interface HistoryEvent {
     data class SenderTrusted(val sender: String, val rule: MessageRule?) : HistoryEvent
     data class MessageDeleted(val message: ScreenedMessage) : HistoryEvent
     data class LinkDeleted(val link: CheckedLink) : HistoryEvent
+    data class Reported(val number: String, val result: io.github.jack4b.shield.data.services.ReportResult) : HistoryEvent
 }
 
 class HistoryViewModel(
     private val calls: CallShieldRepository,
     private val messages: MessageShieldRepository,
     private val links: LinkHistoryRepository,
+    private val apiKeyStore: io.github.jack4b.shield.data.secrets.ApiKeyStore? = null,
+    private val reporter: io.github.jack4b.shield.data.services.PhoneBlockReporter = io.github.jack4b.shield.data.services.PhoneBlockReporter(),
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(HistoryFilter.ALL)
@@ -133,6 +136,15 @@ class HistoryViewModel(
     }
 
     fun undoBlock(rule: CallRule) = launch { calls.deleteRule(rule) }
+
+    /** Zgłoszenie do PhoneBlock — tylko numer i kategoria, z kluczem użytkownika. */
+    fun report(item: HistoryItem, category: io.github.jack4b.shield.data.services.SpamCategory) {
+        val number = item.call.number ?: return
+        launch {
+            val key = apiKeyStore?.get(io.github.jack4b.shield.data.services.ExternalService.PHONEBLOCK)
+            _events.send(HistoryEvent.Reported(number, reporter.report(key, number, category)))
+        }
+    }
 
     fun delete(item: HistoryItem) {
         viewModelScope.launch {
@@ -192,7 +204,7 @@ class HistoryViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                HistoryViewModel(c.callShieldRepository, c.messageShieldRepository, c.linkHistoryRepository)
+                HistoryViewModel(c.callShieldRepository, c.messageShieldRepository, c.linkHistoryRepository, c.apiKeyStore)
             }
         }
     }

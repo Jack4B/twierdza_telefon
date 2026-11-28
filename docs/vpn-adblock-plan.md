@@ -1,0 +1,115 @@
+# Konspekt: bloker reklam i trackerów przez lokalny VPN (moduł „Reklamy”)
+
+Stan: **plan, nic nie zaimplementowane.** Dane o listach sprawdzone 28.11.2026.
+
+## 1. Cel i zakres
+
+Jeden przełącznik → reklamy, trackery i strony oszustów nie ładują się **w żadnej aplikacji ani przeglądarce**, na telefonie, bez konta, bez wysyłania czegokolwiek do Tarczy.
+
+| Blokujemy (poziom DNS) | Nie blokujemy (świadomie) |
+|---|---|
+| Serwery reklamowe w aplikacjach i grach, banery na stronach | Reklamy z tej samej domeny co treść (YouTube, Instagram, Facebook w aplikacji) |
+| Trackery, telemetrię, „pixele” | Filtry kosmetyczne (ukrywanie pustych ramek) — wymagają przeglądarki z dodatkiem |
+| Phishing i malware z baz, które już mamy (CERT, KAD, HaGeZi TIF) — **dla wszystkich aplikacji**, nie tylko linków przez Tarczę | Filtrowanie HTTPS jak AdGuard (własny certyfikat i podsłuch ruchu). Odrzucone: łamie prywatność, a od Androida 7 aplikacje i tak nie ufają certyfikatom użytkownika |
+
+## 2. Architektura: VPN „tylko DNS”
+
+Tak działają Blokada, personalDNSfilter i tryb DNS w RethinkDNS. AdGuard ma pełny tunel i filtrowanie HTTPS — tego nie robimy.
+
+```
+aplikacja ──zapytanie DNS──▶ wirtualny serwer 10.111.222.1 (tun)
+                                   │
+                         ShieldVpnService (Tarcza)
+                     ┌─────────────┴──────────────┐
+                 zablokowane                   dozwolone
+           odpowiedź 0.0.0.0 / ::        przekazanie do DNS operatora
+           (albo NXDOMAIN)               (gniazdo chronione protect()), cache TTL
+```
+
+- **Do tunelu trafia tylko DNS.** `Builder.addAddress` + `addDnsServer(10.111.222.1)` + `addRoute(10.111.222.1/32)`, analogicznie dla IPv6. Reszta ruchu idzie normalnie: zero wpływu na prędkość i baterię, nie trzeba obsługiwać TCP ani przepisywać pakietów.
+- **Pętla tunelu:** wątek czyta pakiety IP/UDP z deskryptora tun. Parsuje zapytanie (nazwa, typ), decyduje i zapisuje odpowiedź. Odpowiedzi z upstreamu idą przez gniazdo chronione `VpnService.protect()`.
+- **Upstream:** domyślnie DNS sieci (z `LinkProperties`), żeby nie zmieniać, komu ufasz. Opcjonalnie DoH/DoT (Quad9, Cloudflare, AdGuard DNS bez filtrowania), aby ukryć zapytania przed operatorem.
+- **Cache:** LRU z TTL (ok. 2 tys. wpisów). Odpowiedź z cache < 1 ms.
+
+### Moduły kodu
+
+| Gdzie | Co | Testy |
+|---|---|---|
+| `:core:engine/dns` | `DnsMessage` (parser i budowanie pakietów, kompresja nazw), `IpUdpPacket` (IPv4/IPv6 + suma kontrolna UDP) | JVM: prawdziwe pakiety z pliku |
+| `:core:engine/dns` | `DomainSet`: posortowana tablica 64-bitowych skrótów + dopasowanie sufiksu domeny. ~350 tys. domen ≈ 3 MB RAM; `HashSet<String>` zająłby ~40 MB | JVM: wydajność, kolizje |
+| `:core:engine/dns` | `FilterListParser`: format hosts, gołe domeny, podzbiór składni AdGuard/ABP sensowny w DNS: `\|\|domena^`, `@@\|\|domena^` (wyjątki), `$important`. Kosmetyczne (`##`), `$domain=`, ścieżki i regexy pomijane z licznikiem „pominięto N reguł” | JVM: prawdziwe listy (`*_SAMPLE`, jak dziś) |
+| `:app/vpn` | `ShieldVpnService`, `TunnelLoop`, `UpstreamResolver` (UDP → DoH/DoT), `DnsCache`, `QueryLog` (opcjonalny, tylko w pamięci, maks. 500) | Robolectric + test na telefonie |
+| `:app/data` | Listy jako kolejne źródła w `FeedRepository` (nowy `ServiceKind.ADBLOCK`) — to samo pobieranie, deduplikacja i „Odśwież”. Tabela `dns_exceptions` (domeny, aplikacje) w Room | migracja Room testowana |
+
+## 3. Listy — polskie na pierwszym miejscu
+
+| Lista | Rozmiar | Format | Licencja | Uwagi |
+|---|---|---|---|---|
+| **MajkiIT — Polskie Filtry, `polish-pihole-filters/adservers.txt`** | 42,5 tys. hostów | hosts | CC BY-NC-SA 4.0 | Główna polska lista reklam dla DNS. |
+| MajkiIT `polish-pihole-filters/hostfile.txt` | 1,4 tys. | hosts | jw. | Oszustwa (np. fałszywe „TVP news”). |
+| MajkiIT `polish-adblock-filters/adblock.txt` | 5,9 tys. reguł | ABP | jw. | **~82% to reguły kosmetyczne** — przez DNS bezużyteczne; bierzemy tylko reguły `\|\|domena^` (~290). |
+| KADhosts (już w Tarczy) | 25,6 tys. | hosts | CC BY-SA 4.0 | Przekręty, subskrypcje SMS. |
+| HaGeZi Light / Pro | 80 tys. / 239 tys. | domeny | GPL-3.0 | Reklamy + trackery. Pro: lepsza skuteczność, minimalnie więcej fałszywych blokad. |
+| CERT Polska, HaGeZi TIF (już w Tarczy) | ~300 tys. | domeny | — / GPL-3.0 | Phishing i malware zablokowane dla wszystkich aplikacji. |
+| AdGuard DNS filter | ~60 tys. | ABP | GPL-3.0 | Opcjonalnie. |
+
+- **Licencja niekomercyjna (NC) MajkiIT:** listy pobiera telefon użytkownika (jak dziś feedy), nie są dołączone do APK. To zgodne z NC i z zasadami F-Droid. W „O liście” podajemy autorstwo i licencję.
+- **Domyślny zestaw:** MajkiIT adservers + hostfile, HaGeZi Light i bazy bezpieczeństwa. Razem ok. 400 tys. domen po deduplikacji.
+
+## 4. UX
+
+- **Pulpit / Centrum kontroli:** piąty kafelek „Reklamy” z licznikiem „zablokowano dziś: 1 234”.
+- **Ekran modułu:**
+  - przełącznik (pierwsze włączenie pokazuje systemowe okno zgody na VPN, jednorazowo),
+  - **Wstrzymaj na 5 min** (gdy coś nie działa),
+  - statystyki: dziś, top 10 domen i top aplikacje,
+  - log zapytań — **domyślnie wyłączony**; włączony trzyma 500 wpisów w pamięci. Na każdym wpisie: „Zezwól tej domenie” (1 tap, z Cofnij),
+  - **wyjątki aplikacji:** `addDisallowedApplication` (bank, Android Auto, gry). Podpowiedzi przy pierwszym włączeniu: aplikacje bankowe z listy, które często mają problemy,
+  - listy filtrów z przełącznikami, liczbą domen, datą i „Odśwież” (reuse `FeedSection`).
+- **Kafelek w Szybkich ustawieniach** (`TileService`): włącz/wyłącz/wstrzymaj.
+- **Test działania:** nowa grupa „Reklamy”:
+  - VPN aktywny,
+  - Prywatny DNS nie omija Tarczy (`LinkProperties.isPrivateDnsActive`),
+  - zapytanie o domenę testową zwraca 0.0.0.0,
+  - „Zawsze włączony VPN” (instrukcja, bo Realme potrafi ubić usługę).
+
+## 5. Ograniczenia i ryzyka
+
+| Problem | Rozwiązanie |
+|---|---|
+| Android pozwala na **jeden VPN naraz** (konflikt z firmowym VPN, WireGuard, Proton) | Jasny komunikat. W przyszłości DNS przez Tarczę w trybie „tylko DNS” nie zastąpi innego VPN — nie obiecujemy tego. |
+| **Prywatny DNS** (DoT, Ustawienia → Sieć) omija lokalny DNS | Wykrywanie + przycisk do ustawień („Automatycznie” lub „Wyłączony”); wynik w Teście działania. |
+| Chrome „Bezpieczny DNS”, Firefox DoH | Instrukcja wyłączenia. Opcjonalnie lista znanych serwerów DoH zwracanych jako zablokowane (`dns.google`, `cloudflare-dns.com`, `mozilla.cloudflare-dns.com` → przeglądarka wraca do zwykłego DNS). |
+| Aplikacje z wpisanym na sztywno 8.8.8.8 / 1.1.1.1 | Trasy dla tych IP do tunelu i obsługa UDP/53 (TCP/53 i DoH — nie). |
+| Fałszywe blokady (linki śledzące w mailach, bankowość) | Wstrzymaj, wyjątki aplikacji, „Zezwól domenie” z logu, domyślnie lista Light, nie Pro. |
+| Usypianie przez system (Realme/ColorOS) | Always-on VPN + bateria „bez ograniczeń” (już obsługujemy w Teście działania). |
+| Play Protect / sklep | Dystrybucja przez F-Droid / Obtainium (jak cała Tarcza). |
+| Android 14+: wymagania usług pierwszoplanowych | `VpnService` jest wiązana przez system; stałe powiadomienie „Tarcza filtruje DNS” z akcją Wstrzymaj. |
+
+**Prywatność:**
+- zapytania nie opuszczają telefonu inaczej niż do tego samego DNS, który i tak by je dostał,
+- log tylko na żądanie, wyłącznie w pamięci,
+- zero telemetrii,
+- w ustawieniach jasno: „Tarcza widzi nazwy odwiedzanych domen, nie zapisuje ich”.
+
+## 6. Szybka alternatywa bez VPN (krok 0, ~1 dzień)
+
+Asystent „Prywatny DNS”: przycisk otwiera ustawienia sieci i podpowiada adres, np. `dns.adguard-dns.com` (reklamy) albo `dns.quad9.net` (malware).
+
+- **Zalety:** zero kodu filtrującego, działa nawet obok innego VPN.
+- **Wady:** bez polskich list MajkiIT, bez wyjątków aplikacji, a ufamy zewnętrznemu dostawcy.
+
+Warto dać obie drogi.
+
+## 7. Etapy (małe, testowalne kroki)
+
+| Etap | Zakres | Kryterium ukończenia |
+|---|---|---|
+| E1 | `:core:engine/dns`: pakiety DNS/IP/UDP, `DomainSet`, parser list | Testy JVM; 400 tys. domen wczytane < 1,5 s, wyszukiwanie < 5 µs |
+| E2 | `ShieldVpnService` w trybie tylko DNS, upstream UDP, cache, powiadomienie | Na telefonie: strony i aplikacje działają, domena testowa = 0.0.0.0, brak różnicy w baterii po 24 h |
+| E3 | Listy jako źródła w `FeedRepository`, ekran modułu, statystyki, kafelek w Centrum kontroli | MajkiIT + HaGeZi Light pobrane; liczniki rosną |
+| E4 | Wyjątki aplikacji, Wstrzymaj, log z „Zezwól”, kafelek QS, Test działania, wykrywanie Prywatnego DNS | Lista kontrolna w `device-testing.md` |
+| E5 | Upstream DoH/DoT, blokada znanych DoH przeglądarek | Zapytania nie widoczne u operatora (test na telefonie) |
+| E6 | Strojenie na Realme GT7T / Android 16: Always-on, bateria, IPv6 | Tydzień codziennego używania bez „nie działa aplikacja X” |
+
+Szacunek: E1–E3 to główna praca. Moduł działa sensownie po E3, a dopracowanie dają E4–E6.
