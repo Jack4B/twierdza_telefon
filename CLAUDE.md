@@ -74,6 +74,7 @@
 | 5. Historia + Room + feedy | ✅ Room v3 (migracje 1→2→3 testowane), feedy OpenPhish + URLhaus (Auth-Key) w lokalnej bazie i indeksie w pamięci, historia linków, wspólna Historia z filtrami, import/eksport reguł CSV |
 | 7. Testy i dopracowanie UX | 🔄 test na Realme GT7T / Android 16 ✅; **redesign 0.6** (paleta M3 generowana, listy segmentowe, karty stanu); **Test działania 0.7**; **Centrum kontroli 0.8**; **0.9: automatyczny audyt tekstów (TextAudit) w 3 rozmiarach ekranu**; dalej: teksty → strings.xml, TalkBack, onboarding |
 | 8. Skaner (jak Hypatia) | ✅ SHA-256 aplikacji (APK + split) i plików z folderu (SAF) vs lokalna baza skrótów (MalwareBazaar: najnowsze APK + 20 rodzin Android; ThreatFox); Odinstaluj / Usuń / VirusTotal po skrócie; **0.7**: skan nowych instalacji/aktualizacji, „Udostępnij plik/APK → Skanuj w Tarczy” z analizą uprawnień |
+| 10. Bloker reklam (VPN tylko DNS, jak AdGuard/Blokada) | ✅ 0.10: silnik `engine/dns`, `ShieldVpnService`, listy MajkiIT/HaGeZi/AdGuard + bazy bezpieczeństwa, pomijane aplikacje, własne domeny, wstrzymanie, dziennik, serwer DNS, NXDOMAIN, kafelek QS; 🔜 Test działania, DoH, test na telefonie — `docs/vpn-adblock-plan.md` |
 | 9. Test działania + parytet URLCheck | ✅ ekran diagnostyki (15 testów, naprawa 1 tapnięciem, test na żywo Message Shield, plik testowy skanera); Tarcza jako domyślna przeglądarka, przeglądarka docelowa, „bezpieczne otwieraj od razu” |
 
 ## Architektura
@@ -89,16 +90,17 @@
                FeedMatcher (wspólna reguła dopasowania), FeedIndex (w pamięci, testy), RulesCsv
   engine/link  + RedirectUnwrapper (google.com/url, l.facebook.com, SafeLinks… — offline)
   engine/feed  + PhoneBlockParser (lista numerów), HashFeedParser (skróty MalwareBazaar/ThreatFox)
+  engine/dns   IpUdpPacket, DnsQuery (odpowiedzi 0.0.0.0/::/NODATA/NXDOMAIN), DomainSet (FNV-1a 64 bit, sufiksy), DnsFilter, FilterListParser
   engine/scan  ApkRisk (heurystyka uprawnień APK: ułatwienia dostępu, SMS, nakładki, admin… → LOW/ELEVATED/HIGH)
 :app           Android (Compose, M3)
   data/        settings (DataStore, w tym CallPolicy), secrets (ApiKeyStore → EncryptedSharedPreferences),
                services (ExternalService – katalog, VirusTotalClient),
                db (Room v6 bez zmian w 0.7: …, feed_entries z indeksem host, number_reputation, malware_hashes; schematy w app/schemas),
-               scan (MalwareScanner, FileInspector, AppWatcher), selftest (SelfTestBus), calls, messages,
+               adblock (AdblockRepository: DataStore „adblock” + listy w filesDir/adblock; AdblockRuntime), scan (MalwareScanner, FileInspector, AppWatcher), selftest (SelfTestBus), calls, messages,
                feeds (FeedRepository — wyszukiwanie w bazie), links (LinkHistoryRepository, Unshortener),
                services (Http, SafeBrowsingClient, AbuseIpDbClient, OnlineVerdict, KeyTester, PhoneBlockReporter)
   ui/          theme (tokeny), components (+ Adaptive: fits, MetaRow, breakableHost), navigation (type-safe routes, dolny pasek)
-  feature/     home (ControlCenter), diagnostics (Test działania: DiagnosticsViewModel, SystemChecks), links (+ LinkInterceptActivity, LinkShieldScreen, BrowserList), calls (ShieldCallScreeningService, CallNotifier,
+  feature/     adblock (ShieldVpnService, AdblockActionReceiver, AdblockTileService, AdblockScreen, AdblockAppsScreen), home (ControlCenter), diagnostics (Test działania: DiagnosticsViewModel, SystemChecks), links (+ LinkInterceptActivity, LinkShieldScreen, BrowserList), calls (ShieldCallScreeningService, CallNotifier,
                CallActionReceiver, CallShieldScreen, rola/uprawnienia), messages (ShieldNotificationListener,
                MessageNotifier, MessageActionReceiver, MessageShieldScreen z testerem), scan (ScanScreen, ScanFileActivity), history,
                rules, settings
@@ -158,6 +160,7 @@
 - **Centrum kontroli (0.8)**: tarcza w pierścieniu (łuk = odsetek aktywnych modułów, animowany; „oddech” poświaty tylko przy pełnej ochronie), gradient tła w kolorze statusu, 3 liczby (strony w bazach, sygnatury, zatrzymane dziś) i kafelki modułów 2×2 prowadzące do ich ekranów. Przy czcionce >115% wszystko w jednej kolumnie (zero ucinania). Zrzuty z `animate = false`.
 - **Teksty bez łamania słów (0.9)**: zgłoszenie z telefonu z powiększonym rozmiarem wyświetlania (≈360 dp) — kafelki ucinały i łamały słowa („zatrzymany|ch”). Zasada: układ zależy od **faktycznej szerokości** (`BoxWithConstraints` + `fits(maxWidth, potrzebne × fontScale)`), nie tylko od czcionki; zamiast łamać słowo element przechodzi niżej (`MetaRow` = FlowRow), statusy pod nazwą na wąskich ekranach, przyciski z 2 liniami zamiast wielokropka, segmentowe przyciski z długimi etykietami → wiersze radio, domeny łamią się tylko po „.”/„-” (`breakableHost`, U+200B), numery z twardą spacją. **`TextAudit`** w testach zrzutów sprawdza każdy tekst (MID_WORD, CLIPPED, TRUNCATED ≤ 20 znaków) w 3 wariantach: 411 dp, 360 dp, 360 dp + 130% (`NarrowScreenshotTest`, `NarrowLargeFontScreenshotTest`; 96 renderów). Nowy ekran = nowy test zrzutu, wtedy audyt obejmuje go automatycznie.
 - **VPN / bloker reklam**: konspekt w `docs/vpn-adblock-plan.md` (VPN tylko DNS, listy MajkiIT `polish-pihole-filters/adservers.txt` — CC BY-NC-SA, pobierane przez użytkownika, nie w APK; `adblock.txt` MajkiIT w ~82% kosmetyczny, przez DNS bezużyteczny).
+- **Bloker reklam (0.10)**: VPN tylko dla DNS — tunel ma trasę wyłącznie do wirtualnego DNS (10.111.222.1, fd00:7a72::1), reszta ruchu go omija (bez podsłuchu HTTPS, bez wpływu na baterię/prędkość). Kolejność: własne zezwól > własne blokuj > wyjątki list (@@) > listy. Zablokowane: A → 0.0.0.0, AAAA → ::, inne typy NODATA (opcja NXDOMAIN). Wstrzymanie = filtr omijany do godziny (tunel zostaje, nie trzeba alarmów). Tarcza sama omija VPN (pobieranie list). Listy pobiera telefon (MajkiIT CC BY-NC-SA — nie w APK). `ACCESS_NETWORK_STATE` potrzebne do DNS sieci pod VPN-em (wykrył lint). Bloker nie wlicza się do „Jesteś chroniony” (moduł opcjonalny). Dziennik tylko w pamięci, domyślnie wyłączony; aplikacja z `getConnectionOwnerUid`.
 - **PhishTank**: od dawna nie wydaje nowych kluczy — pozostaje „wkrótce” z wyjaśnieniem.
 - **Granulacja blokady z feedu**: host + subdomeny; na hostingach współdzielonych (docs.google.com, github.com, dropbox…) tylko konkretna ścieżka; platformy (blogspot.com, github.io, pages.dev…) nigdy w całości. Na prawdziwym feedzie OpenPhish (300 linii → 283 wpisy) żadna popularna domena nie jest blokowana.
 - **URLhaus od 21.10.2026 wymaga Auth-Key** (darmowy, auth.abuse.ch); stare adresy eksportu zwracają 410. Używamy **API `GET urlhaus-api.abuse.ch/v1/urls/recent/` z nagłówkiem `Auth-Key`** (JSON, 1000 najnowszych adresów ≈ ostatnia doba, ~690 KB) — klucz nigdy w adresie URL. Odpowiedź 200 z `query_status: unknown_auth_key` traktowana jako zły klucz.
@@ -199,4 +202,4 @@
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
-*Ostatnia aktualizacja: 28 listopada 2026 (0.9.0: zestawy prefiksów, zgłaszanie do PhoneBlock, audyt tekstów, konspekt VPN; 0.8.0: KADhosts + HaGeZi, Centrum kontroli; 0.7.1: odporny test na żywo wiadomości; 0.7.0: Test działania, domyślna przeglądarka jak URLCheck, skan pliku/APK i nowych aplikacji)*
+*Ostatnia aktualizacja: 28 listopada 2026 (0.10.0: bloker reklam przez VPN tylko DNS; 0.9.0: zestawy prefiksów, zgłaszanie do PhoneBlock, audyt tekstów, konspekt VPN; 0.8.0: KADhosts + HaGeZi, Centrum kontroli; 0.7.1: odporny test na żywo wiadomości; 0.7.0: Test działania, domyślna przeglądarka jak URLCheck, skan pliku/APK i nowych aplikacji)*

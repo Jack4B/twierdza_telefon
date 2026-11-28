@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.GppBad
@@ -61,6 +62,7 @@ data class ControlCenterActions(
     val onOpenCalls: () -> Unit = {},
     val onOpenMessages: () -> Unit = {},
     val onOpenScanner: () -> Unit = {},
+    val onOpenAdblock: () -> Unit = {},
 )
 
 /**
@@ -137,6 +139,12 @@ fun ControlCenter(state: HomeUiState, actions: ControlCenterActions, animate: Bo
                 { m -> ModuleTile("Połączenia", Icons.Rounded.Call, state.callShield, m, modulesStacked, actions.onOpenCalls) },
                 { m -> ModuleTile("SMS", Icons.Rounded.Sms, state.messageShield, m, modulesStacked, actions.onOpenMessages) },
                 { m -> ModuleTile("Skaner", Icons.Rounded.BugReport, state.scanner, m, modulesStacked, actions.onOpenScanner) },
+                { m ->
+                    ModuleTile(
+                        "Bloker reklam", Icons.Rounded.Block,
+                        if (state.adblockOn) ModuleStatus.ACTIVE else ModuleStatus.OFF, m, modulesStacked, actions.onOpenAdblock,
+                    )
+                },
             )
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.l), modifier = Modifier.fillMaxWidth()) {
                 if (statsInRow) {
@@ -308,5 +316,5 @@ private fun ModuleTile(label: String, icon: ImageVector, status: ModuleStatus, m
 internal fun compact(n: Int): String = when {
     n >= 1_000_000 -> "%.1f mln".format(n / 1_000_000.0).replace('.', ',')
     n >= 10_000 -> "${(n + 500) / 1000} tys."
-    else -> "%,d".format(n).replace(',', ' ')
+    else -> "%,d".format(n).replace(',', '\u00A0')
 }

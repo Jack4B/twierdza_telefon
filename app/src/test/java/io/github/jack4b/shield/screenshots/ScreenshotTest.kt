@@ -588,6 +588,50 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h2600dp")
+    fun adblock_on() = capture("33_adblock_on") {
+        val now = System.currentTimeMillis()
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockContent(
+                state = io.github.jack4b.shield.feature.adblock.AdblockUiState(
+                    settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                        enabled = true, logEnabled = true,
+                        userBlocked = setOf("tiktok.com"), userAllowed = setOf("pagead2.googlesyndication.com"),
+                        excludedApps = setOf("pl.mbank"),
+                    ),
+                    vpn = io.github.jack4b.shield.data.adblock.VpnState(
+                        status = io.github.jack4b.shield.data.adblock.VpnStatus.ON, blocked = 1_284, total = 9_731, blockedDomains = 412_380,
+                    ),
+                    lists = mapOf(
+                        io.github.jack4b.shield.data.adblock.AdblockList.MAJKIIT_ADS to io.github.jack4b.shield.data.adblock.ListStatus(42_531, now),
+                        io.github.jack4b.shield.data.adblock.AdblockList.MAJKIIT_SCAM to io.github.jack4b.shield.data.adblock.ListStatus(1_445, now),
+                        io.github.jack4b.shield.data.adblock.AdblockList.MAJKIIT_ABP to io.github.jack4b.shield.data.adblock.ListStatus(297, now),
+                        io.github.jack4b.shield.data.adblock.AdblockList.HAGEZI_LIGHT to io.github.jack4b.shield.data.adblock.ListStatus(80_426, now),
+                    ),
+                    log = listOf(
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now, "gemius.pl", true, "gemius.pl", "Onet"),
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 2_000, "www.allegro.pl", false, "", "Allegro"),
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 5_000, "inpost-doplata.top", true, "inpost-doplata.top", "Chrome"),
+                    ),
+                ),
+                actions = io.github.jack4b.shield.feature.adblock.AdblockActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun adblock_off() = capture("34_adblock_off") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockContent(
+                state = io.github.jack4b.shield.feature.adblock.AdblockUiState(),
+                actions = io.github.jack4b.shield.feature.adblock.AdblockActions(),
+                onBack = {},
+            )
+        }
+    }
+
     private fun sampleDiagnostics(): DiagnosticsUiState {
         fun r(state: CheckState, text: String, fix: Fix? = null) = CheckResult(state, text, fix)
         return DiagnosticsUiState(

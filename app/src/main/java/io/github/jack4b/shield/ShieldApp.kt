@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -51,6 +52,13 @@ class AppContainer(context: Context) {
     val appWatcher: AppWatcher by lazy { AppWatcher(context.applicationContext, malwareScanner, settingsRepository, applicationScope) }
     val fileInspector: FileInspector by lazy { FileInspector(context.applicationContext, malwareScanner) }
     val selfTest = SelfTestBus()
+    val adblockRuntime = io.github.jack4b.shield.data.adblock.AdblockRuntime()
+    val adblockRepository: io.github.jack4b.shield.data.adblock.AdblockRepository by lazy {
+        io.github.jack4b.shield.data.adblock.AdblockRepository(context.applicationContext, database.feeds()) {
+            val consent = settingsRepository.settings.first().serviceConsent
+            FeedSource.entries.filter { it.service in consent }.toSet()
+        }
+    }
 
     // Call Shield
     val callShieldRepository: CallShieldRepository by lazy {

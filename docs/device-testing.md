@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.9.0-preview
+# Test na telefonie — Tarcza 0.10.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.9.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.10.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -71,6 +71,16 @@ Pulpit → **Test działania** (lub Ustawienia → Ochrona → Test działania).
 | Skaner | baza, wykrywanie | skanuje niegroźny plik testowy (jak EICAR); „Zapisz plik testowy” → Skanuj folder… sprawdza całą ścieżkę |
 
 Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dole ekranu: 4 testy „w prawdziwym życiu”.
+
+### Nowe w 0.10.0 — bloker reklam
+- [ ] Ustawienia → Ochrona → **Bloker reklam** (albo kafelek na Pulpicie) → Włącz blokowanie → zgoda systemu na VPN → pobierają się listy (MajkiIT, HaGeZi Light) → „Blokowanie działa”, licznik rośnie.
+- [ ] Otwórz onet.pl / wp.pl w przeglądarce i grę z reklamami — mniej reklam; licznik „zablokowano” rośnie.
+- [ ] Dziennik zapytań → włącz → widać domeny i aplikacje; „Zezwól” przy zablokowanej domenie działa od razu.
+- [ ] Wstrzymaj 5 min → reklamy wracają → po 5 min blokowanie samo wraca. Powiadomienie: „Wstrzymaj 5 min” / „Wyłącz”.
+- [ ] Pomijane aplikacje → włącz np. bank → bank działa bez filtra.
+- [ ] Kafelek w Szybkich ustawieniach („Bloker reklam”) włącza/wyłącza.
+- [ ] Ustawienia → VPN → Tarcza → Zawsze włączony VPN → restart telefonu → blokowanie działa samo.
+- [ ] Jeśli Prywatny DNS ma wpisany serwer — ekran pokazuje ostrzeżenie.
 
 ### Nowe w 0.9.0
 - [ ] Pulpit na telefonie z powiększonym rozmiarem wyświetlania: żadne słowo nie jest złamane ani ucięte (liczby i moduły układają się niżej).

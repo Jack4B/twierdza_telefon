@@ -34,6 +34,8 @@ data class HomeUiState(
     val feedEntries: Int = 0,
     /** Sygnatury skanera (skróty złośliwych plików). */
     val signatures: Int = 0,
+    /** Bloker reklam (VPN) — moduł opcjonalny, nie wlicza się do „Jesteś chroniony”. */
+    val adblockOn: Boolean = false,
 ) {
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
     val callShield: ModuleStatus
@@ -62,9 +64,10 @@ class HomeViewModel(
     messages: MessageShieldRepository,
     feeds: FeedRepository,
     private val linkShieldToggle: LinkShieldToggle,
+    private val adblock: io.github.jack4b.shield.data.adblock.AdblockRuntime? = null,
 ) : ViewModel() {
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val base = combine(
         settings.settings,
         calls.blockedSince(startOfToday()),
         messages.flaggedSince(startOfToday()),
@@ -82,7 +85,11 @@ class HomeViewModel(
             messageShieldEnabled = s.messageShieldEnabled,
             flaggedToday = flagged,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+    }
+
+    val uiState: StateFlow<HomeUiState> = (
+        adblock?.let { rt -> combine(base, rt.state) { b, v -> b.copy(adblockOn = v.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON) } } ?: base
+        ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun setMessageShieldEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setMessageShieldEnabled(enabled) }
@@ -100,7 +107,7 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                HomeViewModel(c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.feedRepository, c.linkShieldToggle)
+                HomeViewModel(c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.feedRepository, c.linkShieldToggle, c.adblockRuntime)
             }
         }
     }

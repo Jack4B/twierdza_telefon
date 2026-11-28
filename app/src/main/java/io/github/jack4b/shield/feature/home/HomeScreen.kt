@@ -93,6 +93,7 @@ fun HomeScreen(
     onOpenScanner: () -> Unit = {},
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    onOpenAdblock: () -> Unit = {},
 ) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -117,6 +118,7 @@ fun HomeScreen(
         onOpenScanner = onOpenScanner,
         onOpenLinks = onOpenLinks,
         onOpenDiagnostics = onOpenDiagnostics,
+        onOpenAdblock = onOpenAdblock,
     )
 }
 
@@ -136,6 +138,7 @@ fun HomeContent(
     onOpenScanner: () -> Unit = {},
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    onOpenAdblock: () -> Unit = {},
     animate: Boolean = true,
 ) {
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = { HomeTopBar() }) { padding ->
@@ -154,6 +157,7 @@ fun HomeContent(
                         onOpenCalls = onOpenCallShield,
                         onOpenMessages = onOpenMessageShield,
                         onOpenScanner = onOpenScanner,
+                        onOpenAdblock = onOpenAdblock,
                     ),
                     animate = animate,
                 )
@@ -361,7 +365,7 @@ private fun BoostTip(onClick: () -> Unit) {
     }
 }
 
-private fun formatCount(n: Int): String = "%,d".format(n).replace(',', ' ')
+private fun formatCount(n: Int): String = "%,d".format(n).replace(',', '\u00A0')
 
 private fun plural(n: Int, one: String, few: String, many: String): String = when {
     n == 1 -> one

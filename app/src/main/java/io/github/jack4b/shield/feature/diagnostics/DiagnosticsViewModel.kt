@@ -413,7 +413,7 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
         }
     }
 
-    private fun fmt(n: Int) = "%,d".format(n).replace(',', ' ')
+    private fun fmt(n: Int) = "%,d".format(n).replace(',', '\u00A0')
 
     private fun io.github.jack4b.shield.engine.call.Decision.label() = when (this) {
         io.github.jack4b.shield.engine.call.Decision.REJECT -> "odrzucone"

@@ -117,7 +117,8 @@ Szacunek: E1–E3 to główna praca. Moduł działa sensownie po E3, a dopracowa
 ## Postęp wdrożenia
 
 - [x] E1 silnik `:core:engine/dns` — `IpUdpPacket`, `DnsQuery` (odpowiedzi 0.0.0.0/::/NODATA/NXDOMAIN), `DomainSet` (skróty FNV-1a, sufiksy), `DnsFilter` (własne zezwól > własne blokuj > wyjątki list > listy), `FilterListParser` (hosts, domeny, `||domena^`, `@@`). Na prawdziwych listach: HaGeZi Pro 238 602 domen w 0,3 s, wyszukiwanie ~0,4 µs; MajkiIT adservers 42 531; MajkiIT adblock.txt: 297 reguł DNS, 5 583 pominiętych (kosmetyczne).
-- [ ] E2 `ShieldVpnService` (tylko DNS), upstream UDP, cache, wstrzymanie, wyłączone aplikacje, powiadomienie
-- [ ] E3 listy (MajkiIT, HaGeZi, AdGuard) + bazy bezpieczeństwa Tarczy
-- [ ] E4 ekran modułu, aplikacje, własne domeny, dziennik, serwer DNS, Prywatny DNS
-- [ ] E5 kafelek QS, Test działania, Centrum kontroli
+- [x] E2 `ShieldVpnService` (tylko DNS: 10.111.222.1 / fd00:7a72::1), upstream UDP przez `protect()` (sieć / Quad9 / Cloudflare / AdGuard / Google, awaryjnie 9.9.9.9), cache 60 s, wstrzymanie (filtr omijany do godziny, tunel zostaje), pomijane aplikacje (`addDisallowedApplication`), powiadomienie z „Wstrzymaj 5 min” / „Wyłącz” (przez `AdblockActionReceiver`, bez startu usługi z tła), Always-on (`SUPPORTS_ALWAYS_ON`), `onRevoke`, wznowienie przy starcie aplikacji. Zmiana reguł → przebudowa filtra w locie; zmiana aplikacji/serwera → ponowne zestawienie tunelu.
+- [x] E3 listy: MajkiIT (reklamy, oszustwa, reguły domenowe), HaGeZi Light/Pro, AdGuard DNS filter — pliki w `filesDir/adblock`, pobierane przy pierwszym włączeniu lub „Odśwież”; bazy bezpieczeństwa Tarczy (`FeedDao.domainHosts`) dla wszystkich aplikacji.
+- [x] E4 ekran „Bloker reklam” (stan, licznik, wstrzymaj 5 min / 1 h, listy, bazy bezpieczeństwa, pomijane aplikacje z wyszukiwarką, własne domeny blokuj/zezwól, dziennik 300 zapytań z aplikacją i „Zezwól/Blokuj” jednym tapnięciem, serwer DNS, NXDOMAIN, Always-on), ostrzeżenie o Prywatnym DNS z nazwą serwera.
+- [x] E5 (część) kafelek w Szybkich ustawieniach, kafelek w Centrum kontroli, wpis w Ustawieniach → Ochrona.
+- [ ] Dalej: Test działania (VPN aktywny, Prywatny DNS, domena testowa), statystyki dzienne (top domen/aplikacji), DoH/DoT do serwera DNS, blokada znanych DoH przeglądarek, test na telefonie (Realme GT7T / Android 16), bateria po 24 h.

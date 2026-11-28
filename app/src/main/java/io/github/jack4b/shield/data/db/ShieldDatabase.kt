@@ -268,6 +268,10 @@ interface FeedDao {
     @Query("SELECT source, host, path FROM feed_entries WHERE host IN (:hosts)")
     fun findByHosts(hosts: List<String>): List<FeedRow>
 
+    /** Domeny (całe hosty) z baz bezpieczeństwa — dla blokera DNS. */
+    @Query("SELECT host FROM feed_entries WHERE source IN (:sources) AND path IS NULL")
+    suspend fun domainHosts(sources: List<String>): List<String>
+
     /** Przykładowy wpis całej domeny — do testu działania (czy baza naprawdę blokuje). */
     @Query("SELECT source, host, path FROM feed_entries WHERE source = :source AND path IS NULL LIMIT 1")
     suspend fun sample(source: String): FeedRow?

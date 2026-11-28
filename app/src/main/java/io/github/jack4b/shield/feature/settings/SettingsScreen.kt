@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Cloud
@@ -70,6 +71,7 @@ fun SettingsScreen(
     onOpenScanner: () -> Unit = {},
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    onOpenAdblock: () -> Unit = {},
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -81,6 +83,7 @@ fun SettingsScreen(
         onOpenScanner = onOpenScanner,
         onOpenLinks = onOpenLinks,
         onOpenDiagnostics = onOpenDiagnostics,
+        onOpenAdblock = onOpenAdblock,
         onThemeMode = viewModel::setThemeMode,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
@@ -96,6 +99,7 @@ fun SettingsContent(
     onOpenScanner: () -> Unit = {},
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    onOpenAdblock: () -> Unit = {},
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
@@ -136,6 +140,12 @@ fun SettingsContent(
                         subtitle = "Ostrzeżenia o oszustwach w SMS-ach i komunikatorach",
                         leading = { IconBubble(Icons.Rounded.Sms, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenMessageShield),
+                    )
+                    ListRow(
+                        title = "Bloker reklam",
+                        subtitle = "Reklamy, trackery i strony oszustów w każdej aplikacji (VPN tylko dla DNS)",
+                        leading = { IconBubble(Icons.Rounded.Block, size = 40) },
+                        modifier = Modifier.clickable(onClick = onOpenAdblock),
                     )
                     ListRow(
                         title = "Skaner",

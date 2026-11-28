@@ -4,6 +4,8 @@
 
     <!-- Tylko do opcjonalnych serwisów zewnętrznych (np. VirusTotal) i pobierania feedów — zawsze na żądanie. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Bloker reklam: odczyt serwerów DNS sieci pod VPN-em (uprawnienie zwykłe, bez okna). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Opcjonalne: reguła "zawsze przepuszczaj kontakty". Proszone dopiero przy włączaniu tej reguły. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -99,6 +101,33 @@
                 <data android:mimeType="application/vnd.android.package-archive" />
             </intent-filter>
         </activity>
+
+        <!-- Bloker reklam: VPN tylko dla DNS (nic poza zapytaniami DNS nie przechodzi przez Tarczę). -->
+        <service
+            android:name=".feature.adblock.ShieldVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true" />
+        </service>
+
+        <receiver
+            android:name=".feature.adblock.AdblockActionReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".feature.adblock.AdblockTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_shield"
+            android:label="@string/adblock_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
 
         <service
             android:name=".feature.calls.ShieldCallScreeningService"

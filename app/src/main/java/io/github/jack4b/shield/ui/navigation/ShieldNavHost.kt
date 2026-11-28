@@ -87,6 +87,7 @@ fun ShieldNavHost(
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenScanner = { navController.navigate(ScanRoute) },
+                    onOpenAdblock = { navController.navigate(AdblockRoute) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                 )
@@ -104,6 +105,7 @@ fun ShieldNavHost(
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
                     onOpenScanner = { navController.navigate(ScanRoute) },
+                    onOpenAdblock = { navController.navigate(AdblockRoute) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                 )
@@ -116,6 +118,13 @@ fun ShieldNavHost(
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                 )
             }
+            composable<AdblockRoute> {
+                io.github.jack4b.shield.feature.adblock.AdblockScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenApps = { navController.navigate(AdblockAppsRoute) },
+                )
+            }
+            composable<AdblockAppsRoute> { io.github.jack4b.shield.feature.adblock.AdblockAppsScreen(onBack = { navController.popBackStack() }) }
             composable<LinkShieldRoute> { LinkShieldScreen(onBack = { navController.popBackStack() }) }
             composable<ScanRoute> {
                 ScanScreen(

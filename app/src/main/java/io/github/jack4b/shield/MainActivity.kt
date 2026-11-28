@@ -1,5 +1,6 @@
 package io.github.jack4b.shield
 
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.ui.navigation.HistoryRoute
+import io.github.jack4b.shield.ui.navigation.AdblockRoute
 import io.github.jack4b.shield.ui.navigation.ScanRoute
 import io.github.jack4b.shield.ui.navigation.ServiceRoute
 import io.github.jack4b.shield.ui.navigation.SettingsRoute
@@ -22,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private var pendingRoute by mutableStateOf<Any?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        resumeAdblockIfNeeded()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
@@ -48,6 +51,18 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_HISTORY, false) == true) pendingRoute = HistoryRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = SettingsRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK, false) == true) pendingRoute = AdblockRoute
+    }
+
+    /** Bloker był włączony (np. przed restartem telefonu), zgoda na VPN nadal jest — uruchom ponownie. */
+    private fun resumeAdblockIfNeeded() {
+        val c = appContainer
+        if (c.adblockRuntime.state.value.status != io.github.jack4b.shield.data.adblock.VpnStatus.OFF) return
+        c.applicationScope.launch {
+            if (c.adblockRepository.current().enabled && android.net.VpnService.prepare(this@MainActivity) == null) {
+                runCatching { io.github.jack4b.shield.feature.adblock.ShieldVpnService.start(this@MainActivity) }
+            }
+        }
     }
 
     companion object {
@@ -55,5 +70,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_HISTORY = "io.github.jack4b.shield.OPEN_HISTORY"
         const val EXTRA_OPEN_SERVICES = "io.github.jack4b.shield.OPEN_SERVICES"
         const val EXTRA_OPEN_SCANNER = "io.github.jack4b.shield.OPEN_SCANNER"
+        const val EXTRA_OPEN_ADBLOCK = "io.github.jack4b.shield.OPEN_ADBLOCK"
     }
 }
