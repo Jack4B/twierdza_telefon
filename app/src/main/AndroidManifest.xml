@@ -86,6 +86,29 @@
         </activity>
 
         <!-- Call Shield: Android przekazuje połączenia przychodzące aplikacji z rolą "Filtrowanie połączeń". -->
+        <!-- Kod QR na zdjęciu / zrzucie ekranu: Udostępnij → Sprawdź kod QR. -->
+        <activity
+            android:name=".feature.qr.QrShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/qr_label"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Shield.Translucent">
+            <intent-filter android:label="@string/qr_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Skan pojedynczego pliku: Udostępnij → Tarcza, Otwórz plik APK za pomocą Tarczy. -->
         <activity
             android:name=".feature.scan.ScanFileActivity"

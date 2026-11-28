@@ -44,7 +44,7 @@ object TextAudit {
 
     /** URL, skrót, numer pakietu… — jedno „słowo” bez spacji, którego nie da się sensownie zawinąć. */
     private fun looksUnbreakable(text: String): Boolean =
-        "://" in text || text.split(' ').any { it.length > 24 && it.none(Char::isWhitespace) && (it.any { c -> c == '/' || c == '.' } || it.all(Char::isLetterOrDigit)) }
+        "://" in text || text.split(' ').any { it.length > 24 && it.none(Char::isWhitespace) && (it.any { c -> c in "/.:;=&" } || it.all(Char::isLetterOrDigit)) }
 
     private val all = mutableListOf<Issue>()
 

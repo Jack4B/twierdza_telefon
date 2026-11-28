@@ -867,6 +867,16 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    fun qr_scan() = capture("47_qr") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.qr.QrScanContent(
+                result = io.github.jack4b.shield.feature.qr.QrResult.Text("WIFI:S:Kawiarnia;T:WPA;P:kawa2026;;"),
+                onBack = {}, onCamera = {}, onGallery = {}, onCopy = {},
+            )
+        }
+    }
+
     private fun sampleDiagnostics(): DiagnosticsUiState {
         fun r(state: CheckState, text: String, fix: Fix? = null) = CheckResult(state, text, fix)
         return DiagnosticsUiState(

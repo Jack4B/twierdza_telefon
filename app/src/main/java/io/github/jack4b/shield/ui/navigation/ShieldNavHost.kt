@@ -88,6 +88,7 @@ fun ShieldNavHost(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenScanner = { navController.navigate(ScanRoute) },
                     onOpenAdblock = { navController.navigate(AdblockRoute) },
+                    onScanQr = { navController.navigate(QrRoute) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                 )
@@ -137,6 +138,12 @@ fun ShieldNavHost(
             composable<AdblockLogRoute> { io.github.jack4b.shield.feature.adblock.AdblockLogScreen(onBack = { navController.popBackStack() }) }
             composable<AdblockAppsRoute> { io.github.jack4b.shield.feature.adblock.AdblockAppsScreen(onBack = { navController.popBackStack() }) }
             composable<LinkShieldRoute> { LinkShieldScreen(onBack = { navController.popBackStack() }) }
+            composable<QrRoute> {
+                io.github.jack4b.shield.feature.qr.QrScanScreen(
+                    onBack = { navController.popBackStack() },
+                    onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
+                )
+            }
             composable<NotificationsRoute> { io.github.jack4b.shield.feature.settings.NotificationsScreen(onBack = { navController.popBackStack() }) }
             composable<PermissionAuditRoute> { io.github.jack4b.shield.feature.scan.PermissionAuditScreen(onBack = { navController.popBackStack() }) }
             composable<ScanRoute> {

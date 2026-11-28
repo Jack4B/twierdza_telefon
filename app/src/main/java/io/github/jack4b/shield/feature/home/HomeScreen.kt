@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sms
@@ -94,6 +95,7 @@ fun HomeScreen(
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
+    onScanQr: () -> Unit = {},
 ) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -119,6 +121,7 @@ fun HomeScreen(
         onOpenLinks = onOpenLinks,
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenAdblock = onOpenAdblock,
+        onScanQr = onScanQr,
         stats = { HomeStatsConnected(onOpenAds = onOpenAdblock, onOpenHistory = onOpenHistory) },
     )
 }
@@ -140,6 +143,7 @@ fun HomeContent(
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
+    onScanQr: () -> Unit = {},
     animate: Boolean = true,
     stats: (@Composable () -> Unit)? = null,
 ) {
@@ -165,7 +169,7 @@ fun HomeContent(
                 )
             }
             stats?.let { slot -> item { slot() } }
-            item { QuickLinkCheck(onCheckLink) }
+            item { QuickLinkCheck(onCheckLink, onScanQr) }
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
@@ -209,7 +213,7 @@ private fun HomeTopBar() {
 @OptIn(ExperimentalLayoutApi::class)
 /** Pole w stylu paska wyszukiwania: wklej → sprawdź. Jedno dotknięcie ze schowka. */
 @Composable
-private fun QuickLinkCheck(onCheckLink: (String) -> Unit) {
+private fun QuickLinkCheck(onCheckLink: (String) -> Unit, onScanQr: () -> Unit = {}) {
     var text by rememberSaveable { mutableStateOf("") }
     val clipboard = rememberClipboard()
     val submit = { if (text.isNotBlank()) onCheckLink(text.trim()).also { text = "" } }
@@ -228,6 +232,7 @@ private fun QuickLinkCheck(onCheckLink: (String) -> Unit) {
                     clipboard.hasText -> IconButton(onClick = { clipboard.read()?.let(onCheckLink) }) {
                         Icon(Icons.Rounded.ContentPaste, "Sprawdź ze schowka")
                     }
+                    else -> IconButton(onClick = onScanQr) { Icon(Icons.Rounded.QrCodeScanner, "Sprawdź kod QR") }
                 }
             },
             singleLine = true,
