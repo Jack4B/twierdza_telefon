@@ -1,5 +1,9 @@
 package io.github.jack4b.shield.feature.history
 
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import io.github.jack4b.shield.data.services.SpamCategory
 import io.github.jack4b.shield.data.services.ReportResult
 import androidx.compose.foundation.clickable
@@ -84,10 +88,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Unit = {}) {
+fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Unit = {}, onOpenAdblock: () -> Unit = {}) {
     val viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    // Tryb rodzinny z PIN-em: „Zezwól tej domenie” wymaga PIN-u także tutaj.
+    val adSettings by io.github.jack4b.shield.appContainerOf(androidx.compose.ui.platform.LocalContext.current).adblockRepository.settings
+        .collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.adblock.AdblockSettings())
+    val (adGate, adPinDialog) = io.github.jack4b.shield.feature.adblock.rememberPinGate(adSettings.family)
+    adPinDialog()
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -136,6 +145,8 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Un
             onUnblock = viewModel::unblock,
             onBlock = viewModel::block,
             onReport = viewModel::report,
+            onAllowDomain = { d -> adGate.guard { viewModel.allowDomain(d) } },
+            onOpenAdblock = onOpenAdblock,
             onDeleteCall = viewModel::delete,
             onTrustSender = viewModel::trustSender,
             onDeleteMessage = viewModel::delete,
@@ -151,6 +162,8 @@ data class HistoryActions(
     val onUnblock: (HistoryItem) -> Unit = {},
     val onBlock: (HistoryItem) -> Unit = {},
     val onReport: (HistoryItem, SpamCategory) -> Unit = { _, _ -> },
+    val onAllowDomain: (String) -> Unit = {},
+    val onOpenAdblock: () -> Unit = {},
     val onDeleteCall: (HistoryItem) -> Unit = {},
     val onTrustSender: (MessageItem) -> Unit = {},
     val onDeleteMessage: (MessageItem) -> Unit = {},
@@ -170,7 +183,7 @@ fun HistoryContent(
         TopLevelScaffold(
             title = "Historia",
             actions = {
-                if (state.entries.isNotEmpty()) {
+                if (state.entries.isNotEmpty() || (state.filter == HistoryFilter.ADS && state.ads.week.isNotEmpty())) {
                     IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, "Wyczyść historię") }
                 }
             },
@@ -180,10 +193,12 @@ fun HistoryContent(
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
-                if (state.totalCount > 0) {
+                if (state.totalCount > 0 || state.ads.today.isNotEmpty() || state.ads.week.isNotEmpty()) {
                     item { FilterRow(state, actions.onFilter) }
                 }
-                if (state.loaded && state.entries.isEmpty()) {
+                if (state.filter == HistoryFilter.ADS) {
+                    item { AdsHistorySection(state.ads, actions) }
+                } else if (state.loaded && state.entries.isEmpty()) {
                     item {
                         EmptyState(
                             icon = Icons.Rounded.History,
@@ -331,6 +346,7 @@ private fun FilterRow(state: HistoryUiState, onFilter: (HistoryFilter) -> Unit) 
             HistoryFilter.CALLS to "Połączenia (${state.callCount})",
             HistoryFilter.MESSAGES to "Wiadomości (${state.messageCount})",
             HistoryFilter.LINKS to "Linki (${state.linkCount})",
+            HistoryFilter.ADS to "Reklamy (${"%,d".format(state.ads.blockedToday).replace(',', '\u00A0')})",
         ).forEach { (filter, label) ->
             FilterChip(selected = state.filter == filter, onClick = { onFilter(filter) }, label = { Text(label, maxLines = 1) })
         }
@@ -501,4 +517,69 @@ private fun ReportDialog(number: String, onDismiss: () -> Unit, onReport: (SpamC
         confirmButton = { TextButton(onClick = { onReport(selected) }) { Text("Zgłoś") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
+}
+
+/** Najczęściej blokowane domeny (bloker reklam) — szybki dostęp z Historii, bez podziału na aplikacje. */
+@Composable
+fun AdsHistorySection(ads: AdsHistory, actions: HistoryActions) {
+    var week by rememberSaveable { mutableStateOf(false) }
+    val s = ShieldTheme.status
+    val data = if (week) ads.week else ads.today
+    val top = data.entries.filter { it.key != io.github.jack4b.shield.data.adblock.AppStatsCollector.OTHER }.sortedByDescending { it.value }.take(25)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(false to "Dziś", true to "7 dni").forEachIndexed { i, (w, label) ->
+                SegmentedButton(
+                    selected = week == w, onClick = { week = w },
+                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),
+                ) { Text(label) }
+            }
+        }
+        if (top.isEmpty()) {
+            EmptyState(
+                icon = Icons.Rounded.History,
+                title = if (ads.adblockOn) "Jeszcze nic nie zablokowano" else "Bloker reklam jest wyłączony",
+                message = "Tu zobaczysz domeny reklam i trackerów zablokowane przez Tarczę — z liczbą blokad i szybkim „Zezwól”.",
+                actionLabel = if (ads.adblockOn) null else "Otwórz bloker reklam",
+                onAction = if (ads.adblockOn) null else actions.onOpenAdblock,
+            )
+        } else {
+            Text(
+                "Zablokowano ${"%,d".format(data.values.sum()).replace(',', '\u00A0')} razy · ${top.size} najczęstszych domen",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val max = top.first().value
+            top.forEachIndexed { i, (domain, count) ->
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.s), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                            Text("${i + 1}.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(breakableHost(domain), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            Text("%,d".format(count).replace(',', '\u00A0'), style = MaterialTheme.typography.titleSmall, color = s.danger.content)
+                        }
+                        Box(
+                            Modifier.padding(end = Spacing.s).fillMaxWidth().height(6.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(count / max.toFloat()).height(6.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape).background(s.danger.content),
+                            )
+                        }
+                        if (domain in ads.userAllowed) {
+                            Text("Dozwolona — od teraz nie jest blokowana", style = MaterialTheme.typography.labelMedium, color = s.safe.content)
+                        } else {
+                            TextButton(onClick = { actions.onAllowDomain(domain) }) { Text("Zezwól tej domenie") }
+                        }
+                    }
+                }
+            }
+            TextButton(onClick = actions.onOpenAdblock) { Text("Raport i ustawienia blokera") }
+        }
+    }
 }

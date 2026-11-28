@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,7 +57,16 @@ data class LinkItem(val link: CheckedLink) : HistoryEntry {
     override val timestamp: Long get() = link.timestamp
 }
 
-enum class HistoryFilter { ALL, CALLS, MESSAGES, LINKS }
+enum class HistoryFilter { ALL, CALLS, MESSAGES, LINKS, ADS }
+
+/** Zablokowane domeny (bloker reklam) — dziś i 7 dni, bez podziału na aplikacje. */
+data class AdsHistory(
+    val today: Map<String, Int> = emptyMap(),
+    val week: Map<String, Int> = emptyMap(),
+    val blockedToday: Int = 0,
+    val adblockOn: Boolean = false,
+    val userAllowed: Set<String> = emptySet(),
+)
 
 data class HistoryUiState(
     val loaded: Boolean = false,
@@ -64,6 +75,7 @@ data class HistoryUiState(
     val callCount: Int = 0,
     val messageCount: Int = 0,
     val linkCount: Int = 0,
+    val ads: AdsHistory = AdsHistory(),
 ) {
     val totalCount: Int get() = callCount + messageCount + linkCount
 }
@@ -84,11 +96,35 @@ class HistoryViewModel(
     private val links: LinkHistoryRepository,
     private val apiKeyStore: io.github.jack4b.shield.data.secrets.ApiKeyStore? = null,
     private val reporter: io.github.jack4b.shield.data.services.PhoneBlockReporter = io.github.jack4b.shield.data.services.PhoneBlockReporter(),
+    private val adblockRuntime: io.github.jack4b.shield.data.adblock.AdblockRuntime? = null,
+    private val adblockStats: io.github.jack4b.shield.data.adblock.AdblockStatsStore? = null,
+    private val adblockRepo: io.github.jack4b.shield.data.adblock.AdblockRepository? = null,
 ) : ViewModel() {
+
+    /** Poprzednie 6 dni z plików statystyk (raz przy otwarciu) + dziś na żywo. */
+    private val pastDomains = kotlinx.coroutines.flow.flow {
+        emit(io.github.jack4b.shield.data.adblock.mergeDomains(adblockStats?.week()?.dropLast(1)?.map { it.domains }.orEmpty()))
+    }.flowOn(kotlinx.coroutines.Dispatchers.IO)
+
+    private val ads: kotlinx.coroutines.flow.Flow<AdsHistory> = if (adblockRuntime == null) {
+        kotlinx.coroutines.flow.flowOf(AdsHistory())
+    } else {
+        combine(adblockRuntime.domainsToday, adblockRuntime.today, adblockRuntime.state, pastDomains, adblockRepo?.settings ?: kotlinx.coroutines.flow.flowOf(null)) { today, day, vpn, past, settings ->
+            AdsHistory(
+                today = today,
+                week = io.github.jack4b.shield.data.adblock.mergeDomains(listOf(past, today)),
+                blockedToday = day.blockedSum,
+                adblockOn = vpn.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON,
+                userAllowed = settings?.userAllowed.orEmpty(),
+            )
+        }
+    }
 
     private val filter = MutableStateFlow(HistoryFilter.ALL)
 
     private val filterAndLinks = combine(filter, links.history) { f, l -> f to l }
+
+    fun allowDomain(domain: String) = launch { adblockRepo?.addUserDomain(domain, block = false) }
 
     val uiState: StateFlow<HistoryUiState> = combine(
         calls.history,
@@ -112,9 +148,11 @@ class HistoryViewModel(
             HistoryFilter.CALLS -> callItems
             HistoryFilter.MESSAGES -> messageItems
             HistoryFilter.LINKS -> linkItems
+            HistoryFilter.ADS -> emptyList()
         }
         HistoryUiState(true, filter, entries, callItems.size, messageItems.size, linkItems.size)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
+    }.let { base -> combine(base, ads) { st, a -> st.copy(ads = a) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
 
     private val _events = Channel<HistoryEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -193,6 +231,12 @@ class HistoryViewModel(
             HistoryFilter.CALLS -> calls.clearHistory()
             HistoryFilter.MESSAGES -> messages.clearHistory()
             HistoryFilter.LINKS -> links.clear()
+            HistoryFilter.ADS -> {
+                withContext(kotlinx.coroutines.Dispatchers.IO) { adblockStats?.clear() }
+                adblockRuntime?.domainCounter?.clear()
+                adblockRuntime?.appStats?.clear()
+                adblockRuntime?.publishApps()
+            }
         }
     }
 
@@ -204,7 +248,10 @@ class HistoryViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                HistoryViewModel(c.callShieldRepository, c.messageShieldRepository, c.linkHistoryRepository, c.apiKeyStore)
+                HistoryViewModel(
+                    c.callShieldRepository, c.messageShieldRepository, c.linkHistoryRepository, c.apiKeyStore,
+                    adblockRuntime = c.adblockRuntime, adblockStats = c.adblockStats, adblockRepo = c.adblockRepository,
+                )
             }
         }
     }

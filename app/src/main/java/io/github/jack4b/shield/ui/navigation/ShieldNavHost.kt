@@ -96,6 +96,7 @@ fun ShieldNavHost(
                 HistoryScreen(
                     onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
                     onOpenPhoneBlock = { navController.navigate(ServiceRoute(ExternalService.PHONEBLOCK.id)) },
+                    onOpenAdblock = { navController.navigate(AdblockReportRoute) },
                 )
             }
             composable<RulesRoute> { RulesScreen() }

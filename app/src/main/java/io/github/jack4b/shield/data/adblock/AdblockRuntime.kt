@@ -97,7 +97,15 @@ class AdblockRuntime {
     val appStats = AppStatsCollector()
     private val _appToday = MutableStateFlow<Map<String, AppStat>>(emptyMap())
     val appToday: StateFlow<Map<String, AppStat>> = _appToday.asStateFlow()
-    fun publishApps() { _appToday.value = appStats.snapshot() }
+    /** Zablokowane domeny dziś (bez podziału na aplikacje). */
+    val domainCounter = DomainCounter()
+    private val _domainsToday = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val domainsToday: StateFlow<Map<String, Int>> = _domainsToday.asStateFlow()
+
+    fun publishApps() {
+        _appToday.value = appStats.snapshot()
+        _domainsToday.value = domainCounter.snapshot()
+    }
 
     /** Nazwy aktywnych reguł harmonogramu (do ekranu i powiadomienia). */
     private val _activeSchedules = MutableStateFlow<List<String>>(emptyList())

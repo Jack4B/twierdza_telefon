@@ -765,6 +765,26 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h1700dp")
+    fun history_ads() = capture("40_history_ads") {
+        val today = mapOf("gemius.pl" to 412, "doubleclick.net" to 288, "app-measurement.com" to 154, "adocean.pl" to 97, "googlesyndication.com" to 61, "ads.mopub.com" to 40)
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.HISTORY) {
+                io.github.jack4b.shield.feature.history.HistoryContent(
+                    state = io.github.jack4b.shield.feature.history.HistoryUiState(
+                        loaded = true, filter = io.github.jack4b.shield.feature.history.HistoryFilter.ADS,
+                        callCount = 3, messageCount = 1, linkCount = 2,
+                        ads = io.github.jack4b.shield.feature.history.AdsHistory(
+                            today = today, week = today.mapValues { it.value * 6 }, blockedToday = 1_052, adblockOn = true,
+                            userAllowed = setOf("app-measurement.com"),
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+
     private fun sampleDiagnostics(): DiagnosticsUiState {
         fun r(state: CheckState, text: String, fix: Fix? = null) = CheckResult(state, text, fix)
         return DiagnosticsUiState(

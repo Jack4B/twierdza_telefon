@@ -115,3 +115,5 @@ class ShieldApp : Application() {
 
 val Context.appContainer: AppContainer
     get() = (applicationContext as ShieldApp).container
+
+fun appContainerOf(context: Context): AppContainer = context.appContainer

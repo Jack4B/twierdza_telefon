@@ -102,7 +102,51 @@ object Pin {
 /** Blokady jednej aplikacji w danym dniu (domena → liczba). */
 data class AppStat(val label: String, val blocked: Int, val domains: Map<String, Int>)
 
-data class DayReport(val date: LocalDate, val total: Int, val blocked: Int, val apps: Map<String, AppStat>)
+data class DayReport(
+    val date: LocalDate,
+    val total: Int,
+    val blocked: Int,
+    val apps: Map<String, AppStat>,
+    /** Zablokowane domeny dnia niezależnie od aplikacji (licznik działa zawsze, gdy bloker działa). */
+    val domains: Map<String, Int> = emptyMap(),
+)
+
+/** Licznik zablokowanych domen dnia (bez aplikacji). Maks. 3000 domen, reszta jako „(inne)”. */
+class DomainCounter {
+    private var date = LocalDate.now()
+    private val map = HashMap<String, Int>()
+
+    @Synchronized
+    fun record(domain: String) {
+        rollover()
+        if (map.size < 3_000 || domain in map) map[domain] = (map[domain] ?: 0) + 1
+        else map[AppStatsCollector.OTHER] = (map[AppStatsCollector.OTHER] ?: 0) + 1
+    }
+
+    @Synchronized
+    fun snapshot(): Map<String, Int> { rollover(); return HashMap(map) }
+
+    @Synchronized
+    fun restore(day: DayReport?) {
+        if (day == null || day.date != LocalDate.now()) return
+        date = day.date; map.clear(); map.putAll(day.domains)
+    }
+
+    @Synchronized
+    fun clear() = map.clear()
+
+    private fun rollover() {
+        val now = LocalDate.now()
+        if (now != date) { date = now; map.clear() }
+    }
+}
+
+/** Suma domen z wielu dni. */
+fun mergeDomains(maps: List<Map<String, Int>>): Map<String, Int> {
+    val out = HashMap<String, Int>()
+    maps.forEach { m -> m.forEach { (d, n) -> out[d] = (out[d] ?: 0) + n } }
+    return out
+}
 
 /**
  * Statystyki aplikacji — tylko na telefonie, plik na dzień (`filesDir/adblock_stats/RRRR-MM-DD.json`), 7 dni.
@@ -119,6 +163,7 @@ class AdblockStatsStore(context: Context) {
             apps.put(pkg, JSONObject().put("label", st.label).put("blocked", st.blocked).put("domains", JSONObject(st.domains)))
         }
         json.put("apps", apps)
+        json.put("domains", JSONObject(report.domains))
         File(dir, "${report.date}.json").writeText(json.toString())
         cleanup()
     }
@@ -129,6 +174,7 @@ class AdblockStatsStore(context: Context) {
         if (!f.exists()) return null
         val j = JSONObject(f.readText())
         val apps = j.optJSONObject("apps") ?: JSONObject()
+        val doms = j.optJSONObject("domains") ?: JSONObject()
         DayReport(
             date, j.optInt("total"), j.optInt("blocked"),
             apps.keys().asSequence().associateWith { pkg ->
@@ -136,6 +182,7 @@ class AdblockStatsStore(context: Context) {
                 val d = a.optJSONObject("domains") ?: JSONObject()
                 AppStat(a.optString("label", pkg), a.optInt("blocked"), d.keys().asSequence().associateWith { d.getInt(it) })
             },
+            doms.keys().asSequence().associateWith { doms.getInt(it) },
         )
     }.getOrNull()
 

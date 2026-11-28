@@ -81,7 +81,11 @@ fun AdblockReportScreen(onBack: () -> Unit) {
     val stored by produceState(emptyList<DayReport>(), reload) { value = withContext(Dispatchers.IO) { c.adblockStats.week() } }
     // Dziś: dane na żywo z usługi (pliki zapisują się co minutę).
     val week = stored.map { d ->
-        if (d.date == LocalDate.now() && (today.totalSum > 0 || appsToday.isNotEmpty())) DayReport(d.date, today.totalSum, today.blockedSum, appsToday) else d
+        if (d.date == LocalDate.now() && (today.totalSum > 0 || appsToday.isNotEmpty())) {
+            DayReport(d.date, today.totalSum, today.blockedSum, appsToday, c.adblockRuntime.domainsToday.value)
+        } else {
+            d
+        }
     }
     AdblockReportContent(
         week = week,
@@ -92,6 +96,7 @@ fun AdblockReportScreen(onBack: () -> Unit) {
             scope.launch {
                 withContext(Dispatchers.IO) { c.adblockStats.clear() }
                 c.adblockRuntime.appStats.clear()
+                c.adblockRuntime.domainCounter.clear()
                 c.adblockRuntime.publishApps()
                 reload++
             }

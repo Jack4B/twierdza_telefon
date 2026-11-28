@@ -87,7 +87,9 @@ class ShieldVpnService : VpnService() {
         if (!establish()) return
         runtime.reset()
         runtime.restoreDay(loadDayStats())
-        runtime.appStats.restore(container.adblockStats.load(java.time.LocalDate.now()))
+        val stored = container.adblockStats.load(java.time.LocalDate.now())
+        runtime.appStats.restore(stored)
+        runtime.domainCounter.restore(stored)
         container.adblockRepository.ensureCategoryLists(settings)
         if (settings.neededCategories.isNotEmpty()) container.adblockRepository.rebuild(settings)
         refreshSchedules()
@@ -223,12 +225,14 @@ class ShieldVpnService : VpnService() {
             runtime.blocked.incrementAndGet()
             if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, "Aplikacja bez internetu", appOwner.second, appOwner.first))
             if (s.statsEnabled) runtime.appStats.record(appOwner.first, appOwner.second, query.name)
+            runtime.domainCounter.record(query.name)
             write(output, packet.reply(query.blockedResponse(nxdomain = true)))
             return
         }
         val decision = decide(query.name, s)
         val blocked = decision?.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)
+        if (blocked) runtime.domainCounter.record(decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
         val wantStats = blocked && s.statsEnabled
         if (s.logEnabled || wantStats) {
             pool.execute {
@@ -286,6 +290,7 @@ class ShieldVpnService : VpnService() {
         container.adblockStats.save(
             io.github.jack4b.shield.data.adblock.DayReport(
                 java.time.LocalDate.now(), today.totalSum, today.blockedSum, container.adblockRuntime.appStats.snapshot(),
+                container.adblockRuntime.domainCounter.snapshot(),
             ),
         )
     }
