@@ -9,7 +9,7 @@ Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko 
 - **Call Shield** — blokowanie / wyciszanie spamowych połączeń
 - **Message Shield** — ostrzeżenia o podejrzanych SMS-ach i wiadomościach z komunikatorów (przez powiadomienia, bez uprawnień SMS)
 - **Link Shield** — analiza linków przed otwarciem
-- **Otwarte bazy** — OpenPhish (bez klucza), URLhaus (darmowy Auth-Key), w planach PhoneBlock i StevenBlack
+- **Otwarte bazy** — CERT Polska i OpenPhish (bez klucza), URLhaus i ThreatFox (darmowy klucz abuse.ch); w planach PhoneBlock
 - **Opcjonalne API** — VirusTotal, AbuseIPDB, Google Safe Browsing (własny klucz)
 - **Pełna praca offline**
 - **Zero telemetrii, zero konta, zero reklam**
@@ -23,7 +23,7 @@ Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko 
 
 ## Status
 
-**v0.4.** Działa: **Link Shield** (offline, „Udostępnij” / „Otwórz za pomocą” / zaznaczenie tekstu, czyszczenie trackerów, lokalne bazy OpenPhish i URLhaus, opcjonalny VirusTotal), **Call Shield** (reguły numerów i prefiksów, wyjątki, STIR/SHAKEN, „Odblokuj”), **Message Shield** (ostrzeżenia o oszustwach w SMS-ach i komunikatorach, analiza na telefonie), wspólna **Historia** oraz import/eksport reguł CSV. W przygotowaniu: PhoneBlock, Google Safe Browsing, testy na urządzeniach.
+**v0.5.** Działa: **Link Shield** (offline: heurystyki, przekierowania, trackery, bazy CERT Polska / OpenPhish / URLhaus / ThreatFox; online na żądanie: VirusTotal, Google Safe Browsing, AbuseIPDB; rozwijanie skrótów), **Call Shield**, **Message Shield**, wspólna **Historia**, import/eksport reguł CSV. Przetestowane na Realme GT7T (Android 16).
 
 ## Budowanie
 

@@ -44,6 +44,7 @@ import io.github.jack4b.shield.BuildConfig
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.data.services.KeyRequirement
 import io.github.jack4b.shield.data.services.ServiceArea
+import io.github.jack4b.shield.data.services.ServiceKind
 import io.github.jack4b.shield.data.settings.ThemeMode
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
@@ -116,29 +117,43 @@ fun SettingsContent(
             item { SectionHeader("Serwisy zewnętrzne") }
             item {
                 Text(
-                    "Wszystkie opcjonalne. Bez zgody Tarcza nie wysyła niczego. Klucze API są szyfrowane i zostają na tym telefonie.",
+                    "Wszystkie opcjonalne. Bez Twojej akcji Tarcza nie wysyła niczego. Klucze API są szyfrowane i zostają na tym telefonie.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                 )
             }
-            item {
-                SettingsCard {
-                    ExternalService.entries.forEachIndexed { index, service ->
-                        if (index > 0) Divider()
-                        val status = serviceStatus(
-                            service,
-                            service in state.savedKeys,
-                            service in settings.serviceConsent,
-                            state.feedEntries[service],
+            ServiceKind.entries.forEach { kind ->
+                val services = ExternalService.entries.filter { it.kind == kind }.sortedBy { !it.implemented }
+                item(key = "kind_${kind.name}") {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.padding(top = Spacing.s)) {
+                        Text(kind.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = Spacing.xs))
+                        Text(
+                            kind.explanation,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.xs),
                         )
-                        ListRow(
-                            title = service.displayName,
-                            subtitle = serviceSubtitle(service),
-                            leading = { IconBubble(service.icon(), size = 40) },
-                            trailing = { StatusBadge(status) },
-                            modifier = Modifier.clickable { onOpenService(service) },
-                        )
+                    }
+                }
+                item(key = "list_${kind.name}") {
+                    SettingsCard {
+                        services.forEachIndexed { index, service ->
+                            if (index > 0) Divider()
+                            val status = serviceStatus(
+                                service,
+                                service in state.savedKeys,
+                                service in settings.serviceConsent,
+                                state.feedEntries[service],
+                            )
+                            ListRow(
+                                title = service.displayName,
+                                subtitle = serviceSubtitle(service, state.feedEntries[service]),
+                                leading = { IconBubble(service.icon(), size = 40) },
+                                trailing = { StatusBadge(status) },
+                                modifier = Modifier.clickable { onOpenService(service) },
+                            )
+                        }
                     }
                 }
             }
@@ -231,20 +246,20 @@ private fun Divider() = HorizontalDivider(
 )
 
 fun ExternalService.icon(): ImageVector = when {
-    keyRequirement == KeyRequirement.REQUIRED -> Icons.Rounded.Key
     area == ServiceArea.CALLS -> Icons.Rounded.Call
     area == ServiceArea.IP -> Icons.Rounded.Dns
-    keyRequirement == KeyRequirement.NONE -> Icons.Rounded.RssFeed
+    kind == ServiceKind.FEED -> Icons.Rounded.RssFeed
     else -> Icons.Rounded.Cloud
 }
 
-private fun serviceSubtitle(service: ExternalService): String {
+private fun serviceSubtitle(service: ExternalService, feedEntries: Int?): String {
     val key = when (service.keyRequirement) {
-        KeyRequirement.REQUIRED -> "wymaga klucza API"
+        KeyRequirement.REQUIRED -> "darmowy klucz API"
         KeyRequirement.OPTIONAL -> "klucz opcjonalny"
         KeyRequirement.NONE -> "bez klucza"
     }
-    return "${service.area.label} · $key"
+    val size = feedEntries?.let { " · ${"%,d".format(it).replace(',', ' ')} wpisów" }.orEmpty()
+    return "${service.area.label} · $key$size"
 }
 
 /** Status serwisu — wspólny dla listy i ekranu szczegółów. */

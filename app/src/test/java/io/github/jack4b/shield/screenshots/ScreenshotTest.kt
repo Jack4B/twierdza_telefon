@@ -64,8 +64,13 @@ import io.github.jack4b.shield.feature.home.HomeContent
 import io.github.jack4b.shield.feature.home.HomeUiState
 import io.github.jack4b.shield.feature.links.LinkActions
 import io.github.jack4b.shield.feature.links.LinkReportCard
-import io.github.jack4b.shield.feature.links.VtAvailability
-import io.github.jack4b.shield.feature.links.VtState
+import io.github.jack4b.shield.feature.links.OnlineState
+import io.github.jack4b.shield.feature.links.UnshortenState
+import io.github.jack4b.shield.data.services.OnlineVerdict
+import io.github.jack4b.shield.data.services.toVerdict
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import io.github.jack4b.shield.feature.settings.ServiceDetailActions
 import io.github.jack4b.shield.feature.settings.ServiceDetailContent
 import io.github.jack4b.shield.feature.settings.ServiceDetailUiState
@@ -94,7 +99,8 @@ class ScreenshotTest {
     val compose = createComposeRule()
 
     private val analyzer = LinkAnalyzer()
-    private val noActions = LinkActions({}, {}, {}, {})
+    private val noActions = LinkActions()
+    private val allOnline = listOf(ExternalService.VIRUSTOTAL, ExternalService.GOOGLE_SAFE_BROWSING)
 
     private fun capture(name: String, content: @Composable () -> Unit) {
         compose.setContent(content)
@@ -122,8 +128,14 @@ class ScreenshotTest {
             Sheet {
                 LinkReportCard(
                     report = analyzer.analyze("http://inpost-doplata.top/pl/paczka.apk")!!,
-                    vtState = VtState.Done(VirusTotalResult.Found(9, 2, 55, 8, null, "")),
-                    vtAvailability = VtAvailability.READY,
+                    online = OnlineState.Done(
+                        listOf(
+                            VirusTotalResult.Found(9, 2, 55, 8, null, "").toVerdict(),
+                            OnlineVerdict(ExternalService.GOOGLE_SAFE_BROWSING, OnlineVerdict.Level.MALICIOUS, "Google: niebezpieczna strona", "phishing / oszustwo"),
+                        ),
+                    ),
+                    unshorten = null,
+                    onlineServices = allOnline,
                     actions = noActions,
                 )
             }
@@ -134,7 +146,7 @@ class ScreenshotTest {
     fun link_homograph() = capture("04_link_homograph") {
         ShieldTheme(ThemeMode.DARK) {
             Sheet {
-                LinkReportCard(analyzer.analyze("https://xn--80ak6aa92e.com/login")!!, VtState.Idle, VtAvailability.NO_KEY, noActions)
+                LinkReportCard(analyzer.analyze("https://xn--80ak6aa92e.com/login")!!, null, null, emptyList(), noActions)
             }
         }
     }
@@ -144,9 +156,10 @@ class ScreenshotTest {
         ShieldTheme(ThemeMode.DARK) {
             Sheet {
                 LinkReportCard(
-                    analyzer.analyze("https://allegro.pl/oferta/rower-123?utm_source=sms&fbclid=IwAR0x")!!,
-                    VtState.Idle,
-                    VtAvailability.READY,
+                    analyzer.analyze("https://www.google.com/url?q=https%3A%2F%2Fallegro.pl%2Foferta%2Frower-123%3Futm_source%3Dsms%26fbclid%3DIwAR0x")!!,
+                    null,
+                    null,
+                    allOnline,
                     noActions,
                 )
             }
@@ -377,6 +390,80 @@ class ScreenshotTest {
                 HistoryContent(HistoryUiState(true, HistoryFilter.LINKS, entries, callCount = 2, messageCount = 1, linkCount = 3))
             }
         }
+    }
+
+    @Test
+    fun link_shortened() = capture("22_link_shortened") {
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                LinkReportCard(analyzer.analyze("https://bit.ly/3xYzAbc")!!, null, UnshortenState.Loading, allOnline.take(1), noActions)
+            }
+        }
+    }
+
+    // --- Duża czcionka systemowa (130%) — jak na telefonie użytkownika ---
+
+    @Test
+    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    fun home_large_font() = capture("23_home_large_font") {
+        ShieldTheme(ThemeMode.DARK) {
+            LargeFont {
+                WithBottomBar(TopLevelDestination.HOME) {
+                    HomeContent(HomeUiState(callRoleHeld = false, messageAccessGranted = true, blockedToday = 1), {}, {})
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1700dp-xxhdpi")
+    fun settings_large_font() = capture("24_settings_large_font") {
+        ShieldTheme(ThemeMode.DARK) {
+            LargeFont {
+                SettingsContent(
+                    state = SettingsUiState(
+                        settings = AppSettings(serviceConsent = setOf(ExternalService.CERT_POLSKA, ExternalService.VIRUSTOTAL)),
+                        savedKeys = setOf(ExternalService.VIRUSTOTAL, ExternalService.URLHAUS, ExternalService.THREATFOX),
+                        feedEntries = mapOf(ExternalService.CERT_POLSKA to 127656),
+                    ),
+                    onOpenService = {},
+                    onThemeMode = {},
+                    onDynamicColor = {},
+                    onLinkShield = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    fun key_wizard() = capture("25_key_wizard") {
+        ShieldTheme(ThemeMode.DARK) {
+            ServiceDetailContent(ServiceDetailUiState(ExternalService.GOOGLE_SAFE_BROWSING, editing = true), ServiceDetailActions(), onBack = {})
+        }
+    }
+
+    @Test
+    fun threatfox_shared_key() = capture("26_threatfox_key") {
+        ShieldTheme(ThemeMode.DARK) {
+            ServiceDetailContent(
+                ServiceDetailUiState(
+                    ExternalService.THREATFOX,
+                    consent = true,
+                    maskedKey = "••••a1b2",
+                    keyTest = io.github.jack4b.shield.feature.settings.KeyTestUi.Done(io.github.jack4b.shield.data.services.KeyTestResult.Valid),
+                    feedStatus = FeedStatus(FeedSource.THREATFOX, System.currentTimeMillis(), 1237),
+                ),
+                ServiceDetailActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Composable
+    private fun LargeFont(content: @Composable () -> Unit) {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f), content = content)
     }
 
     @Composable

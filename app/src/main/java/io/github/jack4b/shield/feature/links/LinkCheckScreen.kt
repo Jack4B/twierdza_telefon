@@ -45,7 +45,7 @@ import io.github.jack4b.shield.ui.theme.Spacing
 fun LinkCheckScreen(
     initialUrl: String?,
     onBack: () -> Unit,
-    onConfigureVirusTotal: () -> Unit,
+    onConfigureServices: () -> Unit,
 ) {
     val viewModel: LinkCheckViewModel = viewModel(factory = LinkCheckViewModel.factory(initialUrl, LinkOrigin.APP))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -55,9 +55,12 @@ fun LinkCheckScreen(
 
     val actions = LinkActions(
         onOpen = { UrlOpener.open(context, it) },
+        onOpenWith = { UrlOpener.openWith(context, it) },
+        onShare = { UrlOpener.share(context, it) },
         onCopy = { UrlOpener.copy(context, it) },
-        onScan = viewModel::scanWithVirusTotal,
-        onConfigureVirusTotal = onConfigureVirusTotal,
+        onCheckOnline = viewModel::checkOnline,
+        onUnshorten = viewModel::unshorten,
+        onConfigureServices = onConfigureServices,
     )
     val submit = {
         keyboard?.hide()
@@ -134,7 +137,7 @@ fun LinkCheckScreen(
                 }
             }
             items(reports.orEmpty(), key = { it.cleanedUrl }) { report ->
-                LinkReportCard(report, state.vtFor(report), state.vtAvailability, actions)
+                LinkReportCard(report, state.onlineFor(report), state.unshortenFor(report), state.servicesFor(report), actions)
             }
         }
     }

@@ -131,6 +131,9 @@ class LinkAnalyzer(
     companion object {
         private const val MAX_UNWRAP_DEPTH = 3
 
+        /** Czy domena to znany skracacz linków (rozwijanie online pyta tylko takie hosty). */
+        fun isShortener(registrableDomain: String): Boolean = registrableDomain in KnownLists.SHORTENERS
+
         private fun weight(severity: Severity) = when (severity) {
             Severity.INFO -> 0
             Severity.LOW -> 1

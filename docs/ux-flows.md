@@ -11,16 +11,19 @@ Legenda: ✅ zaimplementowane · 🔜 zaplanowane (etap w nawiasie).
 2. Arkusz (bottom sheet) nad bieżącą aplikacją, wynik **offline, natychmiast**:
    - werdykt (kolor + ikona + słowo) i 1 zdanie dlaczego,
    - lista powodów, URL z wyróżnionym hostem,
-   - akcje: **Otwórz oczyszczony link** (bez trackerów) · Kopiuj · **VirusTotal** (ikona chmury; bez klucza przycisk „Dodaj VirusTotal” prowadzi do ustawień) · Otwórz mimo to (przy „Niebezpieczne” — z potwierdzeniem).
+   - przekierowania (google.com/url, l.facebook.com, Outlook SafeLinks…) rozpakowane offline: „Przez: google.com → cel poniżej”,
+   - skrócony link: **Rozwiń skrócony link** (pyta tylko skracacz, nie stronę docelową),
+   - akcje: **Otwórz oczyszczony link** (bez trackerów) · **Sprawdź online (N)** — wszystkie skonfigurowane serwisy naraz; bez żadnego: „Dodaj sprawdzanie online” → Ustawienia · Kopiuj · ⋮ (Otwórz w…, Udostępnij, Otwórz oryginał) · Otwórz mimo to (przy „Niebezpieczne” — z potwierdzeniem).
 3. „Otwórz” zawsze przekazuje link do przeglądarki **z pominięciem Tarczy** (brak pętli).
 
 ## F2. Szybkie sprawdzenie linku w aplikacji ✅
 
 Pulpit → pole „Wklej link” (chip **Sprawdź ze schowka** = 1 tap) → **Sprawdź** → ekran wyniku (te same komponenty co F1).
 
-## F3. Klucz VirusTotal ✅
+## F3. Klucze API — kreator ✅
 
-Ustawienia → **Serwisy zewnętrzne** → VirusTotal → **Wklej** → **Zapisz**.
+Ustawienia → **Serwisy zewnętrzne** → np. Google Safe Browsing → karta **„Jak zdobyć klucz — 4 kroki”** (każdy krok z przyciskiem do właściwej strony: załóż konto / włącz API / pokaż klucz) → **Wklej** → **Zapisz zaszyfrowany** → **Testuj klucz** („Działa” / „Odrzucony”).
+- URLhaus i ThreatFox dzielą jeden klucz abuse.ch — wpisany raz działa w obu.
 - Klucz szyfrowany lokalnie (EncryptedSharedPreferences, klucz główny w Android Keystore).
 - Po zapisie widoczne tylko `••••abcd`; akcje: Zamień / Usuń.
 - Przełącznik „Zezwól na zapytania” (włącza się sam po zapisaniu klucza) = wyraźna zgoda. Bez zgody przycisk prowadzi do ustawień zamiast wysyłać zapytanie.
@@ -53,7 +56,8 @@ Brak dodatkowych ekranów; uprawnienie do kontaktów (dla reguły „zawsze prze
 
 ## F8. Feedy offline ✅
 
-Ustawienia → Serwisy zewnętrzne → OpenPhish → **Pobierz teraz** (1 tap) → „Pobrano 283 adresów” → od teraz linki z listy są oznaczane „Na liście niebezpiecznych stron (OpenPhish)” — offline, natychmiast.
+Pulpit → karta **„Wzmocnij ochronę linków”** (widoczna, dopóki nie ma żadnej bazy) → CERT Polska → **Pobierz teraz** → „Pobrano 127 090 wpisów” → od teraz linki z listy są oznaczane „Na liście niebezpiecznych stron (CERT Polska)” — offline, natychmiast.
+Analogicznie OpenPhish (bez klucza), URLhaus i ThreatFox (klucz abuse.ch).
 - URLhaus: najpierw darmowy Auth-Key („Skąd wziąć klucz?” → auth.abuse.ch), potem Pobierz teraz (1000 najnowszych adresów; klucz wysyłany w nagłówku, nie w adresie).
 - Karta pokazuje liczbę adresów i datę; po 3 dniach przypomina o odświeżeniu. „Usuń bazę” kasuje dane i wyłącza źródło.
 - Błąd pobierania (sieć, zły klucz) → komunikat, stara baza zostaje.

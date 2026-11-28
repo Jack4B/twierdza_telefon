@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.4.0-preview
+# Test na telefonie — Tarcza 0.5.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `tarcza-0.4.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `tarcza-0.5.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -19,6 +19,8 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
    - **B (komputer):** Opcje programisty → Debugowanie USB → `adb install tarcza-0.4.0-preview.apk`
      (instalacja przez ADB nie podlega tej blokadzie).
    - Docelowo: instalacja przez **F-Droid / Obtainium** (instalator sklepu nie jest blokowany).
+   - **Aktualizacja** (np. 0.4.0 → 0.5.0) z pliku też trafia na tę blokadę — znów chwilowo wyłącz skanowanie.
+     Ten sam klucz podpisu = instalacja „na wierzch”, dane zostają.
 
 ## 2. Odblokuj „ustawienia z ograniczeniami” (zrób to od razu)
 
@@ -67,6 +69,14 @@ Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamię
 - [ ] Połączenia → **Wycisz** zamiast Odrzuć → telefon nie dzwoni, ale można odebrać.
 - [ ] Zadzwoń 2× w ciągu 5 min z numeru zatrzymanego tylko heurystyką → drugie przechodzi.
 - [ ] Historia → wpis z „Odblokuj” / ⋮ „Blokuj na stałe” / Cofnij.
+
+### Nowe w 0.5.0
+- [ ] Pulpit → **Wzmocnij ochronę linków** → CERT Polska → Pobierz teraz (~127 tys. wpisów, kilka sekund).
+- [ ] ThreatFox → pokazuje, że klucz abuse.ch jest już zapisany (z URLhaus) → Testuj klucz → „Działa” → Pobierz teraz.
+- [ ] Sprawdź `https://www.google.com/url?q=http%3A%2F%2Finpost-doplata.top%2Fx` → „Przez: www.google.com”, ocena celu.
+- [ ] Sprawdź `https://bit.ly/…` (dowolny skrót) → **Rozwiń skrócony link** → karta celu z „Przez: bit.ly”.
+- [ ] Przy linku: **Sprawdź online** (z kluczem VirusTotal) i ⋮ → Otwórz w… / Udostępnij.
+- [ ] Duża czcionka systemowa: karty modułów i statusy w jednej linii, nic się nie ucina.
 
 ### Message Shield
 - [ ] Odblokuj ustawienia z ograniczeniami (pkt 2) → Wiadomości → **Włącz** → przełącznik Tarczy.

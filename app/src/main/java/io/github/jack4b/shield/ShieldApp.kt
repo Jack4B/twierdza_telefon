@@ -35,7 +35,7 @@ class AppContainer(context: Context) {
     val virusTotalClient = VirusTotalClient()
     val linkShieldToggle = LinkShieldToggle(context, settingsRepository)
 
-    // Feedy (OpenPhish, URLhaus) w pamięci — LinkAnalyzer pyta je bez sieci.
+    // Feedy (CERT Polska, OpenPhish, URLhaus, ThreatFox) w Room — LinkAnalyzer pyta je bez sieci.
     val database: ShieldDatabase by lazy { ShieldDatabase.create(context) }
     val feedRepository: FeedRepository by lazy { FeedRepository(database.feeds()) }
     val linkHistoryRepository: LinkHistoryRepository by lazy { LinkHistoryRepository(database.checkedLinks()) }
@@ -68,7 +68,6 @@ class ShieldApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.applicationScope.launch { container.apiKeyStore.load() }
-        container.applicationScope.launch(Dispatchers.IO) { container.feedRepository.load() }
         // Zgoda na feed w Serwisach zewnętrznych = czy używać go przy sprawdzaniu linków.
         container.applicationScope.launch {
             container.settingsRepository.settings

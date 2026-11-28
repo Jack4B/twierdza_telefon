@@ -42,6 +42,7 @@ object LinkTexts {
         FindingCode.DEEP_SUBDOMAINS -> "Bardzo długi adres"
         FindingCode.EXECUTABLE_DOWNLOAD -> "Pobieranie aplikacji lub programu"
         FindingCode.TRACKERS_REMOVED -> "Usunięto trackery"
+        FindingCode.REDIRECT_UNWRAPPED -> "Rozpakowano przekierowanie"
     }
 
     fun description(f: LinkFinding): String {
@@ -63,6 +64,7 @@ object LinkTexts {
             FindingCode.DEEP_SUBDOMAINS -> "Adres ma $d poziomy subdomen — tak często ukrywa się prawdziwą domenę."
             FindingCode.EXECUTABLE_DOWNLOAD -> "Link prowadzi do pliku $d. Instalowanie aplikacji z linków w wiadomościach to częsty sposób infekcji."
             FindingCode.TRACKERS_REMOVED -> "Parametry śledzące: $d. „Otwórz” użyje oczyszczonego adresu."
+            FindingCode.REDIRECT_UNWRAPPED -> "Link prowadził przez $d — oceniamy prawdziwy cel, bez otwierania czegokolwiek."
         }
     }
 }

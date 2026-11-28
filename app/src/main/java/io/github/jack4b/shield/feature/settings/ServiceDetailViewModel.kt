@@ -13,6 +13,8 @@ import io.github.jack4b.shield.data.feeds.FeedStatus
 import io.github.jack4b.shield.data.feeds.FeedUpdateResult
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
 import io.github.jack4b.shield.data.services.ExternalService
+import io.github.jack4b.shield.data.services.KeyTestResult
+import io.github.jack4b.shield.data.services.KeyTester
 import io.github.jack4b.shield.data.settings.SettingsRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +36,8 @@ data class ServiceDetailUiState(
     /** Stan lokalnej bazy (tylko serwisy typu feed). */
     val feedStatus: FeedStatus? = null,
     val feedUpdating: Boolean = false,
+    /** Wynik "Testuj klucz": null = nie testowano, [KeyTestUi.Testing] = w toku. */
+    val keyTest: KeyTestUi? = null,
 ) {
     val hasKey: Boolean get() = maskedKey != null
 
@@ -42,6 +46,11 @@ data class ServiceDetailUiState(
         get() = keyInput.isNotBlank() && service.keyPattern?.matches(keyInput.trim()) == false
 
     val canSave: Boolean get() = keyInput.isNotBlank()
+}
+
+sealed interface KeyTestUi {
+    data object Testing : KeyTestUi
+    data class Done(val result: KeyTestResult) : KeyTestUi
 }
 
 sealed interface ServiceEvent {
@@ -63,6 +72,7 @@ class ServiceDetailViewModel(
     private val keyInput = MutableStateFlow("")
     private val editing = MutableStateFlow(false)
     private val feedUpdating = MutableStateFlow(false)
+    private val keyTest = MutableStateFlow<KeyTestUi?>(null)
     private val feedSource = FeedSource.of(service)
 
     /** Ostatnio usunięty klucz — trzymany tylko w pamięci na potrzeby "Cofnij". */
@@ -74,7 +84,7 @@ class ServiceDetailViewModel(
     private val keyState = combine(maskedKey, keyInput, editing) { masked, input, edit -> Triple(masked, input, edit) }
 
     val uiState: StateFlow<ServiceDetailUiState> =
-        combine(settings.settings, keyState, feeds.status, feedUpdating) { s, (masked, input, edit), status, updating ->
+        combine(settings.settings, keyState, feeds.status, feedUpdating, keyTest) { s, (masked, input, edit), status, updating, test ->
             ServiceDetailUiState(
                 service = service,
                 consent = service in s.serviceConsent,
@@ -83,8 +93,19 @@ class ServiceDetailViewModel(
                 editing = edit || masked == null,
                 feedStatus = feedSource?.let { status[it] },
                 feedUpdating = updating,
+                keyTest = test,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServiceDetailUiState(service))
+
+    /** Lekkie zapytanie sprawdzające klucz — tylko po dotknięciu "Testuj klucz". */
+    fun testKey() {
+        if (keyTest.value == KeyTestUi.Testing) return
+        viewModelScope.launch {
+            val key = apiKeyStore.get(service) ?: return@launch
+            keyTest.value = KeyTestUi.Testing
+            keyTest.value = KeyTestUi.Done(KeyTester.test(service, key))
+        }
+    }
 
     /** Pobranie feedu = jawna akcja użytkownika (i zgoda na używanie bazy). */
     fun updateFeed() {
@@ -145,6 +166,7 @@ class ServiceDetailViewModel(
             maskedKey.value = ApiKeyStore.mask(key)
             keyInput.value = ""
             editing.value = false
+            keyTest.value = null
             _events.send(ServiceEvent.KeySaved)
         }
     }
@@ -154,6 +176,7 @@ class ServiceDetailViewModel(
             lastRemovedKey = apiKeyStore.get(service)
             apiKeyStore.remove(service)
             maskedKey.value = null
+            keyTest.value = null
             _events.send(ServiceEvent.KeyRemoved)
         }
     }

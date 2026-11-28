@@ -39,16 +39,26 @@ class LiveFeedTest {
             println("LIVE openphish=$openPhish")
             assertIs<FeedUpdateResult.Success>(openPhish)
 
+            val cert = repo.update(FeedSource.CERT_POLSKA, null)
+            println("LIVE cert=$cert")
+            assertIs<FeedUpdateResult.Success>(cert)
+
             val key = System.getenv("URLHAUS_KEY")
             if (!key.isNullOrBlank()) {
                 val urlhaus = repo.update(FeedSource.URLHAUS, key)
                 println("LIVE urlhaus=$urlhaus")
                 assertIs<FeedUpdateResult.Success>(urlhaus)
+                val threatFox = repo.update(FeedSource.THREATFOX, key)
+                println("LIVE threatfox=$threatFox")
+                assertIs<FeedUpdateResult.Success>(threatFox)
             }
             val status = repo.status.first()
             println("LIVE status=${status.values.map { "${it.source}:${it.entryCount}" }}")
             assertTrue(status.isNotEmpty())
-            for (safe in listOf("github.com", "raw.githubusercontent.com", "google.com", "allegro.pl", "inpost.pl")) {
+            val start = System.nanoTime()
+            repeat(1000) { repo.reputation.lookup("sub$it.example-safe-domain.pl", "/") }
+            println("LIVE lookup avg=${(System.nanoTime() - start) / 1000 / 1000.0} µs")
+            for (safe in listOf("github.com", "raw.githubusercontent.com", "google.com", "allegro.pl", "inpost.pl", "gov.pl", "mbank.pl")) {
                 assertNull(repo.reputation.lookup(safe, "/"), "Nie wolno blokować: $safe")
             }
         } finally {

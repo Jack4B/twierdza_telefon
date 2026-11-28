@@ -43,6 +43,27 @@ object UrlOpener {
         }
     }
 
+    /** Zawsze pokazuje wybór aplikacji (bez Tarczy) — np. otwarcie w innej przeglądarce. */
+    fun openWith(context: Context, url: String) {
+        val view = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        val chooser = Intent.createChooser(view, "Otwórz w").putExtra(
+            Intent.EXTRA_EXCLUDE_COMPONENTS,
+            arrayOf(ComponentName(context, LinkInterceptActivity::class.java)),
+        )
+        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(chooser) }
+    }
+
+    fun share(context: Context, url: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+        val chooser = Intent.createChooser(send, "Udostępnij link").putExtra(
+            Intent.EXTRA_EXCLUDE_COMPONENTS,
+            arrayOf(ComponentName(context, LinkInterceptActivity::class.java)),
+        )
+        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(chooser) }
+    }
+
     fun copy(context: Context, url: String) {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("link", url))

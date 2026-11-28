@@ -47,6 +47,7 @@ fun ShieldNavHost(
         when (pendingRoute) {
             null -> return@LaunchedEffect
             HistoryRoute -> navController.navigateToTopLevel(TopLevelDestination.HISTORY)
+            SettingsRoute -> navController.navigateToTopLevel(TopLevelDestination.SETTINGS)
             else -> navController.navigate(pendingRoute) { launchSingleTop = true }
         }
         onPendingRouteHandled()
@@ -81,6 +82,7 @@ fun ShieldNavHost(
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
+                    onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                 )
             }
             composable<HistoryRoute> { HistoryScreen(onCheckLink = { navController.navigate(LinkCheckRoute(it)) }) }
@@ -110,7 +112,7 @@ fun ShieldNavHost(
                 LinkCheckScreen(
                     initialUrl = entry.toRoute<LinkCheckRoute>().url,
                     onBack = { navController.popBackStack() },
-                    onConfigureVirusTotal = { navController.navigate(ServiceRoute(ExternalService.VIRUSTOTAL.id)) },
+                    onConfigureServices = { navController.navigateToTopLevel(TopLevelDestination.SETTINGS) },
                 )
             }
             composable<ServiceRoute> { entry ->

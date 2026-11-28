@@ -46,7 +46,8 @@ fun StatusBadge(visual: StatusVisual, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Icon(visual.icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Text(visual.label, style = MaterialTheme.typography.labelMedium)
+            // Nigdy nie łamiemy słowa statusu na litery (duża czcionka systemowa).
+            Text(visual.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
         }
     }
 }

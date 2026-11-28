@@ -68,11 +68,11 @@
 |------|--------|
 | 1. Design system + podstawowy UI | ✅ `docs/design-system.md`, `docs/ux-flows.md`, motyw + komponenty w kodzie |
 | 3. Link Shield (offline) + miejsce na VirusTotal | ✅ silnik + ekran + arkusz „Otwórz za pomocą / Udostępnij / zaznacz tekst” |
-| 6. Ustawienia → Serwisy zewnętrzne | ✅ częściowo: działają VirusTotal, OpenPhish, URLhaus; „wkrótce”: Google Safe Browsing, PhishTank, PhoneBlock, AbuseIPDB |
+| 6. Ustawienia → Serwisy zewnętrzne | ✅ Bazy offline: CERT Polska, OpenPhish, URLhaus, ThreatFox; online: VirusTotal, Google Safe Browsing, AbuseIPDB; kreatory kluczy + „Testuj klucz”; PhishTank/PhoneBlock wstrzymane (powody niżej) |
 | 2. Call Shield | ✅ CallScreeningService, reguły numer/prefiks (Room), wyjątki, STIR/SHAKEN, powiadomienie z „Odblokuj”, Historia połączeń, ekran Reguł |
 | 4. Message Shield | ✅ NotificationListenerService (SMS + komunikatory), heurystyki PL, ostrzeżenia z akcjami, tester w aplikacji, słowa kluczowe, zaufani nadawcy |
 | 5. Historia + Room + feedy | ✅ Room v3 (migracje 1→2→3 testowane), feedy OpenPhish + URLhaus (Auth-Key) w lokalnej bazie i indeksie w pamięci, historia linków, wspólna Historia z filtrami, import/eksport reguł CSV |
-| 7. Testy i dopracowanie UX | 🔄 **następny krok**: testy na urządzeniu, teksty → strings.xml, dostępność (TalkBack), onboarding |
+| 7. Testy i dopracowanie UX | 🔄 pierwszy test na Realme GT7T / Android 16 (0.4.0) ✅ instalacja + moduły; poprawki UI dla dużej czcionki; dalej: teksty → strings.xml, TalkBack, onboarding |
 
 ## Architektura
 
@@ -83,14 +83,15 @@
   engine/call  PhoneNumbers (E.164 bez libphonenumber), CallRule/RuleList/RuleKind,
                CallScreeningEngine (CallPolicy + IncomingCall → CallDecision), NumberReputation
   engine/message MessageAnalyzer (sygnały + punkty, wzorce PL po normalizacji bez diakrytyków)
-  engine/feed  FeedParser (lista URL / CSV URLhaus), FeedIndex (host → wpisy, ścieżki na hostingach
-               współdzielonych), RulesCsv (eksport/import reguł)
+  engine/feed  FeedParser (URL, domeny, CSV/JSON URLhaus, JSON ThreatFox; kotlinx-serialization), FeedEntries,
+               FeedMatcher (wspólna reguła dopasowania), FeedIndex (w pamięci, testy), RulesCsv
+  engine/link  + RedirectUnwrapper (google.com/url, l.facebook.com, SafeLinks… — offline)
 :app           Android (Compose, M3)
   data/        settings (DataStore, w tym CallPolicy), secrets (ApiKeyStore → EncryptedSharedPreferences),
                services (ExternalService – katalog, VirusTotalClient),
-               db (Room v3: call_rules, screened_calls, screened_messages, message_rules, feed_entries,
-               feed_status, checked_links; schematy w app/schemas), calls, messages, feeds (FeedRepository),
-               links (LinkHistoryRepository)
+               db (Room v4: …, feed_entries z indeksem host; schematy w app/schemas), calls, messages,
+               feeds (FeedRepository — wyszukiwanie w bazie), links (LinkHistoryRepository, Unshortener),
+               services (Http, SafeBrowsingClient, AbuseIpDbClient, OnlineVerdict, KeyTester)
   ui/          theme (tokeny), components, navigation (type-safe routes, dolny pasek)
   feature/     home, links (+ LinkInterceptActivity), calls (ShieldCallScreeningService, CallNotifier,
                CallActionReceiver, CallShieldScreen, rola/uprawnienia), messages (ShieldNotificationListener,
@@ -126,7 +127,16 @@
 - Zakres domyślny: aplikacje SMS + popularne komunikatory (+ domyślna aplikacja SMS wykryta w systemie); opcjonalnie wszystkie aplikacje.
 - Fałszywy alarm wiadomości: „To nie oszustwo” (z powiadomienia lub Historii) → nadawca do zaufanych.
 - Schematy Room są w assetach **tylko wariantu debug** (testy migracji w Robolectric); release ich nie zawiera.
-- **Feedy**: pobierane tylko przyciskiem „Pobierz teraz/Odśwież” (brak pobierania w tle); zgoda na serwis = „używaj tej bazy”. Wpisy w Room, przy starcie ładowane do `FeedIndex` w pamięci → sprawdzanie linku bez I/O. Podmiana feedu atomowa (transakcja) — błąd pobierania nie kasuje starej bazy.
+- **Feedy**: pobierane tylko przyciskiem „Pobierz teraz/Odśwież” (brak pobierania w tle); zgoda na serwis = „używaj tej bazy”. Wpisy w Room z indeksem `host`; **sprawdzanie = zapytanie do bazy** po kandydatach hosta (od 0.5; wcześniej indeks w pamięci — nie skaluje się do 127 tys. domen CERT). ~0,5 ms/link. Analiza zawsze poza wątkiem głównym (Room blokuje main). Podmiana feedu atomowa (transakcja).
+- **CERT Polska** (`hole.cert.pl/domains/v2/domains.txt`, ~127 tys. domen, 2,7 MB, bez klucza) — najważniejsze źródło dla PL; Pulpit podpowiada pobranie, dopóki nie ma żadnej bazy.
+- **ThreatFox** (`POST threatfox-api.abuse.ch/api/v1/ {"query":"get_iocs","days":3}`, nagłówek Auth-Key): url/domena/ip:port; `is_compromised=true` → nigdy cała domena, tylko adres. **Wspólny klucz z URLhaus** (`keyId = abuse_ch`, fallback na stare `urlhaus`). Uwaga: ponowne wygenerowanie klucza na auth.abuse.ch unieważnia poprzedni.
+- **Sprawdzanie online** = jeden przycisk „Sprawdź online (N)” odpytuje równolegle wszystkie gotowe serwisy (klucz + zgoda): VirusTotal, Google Safe Browsing (klucz w nagłówku `X-Goog-Api-Key`, nie w URL), AbuseIPDB (tylko dla linków z adresem IP). Wspólny model `OnlineVerdict`.
+- **Rozpakowywanie przekierowań offline** (`RedirectUnwrapper`): cel z parametru (q/u/url/to…) jest oceniany zamiast przekierowania; maks. 3 poziomy; karta pokazuje „Przez: …”.
+- **Rozwijanie skrótów online** (`Unshortener`, na żądanie): HEAD/GET **tylko do hostów skracaczy** bez podążania za przekierowaniem — nigdy nie łączy się ze stroną docelową (pułapki rejestrujące kliknięcia). Maks. 5 przeskoków.
+- **Kreator klucza**: `ExternalService.keySteps` (tekst + link do właściwej strony), „Testuj klucz” = lekkie zapytanie (VT: lookup google.com; URLhaus: recent/limit/1; ThreatFox: search_ioc; GSB: oficjalny URL testowy; AbuseIPDB: 127.0.0.1).
+- Serwisy w Ustawieniach pogrupowane wg `ServiceKind`: Bazy offline / Sprawdzanie online / Numery — od razu widać, co wysyła dane.
+- **PhoneBlock wstrzymany**: publiczne `GET /phoneblock/api/num/{numer}` działa bez konta, ale wysyła pełny numer (sprzeczne z zasadą hashowania); `check-prefix` i inne wymagają tokenu konta, dokumentacja tylko po zalogowaniu.
+- **PhishTank**: od dawna nie wydaje nowych kluczy — pozostaje „wkrótce” z wyjaśnieniem.
 - **Granulacja blokady z feedu**: host + subdomeny; na hostingach współdzielonych (docs.google.com, github.com, dropbox…) tylko konkretna ścieżka; platformy (blogspot.com, github.io, pages.dev…) nigdy w całości. Na prawdziwym feedzie OpenPhish (300 linii → 283 wpisy) żadna popularna domena nie jest blokowana.
 - **URLhaus od 21.10.2026 wymaga Auth-Key** (darmowy, auth.abuse.ch); stare adresy eksportu zwracają 410. Używamy **API `GET urlhaus-api.abuse.ch/v1/urls/recent/` z nagłówkiem `Auth-Key`** (JSON, 1000 najnowszych adresów ≈ ostatnia doba, ~690 KB) — klucz nigdy w adresie URL. Odpowiedź 200 z `query_status: unknown_auth_key` traktowana jako zły klucz.
 - Na prawdziwych danych URLhaus (28.11.2026): 1000 URL → 757–758 wpisów, w tym ~420 na github.com/raw.githubusercontent.com — dlatego blokada ścieżki na hostingach współdzielonych jest kluczowa.
@@ -146,6 +156,9 @@
 - Środowisko chmurowe **twierdza_telefon** (osobiste): ograniczona sieć (Google/Maven/Gradle, openphish.com, urlhaus-api.abuse.ch, virustotal.com) + sekret „URLhaus Auth-Key” wstrzykiwany przez proxy jako nagłówek `Auth-Key` dla urlhaus-api.abuse.ch (wartość nigdy nie trafia do repo ani do kodu).
 - Brak automatycznego odświeżania feedów (WorkManager) — świadomie: tylko ręcznie; po 3 dniach ekran przypomina o odświeżeniu.
 - Brak własnych reguł domen (blokuj/ufaj domenie) — `InMemoryDomainReputation` gotowy w silniku, brak UI/Room.
+- Pełne reguły ClearURLs (LGPL, ~200 KB JSON) nie są dołączone — mamy własną listę trackerów; do rozważenia.
+- Google Safe Browsing i AbuseIPDB testowane tylko na odpowiedziach przykładowych (brak kluczy w środowisku); VirusTotal/URLhaus/ThreatFox/CERT/OpenPhish — na żywo.
+- UI przy czcionce 130% sprawdzane zrzutami (`*_large_font`); TalkBack jeszcze nie.
 - Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi. **Call Shield wymaga sprawdzenia na prawdziwym telefonie** (rola, odrzucanie/wyciszanie, powiadomienie, „Odblokuj” z powiadomienia).
 - Call Shield: brak integracji PhoneBlock (`NumberReputation.NONE`).
 - `PhoneNumbers.format` grupuje cyfry w przybliżeniu (dokładnie tylko dla PL).
@@ -163,4 +176,4 @@
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
-*Ostatnia aktualizacja: 28 listopada 2026 (etap 5: feedy, historia linków, CSV)*
+*Ostatnia aktualizacja: 28 listopada 2026 (0.5.0: nowe serwisy, kreatory kluczy, przekierowania, UI dla dużej czcionki)*

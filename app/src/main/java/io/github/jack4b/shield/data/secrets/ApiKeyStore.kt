@@ -78,24 +78,32 @@ class EncryptedApiKeyStore(context: Context) : ApiKeyStore {
 
     override suspend fun load() = withContext(Dispatchers.IO) { refresh() }
 
+    // Klucze zapisywane pod `keyId` — serwisy z tym samym kontem (URLhaus + ThreatFox) dzielą jeden klucz.
+    // Odczyt ma też fallback na stary identyfikator (`id`) z wersji ≤ 0.4.
+
     override suspend fun get(service: ExternalService): String? = withContext(Dispatchers.IO) {
-        prefs().getString(service.id, null)
+        val p = prefs()
+        p.getString(service.keyId, null) ?: legacyIds(service).firstNotNullOfOrNull { p.getString(it, null) }
     }
 
     override suspend fun put(service: ExternalService, key: String) = withContext(Dispatchers.IO) {
-        prefs().edit().putString(service.id, key.trim()).commit()
+        prefs().edit().putString(service.keyId, key.trim()).apply { if (service.id != service.keyId) remove(service.id) }.commit()
         refresh()
     }
 
     override suspend fun remove(service: ExternalService) = withContext(Dispatchers.IO) {
-        prefs().edit().remove(service.id).commit()
+        prefs().edit().remove(service.keyId).apply { legacyIds(service).forEach { remove(it) } }.commit()
         refresh()
     }
 
     private fun refresh() {
         val p = prefs()
-        _savedKeys.value = ExternalService.entries.filter { p.contains(it.id) }.toSet()
+        _savedKeys.value = ExternalService.entries.filter { s -> p.contains(s.keyId) || legacyIds(s).any(p::contains) }.toSet()
     }
+
+    /** Stare identyfikatory wszystkich serwisów dzielących ten klucz (np. "urlhaus" dla ThreatFox). */
+    private fun legacyIds(service: ExternalService): List<String> =
+        ExternalService.entries.filter { it.keyId == service.keyId }.map { it.id }
 
     private companion object {
         const val TAG = "ApiKeyStore"

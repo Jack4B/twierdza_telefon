@@ -153,7 +153,7 @@ interface MessageRuleDao {
 }
 
 /** Wpis pobranego feedu (OpenPhish, URLhaus). `path` = null → cały host. */
-@Entity(tableName = "feed_entries", indices = [Index(value = ["source"])])
+@Entity(tableName = "feed_entries", indices = [Index(value = ["source"]), Index(value = ["host"])])
 data class FeedEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val source: String,
@@ -188,8 +188,12 @@ data class FeedRow(val source: String, val host: String, val path: String?)
 
 @Dao
 interface FeedDao {
-    @Query("SELECT source, host, path FROM feed_entries")
-    suspend fun allRows(): List<FeedRow>
+    /**
+     * Wyszukiwanie po hostach (indeks). Celowo blokujące — wołane z analizy linku, która zawsze
+     * biegnie poza wątkiem głównym (Dispatchers.Default).
+     */
+    @Query("SELECT source, host, path FROM feed_entries WHERE host IN (:hosts)")
+    fun findByHosts(hosts: List<String>): List<FeedRow>
 
     @Insert
     suspend fun insertAll(entries: List<FeedEntryEntity>)
@@ -256,9 +260,9 @@ interface CheckedLinkDao {
         FeedStatusEntity::class,
         CheckedLinkEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class ShieldDatabase : RoomDatabase() {
     abstract fun callRules(): CallRuleDao

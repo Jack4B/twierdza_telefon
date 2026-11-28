@@ -1,6 +1,8 @@
 package io.github.jack4b.shield.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -17,7 +19,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Key
@@ -42,6 +48,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +76,8 @@ import io.github.jack4b.shield.data.services.KeyRequirement
 import io.github.jack4b.shield.feature.links.UrlOpener
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.StatusBadge
+import io.github.jack4b.shield.ui.components.StatusVisual
+import io.github.jack4b.shield.data.services.KeyTestResult
 import io.github.jack4b.shield.ui.components.rememberClipboard
 import io.github.jack4b.shield.ui.theme.MonoStyle
 import io.github.jack4b.shield.ui.theme.ShieldTheme
@@ -84,6 +93,7 @@ data class ServiceDetailActions(
     val onConsent: (Boolean) -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
     val onUpdateFeed: () -> Unit = {},
+    val onTestKey: () -> Unit = {},
     val onClearFeed: () -> Unit = {},
 )
 
@@ -102,7 +112,7 @@ fun ServiceDetailScreen(service: ExternalService, onBack: () -> Unit) {
                     val result = snackbar.showSnackbar("Klucz usunięty", actionLabel = "Cofnij", duration = SnackbarDuration.Long)
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove()
                 }
-                is ServiceEvent.FeedUpdated -> snackbar.showSnackbar("Pobrano ${event.entryCount} adresów — sprawdzanie działa offline")
+                is ServiceEvent.FeedUpdated -> snackbar.showSnackbar("Pobrano ${event.entryCount} wpisów — sprawdzanie działa offline")
                 is ServiceEvent.FeedFailed -> snackbar.showSnackbar("Nie udało się pobrać: ${event.message}", duration = SnackbarDuration.Long)
                 ServiceEvent.FeedCleared -> snackbar.showSnackbar("Usunięto lokalną bazę")
             }
@@ -122,6 +132,7 @@ fun ServiceDetailScreen(service: ExternalService, onBack: () -> Unit) {
             onConsent = viewModel::setConsent,
             onOpenUrl = { UrlOpener.open(context, it) },
             onUpdateFeed = viewModel::updateFeed,
+            onTestKey = viewModel::testKey,
             onClearFeed = viewModel::clearFeed,
         ),
     )
@@ -162,6 +173,11 @@ fun ServiceDetailContent(
                     StatusBadge(serviceStatus(service, state.hasKey, state.consent, state.feedStatus?.entryCount))
                 }
             }
+            service.note?.let { NoteBanner(it) }
+
+            if (service.acceptsKey && !state.hasKey && service.keySteps.isNotEmpty()) {
+                SectionCard("Jak zdobyć klucz — ${service.keySteps.size} kroki") { KeyWizard(service, actions) }
+            }
 
             if (service.acceptsKey) {
                 SectionCard("Klucz API") {
@@ -169,11 +185,14 @@ fun ServiceDetailContent(
                         KeyEditor(state, actions)
                     } else {
                         SavedKey(state.maskedKey.orEmpty(), onReplace = actions.onStartEditing, onRemove = actions.onRemove)
+                        if (service.implemented) KeyTestRow(state, actions)
                     }
-                    service.keyUrl?.let { url ->
-                        TextButton(onClick = { actions.onOpenUrl(url) }) {
-                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
-                            Text("  Skąd wziąć klucz?")
+                    if (service.keySteps.isEmpty()) {
+                        service.keyUrl?.let { url ->
+                            TextButton(onClick = { actions.onOpenUrl(url) }) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
+                                Text("  Skąd wziąć klucz?")
+                            }
                         }
                     }
                 }
@@ -226,6 +245,68 @@ fun ServiceDetailContent(
 }
 
 @Composable
+private fun NoteBanner(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(Spacing.m), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Icon(Icons.Rounded.Info, null, Modifier.size(20.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Kreator klucza: numerowane kroki z przyciskami do właściwych stron. */
+@Composable
+private fun KeyWizard(service: ExternalService, actions: ServiceDetailActions) {
+    service.keySteps.forEachIndexed { index, step ->
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(28.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) { Text("${index + 1}", style = MaterialTheme.typography.labelLarge) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(step.text, style = MaterialTheme.typography.bodyMedium)
+                if (step.url != null) {
+                    OutlinedButton(onClick = { actions.onOpenUrl(step.url) }) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
+                        Text("  ${step.linkLabel ?: "Otwórz"}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyTestRow(state: ServiceDetailUiState, actions: ServiceDetailActions) {
+    val s = ShieldTheme.status
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        OutlinedButton(onClick = actions.onTestKey, enabled = state.keyTest != KeyTestUi.Testing) {
+            if (state.keyTest == KeyTestUi.Testing) {
+                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            } else {
+                Icon(Icons.Rounded.NetworkCheck, null, Modifier.size(16.dp))
+            }
+            Text("  Testuj klucz")
+        }
+        when (val r = (state.keyTest as? KeyTestUi.Done)?.result) {
+            KeyTestResult.Valid -> StatusBadge(StatusVisual("Działa", Icons.Rounded.CheckCircle, s.safe))
+            KeyTestResult.Invalid -> StatusBadge(StatusVisual("Odrzucony", Icons.Rounded.Error, s.danger))
+            is KeyTestResult.Failed -> Text(r.message, style = MaterialTheme.typography.labelMedium, color = s.suspicious.content)
+            null -> Unit
+        }
+    }
+}
+
+@Composable
 private fun FeedSection(state: ServiceDetailUiState, actions: ServiceDetailActions) {
     val status = state.feedStatus
     val needsKey = state.service.keyRequirement == KeyRequirement.REQUIRED && !state.hasKey
@@ -240,7 +321,7 @@ private fun FeedSection(state: ServiceDetailUiState, actions: ServiceDetailActio
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Icon(Icons.Rounded.Storage, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
-                Text("${status.entryCount} adresów", style = MaterialTheme.typography.titleMedium)
+                Text("${status.entryCount} wpisów", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Aktualizacja: ${formatFeedAge(ageDays)}",
                     style = MaterialTheme.typography.bodyMedium,

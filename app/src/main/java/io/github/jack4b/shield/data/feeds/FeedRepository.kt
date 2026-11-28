@@ -4,19 +4,15 @@ import io.github.jack4b.shield.data.db.FeedDao
 import io.github.jack4b.shield.data.db.FeedEntryEntity
 import io.github.jack4b.shield.data.db.FeedStatusEntity
 import io.github.jack4b.shield.data.services.ExternalService
-import io.github.jack4b.shield.engine.feed.FeedEntry
 import io.github.jack4b.shield.engine.feed.FeedFormat
-import io.github.jack4b.shield.engine.feed.FeedIndex
+import io.github.jack4b.shield.engine.feed.FeedMatcher
 import io.github.jack4b.shield.engine.feed.FeedParser
 import io.github.jack4b.shield.engine.link.DomainReputation
 import io.github.jack4b.shield.engine.link.ReputationHit
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -26,20 +22,39 @@ import java.util.zip.ZipInputStream
 import javax.net.ssl.HttpsURLConnection
 
 /** Zapytanie o feed. Klucz zawsze w nagłówku — nigdy w adresie (adresy lądują w logach). */
-data class FeedRequest(val url: String, val headers: Map<String, String> = emptyMap())
+data class FeedRequest(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val method: String = "GET",
+    val body: String? = null,
+)
 
 /** Feed pobierany do lokalnej bazy. */
 enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
+    CERT_POLSKA(ExternalService.CERT_POLSKA, FeedFormat.PLAIN_DOMAINS),
     OPENPHISH(ExternalService.OPENPHISH, FeedFormat.PLAIN_URLS),
 
     /** API URLhaus: 1000 najnowszych adresów (ok. doby), od 10.2026 wymaga Auth-Key. */
     URLHAUS(ExternalService.URLHAUS, FeedFormat.URLHAUS_JSON),
+
+    /** API ThreatFox: wskaźniki z ostatnich 3 dni (ten sam Auth-Key co URLhaus). */
+    THREATFOX(ExternalService.THREATFOX, FeedFormat.THREATFOX_JSON),
     ;
 
-    fun request(apiKey: String?): FeedRequest? = when (this) {
-        OPENPHISH -> FeedRequest("https://openphish.com/feed.txt")
-        URLHAUS -> apiKey?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            FeedRequest("https://urlhaus-api.abuse.ch/v1/urls/recent/", mapOf("Auth-Key" to it))
+    fun request(apiKey: String?): FeedRequest? {
+        val key = apiKey?.trim()?.takeIf { it.isNotEmpty() }
+        return when (this) {
+            CERT_POLSKA -> FeedRequest("https://hole.cert.pl/domains/v2/domains.txt")
+            OPENPHISH -> FeedRequest("https://openphish.com/feed.txt")
+            URLHAUS -> key?.let { FeedRequest("https://urlhaus-api.abuse.ch/v1/urls/recent/", mapOf("Auth-Key" to it)) }
+            THREATFOX -> key?.let {
+                FeedRequest(
+                    "https://threatfox-api.abuse.ch/api/v1/",
+                    mapOf("Auth-Key" to it, "Content-Type" to "application/json"),
+                    method = "POST",
+                    body = """{"query":"get_iocs","days":3}""",
+                )
+            }
         }
     }
 
@@ -59,17 +74,14 @@ sealed interface FeedUpdateResult {
 
 /**
  * Lokalna baza feedów. Pobieranie WYŁĄCZNIE na żądanie użytkownika; sprawdzanie linków
- * odbywa się w pamięci ([reputation]) — bez sieci.
+ * odbywa się zapytaniem do zaindeksowanej tabeli (bez sieci). Dzięki temu duże listy
+ * (CERT Polska: ~130 tys. domen) nie zajmują pamięci i nie spowalniają startu.
  */
 class FeedRepository(
     private val dao: FeedDao,
     private val clock: () -> Long = System::currentTimeMillis,
     private val download: suspend (FeedRequest) -> ByteArray = ::httpGet,
 ) {
-    /** Indeks per źródło — żeby wyłączenie zgody na feed od razu go pomijało. */
-    private val indexes = MutableStateFlow<Map<FeedSource, FeedIndex>>(emptyMap())
-    private val loaded = CompletableDeferred<Unit>()
-
     /** Źródła, których użytkownik chce używać (zgoda w Serwisach zewnętrznych). */
     @Volatile
     var enabledSources: Set<FeedSource> = FeedSource.entries.toSet()
@@ -80,31 +92,16 @@ class FeedRepository(
         }.toMap()
     }
 
-    /** Reputacja dla LinkAnalyzer: zawsze aktualny stan indeksów, bez blokowania wątku. */
+    /** Reputacja dla LinkAnalyzer — blokujące zapytanie do bazy (analiza zawsze poza wątkiem głównym). */
     val reputation = DomainReputation { host, path ->
-        val current = indexes.value
-        enabledSources.firstNotNullOfOrNull { source -> current[source]?.lookup(host, path) }
-            ?.let { ReputationHit.Blocked(it.source) }
-    }
-
-    /** Wczytuje zapisane feedy do pamięci (raz, przy starcie). */
-    suspend fun load() {
-        if (loaded.isCompleted) return
-        try {
-            val rows = dao.allRows()
-            indexes.value = rows.groupBy { it.source }.mapNotNull { (name, list) ->
-                val source = FeedSource.entries.firstOrNull { it.name == name } ?: return@mapNotNull null
-                source to list.fold(FeedIndex.Builder()) { b, r -> b.add(FeedEntry(r.host, r.path), source.service.displayName) }.build()
-            }.toMap()
-        } finally {
-            // Nawet przy błędzie odblokowujemy oczekujących — analiza ruszy bez feedów zamiast wisieć.
-            loaded.complete(Unit)
+        val enabled = enabledSources
+        if (enabled.isEmpty()) return@DomainReputation null
+        val rows = dao.findByHosts(FeedMatcher.candidates(host))
+        rows.firstOrNull { row ->
+            enabled.any { it.name == row.source } && FeedMatcher.matches(row.host, row.path, host, path)
+        }?.let { row ->
+            ReputationHit.Blocked(FeedSource.entries.first { it.name == row.source }.service.displayName)
         }
-    }
-
-    /** Czeka na wczytanie feedów, ale nie dłużej niż [timeoutMs] — sprawdzanie linku nigdy nie może utknąć. */
-    suspend fun awaitLoaded(timeoutMs: Long = 2_000) {
-        withTimeoutOrNull(timeoutMs) { loaded.await() }
     }
 
     suspend fun update(source: FeedSource, apiKey: String?): FeedUpdateResult = withContext(Dispatchers.IO) {
@@ -121,10 +118,9 @@ class FeedRepository(
             return@withContext FeedUpdateResult.Failure(e.message ?: "Błąd sieci")
         }
         val text = decode(bytes)
-        // API abuse.ch potrafi zwrócić 200 z błędem w treści.
-        if (source.format == FeedFormat.URLHAUS_JSON && API_KEY_ERROR.containsMatchIn(text)) {
-            return@withContext FeedUpdateResult.InvalidKey
-        }
+        // API abuse.ch potrafi zwrócić 200 z błędem klucza w treści.
+        if (API_KEY_ERROR.containsMatchIn(text)) return@withContext FeedUpdateResult.InvalidKey
+
         val entries = FeedParser.parse(source.format, text)
         if (entries.isEmpty()) return@withContext FeedUpdateResult.Failure("Pobrany plik nie zawiera adresów")
 
@@ -133,21 +129,16 @@ class FeedRepository(
             entries.map { FeedEntryEntity(source = source.name, host = it.host, path = it.path) },
             FeedStatusEntity(source.name, clock(), entries.size),
         )
-        val index = entries.fold(FeedIndex.Builder()) { b, e -> b.add(e, source.service.displayName) }.build()
-        indexes.value = indexes.value + (source to index)
         FeedUpdateResult.Success(entries.size)
     }
 
-    suspend fun clear(source: FeedSource) {
-        dao.clear(source.name)
-        indexes.value = indexes.value - source
-    }
+    suspend fun clear(source: FeedSource) = dao.clear(source.name)
 
     companion object {
-        private val API_KEY_ERROR = Regex("\"query_status\"\\s*:\\s*\"(unknown_auth_key|no_auth_key|invalid_auth_key)\"")
-
         /** Twardy limit — feed większy niż to jest raczej błędem niż listą. */
         const val MAX_BYTES = 64 * 1024 * 1024
+
+        private val API_KEY_ERROR = Regex("\"query_status\"\\s*:\\s*\"(unknown_auth_key|no_auth_key|invalid_auth_key)\"")
 
         /** Rozpakowuje gzip/zip, jeśli serwer tak odda plik. */
         internal fun decode(bytes: ByteArray): String = when {
@@ -179,11 +170,16 @@ private fun InputStream.readCapped(): ByteArray {
 private suspend fun httpGet(request: FeedRequest): ByteArray = withContext(Dispatchers.IO) {
     val connection = URL(request.url).openConnection() as HttpsURLConnection
     try {
+        connection.requestMethod = request.method
         connection.connectTimeout = 20_000
-        connection.readTimeout = 60_000
+        connection.readTimeout = 90_000
         connection.useCaches = false
         connection.setRequestProperty("User-Agent", "Tarcza (FOSS)")
         request.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+        if (request.body != null) {
+            connection.doOutput = true
+            connection.outputStream.use { it.write(request.body.toByteArray()) }
+        }
         val code = connection.responseCode
         if (code !in 200..299) throw HttpStatusException(code)
         connection.inputStream.use { it.readCapped() }

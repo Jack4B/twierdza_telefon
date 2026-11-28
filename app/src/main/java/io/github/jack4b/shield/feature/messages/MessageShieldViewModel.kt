@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class MessageShieldUiState(
     val enabled: Boolean = true,
@@ -64,7 +66,8 @@ class MessageShieldViewModel(
         if (text.isBlank()) return
         launch {
             val rules = repository.ruleSet()
-            testReport.value = analyzer.analyze(null, text, rules.keywords, rules.trustedSenders)
+            // Analiza pyta lokalną bazę feedów — nigdy z wątku głównego.
+            testReport.value = withContext(Dispatchers.Default) { analyzer.analyze(null, text, rules.keywords, rules.trustedSenders) }
         }
     }
 

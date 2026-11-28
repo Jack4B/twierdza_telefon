@@ -32,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.MainActivity
 import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.links.LinkOrigin
-import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.ui.components.EmptyState
 import io.github.jack4b.shield.ui.theme.ShieldTheme
@@ -65,12 +64,18 @@ class LinkInterceptActivity : ComponentActivity() {
                     UrlOpener.open(this, url)
                     finish()
                 },
+                onOpenWith = { url ->
+                    UrlOpener.openWith(this, url)
+                    finish()
+                },
+                onShare = { UrlOpener.share(this, it) },
                 onCopy = { UrlOpener.copy(this, it) },
-                onScan = viewModel::scanWithVirusTotal,
-                onConfigureVirusTotal = {
+                onCheckOnline = viewModel::checkOnline,
+                onUnshorten = viewModel::unshorten,
+                onConfigureServices = {
                     startActivity(
                         Intent(this, MainActivity::class.java)
-                            .putExtra(MainActivity.EXTRA_OPEN_SERVICE, ExternalService.VIRUSTOTAL.id)
+                            .putExtra(MainActivity.EXTRA_OPEN_SERVICES, true)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                     finish()
@@ -110,7 +115,7 @@ class LinkInterceptActivity : ComponentActivity() {
                             )
                         }
                         reports.forEach { report ->
-                            LinkReportCard(report, state.vtFor(report), state.vtAvailability, actions)
+                            LinkReportCard(report, state.onlineFor(report), state.unshortenFor(report), state.servicesFor(report), actions)
                         }
                     }
                 }

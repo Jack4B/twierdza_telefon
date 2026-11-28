@@ -81,11 +81,25 @@ class FeedRepositoryTest {
     }
 
     @Test
-    fun `feed wczytuje sie z bazy po restarcie`() = runBlocking<Unit> {
+    fun `feed dziala po restarcie bez wczytywania do pamieci`() = runBlocking<Unit> {
         repo.update(FeedSource.OPENPHISH, null)
         val afterRestart = newRepo()
-        afterRestart.load()
         assertIs<ReputationHit.Blocked>(afterRestart.reputation.lookup("evil-login.example", "/"))
+    }
+
+    @Test
+    fun `lista cert polska i threatfox`() = runBlocking<Unit> {
+        response = { "inpost-pl.top\n0-ilxrc-w285.p9bckp.sbs\nblogspot.com\n".toByteArray() }
+        assertEquals(FeedUpdateResult.Success(2), repo.update(FeedSource.CERT_POLSKA, null))
+        assertEquals("CERT Polska", (repo.reputation.lookup("www.inpost-pl.top", "/x") as ReputationHit.Blocked).source)
+
+        response = { "{\"query_status\":\"ok\",\"data\":[{\"ioc\":\"188.225.24.152:443\",\"ioc_type\":\"ip:port\"}]}".toByteArray() }
+        assertEquals(FeedUpdateResult.MissingKey, repo.update(FeedSource.THREATFOX, null))
+        assertEquals(FeedUpdateResult.Success(1), repo.update(FeedSource.THREATFOX, "k"))
+        val request = requested.last()
+        assertEquals("POST", request.method)
+        assertEquals("k", request.headers["Auth-Key"])
+        assertIs<ReputationHit.Blocked>(repo.reputation.lookup("188.225.24.152", "/"))
     }
 
     @Test
@@ -144,12 +158,12 @@ class FeedRepositoryTest {
     }
 
     @Test
-    fun `migracja 1 do 3 zachowuje dane`() {
+    fun `migracja 1 do 4 zachowuje dane`() {
         migrations.createDatabase(TEST_DB, 1).apply {
             execSQL("INSERT INTO call_rules (list, kind, value, createdAt) VALUES ('BLOCK', 'PREFIX', '+48801', 1)")
             close()
         }
-        val db3 = migrations.runMigrationsAndValidate(TEST_DB, 3, true)
+        val db3 = migrations.runMigrationsAndValidate(TEST_DB, 4, true)
         db3.query("SELECT value FROM call_rules").use {
             it.moveToFirst()
             assertEquals("+48801", it.getString(0))
