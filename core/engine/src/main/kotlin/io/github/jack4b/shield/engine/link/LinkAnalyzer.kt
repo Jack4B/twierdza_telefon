@@ -22,7 +22,7 @@ class LinkAnalyzer(
         val host = url.hostKey
         val registrable = Domains.registrableDomain(host)
 
-        when (val hit = reputation.lookup(host)) {
+        when (val hit = reputation.lookup(host, url.path)) {
             is ReputationHit.Blocked -> findings += LinkFinding(FindingCode.BLOCKLISTED, Severity.CRITICAL, hit.source)
             is ReputationHit.Trusted -> findings += LinkFinding(FindingCode.ALLOWLISTED, Severity.INFO, hit.source)
             null -> Unit
