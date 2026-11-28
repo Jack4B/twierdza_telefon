@@ -743,6 +743,28 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h1400dp")
+    fun adblock_apps() = capture("39_adblock_apps") {
+        val apps = listOf(
+            io.github.jack4b.shield.feature.adblock.AppEntry("com.tiktok", "TikTok", false, null),
+            io.github.jack4b.shield.feature.adblock.AppEntry("pl.mbank", "mBank", false, null),
+            io.github.jack4b.shield.feature.adblock.AppEntry("com.puzzle", "Gra Puzzle", false, null),
+            io.github.jack4b.shield.feature.adblock.AppEntry("pl.onet", "Onet", false, null),
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockAppsContent(
+                apps = apps,
+                settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                    blockedApps = setOf("com.tiktok", "com.puzzle"), excludedApps = setOf("pl.mbank"),
+                    tempExcluded = mapOf("com.puzzle" to System.currentTimeMillis() + 10 * 60_000),
+                ),
+                actions = io.github.jack4b.shield.feature.adblock.AppsActions(),
+                onBack = {},
+            )
+        }
+    }
+
     private fun sampleDiagnostics(): DiagnosticsUiState {
         fun r(state: CheckState, text: String, fix: Fix? = null) = CheckResult(state, text, fix)
         return DiagnosticsUiState(

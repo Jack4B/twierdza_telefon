@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.13.0-preview
+# Test na telefonie — Tarcza 0.14.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.13.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.14.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -71,6 +71,12 @@ Pulpit → **Test działania** (lub Ustawienia → Ochrona → Test działania).
 | Skaner | baza, wykrywanie | skanuje niegroźny plik testowy (jak EICAR); „Zapisz plik testowy” → Skanuj folder… sprawdza całą ścieżkę |
 
 Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dole ekranu: 4 testy „w prawdziwym życiu”.
+
+### Nowe w 0.14.0
+- [ ] Bloker → Aplikacje → np. gra albo TikTok → **Bez internetu** → aplikacja nie ładuje treści (inne działają normalnie). Dziennik: wpisy „Aplikacja bez internetu”.
+- [ ] „Wpuść do internetu na 15 min” → działa → po 15 min znów bez internetu.
+- [ ] Dziennik → ⋮ przy wpisie → „Odetnij aplikacji internet”.
+- [ ] Tryb rodzinny z PIN-em: zmiana „Bez internetu” → „Filtrowana” prosi o PIN.
 
 ### Nowe w 0.13.0
 - [ ] Pulpit → **Statystyki ochrony**: Dziś / 7 dni — reklamy i trackery, połączenia, wiadomości, linki; dotknięcie prowadzi do Raportu / Historii.

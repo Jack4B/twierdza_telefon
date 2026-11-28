@@ -54,22 +54,62 @@ import kotlinx.coroutines.withContext
 
 data class AppEntry(val packageName: String, val label: String, val system: Boolean, val icon: ImageBitmap?)
 
-/** Aplikacje, które omijają bloker (ruch DNS poza VPN). */
-@OptIn(ExperimentalMaterial3Api::class)
+enum class AppMode(val label: String) { FILTERED("Filtrowana"), BYPASS("Bez filtra"), BLOCKED("Bez internetu") }
+
+enum class AppsFilter(val label: String) { ALL("Wszystkie"), BLOCKED("Bez internetu"), BYPASS("Bez filtra") }
+
+data class AppsActions(
+    val onMode: (String, AppMode) -> Unit = { _, _ -> },
+    val onUnblockFor: (String, Int) -> Unit = { _, _ -> },
+)
+
+/** Aplikacje: filtrowana (domyślnie), bez filtra (omija VPN) albo bez internetu (każde zapytanie DNS odrzucane). */
 @Composable
 fun AdblockAppsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = context.appContainer.adblockRepository
     val settings by repo.settings.collectAsStateWithLifecycle(initialValue = AdblockSettings())
     val scope = rememberCoroutineScope()
+    val apps by produceState<List<AppEntry>?>(null) { value = withContext(Dispatchers.IO) { loadApps(context) } }
+    val (gate, pinDialog) = rememberPinGate(settings.family)
+    pinDialog()
+    AdblockAppsContent(
+        apps = apps,
+        settings = settings,
+        onBack = onBack,
+        actions = AppsActions(
+            onMode = { pkg, mode ->
+                val apply: () -> Unit = {
+                    scope.launch {
+                        when (mode) {
+                            AppMode.FILTERED -> { repo.setExcluded(pkg, false); repo.setAppBlocked(pkg, false); repo.unblockAppFor(pkg, 0) }
+                            AppMode.BYPASS -> repo.setExcluded(pkg, true)
+                            AppMode.BLOCKED -> { repo.setAppBlocked(pkg, true); repo.unblockAppFor(pkg, 0) }
+                        }
+                    }
+                }
+                // Złagodzenie ochrony (bez filtra, zdjęcie blokady) w trybie rodzinnym wymaga PIN-u.
+                val current = when (pkg) { in settings.blockedApps -> AppMode.BLOCKED; in settings.excludedApps -> AppMode.BYPASS; else -> AppMode.FILTERED }
+                val loosening = mode == AppMode.BYPASS || (current == AppMode.BLOCKED && mode != AppMode.BLOCKED)
+                if (loosening) gate.guard(apply) else apply()
+            },
+            onUnblockFor = { pkg, minutes -> if (minutes == 0) scope.launch { repo.unblockAppFor(pkg, 0) } else gate.guard { scope.launch { repo.unblockAppFor(pkg, minutes) } } },
+        ),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun AdblockAppsContent(apps: List<AppEntry>?, settings: AdblockSettings, actions: AppsActions, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
-    val apps by produceState<List<AppEntry>?>(null) { value = withContext(Dispatchers.IO) { loadApps(context) } }
-
+    var filter by rememberSaveable { mutableStateOf(AppsFilter.ALL) }
+    val s = io.github.jack4b.shield.ui.theme.ShieldTheme.status
+    fun modeOf(pkg: String) = when (pkg) { in settings.blockedApps -> AppMode.BLOCKED; in settings.excludedApps -> AppMode.BYPASS; else -> AppMode.FILTERED }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Pomijane aplikacje") },
+                title = { Text("Aplikacje") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -81,7 +121,8 @@ fun AdblockAppsScreen(onBack: () -> Unit) {
         ) {
             item {
                 Text(
-                    "Włączona aplikacja omija blokowanie na stałe — np. bank, Android Auto. „Odblokuj na 15 min”, gdy coś chwilowo nie działa; potem blokowanie wraca samo.",
+                    "Filtrowana — reklamy blokowane (domyślnie). Bez filtra — aplikacja omija Tarczę (bank, Android Auto). " +
+                        "Bez internetu — każde zapytanie aplikacji jest odrzucane, więc nie połączy się z serwerami.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs),
@@ -95,38 +136,56 @@ fun AdblockAppsScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            item { FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text("Także systemowe") }) }
-            val list = apps
-            if (list == null) {
+            item {
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    AppsFilter.entries.forEach { f ->
+                        val count = when (f) { AppsFilter.ALL -> null; AppsFilter.BLOCKED -> settings.blockedApps.size; AppsFilter.BYPASS -> settings.excludedApps.size }
+                        FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label + (count?.let { " ($it)" } ?: "")) })
+                    }
+                    FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text("Także systemowe") })
+                }
+            }
+            if (apps == null) {
                 item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             } else {
-                val visible = list
-                    .filter { showSystem || !it.system || it.packageName in settings.excludedApps }
+                val visible = apps
+                    .filter { showSystem || !it.system || modeOf(it.packageName) != AppMode.FILTERED }
+                    .filter { when (filter) { AppsFilter.ALL -> true; AppsFilter.BLOCKED -> modeOf(it.packageName) == AppMode.BLOCKED; AppsFilter.BYPASS -> modeOf(it.packageName) == AppMode.BYPASS } }
                     .filter { query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true) }
-                    .sortedWith(compareBy<AppEntry> { it.packageName !in settings.effectiveExcluded() }.thenBy { it.label.lowercase() })
+                    .sortedWith(compareBy<AppEntry> { modeOf(it.packageName).ordinal * -1 }.thenBy { it.label.lowercase() })
                 items(visible, key = { it.packageName }) { app ->
+                    val mode = modeOf(app.packageName)
+                    val until = settings.tempExcluded[app.packageName]?.takeIf { it > System.currentTimeMillis() }
                     GroupCard {
-                        GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
+                        GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                                 app.icon?.let { Image(it, null, Modifier.size(36.dp)) }
                                 androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                                     Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                                    val until = settings.tempExcluded[app.packageName]?.takeIf { it > System.currentTimeMillis() }
                                     if (until != null) {
                                         Text(
                                             "Odblokowana do ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(until))}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = io.github.jack4b.shield.ui.theme.ShieldTheme.status.suspicious.content,
+                                            style = MaterialTheme.typography.labelMedium, color = s.suspicious.content,
                                         )
-                                        androidx.compose.material3.TextButton(onClick = { scope.launch { repo.unblockAppFor(app.packageName, 0) } }) { Text("Blokuj znowu") }
-                                    } else if (app.packageName !in settings.excludedApps) {
-                                        androidx.compose.material3.TextButton(onClick = { scope.launch { repo.unblockAppFor(app.packageName, 15) } }) { Text("Odblokuj na 15 min") }
                                     }
                                 }
-                                Switch(
-                                    checked = app.packageName in settings.excludedApps,
-                                    onCheckedChange = { on -> scope.launch { repo.setExcluded(app.packageName, on) } },
-                                )
+                            }
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            ) {
+                                AppMode.entries.forEach { m ->
+                                    FilterChip(selected = mode == m, onClick = { actions.onMode(app.packageName, m) }, label = { Text(m.label) })
+                                }
+                            }
+                            when {
+                                until != null -> androidx.compose.material3.TextButton(onClick = { actions.onUnblockFor(app.packageName, 0) }) { Text("Przywróć teraz") }
+                                mode != AppMode.BYPASS -> androidx.compose.material3.TextButton(onClick = { actions.onUnblockFor(app.packageName, 15) }) {
+                                    Text(if (mode == AppMode.BLOCKED) "Wpuść do internetu na 15 min" else "Wyłącz filtr na 15 min")
+                                }
                             }
                         }
                     }

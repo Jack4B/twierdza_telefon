@@ -79,6 +79,7 @@ data class LogActions(
     val onAllow: (String) -> Unit = {},
     val onBlock: (String) -> Unit = {},
     val onUnblockApp: (String, Int) -> Unit = { _, _ -> },
+    val onBlockApp: (String) -> Unit = {},
 )
 
 @Composable
@@ -96,6 +97,7 @@ fun AdblockLogScreen(onBack: () -> Unit) {
             onAllow = { d -> gate.guard { vm.addDomain(d, false) } },
             onBlock = { vm.addDomain(it, true) },
             onUnblockApp = { pkg, m -> gate.guard { vm.unblockApp(pkg, m) } },
+            onBlockApp = vm::blockApp,
         ),
     )
 }
@@ -309,6 +311,9 @@ private fun LogEntryRow(e: QueryLogEntry, state: AdblockUiState, actions: LogAct
                     }
                     if (!e.blocked && e.name !in state.settings.userBlocked) {
                         DropdownMenuItem(text = { Text("Blokuj tę domenę") }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlock(e.name) })
+                    }
+                    e.packageName?.takeIf { it !in state.settings.blockedApps }?.let { pkg ->
+                        DropdownMenuItem(text = { Text("Odetnij aplikacji internet") }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlockApp(pkg) })
                     }
                     e.packageName?.let { pkg ->
                         DropdownMenuItem(text = { Text("Odblokuj aplikację na 15 min") }, leadingIcon = { Icon(Icons.Rounded.LockOpen, null) }, onClick = { menu = false; actions.onUnblockApp(pkg, 15) })

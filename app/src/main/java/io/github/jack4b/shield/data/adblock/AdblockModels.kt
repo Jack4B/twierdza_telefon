@@ -130,7 +130,13 @@ data class AdblockSettings(
     val statsEnabled: Boolean = true,
     val family: FamilySettings = FamilySettings(),
     val schedules: List<ScheduleRule> = emptyList(),
+    /** Aplikacje bez internetu: każde ich zapytanie DNS dostaje „domena nie istnieje”. */
+    val blockedApps: Set<String> = emptySet(),
 ) {
+    /** Zablokowane teraz (tymczasowe odblokowanie zdejmuje blokadę na czas odliczania). */
+    fun effectiveBlockedApps(now: Long = System.currentTimeMillis()): Set<String> =
+        blockedApps - tempExcluded.filterValues { it > now }.keys
+
     /** Kategorie potrzebne teraz lub w harmonogramach (do pobrania list). */
     val neededCategories: Set<ContentCategory>
         get() = (if (family.enabled) family.categories else emptySet()) + schedules.filter { it.enabled }.flatMap { it.categories }

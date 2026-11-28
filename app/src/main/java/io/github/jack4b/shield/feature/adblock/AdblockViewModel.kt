@@ -45,6 +45,7 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdblockUiState())
 
     fun unblockApp(pkg: String, minutes: Int) = launch { repo.unblockAppFor(pkg, minutes) }
+    fun blockApp(pkg: String) = launch { repo.setAppBlocked(pkg, true) }
 
     /** Włączenie po zgodzie na VPN: najpierw brakujące listy (przy pierwszym uruchomieniu), potem usługa. */
     fun start(context: Context) {

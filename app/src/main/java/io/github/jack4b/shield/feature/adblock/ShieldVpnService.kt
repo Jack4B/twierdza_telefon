@@ -215,13 +215,24 @@ class ShieldVpnService : VpnService() {
             write(output, packet.reply(query.blockedResponse(nxdomain = true)))
             return
         }
+        // Aplikacja bez internetu: każde jej zapytanie → „domena nie istnieje” (także przy wstrzymaniu).
+        val blockedApps = s.effectiveBlockedApps()
+        val appOwner = if (blockedApps.isNotEmpty()) ownerApp(packet) else null
+        if (appOwner != null && appOwner.first in blockedApps) {
+            runtime.count(true)
+            runtime.blocked.incrementAndGet()
+            if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, "Aplikacja bez internetu", appOwner.second, appOwner.first))
+            if (s.statsEnabled) runtime.appStats.record(appOwner.first, appOwner.second, query.name)
+            write(output, packet.reply(query.blockedResponse(nxdomain = true)))
+            return
+        }
         val decision = decide(query.name, s)
         val blocked = decision?.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)
         val wantStats = blocked && s.statsEnabled
         if (s.logEnabled || wantStats) {
             pool.execute {
-                val owner = ownerApp(packet)
+                val owner = appOwner ?: ownerApp(packet)
                 if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), owner?.second, owner?.first))
                 if (wantStats) runtime.appStats.record(owner?.first ?: "?", owner?.second ?: "Nieznana aplikacja", decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
             }
@@ -303,16 +314,20 @@ class ShieldVpnService : VpnService() {
         runCatching { output.write(bytes) }
     }
 
-    /** Aplikacja, która zapytała: (pakiet, nazwa) — tylko do dziennika, gdy jest włączony. */
+    private val labelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Aplikacja, która zapytała: (pakiet, nazwa) — do blokady aplikacji, dziennika i raportu. */
     private fun ownerApp(packet: IpUdpPacket): Pair<String, String>? = runCatching {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val cm = getSystemService(ConnectivityManager::class.java)
         val local = InetSocketAddress(InetAddress.getByAddress(packet.source), packet.sourcePort)
         val remote = InetSocketAddress(InetAddress.getByAddress(packet.destination), packet.destinationPort)
         val uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_UDP, local, remote)
-        if (uid < 0) null else packageManager.getPackagesForUid(uid)?.firstOrNull()?.let { pkg ->
-            pkg to runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-        }
+        if (uid < 0) return null
+        val pkgs = packageManager.getPackagesForUid(uid).orEmpty()
+        // Kilka pakietów z jednym UID: preferuj zablokowany, żeby blokada działała.
+        val pkg = pkgs.firstOrNull { it in settings.blockedApps } ?: pkgs.firstOrNull() ?: return null
+        pkg to (labelCache.getOrPut(pkg) { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) })
     }.getOrNull()
 
     /** DNS sieci pod spodem (nie VPN) + czy działa Prywatny DNS z nazwą serwera (omija filtr). */

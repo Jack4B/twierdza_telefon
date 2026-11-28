@@ -289,8 +289,12 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             item {
                 GroupCard {
                     ListRow(
-                        title = "Pomijane aplikacje",
-                        subtitle = if (settings.excludedApps.isEmpty()) "Żadna — np. bank, Android Auto, gra, która nie działa" else "Pomijanych: ${settings.excludedApps.size}",
+                        title = "Aplikacje",
+                        subtitle = if (settings.excludedApps.isEmpty() && settings.blockedApps.isEmpty()) {
+                            "Wyłącz filtr dla banku albo odetnij wybranej aplikacji internet"
+                        } else {
+                            "Bez filtra: ${settings.excludedApps.size} · bez internetu: ${settings.blockedApps.size}"
+                        },
                         leading = { IconBubble(Icons.Rounded.Apps, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenApps),
                     )

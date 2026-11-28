@@ -71,6 +71,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                 pin = p[FAMILY_PIN],
             ),
             schedules = p[SCHEDULES].orEmpty().mapNotNull(ScheduleRule::decode).sortedBy { it.startMinute },
+            blockedApps = p[BLOCKED_APPS] ?: emptySet(),
         )
     }
 
@@ -119,6 +120,14 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun setExcluded(pkg: String, excluded: Boolean) = store.edit {
         val cur = it[EXCLUDED] ?: emptySet()
         it[EXCLUDED] = if (excluded) cur + pkg else cur - pkg
+        if (excluded) it[BLOCKED_APPS] = (it[BLOCKED_APPS] ?: emptySet()) - pkg
+    }
+
+    /** Aplikacja bez internetu (wyklucza pomijanie — zablokowana musi przechodzić przez filtr). */
+    suspend fun setAppBlocked(pkg: String, blocked: Boolean) = store.edit {
+        val cur = it[BLOCKED_APPS] ?: emptySet()
+        it[BLOCKED_APPS] = if (blocked) cur + pkg else cur - pkg
+        if (blocked) it[EXCLUDED] = (it[EXCLUDED] ?: emptySet()) - pkg
     }
     /** Odblokuj aplikację na [minutes] minut (0 = zdejmij tymczasowe odblokowanie). */
     suspend fun unblockAppFor(pkg: String, minutes: Int) = store.edit {
@@ -295,6 +304,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val FAMILY_CATS = stringSetPreferencesKey("family_categories")
         private val FAMILY_PIN = stringPreferencesKey("family_pin")
         private val SCHEDULES = stringSetPreferencesKey("schedules")
+        private val BLOCKED_APPS = stringSetPreferencesKey("blocked_apps")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 
