@@ -41,7 +41,7 @@ Wymaga JDK 17+ i Android SDK 36.
 - Zapytania zewnętrzne tylko hashowane lub na żądanie użytkownika
 - Klucze API przechowywane lokalnie (EncryptedSharedPreferences)
 - Reproducible builds (F-Droid)
-- Licencja MIT / GPL-3.0
+- Licencja **GPL-3.0-or-later** (plik `LICENSE`)
 
 ## Dokumentacja
 

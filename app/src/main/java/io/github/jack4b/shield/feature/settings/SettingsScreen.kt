@@ -176,7 +176,7 @@ fun SettingsContent(
                 SettingsCard {
                     ListRow(
                         title = "Tarcza ${BuildConfig.VERSION_NAME}",
-                        subtitle = "Wolne i otwarte oprogramowanie (FOSS)",
+                        subtitle = "Wolne oprogramowanie · licencja GPL-3.0-or-later",
                         leading = { IconBubble(Icons.Rounded.Shield, size = 40) },
                         trailing = null,
                     )

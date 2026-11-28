@@ -10,7 +10,7 @@
 ## Kluczowe zasady
 
 - **Privacy-first** — on-device first, brak telemetrii, brak konta, brak reklam
-- **FOSS** — MIT lub GPL-3.0, reproducible builds, F-Droid ready
+- **FOSS** — GPL-3.0-or-later (`LICENSE`), reproducible builds, F-Droid ready
 - **Modern UI + mega funkcjonalne UX** — Material 3, czysty wygląd + maksymalna użyteczność
 - **Modularność** — Call Shield, Message Shield, Link Shield, Database
 - **Offline-first** — lokalne bazy i reguły
@@ -100,6 +100,7 @@
 - **Zgoda na serwis** włącza się automatycznie przy zapisaniu klucza; każde zapytanie i tak wymaga tapnięcia przy linku. Do VirusTotal wysyłany jest adres **bez trackerów**.
 - **Brak backupu** (`allowBackup=false` + `data_extraction_rules` wykluczają wszystko).
 - **Wyłączenie Link Shield** wyłącza komponent `LinkInterceptActivity` → Tarcza znika z „Otwórz za pomocą”/„Udostępnij”.
+- **Licencja GPL-3.0-or-later**: copyleft chroni użytkowników przed zamkniętymi forkami (np. z telemetrią); zgodna z kodem MIT (SpamBlocker) i danymi LGPL-3.0 (ClearURLs); standard w F-Droid.
 - „Otwórz link” omija Tarczę (domyślna przeglądarka albo chooser z `EXTRA_EXCLUDE_COMPONENTS`) — brak pętli.
 - Schowek: sprawdzamy tylko opis zawartości; treść czytamy dopiero po tapnięciu (Android 12+ pokazuje komunikat przy odczycie).
 
@@ -109,7 +110,6 @@
 - `EncryptedSharedPreferences` jest deprecated w security-crypto 1.1.0 — działa; za interfejsem `ApiKeyStore`, można podmienić na Keystore + DataStore.
 - `registrableDomain` to przybliżenie bez pełnej Public Suffix List.
 - Do weryfikacji przed implementacją: czy API PhoneBlock przyjmuje zapytania hashowane i czy wymaga tokenu; aktualne zasady dostępu do feedów URLhaus/PhishTank.
-- Licencja nie wybrana (MIT vs GPL-3.0) — brak pliku LICENSE.
 - Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi.
 
 ## Pamięć
