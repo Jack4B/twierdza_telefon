@@ -7,6 +7,8 @@ import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.settings.SettingsRepository
 import io.github.jack4b.shield.engine.call.RuleKind
 import io.github.jack4b.shield.engine.call.RuleList
+import io.github.jack4b.shield.data.secrets.ApiKeyStore
+import io.github.jack4b.shield.data.services.ExternalService
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,14 +21,18 @@ data class BackupPreview(
     val settings: Int,
     val adblockSettings: Int,
     internal val json: JSONObject,
+    /** Liczba kluczy API w kopii (tylko w kopii zaszyfrowanej hasłem). */
+    val apiKeys: Int = 0,
+    val encrypted: Boolean = false,
 )
 
-data class RestoreResult(val rulesAdded: Int, val rulesExisting: Int)
+data class RestoreResult(val rulesAdded: Int, val rulesExisting: Int, val keysRestored: Int = 0)
 
 /**
  * Kopia zapasowa Tarczy do pliku (JSON): reguły połączeń i wiadomości, wszystkie ustawienia,
  * bloker reklam (listy, własne domeny, aplikacje, harmonogram, tryb rodzinny).
- * BEZ kluczy API (zostają zaszyfrowane na telefonie), historii i pobranych baz (pobiorą się ponownie).
+ * Bez hasła: zwykły JSON BEZ kluczy API. Z hasłem: cała kopia zaszyfrowana ([BackupCrypto]) i z kluczami API.
+ * Nigdy: historia i pobrane bazy (pobiorą się ponownie).
  */
 class BackupManager(
     private val settings: SettingsRepository,
@@ -34,8 +40,16 @@ class BackupManager(
     private val calls: CallShieldRepository,
     private val messages: MessageShieldRepository,
     private val appVersion: String,
+    private val keys: ApiKeyStore? = null,
+    private val iterations: Int = BackupCrypto.ITERATIONS,
 ) {
-    suspend fun export(now: Long = System.currentTimeMillis()): String {
+    /** [password] = null → kopia jawna bez kluczy API; z hasłem → zaszyfrowana, z kluczami. */
+    suspend fun export(password: CharArray? = null, now: Long = System.currentTimeMillis()): String {
+        val plain = exportJson(now, includeKeys = password != null)
+        return if (password == null) plain.toString(2) else BackupCrypto.encrypt(plain.toString(), password, iterations)
+    }
+
+    private suspend fun exportJson(now: Long, includeKeys: Boolean): JSONObject {
         val callRules = JSONArray()
         calls.currentRules().forEach { r -> callRules.put(JSONObject().put("list", r.list.name).put("kind", r.kind.name).put("value", r.value)) }
         val messageRules = JSONArray()
@@ -51,11 +65,21 @@ class BackupManager(
             .put("messageRules", messageRules)
             .put("settings", settings.exportPrefs())
             .put("adblock", adblock.exportPrefs())
-            .toString(2)
+            .also { j ->
+                if (includeKeys && keys != null) {
+                    val k = JSONObject()
+                    ExternalService.entries.forEach { svc -> keys.get(svc)?.let { k.put(svc.id, it) } }
+                    if (k.length() > 0) j.put("apiKeys", k)
+                }
+            }
     }
 
-    fun preview(text: String): BackupPreview {
-        val json = runCatching { JSONObject(text) }.getOrElse { throw IllegalArgumentException("To nie jest plik kopii Tarczy") }
+    /** Rzuca [PasswordRequiredException], gdy kopia jest zaszyfrowana, a hasła brak; [WrongPasswordException] przy złym haśle. */
+    fun preview(text: String, password: CharArray? = null): BackupPreview {
+        val encrypted = BackupCrypto.isEncrypted(text)
+        if (encrypted && password == null) throw PasswordRequiredException()
+        val plain = if (encrypted) BackupCrypto.decrypt(text, password!!) else text
+        val json = runCatching { JSONObject(plain) }.getOrElse { throw IllegalArgumentException("To nie jest plik kopii Tarczy") }
         require(json.optString("format") == FORMAT) { "To nie jest plik kopii Tarczy" }
         require(json.optInt("version") in 1..1) { "Kopia z nowszej wersji Tarczy — zaktualizuj aplikację" }
         return BackupPreview(
@@ -66,6 +90,8 @@ class BackupManager(
             settings = json.optJSONObject("settings")?.length() ?: 0,
             adblockSettings = json.optJSONObject("adblock")?.length() ?: 0,
             json = json,
+            apiKeys = json.optJSONObject("apiKeys")?.length() ?: 0,
+            encrypted = encrypted,
         )
     }
 
@@ -91,7 +117,17 @@ class BackupManager(
                 if (messages.addRule(type, o.getString("value")) != null) added++ else existing++
             }
         }
-        return RestoreResult(added, existing)
+        var restoredKeys = 0
+        if (keys != null) {
+            j.optJSONObject("apiKeys")?.let { k ->
+                k.keys().forEach { id ->
+                    val svc = ExternalService.fromId(id) ?: return@forEach
+                    val value = k.optString(id).trim()
+                    if (value.isNotEmpty()) { keys.put(svc, value); restoredKeys++ }
+                }
+            }
+        }
+        return RestoreResult(added, existing, restoredKeys)
     }
 
     companion object {

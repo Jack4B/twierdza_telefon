@@ -795,6 +795,20 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    fun backup_export() = capture("52_backup_export") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.settings.BackupExportDialog(keyCount = 2, onDismiss = {}, onConfirm = {}, inline = true)
+        }
+    }
+
+    @Test
+    fun backup_password() = capture("53_backup_password") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.settings.BackupPasswordDialog(error = "Złe hasło albo uszkodzony plik", busy = false, onDismiss = {}, onConfirm = {}, inline = true)
+        }
+    }
+
     private fun sampleNetwork(): io.github.jack4b.shield.feature.network.NetworkData {
         val today = java.time.LocalDate.now()
         val now = System.currentTimeMillis()

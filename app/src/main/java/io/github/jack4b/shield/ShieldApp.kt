@@ -61,7 +61,7 @@ class AppContainer(context: Context) {
     }
     val backup: io.github.jack4b.shield.data.backup.BackupManager by lazy {
         io.github.jack4b.shield.data.backup.BackupManager(
-            settingsRepository, adblockRepository, callShieldRepository, messageShieldRepository, BuildConfig.VERSION_NAME,
+            settingsRepository, adblockRepository, callShieldRepository, messageShieldRepository, BuildConfig.VERSION_NAME, apiKeyStore,
         )
     }
     val adblockStats: io.github.jack4b.shield.data.adblock.AdblockStatsStore by lazy {

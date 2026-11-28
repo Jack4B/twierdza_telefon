@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.19.0-preview
+# Test na telefonie — Tarcza 0.20.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.19.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.20.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -206,6 +206,12 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Sieć → Aplikacje: ikona Wi-Fi przy aplikacji odcina / przywraca internet jednym tapnięciem.
 - [ ] Karta „Ciche godziny” → „Ustaw ciche godziny 22:00–7:00” → w tych godzinach komunikatory nie łączą się, połączenia i SMS działają; Dziennik pokazuje „Ciche godziny: …”.
 - [ ] Reguła „Wybranym” → wybór aplikacji z listy z wyszukiwaniem.
+
+### Nowe w 0.20 — szyfrowana kopia
+
+- [ ] Ustawienia → Zapisz kopię → „Zaszyfruj hasłem” → plik `…-szyfrowana.json`; w pliku nie widać kluczy ani ustawień (tylko zaszyfrowane dane).
+- [ ] Przywróć z pliku → pytanie o hasło; złe hasło → „Złe hasło albo uszkodzony plik”; dobre → podgląd z „klucze API: N”.
+- [ ] Po odinstalowaniu i instalacji: przywrócenie kopii odtwarza klucze (VirusTotal, abuse.ch…) — „Testuj klucz” działa.
 
 ## 6. Jak zgłosić problem
 
