@@ -152,6 +152,11 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
+            android:name=".data.scan.FolderWatchJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".data.refresh.WeeklySummaryJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

@@ -1,5 +1,9 @@
 package io.github.jack4b.shield.feature.scan
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import io.github.jack4b.shield.appContainer
 import androidx.compose.foundation.clickable
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,6 +70,8 @@ import io.github.jack4b.shield.ui.components.SwitchRow
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
+data class WatchState(val folder: String? = null, val lastCheck: Long = 0, val found: Int = 0)
+
 data class ScanActions(
     val onScanApps: () -> Unit = {},
     val onScanFolder: () -> Unit = {},
@@ -78,6 +84,8 @@ data class ScanActions(
     val onOpenUrl: (String) -> Unit = {},
     val onManageSignatures: () -> Unit = {},
     val onOpenAudit: () -> Unit = {},
+    val onWatchFolder: () -> Unit = {},
+    val onStopWatching: () -> Unit = {},
 )
 
 @Composable
@@ -87,6 +95,14 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
     val context = LocalContext.current
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::scanFolder)
+    }
+    val watcher = context.appContainer.folderWatcher
+    var watch by remember { mutableStateOf(WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound)) }
+    val watchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { watcher.setFolder(uri) }
+            watch = WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound)
+        }
     }
     ScanContent(
         state = state,
@@ -107,13 +123,19 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
             onOpenUrl = { UrlOpener.open(context, it) },
             onManageSignatures = onManageSignatures,
             onOpenAudit = onOpenAudit,
+            onWatchFolder = { watchPicker.launch(null) },
+            onStopWatching = {
+                watcher.setFolder(null)
+                watch = WatchState()
+            },
         ),
+        watch = watch,
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit) {
+fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, watch: WatchState = WatchState()) {
     val s = ShieldTheme.status
     Scaffold(
         topBar = {
@@ -185,6 +207,19 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit) {
 
             item {
                 GroupCard {
+                    ListRow(
+                        title = if (watch.folder == null) "Pilnuj folderu Pobrane" else "Pilnowany folder: ${watch.folder}",
+                        subtitle = if (watch.folder == null) {
+                            "Każdy nowy plik sprawdzany automatycznie — bez uprawnień do całej pamięci"
+                        } else {
+                            "Nowe pliki są sprawdzane od razu po pobraniu" +
+                                (if (watch.lastCheck > 0) " · ostatnio ${java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(watch.lastCheck))}" else "") +
+                                (if (watch.found > 0) " · wykryto: ${watch.found}" else "")
+                        },
+                        leading = { IconBubble(Icons.Rounded.FolderOpen, size = 40) },
+                        trailing = if (watch.folder != null) ({ TextButton(onClick = actions.onStopWatching) { Text("Wyłącz") } }) else null,
+                        modifier = Modifier.clickable(onClick = actions.onWatchFolder),
+                    )
                     ListRow(
                         title = "Audyt uprawnień",
                         subtitle = "Które aplikacje mogą czytać ekran, SMS-y i powiadomienia — i które mają to włączone",

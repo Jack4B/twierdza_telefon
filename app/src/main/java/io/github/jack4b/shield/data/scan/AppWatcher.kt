@@ -126,9 +126,9 @@ class AppWatcher(
         )
     }
 
-    private companion object {
-        const val TAG = "AppWatcher"
+    companion object {
+        private const val TAG = "AppWatcher"
         const val CHANNEL = "scan_alerts"
-        const val KEY_SEQUENCE = "changed_packages_sequence"
+        private const val KEY_SEQUENCE = "changed_packages_sequence"
     }
 }

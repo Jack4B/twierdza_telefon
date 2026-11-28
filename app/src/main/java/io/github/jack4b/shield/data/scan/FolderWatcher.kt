@@ -1,0 +1,160 @@
+package io.github.jack4b.shield.data.scan
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import io.github.jack4b.shield.MainActivity
+import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Pilnowanie folderu (np. Pobrane): nowe i zmienione pliki są sprawdzane po skrócie SHA-256 (offline).
+ * Folder wskazuje użytkownik raz przez SAF (bez uprawnień do całej pamięci). Wyzwalacze: zmiana w
+ * MediaStore (nowe pobranie) przez JobScheduler + każde uruchomienie Tarczy.
+ */
+class FolderWatcher(private val context: Context, private val scanner: MalwareScanner) {
+    private val prefs = context.getSharedPreferences("folder_watch", Context.MODE_PRIVATE)
+
+    val folder: Uri? get() = prefs.getString("tree", null)?.let(Uri::parse)
+    val folderName: String? get() = folder?.let { DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifBlank { "Pamięć wewnętrzna" } }
+    val lastCheck: Long get() = prefs.getLong("last", 0)
+    val lastFound: Int get() = prefs.getInt("found", 0)
+
+    fun setFolder(tree: Uri?) {
+        if (tree == null) {
+            folder?.let { old -> runCatching { context.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            prefs.edit().remove("tree").remove("last").apply()
+            cancel(context)
+            return
+        }
+        context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Od teraz sprawdzamy pliki nowsze niż chwila wskazania (stare — przyciskiem „Skanuj folder”).
+        prefs.edit().putString("tree", tree.toString()).putLong("last", System.currentTimeMillis()).putInt("found", 0).apply()
+        schedule(context)
+    }
+
+    /** Sprawdza pliki zmienione od ostatniego razu. Zwraca liczbę sprawdzonych. */
+    suspend fun check(): Int = withContext(Dispatchers.IO) {
+        val tree = folder ?: return@withContext 0
+        val since = lastCheck
+        val started = System.currentTimeMillis()
+        val targets = changedFiles(tree, since)
+        var found = 0
+        for (t in targets) {
+            val d = runCatching { scanner.scanSingle(t) }.getOrNull() ?: continue
+            found++
+            notify(t, d)
+        }
+        prefs.edit().putLong("last", started).putInt("found", lastFound + found).apply()
+        targets.size
+    }
+
+    private fun changedFiles(tree: Uri, since: Long): List<ScanTarget.Document> {
+        val resolver = context.contentResolver
+        val out = mutableListOf<ScanTarget.Document>()
+        val cols = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+        val queue = ArrayDeque(listOf(DocumentsContract.getTreeDocumentId(tree) to 0))
+        while (queue.isNotEmpty() && out.size < 500) {
+            val (id, depth) = queue.removeFirst()
+            runCatching {
+                resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), cols, null, null, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val docId = c.getString(0)
+                        val mime = c.getString(2)
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (depth < 3) queue.addLast(docId to depth + 1)
+                            continue
+                        }
+                        val size = if (c.isNull(3)) 0L else c.getLong(3)
+                        val modified = if (c.isNull(4)) 0L else c.getLong(4)
+                        if (modified >= since && size in 1..MalwareScanner.MAX_FILE_BYTES) {
+                            out += ScanTarget.Document(c.getString(1) ?: docId, DocumentsContract.buildDocumentUriUsingTree(tree, docId), size)
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun notify(target: ScanTarget.Document, d: Detection) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(AppWatcher.CHANNEL, "Wykryte zagrożenia", NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(
+            context, 31_000, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_SCANNER, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val test = d.source == MalwareScanner.TEST_SOURCE
+        @Suppress("MissingPermission")
+        NotificationManagerCompat.from(context).notify(
+            31_000 + (target.label.hashCode() and 0xFFF),
+            NotificationCompat.Builder(context, AppWatcher.CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_shield)
+                .setContentTitle(if (test) "Plik testowy Tarczy: ${target.label}" else "Złośliwy plik: ${target.label}")
+                .setContentText(if (test) "Pilnowanie folderu działa." else "Rozpoznany jako ${d.family ?: "znane malware"}. Nie otwieraj go — usuń w Skanerze.")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    companion object {
+        private const val JOB_ID = 4_103
+
+        /** Zadanie wyzwalane zmianą w MediaStore (nowy plik w Pobranych) — jednorazowe, planowane ponownie po każdym przebiegu. */
+        fun schedule(context: Context) {
+            val js = context.getSystemService(JobScheduler::class.java) ?: return
+            js.schedule(
+                JobInfo.Builder(JOB_ID, ComponentName(context, FolderWatchJobService::class.java))
+                    .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Files.getContentUri("external"), JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
+                    .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Downloads.EXTERNAL_CONTENT_URI, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
+                    .setTriggerContentUpdateDelay(5_000)
+                    .setTriggerContentMaxDelay(60_000)
+                    .build(),
+            )
+        }
+
+        fun cancel(context: Context) { context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID) }
+    }
+}
+
+class FolderWatchJobService : JobService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    override fun onStartJob(params: JobParameters): Boolean {
+        scope.launch {
+            runCatching { applicationContext.appContainer.folderWatcher.check() }
+            FolderWatcher.schedule(applicationContext) // wyzwalacz treści działa raz — planujemy ponownie
+            jobFinished(params, false)
+        }
+        return true
+    }
+    override fun onStopJob(params: JobParameters) = true
+}

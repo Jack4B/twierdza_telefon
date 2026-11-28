@@ -49,6 +49,9 @@ class AppContainer(context: Context) {
 
     // Skaner plików i aplikacji (skróty SHA-256 z MalwareBazaar/ThreatFox)
     val malwareScanner: MalwareScanner by lazy { MalwareScanner(context.applicationContext, feedRepository) }
+    val folderWatcher: io.github.jack4b.shield.data.scan.FolderWatcher by lazy {
+        io.github.jack4b.shield.data.scan.FolderWatcher(context.applicationContext, malwareScanner)
+    }
     val appWatcher: AppWatcher by lazy { AppWatcher(context.applicationContext, malwareScanner, settingsRepository, applicationScope) }
     val fileInspector: FileInspector by lazy { FileInspector(context.applicationContext, malwareScanner) }
     val selfTest = SelfTestBus()
@@ -99,6 +102,11 @@ class ShieldApp : Application() {
         container.applicationScope.launch { container.apiKeyStore.load() }
         // Aplikacje zainstalowane/zaktualizowane od ostatniego uruchomienia — skan po skrótach (offline).
         container.appWatcher.checkChangedSinceLastRun()
+        // Pilnowany folder: sprawdź zmiany od ostatniego razu i odnów wyzwalacz.
+        if (container.folderWatcher.folder != null) {
+            container.applicationScope.launch { runCatching { container.folderWatcher.check() } }
+            runCatching { io.github.jack4b.shield.data.scan.FolderWatcher.schedule(this) }
+        }
         // Zgoda na feed w Serwisach zewnętrznych = czy używać go przy sprawdzaniu linków.
         container.applicationScope.launch {
             container.settingsRepository.settings
