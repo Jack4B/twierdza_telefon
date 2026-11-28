@@ -11,21 +11,21 @@ Legenda: ✅ zaimplementowane · 🔜 zaplanowane (etap w nawiasie).
 2. Arkusz (bottom sheet) nad bieżącą aplikacją, wynik **offline, natychmiast**:
    - werdykt (kolor + ikona + słowo) i 1 zdanie dlaczego,
    - lista powodów, URL z wyróżnionym hostem,
-   - akcje: **Otwórz oczyszczony link** (bez trackerów) · Kopiuj · **Skanuj w VirusTotal** (tylko jeśli jest klucz, ikona chmury) · Otwórz mimo to (przy „Niebezpieczne” — z potwierdzeniem).
+   - akcje: **Otwórz oczyszczony link** (bez trackerów) · Kopiuj · **VirusTotal** (ikona chmury; bez klucza przycisk „Dodaj VirusTotal” prowadzi do ustawień) · Otwórz mimo to (przy „Niebezpieczne” — z potwierdzeniem).
 3. „Otwórz” zawsze przekazuje link do przeglądarki **z pominięciem Tarczy** (brak pętli).
 
 ## F2. Szybkie sprawdzenie linku w aplikacji ✅
 
-Pulpit → pole „Wklej link” (chip **Ze schowka**) → **Sprawdź** → ekran wyniku (te same komponenty co F1).
+Pulpit → pole „Wklej link” (chip **Sprawdź ze schowka** = 1 tap) → **Sprawdź** → ekran wyniku (te same komponenty co F1).
 
 ## F3. Klucz VirusTotal ✅
 
 Ustawienia → **Serwisy zewnętrzne** → VirusTotal → **Wklej** → **Zapisz**.
 - Klucz szyfrowany lokalnie (EncryptedSharedPreferences, klucz główny w Android Keystore).
 - Po zapisie widoczne tylko `••••abcd`; akcje: Zamień / Usuń.
-- Przełącznik „Pozwól na zapytania” = wyraźna zgoda. Bez zgody przycisk skanowania się nie pojawia.
-- Ekran mówi wprost, **co** zostanie wysłane (pełny URL) i **dokąd** (virustotal.com).
-- Jeśli użytkownik tapnie „Skanuj w VirusTotal” bez klucza → przejście prosto do tego ekranu (1 tap).
+- Przełącznik „Zezwól na zapytania” (włącza się sam po zapisaniu klucza) = wyraźna zgoda. Bez zgody przycisk prowadzi do ustawień zamiast wysyłać zapytanie.
+- Ekran mówi wprost, **co** zostanie wysłane (adres linku bez trackerów) i **dokąd** (virustotal.com).
+- Bez klucza przycisk przy linku brzmi „Dodaj VirusTotal” i prowadzi prosto do tego ekranu (1 tap).
 
 ## F4. Włączenie Call Shield 🔜 (etap 2)
 

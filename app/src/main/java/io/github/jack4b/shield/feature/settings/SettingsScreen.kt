@@ -1,0 +1,251 @@
+package io.github.jack4b.shield.feature.settings
+
+import android.os.Build
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.TipsAndUpdates
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.jack4b.shield.BuildConfig
+import io.github.jack4b.shield.data.services.ExternalService
+import io.github.jack4b.shield.data.services.KeyRequirement
+import io.github.jack4b.shield.data.services.ServiceArea
+import io.github.jack4b.shield.data.settings.ThemeMode
+import io.github.jack4b.shield.ui.components.IconBubble
+import io.github.jack4b.shield.ui.components.ListRow
+import io.github.jack4b.shield.ui.components.SectionHeader
+import io.github.jack4b.shield.ui.components.StatusBadge
+import io.github.jack4b.shield.ui.components.StatusVisual
+import io.github.jack4b.shield.ui.components.TopLevelScaffold
+import io.github.jack4b.shield.ui.theme.ShieldTheme
+import io.github.jack4b.shield.ui.theme.Spacing
+
+@Composable
+fun SettingsScreen(onOpenService: (ExternalService) -> Unit) {
+    val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    SettingsContent(
+        state = state,
+        onOpenService = onOpenService,
+        onThemeMode = viewModel::setThemeMode,
+        onDynamicColor = viewModel::setDynamicColor,
+        onLinkShield = viewModel::setLinkShieldEnabled,
+    )
+}
+
+@Composable
+fun SettingsContent(
+    state: SettingsUiState,
+    onOpenService: (ExternalService) -> Unit,
+    onThemeMode: (ThemeMode) -> Unit,
+    onDynamicColor: (Boolean) -> Unit,
+    onLinkShield: (Boolean) -> Unit,
+) {
+    val settings = state.settings
+    TopLevelScaffold(title = "Ustawienia") { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            item { SectionHeader("Ochrona") }
+            item {
+                SettingsCard {
+                    ListRow(
+                        title = "Linki",
+                        subtitle = "Tarcza w „Otwórz za pomocą”, „Udostępnij” i menu zaznaczenia",
+                        leading = { IconBubble(Icons.Rounded.Link, size = 40) },
+                        trailing = { Switch(settings.linkShieldEnabled, onCheckedChange = onLinkShield) },
+                        modifier = Modifier.clickable { onLinkShield(!settings.linkShieldEnabled) },
+                    )
+                    Divider()
+                    ComingSoonRow(Icons.Rounded.Call, "Połączenia", "Filtrowanie połączeń — etap 2")
+                    Divider()
+                    ComingSoonRow(Icons.Rounded.Sms, "Wiadomości", "Screening SMS — etap 4")
+                }
+            }
+
+            item { SectionHeader("Serwisy zewnętrzne") }
+            item {
+                Text(
+                    "Wszystkie opcjonalne. Bez zgody Tarcza nie wysyła niczego. Klucze API są szyfrowane i zostają na tym telefonie.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+                )
+            }
+            item {
+                SettingsCard {
+                    ExternalService.entries.forEachIndexed { index, service ->
+                        if (index > 0) Divider()
+                        val status = serviceStatus(service, service in state.savedKeys, service in settings.serviceConsent)
+                        ListRow(
+                            title = service.displayName,
+                            subtitle = serviceSubtitle(service),
+                            leading = { IconBubble(service.icon(), size = 40) },
+                            trailing = { StatusBadge(status) },
+                            modifier = Modifier.clickable { onOpenService(service) },
+                        )
+                    }
+                }
+            }
+
+            item { SectionHeader("Wygląd") }
+            item {
+                SettingsCard {
+                    Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                        Text("Motyw", style = MaterialTheme.typography.titleMedium)
+                        val modes = listOf(ThemeMode.DARK to "Ciemny", ThemeMode.SYSTEM to "Systemowy", ThemeMode.LIGHT to "Jasny")
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            modes.forEachIndexed { i, (mode, label) ->
+                                SegmentedButton(
+                                    selected = settings.themeMode == mode,
+                                    onClick = { onThemeMode(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                                ) { Text(label) }
+                            }
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Divider()
+                        ListRow(
+                            title = "Kolory z tapety",
+                            subtitle = "Material You. Kolory statusów zostają stałe.",
+                            leading = { IconBubble(Icons.Rounded.Palette, size = 40) },
+                            trailing = { Switch(settings.dynamicColor, onCheckedChange = onDynamicColor) },
+                            modifier = Modifier.clickable { onDynamicColor(!settings.dynamicColor) },
+                        )
+                    }
+                }
+            }
+
+            item { SectionHeader("Prywatność") }
+            item {
+                SettingsCard {
+                    ListRow(
+                        title = "Zero telemetrii",
+                        subtitle = "Brak konta, reklam i analityki. Historia i reguły zostają na urządzeniu.",
+                        leading = { IconBubble(Icons.Rounded.CloudOff, size = 40) },
+                        trailing = null,
+                    )
+                    Divider()
+                    ListRow(
+                        title = "Bez kopii zapasowej w chmurze",
+                        subtitle = "Dane aplikacji są wyłączone z backupu Google i transferu między urządzeniami.",
+                        leading = { IconBubble(Icons.Rounded.Lock, size = 40) },
+                        trailing = null,
+                    )
+                }
+            }
+
+            item { SectionHeader("O aplikacji") }
+            item {
+                SettingsCard {
+                    ListRow(
+                        title = "Tarcza ${BuildConfig.VERSION_NAME}",
+                        subtitle = "Wolne i otwarte oprogramowanie (FOSS)",
+                        leading = { IconBubble(Icons.Rounded.Shield, size = 40) },
+                        trailing = null,
+                    )
+                    Divider()
+                    ListRow(
+                        title = "Kod źródłowy",
+                        subtitle = "github.com/jack4b/twierdza_telefon",
+                        leading = { IconBubble(Icons.Rounded.Code, size = 40) },
+                        trailing = null,
+                    )
+                }
+            }
+            item { Text("", modifier = Modifier.padding(bottom = Spacing.xl)) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+        content = content,
+    )
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(
+    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    modifier = Modifier.padding(horizontal = Spacing.l),
+)
+
+@Composable
+private fun ComingSoonRow(icon: ImageVector, title: String, subtitle: String) {
+    ListRow(
+        title = title,
+        subtitle = subtitle,
+        leading = { IconBubble(icon, size = 40) },
+        trailing = { StatusBadge(StatusVisual("Wkrótce", Icons.Rounded.TipsAndUpdates, ShieldTheme.status.unknown)) },
+    )
+}
+
+fun ExternalService.icon(): ImageVector = when {
+    keyRequirement == KeyRequirement.REQUIRED -> Icons.Rounded.Key
+    area == ServiceArea.CALLS -> Icons.Rounded.Call
+    area == ServiceArea.IP -> Icons.Rounded.Dns
+    keyRequirement == KeyRequirement.NONE -> Icons.Rounded.RssFeed
+    else -> Icons.Rounded.Cloud
+}
+
+private fun serviceSubtitle(service: ExternalService): String {
+    val key = when (service.keyRequirement) {
+        KeyRequirement.REQUIRED -> "wymaga klucza API"
+        KeyRequirement.OPTIONAL -> "klucz opcjonalny"
+        KeyRequirement.NONE -> "bez klucza"
+    }
+    return "${service.area.label} · $key"
+}
+
+/** Status serwisu — wspólny dla listy i ekranu szczegółów. */
+@Composable
+fun serviceStatus(service: ExternalService, hasKey: Boolean, consent: Boolean): StatusVisual {
+    val s = ShieldTheme.status
+    return when {
+        !service.implemented && hasKey -> StatusVisual("Klucz zapisany", Icons.Rounded.Key, s.unknown)
+        !service.implemented -> StatusVisual("Wkrótce", Icons.Rounded.TipsAndUpdates, s.unknown)
+        service.keyRequirement == KeyRequirement.REQUIRED && !hasKey -> StatusVisual("Brak klucza", Icons.Rounded.Key, s.unknown)
+        consent -> StatusVisual("Aktywny", Icons.Rounded.Cloud, s.safe)
+        else -> StatusVisual("Wyłączony", Icons.Rounded.CloudOff, s.suspicious)
+    }
+}

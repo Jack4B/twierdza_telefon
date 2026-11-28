@@ -62,11 +62,61 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
+## Stan projektu (28.11.2026)
+
+| Etap | Status |
+|------|--------|
+| 1. Design system + podstawowy UI | ✅ `docs/design-system.md`, `docs/ux-flows.md`, motyw + komponenty w kodzie |
+| 3. Link Shield (offline) + miejsce na VirusTotal | ✅ silnik + ekran + arkusz „Otwórz za pomocą / Udostępnij / zaznacz tekst” |
+| 6. Ustawienia → Serwisy zewnętrzne | ✅ częściowo: katalog 7 serwisów, klucze (EncryptedSharedPreferences), zgoda; działa tylko VirusTotal |
+| 2. Call Shield | 🔜 następny krok |
+| 4. Message Shield | 🔜 |
+| 5. Historia + Room + feedy | 🔜 (Historia/Reguły to na razie puste stany) |
+| 7. Testy i dopracowanie UX | 🔄 ciągle: testy silnika + zrzuty ekranów |
+
+## Architektura
+
+```
+:core:engine   czysty Kotlin/JVM — logika bez Androida, testy JVM
+  engine/link  ParsedUrl (parser odporny na IDN), Domains, LinkAnalyzer, UrlCleaner,
+               LinkExtractor, Confusables (homografy), KnownLists, DomainReputation
+:app           Android (Compose, M3)
+  data/        settings (DataStore), secrets (ApiKeyStore → EncryptedSharedPreferences),
+               services (ExternalService – katalog, VirusTotalClient)
+  ui/          theme (tokeny), components, navigation (type-safe routes, dolny pasek)
+  feature/     home, links (+ LinkInterceptActivity), history, rules, settings
+  ShieldApp.kt AppContainer — ręczne DI
+```
+
+- Pakiet / applicationId: `io.github.jack4b.shield` (debug: `.debug`). minSdk 29, target/compile 36.
+- Toolchain: AGP 8.13.2, Gradle 8.14.3, Kotlin 2.2.21, Compose BOM 2025.12.01 (stabilne, sprawdzone; aktualizacja do AGP 9 / Kotlin 2.4 — osobny krok).
+- Komendy: `./gradlew :core:engine:test`, `:app:testDebugUnitTest`, `:app:recordRoborazziDebug` (zrzuty → kopiować do `docs/screenshots/`), `:app:assembleRelease` (~3,5 MB po R8).
+
+## Decyzje
+
+- **Link Shield jako pierwszy moduł** (przed Call Shield): działa na każdym urządzeniu bez ról systemowych, w 100% offline, testowalny na JVM; główny wyróżnik vs SpamBlocker.
+- **Werdykt linku = punkty**: LOW 1, MEDIUM 2, HIGH 4, CRITICAL 10; ≥6 niebezpieczny, ≥2 podejrzany. Zaufana domena użytkownika → bezpieczny (poza `javascript:`/`data:`).
+- **Kolory statusów nie podlegają dynamic color**; dynamic color domyślnie wyłączony; motyw domyślnie ciemny.
+- **Zgoda na serwis** włącza się automatycznie przy zapisaniu klucza; każde zapytanie i tak wymaga tapnięcia przy linku. Do VirusTotal wysyłany jest adres **bez trackerów**.
+- **Brak backupu** (`allowBackup=false` + `data_extraction_rules` wykluczają wszystko).
+- **Wyłączenie Link Shield** wyłącza komponent `LinkInterceptActivity` → Tarcza znika z „Otwórz za pomocą”/„Udostępnij”.
+- „Otwórz link” omija Tarczę (domyślna przeglądarka albo chooser z `EXTRA_EXCLUDE_COMPONENTS`) — brak pętli.
+- Schowek: sprawdzamy tylko opis zawartości; treść czytamy dopiero po tapnięciu (Android 12+ pokazuje komunikat przy odczycie).
+
+## Dług techniczny / otwarte kwestie
+
+- Teksty UI są w Kotlinie (po polsku), nie w `strings.xml` → przenieść przed tłumaczeniami (Weblate/F-Droid).
+- `EncryptedSharedPreferences` jest deprecated w security-crypto 1.1.0 — działa; za interfejsem `ApiKeyStore`, można podmienić na Keystore + DataStore.
+- `registrableDomain` to przybliżenie bez pełnej Public Suffix List.
+- Do weryfikacji przed implementacją: czy API PhoneBlock przyjmuje zapytania hashowane i czy wymaga tokenu; aktualne zasady dostępu do feedów URLhaus/PhishTank.
+- Licencja nie wybrana (MIT vs GPL-3.0) — brak pliku LICENSE.
+- Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi.
+
 ## Pamięć
 
 1. Ten plik
-2. `docs/`
-3. Historia decyzji
+2. `docs/` (design-system, ux-flows, screenshots)
+3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
 *Ostatnia aktualizacja: 28 listopada 2026*

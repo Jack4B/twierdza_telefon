@@ -1,0 +1,126 @@
+package io.github.jack4b.shield.feature.links
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jack4b.shield.MainActivity
+import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.data.services.ExternalService
+import io.github.jack4b.shield.data.settings.AppSettings
+import io.github.jack4b.shield.ui.components.EmptyState
+import io.github.jack4b.shield.ui.theme.ShieldTheme
+import io.github.jack4b.shield.ui.theme.Spacing
+
+/**
+ * Link Shield poza aplikacją. Uruchamiany przez:
+ * - "Otwórz za pomocą" (ACTION_VIEW http/https),
+ * - "Udostępnij" (ACTION_SEND text/plain),
+ * - menu zaznaczenia tekstu (ACTION_PROCESS_TEXT).
+ * Pokazuje werdykt w arkuszu nad bieżącą aplikacją — offline, natychmiast.
+ */
+class LinkInterceptActivity : ComponentActivity() {
+
+    private val viewModel: LinkCheckViewModel by viewModels { LinkCheckViewModel.factory(extractText(intent)) }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val settingsFlow = appContainer.settingsRepository.settings
+
+        setContent {
+            val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+            val actions = LinkActions(
+                onOpen = { url ->
+                    UrlOpener.open(this, url)
+                    finish()
+                },
+                onCopy = { UrlOpener.copy(this, it) },
+                onScan = viewModel::scanWithVirusTotal,
+                onConfigureVirusTotal = {
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .putExtra(MainActivity.EXTRA_OPEN_SERVICE, ExternalService.VIRUSTOTAL.id)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                    finish()
+                },
+            )
+
+            ShieldTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
+                ModalBottomSheet(
+                    onDismissRequest = { finish() },
+                    sheetState = sheetState,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = Spacing.screen)
+                            .padding(bottom = Spacing.xxl),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "  Tarcza · sprawdzenie linku",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { finish() }) { Icon(Icons.Rounded.Close, "Zamknij") }
+                        }
+                        val reports = state.reports.orEmpty()
+                        if (reports.isEmpty()) {
+                            EmptyState(
+                                icon = Icons.Rounded.LinkOff,
+                                title = "Brak linku",
+                                message = "W udostępnionym tekście nie znaleziono adresu strony.",
+                            )
+                        }
+                        reports.forEach { report ->
+                            LinkReportCard(report, state.vtFor(report), state.vtAvailability, actions)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun extractText(intent: Intent?): String? = when (intent?.action) {
+        Intent.ACTION_VIEW -> intent.dataString
+        Intent.ACTION_SEND -> listOfNotNull(
+            intent.getStringExtra(Intent.EXTRA_SUBJECT),
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
+        ).joinToString("\n").ifBlank { null }
+        Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+        else -> null
+    }
+}

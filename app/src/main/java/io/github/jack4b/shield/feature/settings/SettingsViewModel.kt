@@ -1,0 +1,52 @@
+package io.github.jack4b.shield.feature.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.jack4b.shield.ShieldApp
+import io.github.jack4b.shield.data.secrets.ApiKeyStore
+import io.github.jack4b.shield.data.services.ExternalService
+import io.github.jack4b.shield.data.settings.AppSettings
+import io.github.jack4b.shield.data.settings.SettingsRepository
+import io.github.jack4b.shield.data.settings.ThemeMode
+import io.github.jack4b.shield.feature.links.LinkShieldToggle
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class SettingsUiState(
+    val settings: AppSettings = AppSettings(),
+    val savedKeys: Set<ExternalService> = emptySet(),
+)
+
+class SettingsViewModel(
+    private val repository: SettingsRepository,
+    apiKeyStore: ApiKeyStore,
+    private val linkShieldToggle: LinkShieldToggle,
+) : ViewModel() {
+
+    val uiState: StateFlow<SettingsUiState> =
+        combine(repository.settings, apiKeyStore.savedKeys, ::SettingsUiState)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+
+    fun setThemeMode(mode: ThemeMode) = launch { repository.setThemeMode(mode) }
+    fun setDynamicColor(enabled: Boolean) = launch { repository.setDynamicColor(enabled) }
+    fun setLinkShieldEnabled(enabled: Boolean) = launch { linkShieldToggle.setEnabled(enabled) }
+
+    private fun launch(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer {
+                val c = (this[APPLICATION_KEY] as ShieldApp).container
+                SettingsViewModel(c.settingsRepository, c.apiKeyStore, c.linkShieldToggle)
+            }
+        }
+    }
+}

@@ -1,0 +1,40 @@
+package io.github.jack4b.shield.ui.navigation
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.serialization.Serializable
+
+// Type-safe trasy Navigation Compose.
+
+@Serializable data object HomeRoute
+
+@Serializable data object HistoryRoute
+
+@Serializable data object RulesRoute
+
+@Serializable data object SettingsRoute
+
+@Serializable data class LinkCheckRoute(val url: String? = null)
+
+@Serializable data class ServiceRoute(val serviceId: String)
+
+/** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
+enum class TopLevelDestination(
+    val route: Any,
+    val label: String,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+) {
+    HOME(HomeRoute, "Pulpit", Icons.Outlined.Shield, Icons.Rounded.Shield),
+    HISTORY(HistoryRoute, "Historia", Icons.Outlined.History, Icons.Rounded.History),
+    RULES(RulesRoute, "Reguły", Icons.Outlined.FilterAlt, Icons.Rounded.FilterAlt),
+    SETTINGS(SettingsRoute, "Ustawienia", Icons.Outlined.Settings, Icons.Rounded.Settings),
+}

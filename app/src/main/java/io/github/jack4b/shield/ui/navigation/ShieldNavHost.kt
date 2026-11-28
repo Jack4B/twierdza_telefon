@@ -1,0 +1,107 @@
+package io.github.jack4b.shield.ui.navigation
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import io.github.jack4b.shield.data.services.ExternalService
+import io.github.jack4b.shield.feature.history.HistoryScreen
+import io.github.jack4b.shield.feature.home.HomeScreen
+import io.github.jack4b.shield.feature.links.LinkCheckScreen
+import io.github.jack4b.shield.feature.rules.RulesScreen
+import io.github.jack4b.shield.feature.settings.ServiceDetailScreen
+import io.github.jack4b.shield.feature.settings.SettingsScreen
+
+@Composable
+fun ShieldNavHost(
+    pendingServiceId: String?,
+    onPendingServiceHandled: () -> Unit,
+    navController: NavHostController = rememberNavController(),
+) {
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val destination = backStackEntry?.destination
+    val showBottomBar = destination == null ||
+        TopLevelDestination.entries.any { top -> destination.hasRoute(top.route::class) }
+
+    // Wejście z zewnątrz (np. arkusz linku → "Dodaj VirusTotal").
+    LaunchedEffect(pendingServiceId) {
+        if (pendingServiceId != null) {
+            navController.navigate(ServiceRoute(pendingServiceId)) { launchSingleTop = true }
+            onPendingServiceHandled()
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    TopLevelDestination.entries.forEach { top ->
+                        val selected = destination?.hierarchy?.any { it.hasRoute(top.route::class) } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { navController.navigateToTopLevel(top) },
+                            icon = { Icon(if (selected) top.selectedIcon else top.icon, contentDescription = null) },
+                            label = { Text(top.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = HomeRoute,
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            composable<HomeRoute> {
+                HomeScreen(onCheckLink = { navController.navigate(LinkCheckRoute(it)) })
+            }
+            composable<HistoryRoute> { HistoryScreen() }
+            composable<RulesRoute> { RulesScreen() }
+            composable<SettingsRoute> {
+                SettingsScreen(onOpenService = { navController.navigate(ServiceRoute(it.id)) })
+            }
+            composable<LinkCheckRoute> { entry ->
+                LinkCheckScreen(
+                    initialUrl = entry.toRoute<LinkCheckRoute>().url,
+                    onBack = { navController.popBackStack() },
+                    onConfigureVirusTotal = { navController.navigate(ServiceRoute(ExternalService.VIRUSTOTAL.id)) },
+                )
+            }
+            composable<ServiceRoute> { entry ->
+                val service = ExternalService.fromId(entry.toRoute<ServiceRoute>().serviceId)
+                if (service == null) {
+                    LaunchedEffect(Unit) { navController.popBackStack() }
+                } else {
+                    ServiceDetailScreen(service, onBack = { navController.popBackStack() })
+                }
+            }
+        }
+    }
+}
+
+private fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
+    navigate(destination.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}

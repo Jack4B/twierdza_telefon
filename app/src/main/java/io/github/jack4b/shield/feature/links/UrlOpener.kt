@@ -1,0 +1,54 @@
+package io.github.jack4b.shield.feature.links
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.core.net.toUri
+
+object UrlOpener {
+
+    /**
+     * Otwiera URL w przeglądarce, z pominięciem samej Tarczy (żeby nie zrobić pętli,
+     * gdy Tarcza jest domyślną aplikacją dla linków).
+     */
+    fun open(context: Context, url: String) {
+        val view = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        val resolved = context.packageManager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+        val defaultPackage = resolved?.packageName
+        val isRealDefault = defaultPackage != null &&
+            defaultPackage != context.packageName &&
+            defaultPackage != "android" &&
+            !resolved.name.contains("Resolver", ignoreCase = true)
+
+        val intent = if (isRealDefault) {
+            Intent(view).setPackage(defaultPackage)
+        } else {
+            Intent.createChooser(view, "Otwórz w").putExtra(
+                Intent.EXTRA_EXCLUDE_COMPONENTS,
+                arrayOf(ComponentName(context, LinkInterceptActivity::class.java)),
+            )
+        }
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "Brak aplikacji do otwarcia linku", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun copy(context: Context, url: String) {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("link", url))
+        // Android 13+ pokazuje własne potwierdzenie.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(context, "Skopiowano", Toast.LENGTH_SHORT).show()
+        }
+    }
+}

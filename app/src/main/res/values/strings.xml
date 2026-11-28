@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tarcza</string>
+    <string name="link_check_label">Sprawdź w Tarczy</string>
+</resources>

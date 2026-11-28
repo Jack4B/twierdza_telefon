@@ -23,7 +23,17 @@ Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko 
 
 ## Status
 
-Koncepcja gotowa. Projekt w przygotowaniu.
+**v0.1 (etap 1 + Link Shield offline).** Działa: sprawdzanie linków offline („Udostępnij”, „Otwórz za pomocą”, zaznaczenie tekstu), czyszczenie trackerów, opcjonalny VirusTotal z własnym kluczem. W przygotowaniu: Call Shield, Message Shield, historia, feedy.
+
+## Budowanie
+
+```bash
+./gradlew :core:engine:test          # testy silnika (JVM)
+./gradlew :app:assembleDebug          # APK debug
+./gradlew :app:recordRoborazziDebug   # zrzuty ekranów → docs/screenshots (kopiuj z app/build/outputs/roborazzi)
+```
+
+Wymaga JDK 17+ i Android SDK 36.
 
 ## Prywatność
 
