@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.data.adblock.DayStats
 import io.github.jack4b.shield.data.adblock.QueryLogEntry
+import io.github.jack4b.shield.feature.network.paged
 import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.GroupItem
 import io.github.jack4b.shield.ui.components.MetaRow
@@ -88,6 +89,7 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
     var filter by rememberSaveable { mutableStateOf(LogFilter.ALL) }
     var byApp by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var shown by rememberSaveable(filter, byApp, query) { androidx.compose.runtime.mutableIntStateOf(50) }
     val entries = state.log
         .filter { when (filter) { LogFilter.ALL -> true; LogFilter.BLOCKED -> it.blocked; LogFilter.ALLOWED -> !it.blocked } }
         .filter { query.isBlank() || it.name.contains(query, true) || it.app?.contains(query, true) == true }
@@ -150,7 +152,8 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
                             items(list.take(30), key = { "a_${it.id}" }) { LogEntryRow(it, state, actions) }
                         }
                 } else {
-                    items(entries, key = { it.id }) { LogEntryRow(it, state, actions) }
+                    // Porcjami — dziennik ma do 300 wpisów.
+                    paged(entries, shown, onMore = { shown += 50 }, key = { it.id }, page = 50) { _, e -> LogEntryRow(e, state, actions) }
                 }
             }
         }

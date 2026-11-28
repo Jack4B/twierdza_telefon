@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = SettingsRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK, false) == true) pendingRoute = AdblockRoute
-        if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK_LOG, false) == true) pendingRoute = NetworkRoute(2)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK_LOG, false) == true) pendingRoute = NetworkRoute(3)
     }
 
     /** Obecni użytkownicy (sprzed kreatora): mają już bazy albo zgody — nie pokazuj kreatora. */

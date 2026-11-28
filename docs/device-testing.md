@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.18.0-preview
+# Test na telefonie — Tarcza 0.18.1-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.18.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.18.1-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -194,7 +194,8 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 
 - [ ] Dolny pasek ma 5 pozycji, „Ustawienia” mieści się w jednej linii (także przy dużej czcionce).
 - [ ] **Sieć → Przegląd**: stan blokera, wykres dnia, Wnioski, 7 dni, top domen — ✓ przy domenie = „Zezwól”.
-- [ ] Sieć → **Aplikacje**: tapnięcie aplikacji otwiera szczegóły (zapora, 15 min / 1 godz., wykres 7 dni, serwery, ostatnie zapytania).
+- [ ] Sieć → **Domeny**: dziś / 7 dni, szukanie, „Pokaż kolejne”.
+- [ ] Sieć → **Aplikacje**: kategorie (Z trackerami / Bez internetu / Bez filtra / Wszystkie), tapnięcie aplikacji otwiera szczegóły (zapora, 15 min / 1 godz., wykres 7 dni, serwery, ostatnie zapytania).
 - [ ] Sieć → **Dziennik**: przewijanie przy wielu domenach bez crasha (0.17.1).
 - [ ] Powiadomienie blokera → „Dziennik” otwiera Sieć na zakładce Dziennik.
 - [ ] Link z komunikatora/Groka: przy „Pytaj za każdym razem” pojawia się okno **Tarczy** „Otwórz w” (Instagram, przeglądarki), nie puste okno systemu; „Zapamiętaj przeglądarkę” zapisuje wybór.

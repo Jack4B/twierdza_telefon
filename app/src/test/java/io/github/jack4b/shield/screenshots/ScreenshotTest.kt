@@ -691,7 +691,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h3000dp")
+    @Config(qualifiers = "+h2600dp")
     fun network_overview() = capture("36_network_overview") {
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.NETWORK) {
@@ -738,6 +738,47 @@ open class ScreenshotTest {
                 onPick = { _, _ -> },
                 onDismiss = {},
             )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2600dp")
+    fun network_domains() = capture("50_network_domains") {
+        val base = sampleNetwork()
+        val many = (1..30).associate { "tracker-$it.example.com" to 400 - it * 10 }
+        val week = base.week.dropLast(1) + base.week.last().copy(domains = base.week.last().domains + many)
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.NETWORK) {
+                io.github.jack4b.shield.feature.network.NetworkContent(
+                    data = base.copy(week = week),
+                    tab = io.github.jack4b.shield.feature.network.NetworkTab.DOMAINS,
+                    onTab = {},
+                    actions = io.github.jack4b.shield.feature.network.NetworkActions(),
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1600dp")
+    fun network_apps_trackers() = capture("51_network_apps_trackers") {
+        val base = sampleNetwork()
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.NETWORK) {
+                io.github.jack4b.shield.feature.network.NetworkContent(
+                    data = base.copy(
+                        apps = listOf(
+                            io.github.jack4b.shield.feature.adblock.AppEntry("pl.onet", "Onet", false, null),
+                            io.github.jack4b.shield.feature.adblock.AppEntry("com.puzzle", "Gra Puzzle", false, null),
+                            io.github.jack4b.shield.feature.adblock.AppEntry("pl.allegro", "Allegro", false, null),
+                            io.github.jack4b.shield.feature.adblock.AppEntry("pl.mbank", "mBank", false, null),
+                        ),
+                    ),
+                    tab = io.github.jack4b.shield.feature.network.NetworkTab.APPS,
+                    onTab = {},
+                    actions = io.github.jack4b.shield.feature.network.NetworkActions(),
+                )
+            }
         }
     }
 
@@ -823,7 +864,7 @@ open class ScreenshotTest {
             io.github.jack4b.shield.feature.adblock.AppEntry("pl.mbank", "mBank", false, null),
             io.github.jack4b.shield.feature.adblock.AppEntry("com.puzzle", "Gra Puzzle", false, null),
             io.github.jack4b.shield.feature.adblock.AppEntry("pl.onet", "Onet", false, null),
-        )
+        ) + (1..30).map { io.github.jack4b.shield.feature.adblock.AppEntry("com.app$it", "Aplikacja $it", false, null) }
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.NETWORK) {
                 io.github.jack4b.shield.feature.network.NetworkContent(

@@ -40,7 +40,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AdblockRoute
 
-/** Sekcja Sieć (dolny pasek): 0 = Przegląd, 1 = Aplikacje, 2 = Dziennik. */
+/** Sekcja Sieć (dolny pasek): 0 = Przegląd, 1 = Domeny, 2 = Aplikacje, 3 = Dziennik. */
 @Serializable data class NetworkRoute(val tab: Int = 0)
 
 @Serializable data class NetworkAppRoute(val packageName: String)

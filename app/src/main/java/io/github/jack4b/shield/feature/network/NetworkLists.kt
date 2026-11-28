@@ -1,0 +1,296 @@
+package io.github.jack4b.shield.feature.network
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.jack4b.shield.data.adblock.NetworkInsights
+import io.github.jack4b.shield.feature.adblock.AppMode
+import io.github.jack4b.shield.ui.components.IconBubble
+import io.github.jack4b.shield.ui.components.breakableHost
+import io.github.jack4b.shield.ui.theme.ShieldTheme
+import io.github.jack4b.shield.ui.theme.Spacing
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Ile wierszy pokazujemy naraz — dalej przycisk „Pokaż kolejne”, zamiast przewijania w nieskończoność. */
+internal const val PAGE = 20
+
+/** Pierwsze [shown] elementów i przycisk „Pokaż kolejne N (zostało M)”. */
+internal fun <T> LazyListScope.paged(
+    list: List<T>,
+    shown: Int,
+    onMore: () -> Unit,
+    key: (T) -> Any,
+    page: Int = PAGE,
+    row: @Composable (Int, T) -> Unit,
+) {
+    val visible = list.take(shown)
+    items(visible.size, key = { key(visible[it]) }) { i -> row(i, visible[i]) }
+    val left = list.size - visible.size
+    if (left > 0) {
+        item(key = "more") {
+            OutlinedButton(onClick = onMore, modifier = Modifier.fillMaxWidth()) {
+                Text("Pokaż kolejne ${minOf(page, left)} (zostało $left)")
+            }
+        }
+    }
+}
+
+// ---------- Domeny ----------
+
+@Composable
+internal fun DomainsTab(data: NetworkData, actions: NetworkActions) {
+    var weekMode by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var shown by rememberSaveable(weekMode, query) { mutableIntStateOf(PAGE) }
+    val period = if (weekMode) data.week else listOfNotNull(data.week.lastOrNull())
+    val all = remember(period) { NetworkInsights.topDomains(period, Int.MAX_VALUE) }
+    val ranked = all.mapIndexed { i, d -> i to d }
+    val filtered = if (query.isBlank()) ranked else ranked.filter { it.second.first.contains(query.trim(), true) }
+    val appsByDomain = remember(period) {
+        val m = HashMap<String, MutableSet<String>>()
+        period.forEach { day -> day.apps.values.forEach { st -> st.domains.keys.forEach { d -> m.getOrPut(d) { sortedSetOf() } += st.label } } }
+        m
+    }
+    val max = all.firstOrNull()?.second?.coerceAtLeast(1) ?: 1
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(false to "Dziś", true to "7 dni").forEachIndexed { i, (w, label) ->
+                    SegmentedButton(selected = weekMode == w, onClick = { weekMode = w }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                }
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                label = { Text("Szukaj domeny") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            Hint(
+                if (all.isEmpty()) "Brak zablokowanych domen w tym okresie."
+                else "${NetworkInsights.servers(all.size)} · ✓ = zezwól domenie, jeśli coś przestało działać.",
+            )
+        }
+        paged(filtered, shown, onMore = { shown += PAGE }, key = { it.second.first }) { _, (rank, d) ->
+            DomainRow(
+                rank = rank + 1, domain = d.first, count = d.second, max = max,
+                apps = appsByDomain[d.first].orEmpty(),
+                allowed = d.first in data.state.settings.userAllowed,
+                onAllow = { actions.onAllowDomain(d.first) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set<String>, allowed: Boolean, onAllow: () -> Unit) {
+    val s = ShieldTheme.status
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = Spacing.l, top = Spacing.s, bottom = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Text("$rank.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(breakableHost(domain), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(NetworkInsights.fmt(count), style = MaterialTheme.typography.labelLarge, color = s.danger.content)
+                }
+                Bar(count / max.toFloat(), s.danger.content)
+                val sub = when {
+                    allowed -> "Dozwolona — od teraz nie jest blokowana"
+                    apps.isNotEmpty() -> apps.take(3).joinToString() + if (apps.size > 3) " i ${apps.size - 3} więcej" else ""
+                    else -> null
+                }
+                sub?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = if (allowed) s.safe.content else MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            if (allowed) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = s.safe.content, modifier = Modifier.padding(12.dp))
+            } else {
+                IconButton(onClick = onAllow) { Icon(Icons.Rounded.CheckCircle, "Zezwól domenie $domain", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
+}
+
+// ---------- Aplikacje ----------
+
+enum class AppsCategory(val label: String) { TRACKERS("Z trackerami"), BLOCKED("Bez internetu"), BYPASS("Bez filtra"), ALL("Wszystkie") }
+
+private data class AppLine(
+    val packageName: String,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.ImageBitmap?,
+    val system: Boolean,
+    val today: Int,
+    val week: Int,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
+    val settings = data.state.settings
+    val weeks = remember(data.week) { NetworkInsights.apps(data.week).associateBy { it.packageName } }
+    val liveToday = data.state.appsToday
+    var category by rememberSaveable { mutableStateOf(if (weeks.isEmpty()) AppsCategory.ALL else AppsCategory.TRACKERS) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var showSystem by rememberSaveable { mutableStateOf(false) }
+    var shown by rememberSaveable(category, query, showSystem) { mutableIntStateOf(PAGE) }
+
+    val installed = data.apps.orEmpty().associateBy { it.packageName }
+    val lines = remember(data.apps, weeks, liveToday) {
+        val pkgs = installed.keys + weeks.keys
+        pkgs.map { pkg ->
+            val a = installed[pkg]
+            val w = weeks[pkg]
+            AppLine(
+                pkg, a?.label ?: w?.label ?: pkg, a?.icon, a?.system ?: false,
+                liveToday[pkg]?.blocked ?: w?.today ?: 0, w?.total ?: 0,
+            )
+        }
+    }
+    fun inCategory(l: AppLine, c: AppsCategory) = when (c) {
+        AppsCategory.TRACKERS -> l.week > 0 || l.today > 0
+        AppsCategory.BLOCKED -> modeOf(settings, l.packageName) == AppMode.BLOCKED
+        AppsCategory.BYPASS -> modeOf(settings, l.packageName) == AppMode.BYPASS
+        AppsCategory.ALL -> showSystem || !l.system || modeOf(settings, l.packageName) != AppMode.FILTERED
+    }
+    val visible = lines
+        .filter { inCategory(it, category) }
+        .filter { query.isBlank() || it.label.contains(query.trim(), true) || it.packageName.contains(query.trim(), true) }
+        .sortedWith(
+            if (category == AppsCategory.TRACKERS) compareByDescending<AppLine> { it.week }.thenByDescending { it.today }
+            else compareBy<AppLine> { it.label.lowercase() },
+        )
+    val max = visible.maxOfOrNull { it.week }?.coerceAtLeast(1) ?: 1
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                AppsCategory.entries.forEach { c ->
+                    val n = if (c == AppsCategory.ALL) null else lines.count { inCategory(it, c) }
+                    FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.label + (n?.let { " ($it)" } ?: "")) })
+                }
+                if (category == AppsCategory.ALL) {
+                    FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text("Także systemowe") })
+                }
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                label = { Text("Szukaj aplikacji") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            Hint(
+                when (category) {
+                    AppsCategory.TRACKERS -> "Aplikacje, które łączyły się z reklamami i trackerami (7 dni). Tapnij, żeby zobaczyć szczegóły i zmienić dostęp."
+                    AppsCategory.BLOCKED -> "Każde zapytanie tych aplikacji jest odrzucane."
+                    AppsCategory.BYPASS -> "Te aplikacje omijają Tarczę (np. bank, Android Auto)."
+                    AppsCategory.ALL -> "Tapnij aplikację, żeby ustawić: filtrowana, bez filtra albo bez internetu."
+                },
+            )
+        }
+        if (data.apps == null) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        } else if (visible.isEmpty()) {
+            item { Hint(if (category == AppsCategory.TRACKERS && weeks.isEmpty()) "Brak danych — raport zbiera się, gdy bloker działa." else "Nic nie pasuje.") }
+        } else {
+            paged(visible, shown, onMore = { shown += PAGE }, key = { it.packageName }) { _, l ->
+                AppLineRow(l, modeOf(settings, l.packageName), settings.tempExcluded[l.packageName], max, category == AppsCategory.TRACKERS) {
+                    actions.onOpenApp(l.packageName)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppLineRow(l: AppLine, mode: AppMode, tempUntil: Long?, max: Int, showBar: Boolean, onClick: () -> Unit) {
+    val s = ShieldTheme.status
+    val until = tempUntil?.takeIf { it > System.currentTimeMillis() }
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clickable(onClickLabel = "Szczegóły", onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            l.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: IconBubble(Icons.Rounded.Apps, size = 36)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(l.label, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (l.week > 0 || l.today > 0) "Dziś ${NetworkInsights.fmt(l.today)} · 7 dni ${NetworkInsights.fmt(l.week)}" else "Brak blokad",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (showBar && l.week > 0) Bar(l.week / max.toFloat(), s.danger.content)
+                when {
+                    until != null -> Pill("Odblokowana do ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(until))}", s.suspicious)
+                    mode == AppMode.BLOCKED -> Pill(mode.label, s.danger)
+                    mode == AppMode.BYPASS -> Pill(mode.label, s.suspicious)
+                    else -> Unit
+                }
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+        }
+    }
+}
+
+@Composable
+private fun Pill(text: String, color: io.github.jack4b.shield.ui.theme.StatusColor) {
+    Surface(shape = CircleShape, color = color.container, contentColor = color.onContainer) {
+        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
+    }
+}

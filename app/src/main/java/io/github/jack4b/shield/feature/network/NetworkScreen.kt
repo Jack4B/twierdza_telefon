@@ -67,7 +67,6 @@ import io.github.jack4b.shield.data.adblock.DayReport
 import io.github.jack4b.shield.data.adblock.Insight
 import io.github.jack4b.shield.data.adblock.NetworkInsights
 import io.github.jack4b.shield.data.adblock.VpnStatus
-import io.github.jack4b.shield.feature.adblock.AdblockAppsContent
 import io.github.jack4b.shield.feature.adblock.AdblockLogContent
 import io.github.jack4b.shield.feature.adblock.AdblockUiState
 import io.github.jack4b.shield.feature.adblock.AdblockViewModel
@@ -93,7 +92,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-enum class NetworkTab(val label: String) { OVERVIEW("Przegląd"), APPS("Aplikacje"), LOG("Dziennik") }
+enum class NetworkTab(val label: String) { OVERVIEW("Przegląd"), DOMAINS("Domeny"), APPS("Aplikacje"), LOG("Dziennik") }
 
 /** Dane sekcji Sieć: stan blokera (na żywo), 7 dni raportu (dziś na żywo) i lista aplikacji. */
 data class NetworkData(
@@ -239,7 +238,7 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
         actions = {
             val canClear = when (tab) {
                 NetworkTab.LOG -> data.state.log.isNotEmpty()
-                NetworkTab.OVERVIEW -> data.week.any { it.total > 0 || it.apps.isNotEmpty() }
+                NetworkTab.OVERVIEW, NetworkTab.DOMAINS -> data.week.any { it.total > 0 || it.apps.isNotEmpty() }
                 NetworkTab.APPS -> false
             }
             if (canClear) {
@@ -251,37 +250,37 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                NetworkTab.entries.forEach { t ->
-                    Tab(selected = tab == t, onClick = { onTab(t) }, text = { Text(t.label, maxLines = 1) })
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val tabs: @Composable () -> Unit = {
+                    NetworkTab.entries.forEach { t ->
+                        Tab(selected = tab == t, onClick = { onTab(t) }, text = { Text(t.label, maxLines = 1, softWrap = false) })
+                    }
+                }
+                // 4 zakładki: przy wąskim ekranie / dużej czcionce przewijany pasek zamiast ucinania.
+                if (io.github.jack4b.shield.ui.components.fits(maxWidth, 400.dp)) {
+                    PrimaryTabRow(selectedTabIndex = tab.ordinal) { tabs() }
+                } else {
+                    androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp) { tabs() }
                 }
             }
             when (tab) {
-                NetworkTab.OVERVIEW -> Overview(data, actions, onAllApps = { onTab(NetworkTab.APPS) })
-                NetworkTab.APPS -> AdblockAppsContent(
-                    apps = data.apps,
-                    settings = data.state.settings,
-                    actions = actions.apps,
-                    onBack = {},
-                    embedded = true,
-                    blockedToday = data.state.appsToday.mapValues { it.value.blocked },
-                )
+                NetworkTab.OVERVIEW -> Overview(data, actions, onTab)
+                NetworkTab.DOMAINS -> DomainsTab(data, actions)
+                NetworkTab.APPS -> AppsTab(data, actions)
                 NetworkTab.LOG -> AdblockLogContent(state = data.state, actions = actions.log, onBack = {}, embedded = true)
             }
         }
     }
 }
 
+/** Przegląd: krótki — szczegóły są w zakładkach Domeny / Aplikacje / Dziennik. */
 @Composable
-private fun Overview(data: NetworkData, actions: NetworkActions, onAllApps: () -> Unit) {
-    var weekMode by rememberSaveable { mutableStateOf(false) }
-    var moreDomains by rememberSaveable { mutableStateOf(false) }
+private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (NetworkTab) -> Unit) {
+    var allInsights by rememberSaveable { mutableStateOf(false) }
     val state = data.state
-    val period = if (weekMode) data.week else listOfNotNull(data.week.lastOrNull())
-    val domains = NetworkInsights.topDomains(period, if (moreDomains) 25 else 8)
-    val apps = NetworkInsights.apps(data.week).let { all ->
-        if (weekMode) all else all.filter { it.today > 0 }.sortedByDescending { it.today }
-    }
+    val today = listOfNotNull(data.week.lastOrNull())
+    val domains = NetworkInsights.topDomains(today, 5)
+    val apps = NetworkInsights.apps(data.week).filter { it.today > 0 }.sortedByDescending { it.today }
     val insights = remember(data.week, state.today) { NetworkInsights.build(data.week, state.today) }
     LazyColumn(
         contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
@@ -291,38 +290,30 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onAllApps: () -
         item { BlockerStatus(state, actions.onOpenBlocker) }
         item { TodayCard(state.today) }
         item { SectionHeader("Wnioski") }
-        item { InsightsCard(insights) }
+        item { InsightsCard(if (allInsights) insights else insights.take(3)) }
+        if (!allInsights && insights.size > 3) {
+            item { TextButton(onClick = { allInsights = true }) { Text("Pokaż wszystkie wnioski (${insights.size})") } }
+        }
         if (data.week.isNotEmpty()) item { WeekCard(data.week) }
-        item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to "Dziś", true to "7 dni").forEachIndexed { i, (w, label) ->
-                    SegmentedButton(selected = weekMode == w, onClick = { weekMode = w }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
-                }
-            }
-        }
-        item { SectionHeader("Najczęściej blokowane domeny") }
+        item { SectionHeader("Top 5 domen dziś") }
         if (domains.isEmpty()) {
-            item { Hint("Brak zablokowanych domen w tym okresie.") }
+            item { Hint("Dziś nic jeszcze nie zablokowano.") }
         } else {
-            item {
-                DomainsCard(domains, state.settings.userAllowed, actions.onAllowDomain)
-            }
-            if (!moreDomains && domains.size >= 8) {
-                item { TextButton(onClick = { moreDomains = true }) { Text("Pokaż 25 najczęstszych") } }
-            }
+            item { DomainsCard(domains, state.settings.userAllowed, actions.onAllowDomain) }
         }
-        item { SectionHeader("Aplikacje i trackery") }
+        item { TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text("Wszystkie domeny · 7 dni · szukaj") } }
+        item { SectionHeader("Top 5 aplikacji dziś") }
         if (!state.settings.statsEnabled) {
             item { Hint("Raport aplikacji jest wyłączony — włącz go niżej.") }
         } else if (apps.isEmpty()) {
             item { Hint("Brak danych — raport zbiera się, gdy bloker działa.") }
         } else {
-            val max = apps.maxOf { if (weekMode) it.total else it.today }.coerceAtLeast(1)
-            items(apps.take(8), key = { it.packageName }) { a ->
-                AppRow(a, weekMode, max, modeOf(state.settings, a.packageName)) { actions.onOpenApp(a.packageName) }
+            val max = apps.first().today.coerceAtLeast(1)
+            items(apps.take(5), key = { it.packageName }) { a ->
+                AppRow(a, false, max, modeOf(state.settings, a.packageName)) { actions.onOpenApp(a.packageName) }
             }
-            item { TextButton(onClick = onAllApps) { Text("Wszystkie aplikacje i zapora") } }
         }
+        item { TextButton(onClick = { onTab(NetworkTab.APPS) }) { Text("Wszystkie aplikacje i zapora") } }
         item { SectionHeader("Dane analityki") }
         item {
             GroupCard {

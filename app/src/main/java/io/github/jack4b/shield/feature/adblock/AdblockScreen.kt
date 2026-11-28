@@ -303,13 +303,13 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                             "Bez filtra: ${settings.excludedApps.size} · bez internetu: ${settings.blockedApps.size}"
                         },
                         leading = { IconBubble(Icons.Rounded.Apps, size = 40) },
-                        modifier = Modifier.clickable { actions.onOpenNetwork(1) },
+                        modifier = Modifier.clickable { actions.onOpenNetwork(2) },
                     )
                     ListRow(
                         title = "Dziennik",
                         subtitle = if (settings.logEnabled) "Każde zapytanie na żywo — zezwól lub zablokuj jednym tapnięciem" else "Wyłączony — włączysz go w zakładce Dziennik",
                         leading = { IconBubble(Icons.Rounded.History, size = 40) },
-                        modifier = Modifier.clickable { actions.onOpenNetwork(2) },
+                        modifier = Modifier.clickable { actions.onOpenNetwork(3) },
                     )
                 }
             }
