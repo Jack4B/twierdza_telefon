@@ -21,6 +21,8 @@ class AdblockActionReceiver : BroadcastReceiver() {
                     ACTION_STOP -> {
                         c.adblockRepository.setEnabled(false)
                         c.adblockRuntime.requestStop()
+                        kotlinx.coroutines.delay(800)
+                        runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(context) }
                     }
                 }
             } finally {

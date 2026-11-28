@@ -5,4 +5,8 @@
     <string name="scan_file_label">Skanuj w Tarczy</string>
     <string name="adblock_tile_label">Bloker reklam</string>
     <string name="qr_label">Sprawdź kod QR</string>
+    <string name="widget_title">Tarcza</string>
+    <string name="widget_loading">Sprawdzam…</string>
+    <string name="widget_blocker">Bloker</string>
+    <string name="widget_description">Stan ochrony, blokady dziś i włącznik blokera reklam</string>
 </resources>

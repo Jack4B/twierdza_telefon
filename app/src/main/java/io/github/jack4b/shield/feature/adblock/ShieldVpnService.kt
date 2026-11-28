@@ -72,7 +72,11 @@ class ShieldVpnService : VpnService() {
                 shutdown()
                 return START_NOT_STICKY
             }
-            else -> if (!running.get()) scope.launch { start() }
+            else -> if (!running.get()) {
+                // Od razu powiadomienie pierwszoplanowe (start z widżetu/kafelka przez startForegroundService).
+                runCatching { showNotification(initial = true) }
+                scope.launch { start() }
+            }
         }
         return START_STICKY
     }
@@ -95,6 +99,7 @@ class ShieldVpnService : VpnService() {
         refreshSchedules()
         runtime.update { it.copy(status = VpnStatus.ON, startedAt = System.currentTimeMillis()) }
         showNotification(initial = true)
+        runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
         watchSettings()
     }
 
@@ -174,6 +179,7 @@ class ShieldVpnService : VpnService() {
                     if (tick % 15 == 0) refreshSchedules()
                     if (tick % 5 == 0) container.adblockRuntime.publishApps()
                     if (tick % 10 == 0) showNotification()
+                    if (tick % 30 == 0) io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext)
                     if (tick % 30 == 0) saveDayStats()
                     if (tick % 60 == 30) saveDayReport()
                     tick++
@@ -501,6 +507,7 @@ class ShieldVpnService : VpnService() {
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID)
         container.adblockRuntime.update { it.copy(status = VpnStatus.OFF) }
+        runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
         stopSelf()
     }
 

@@ -102,6 +102,7 @@ class ShieldApp : Application() {
         container.applicationScope.launch { container.apiKeyStore.load() }
         // Aplikacje zainstalowane/zaktualizowane od ostatniego uruchomienia — skan po skrótach (offline).
         container.appWatcher.checkChangedSinceLastRun()
+        runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(this) }
         // Pilnowany folder: sprawdź zmiany od ostatniego razu i odnów wyzwalacz.
         if (container.folderWatcher.folder != null) {
             container.applicationScope.launch { runCatching { container.folderWatcher.check() } }
