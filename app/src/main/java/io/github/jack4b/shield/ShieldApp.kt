@@ -56,6 +56,11 @@ class AppContainer(context: Context) {
     val refresher: io.github.jack4b.shield.data.refresh.Refresher by lazy {
         io.github.jack4b.shield.data.refresh.Refresher(context.applicationContext, settingsRepository, feedRepository, apiKeyStore, adblockRepository, adblockRuntime)
     }
+    val backup: io.github.jack4b.shield.data.backup.BackupManager by lazy {
+        io.github.jack4b.shield.data.backup.BackupManager(
+            settingsRepository, adblockRepository, callShieldRepository, messageShieldRepository, BuildConfig.VERSION_NAME,
+        )
+    }
     val adblockStats: io.github.jack4b.shield.data.adblock.AdblockStatsStore by lazy {
         io.github.jack4b.shield.data.adblock.AdblockStatsStore(context.applicationContext)
     }

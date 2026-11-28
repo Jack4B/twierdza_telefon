@@ -114,6 +114,10 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
 
     suspend fun current(): AdblockSettings = settings.first()
 
+    suspend fun exportPrefs(): org.json.JSONObject = io.github.jack4b.shield.data.backup.PrefsJson.encode(store.data.first())
+
+    suspend fun importPrefs(json: org.json.JSONObject) = store.edit { io.github.jack4b.shield.data.backup.PrefsJson.decodeInto(it, json) }
+
     suspend fun setEnabled(v: Boolean) = store.edit { it[ENABLED] = v; if (!v) it[PAUSED] = 0 }
     suspend fun pauseFor(minutes: Int) = store.edit { it[PAUSED] = System.currentTimeMillis() + minutes * 60_000L }
     suspend fun resume() = store.edit { it[PAUSED] = 0 }

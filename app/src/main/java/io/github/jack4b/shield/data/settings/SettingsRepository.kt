@@ -13,6 +13,7 @@ import io.github.jack4b.shield.engine.call.BlockAction
 import io.github.jack4b.shield.engine.call.PrefixPack
 import io.github.jack4b.shield.engine.call.CallPolicy
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
@@ -99,6 +100,10 @@ class SettingsRepository(context: Context) {
     suspend fun setMessageScope(scope: MessageScope) = store.edit { it[MESSAGE_SCOPE] = scope.name }
 
     suspend fun setStoreMessageText(enabled: Boolean) = store.edit { it[MESSAGE_STORE_TEXT] = enabled }
+
+    suspend fun exportPrefs(): org.json.JSONObject = io.github.jack4b.shield.data.backup.PrefsJson.encode(store.data.first())
+
+    suspend fun importPrefs(json: org.json.JSONObject) = store.edit { io.github.jack4b.shield.data.backup.PrefsJson.decodeInto(it, json) }
 
     suspend fun setAutoRefresh(enabled: Boolean) = store.edit { it[AUTO_REFRESH] = enabled }
     suspend fun setAutoRefreshDays(days: Int) = store.edit { it[AUTO_REFRESH_DAYS] = days }

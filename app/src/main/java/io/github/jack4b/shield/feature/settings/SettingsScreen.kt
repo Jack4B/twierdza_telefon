@@ -85,6 +85,7 @@ fun SettingsScreen(
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenAdblock = onOpenAdblock,
         autoRefresh = { AutoRefreshCardConnected(state.settings) },
+        backup = { BackupSection() },
         onThemeMode = viewModel::setThemeMode,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
@@ -102,6 +103,7 @@ fun SettingsContent(
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
     autoRefresh: (@Composable () -> Unit)? = null,
+    backup: (@Composable () -> Unit)? = null,
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
@@ -235,6 +237,11 @@ fun SettingsContent(
                         )
                     }
                 }
+            }
+
+            backup?.let { slot ->
+                item { SectionHeader("Kopia zapasowa") }
+                item { slot() }
             }
 
             item { SectionHeader("Prywatność") }
