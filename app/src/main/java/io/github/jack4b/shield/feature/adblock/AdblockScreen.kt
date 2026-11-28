@@ -340,7 +340,11 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                 GroupCard {
                     ListRow(
                         title = "Dziennik i statystyki",
-                        subtitle = "Wykres dnia, najczęściej blokowane domeny i aplikacje, szybkie odblokowanie",
+                        subtitle = state.appsToday.values.flatMap { it.domains.entries }.groupBy({ it.key }, { it.value })
+                            .mapValues { it.value.sum() }.entries.filter { it.key != io.github.jack4b.shield.data.adblock.AppStatsCollector.OTHER }
+                            .sortedByDescending { it.value }.take(3).map { it.key }
+                            .takeIf { it.isNotEmpty() }?.let { "Dziś najczęściej: " + it.joinToString() }
+                            ?: "Wykres dnia, najczęściej blokowane domeny i aplikacje, szybkie odblokowanie",
                         leading = { IconBubble(Icons.Rounded.History, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenLog),
                     )

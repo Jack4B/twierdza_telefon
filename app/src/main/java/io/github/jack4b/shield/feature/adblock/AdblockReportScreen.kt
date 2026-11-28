@@ -127,6 +127,10 @@ fun AdblockReportContent(week: List<DayReport>, statsEnabled: Boolean, onBack: (
                     }
                 }
             }
+            if (statsEnabled && apps.isNotEmpty()) {
+                item { SectionHeader("Najczęściej blokowane domeny") }
+                item { TopDomainsCard(apps) }
+            }
             item { SectionHeader("Aplikacje i trackery") }
             if (!statsEnabled) {
                 item { Text("Raport aplikacji jest wyłączony.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -151,6 +155,44 @@ fun AdblockReportContent(week: List<DayReport>, statsEnabled: Boolean, onBack: (
                         checked = statsEnabled,
                         onCheckedChange = onStats,
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Top 10 zablokowanych domen ze wszystkich aplikacji (z paskami proporcji i aplikacjami, które ich używały). */
+@Composable
+fun TopDomainsCard(apps: Map<String, AppStat>, limit: Int = 10) {
+    val s = ShieldTheme.status
+    val byDomain = HashMap<String, Int>()
+    val appsByDomain = HashMap<String, MutableSet<String>>()
+    apps.values.forEach { st ->
+        st.domains.forEach { (d, n) ->
+            if (d == AppStatsCollector.OTHER) return@forEach
+            byDomain[d] = (byDomain[d] ?: 0) + n
+            appsByDomain.getOrPut(d) { mutableSetOf() } += st.label
+        }
+    }
+    val top = byDomain.entries.sortedByDescending { it.value }.take(limit)
+    if (top.isEmpty()) return
+    val max = top.first().value
+    GroupCard {
+        GroupItem(Modifier.padding(Spacing.l)) {
+            top.forEachIndexed { i, (domain, count) ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        Text("${i + 1}.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(breakableHost(domain), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(fmt(count), style = MaterialTheme.typography.labelLarge, color = s.danger.content)
+                    }
+                    Text(
+                        appsByDomain[domain].orEmpty().sorted().take(3).joinToString(),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                        Box(Modifier.fillMaxWidth(count / max.toFloat()).height(6.dp).clip(CircleShape).background(s.danger.content))
+                    }
                 }
             }
         }

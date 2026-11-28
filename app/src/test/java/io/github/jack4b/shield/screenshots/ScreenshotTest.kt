@@ -687,7 +687,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1500dp")
+    @Config(qualifiers = "+h2400dp")
     fun adblock_report() = capture("36_adblock_report") {
         val today = java.time.LocalDate.now()
         val week = (6 downTo 0).map { back ->

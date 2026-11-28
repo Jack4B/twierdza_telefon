@@ -31,6 +31,7 @@ data class AdblockUiState(
     val downloading: Set<String> = emptySet(),
     val message: String? = null,
     val today: io.github.jack4b.shield.data.adblock.DayStats = io.github.jack4b.shield.data.adblock.DayStats(),
+    val appsToday: Map<String, io.github.jack4b.shield.data.adblock.AppStat> = emptyMap(),
 )
 
 class AdblockViewModel(private val repo: AdblockRepository, private val runtime: AdblockRuntime) : ViewModel() {
@@ -41,7 +42,8 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
             AdblockUiState(s, vpn, lists, log, l.first, l.second)
         },
         runtime.today,
-    ) { st, today -> st.copy(today = today) }
+        runtime.appToday,
+    ) { st, today, apps -> st.copy(today = today, appsToday = apps) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdblockUiState())
 
     fun unblockApp(pkg: String, minutes: Int) = launch { repo.unblockAppFor(pkg, minutes) }

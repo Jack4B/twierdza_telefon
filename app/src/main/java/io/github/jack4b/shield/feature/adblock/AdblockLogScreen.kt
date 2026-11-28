@@ -127,6 +127,10 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item { TodayCard(state.today) }
+            if (state.appsToday.isNotEmpty()) {
+                item { SectionHeader("Najczęściej blokowane dziś") }
+                item { TopDomainsCard(state.appsToday, limit = 5) }
+            }
             if (!state.settings.logEnabled) {
                 item {
                     GroupCard {
@@ -141,7 +145,7 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
                     }
                 }
             } else {
-                if (state.log.isNotEmpty()) item { TopLists(state.log) }
+                if (state.log.isNotEmpty() && state.appsToday.isEmpty()) item { TopLists(state.log) }
                 item {
                     OutlinedTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
