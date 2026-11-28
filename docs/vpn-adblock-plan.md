@@ -130,3 +130,7 @@ Szacunek: E1–E3 to główna praca. Moduł działa sensownie po E3, a dopracowa
 3. **Efektowny dziennik VPN** (osobny ekran): wykres zapytań/blokad na godzinę, filtry Wszystkie / Zablokowane / Dozwolone, wyszukiwarka, grupowanie po aplikacji, top domen i aplikacji, kolorowe pigułki, akcje Zezwól / Blokuj / Odblokuj aplikację, aktualizacja na żywo.
 4. **Więcej ustawień**: blokada znanych DoH przeglądarek (dns.google, cloudflare-dns.com…), IPv6 wł./wył., autostart po restarcie, automatyczne odświeżanie list (co 7 dni, tylko Wi-Fi), treść powiadomienia, czas pamięci podręcznej.
 5. **Test działania** dla blokera: VPN aktywny, Prywatny DNS, domena testowa zablokowana.
+6. **Własne listy + więcej gotowych** (dopisane 28.11 wieczorem):
+   - „Dodaj listę z adresu URL” (hosts / domeny / AdGuard `||domena^`): podgląd liczby domen i pominiętych reguł przed zapisem, nazwa, włącz/wyłącz, odśwież, usuń; zapis jak listy wbudowane (`filesDir/adblock/custom_<id>.txt`).
+   - Więcej polskich list (sprawdzić aktualność, licencję i format przed dodaniem): FiltersHeroes/KAD (sekcje DNS), PolishFilters-Team (tylko części domenowe — reszta kosmetyczna), ewentualne listy fake-news/hazard.
+   - Popularne światowe (sprawdzić adresy i rozmiary): OISD small/big, StevenBlack hosts, 1Hosts Lite/Pro, Peter Lowe (pgl.yoyo.org), HaGeZi Multi Normal/Ultimate, EasyList + EasyPrivacy (tylko reguły domenowe), Dan Pollock (someonewhocares). Pogrupować w ekranie: Polskie / Reklamy / Prywatność / Bezpieczeństwo / Własne; przy każdej liczba domen, licencja, data.
