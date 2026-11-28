@@ -24,7 +24,9 @@ import androidx.navigation.toRoute
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.feature.calls.CallShieldScreen
 import io.github.jack4b.shield.feature.history.HistoryScreen
+import io.github.jack4b.shield.feature.diagnostics.DiagnosticsScreen
 import io.github.jack4b.shield.feature.home.HomeScreen
+import io.github.jack4b.shield.feature.links.LinkShieldScreen
 import io.github.jack4b.shield.feature.links.LinkCheckScreen
 import io.github.jack4b.shield.feature.messages.MessageShieldScreen
 import io.github.jack4b.shield.feature.scan.ScanScreen
@@ -85,6 +87,8 @@ fun ShieldNavHost(
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenScanner = { navController.navigate(ScanRoute) },
+                    onOpenLinks = { navController.navigate(LinkShieldRoute) },
+                    onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                 )
             }
             composable<HistoryRoute> { HistoryScreen(onCheckLink = { navController.navigate(LinkCheckRoute(it)) }) }
@@ -95,8 +99,19 @@ fun ShieldNavHost(
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
                     onOpenScanner = { navController.navigate(ScanRoute) },
+                    onOpenLinks = { navController.navigate(LinkShieldRoute) },
+                    onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                 )
             }
+            composable<DiagnosticsRoute> {
+                DiagnosticsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenService = { navController.navigate(ServiceRoute(it.id)) },
+                    onOpenLinks = { navController.navigate(LinkShieldRoute) },
+                    onOpenCallShield = { navController.navigate(CallShieldRoute) },
+                )
+            }
+            composable<LinkShieldRoute> { LinkShieldScreen(onBack = { navController.popBackStack() }) }
             composable<ScanRoute> {
                 ScanScreen(
                     onBack = { navController.popBackStack() },

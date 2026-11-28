@@ -70,6 +70,7 @@ data class ScanActions(
     val onScanFolder: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onIncludeSystem: (Boolean) -> Unit = {},
+    val onScanNewApps: (Boolean) -> Unit = {},
     val onUninstall: (Detection) -> Unit = {},
     val onDelete: (Detection) -> Unit = {},
     val onVirusTotal: (Detection) -> Unit = {},
@@ -93,6 +94,7 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit) {
             onScanFolder = { folderPicker.launch(null) },
             onCancel = viewModel::cancel,
             onIncludeSystem = viewModel::setIncludeSystem,
+            onScanNewApps = viewModel::setScanNewApps,
             onUninstall = { d ->
                 val pkg = (d.target as? ScanTarget.App)?.packageName ?: return@ScanActions
                 context.startActivity(Intent(Intent.ACTION_DELETE, "package:$pkg".toUri()))
@@ -169,6 +171,12 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit) {
                         onCheckedChange = actions.onIncludeSystem,
                         enabled = !state.running,
                     )
+                    SwitchRow(
+                        title = "Sprawdzaj nowe aplikacje",
+                        subtitle = "Każda instalacja i aktualizacja — powiadomienie z „Odinstaluj”, gdy to znane malware",
+                        checked = state.scanNewApps,
+                        onCheckedChange = actions.onScanNewApps,
+                    )
                 }
             }
 
@@ -192,7 +200,7 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit) {
                         Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.primary)
                         Text(
                             "Jak Hypatia: liczymy skrót SHA-256 każdej aplikacji i pliku i porównujemy z lokalną bazą. " +
-                                "Nic nie opuszcza telefonu. Wykrywa znane zagrożenia z ostatnich dni — nie zastępuje Play Protect.",
+                                "Pojedynczy plik lub APK: Udostępnij → Tarcza. Nic nie opuszcza telefonu. Wykrywa znane zagrożenia z ostatnich dni — nie zastępuje Play Protect.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

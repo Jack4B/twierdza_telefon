@@ -6,6 +6,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.data.selftest.SelfTestBus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -16,12 +17,35 @@ import kotlinx.coroutines.launch
  */
 class ShieldNotificationListener : NotificationListenerService() {
 
+    override fun onListenerConnected() {
+        applicationContext.appContainer.selfTest.setListenerConnected(true)
+        applicationContext.appContainer.appWatcher.register(this)
+    }
+
+    override fun onListenerDisconnected() {
+        applicationContext.appContainer.selfTest.setListenerConnected(false)
+        applicationContext.appContainer.appWatcher.unregister(this)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (sbn.isOngoing) return
 
         val container = applicationContext.appContainer
+
+        // Test działania: powiadomienie samej Tarczy ze znacznikiem — analizujemy, zgłaszamy, sprzątamy.
+        // Nie trafia do Historii ani nie wywołuje ostrzeżenia.
+        if (sbn.packageName == packageName && notification.extras.getBoolean(SelfTestBus.EXTRA_SELF_TEST)) {
+            val message = extract(notification)
+            if (message != null) {
+                container.applicationScope.launch {
+                    container.selfTest.reportMessage(container.messageAnalyzer.analyze(message.sender, message.text))
+                    runCatching { cancelNotification(sbn.key) }
+                }
+            }
+            return
+        }
         container.applicationScope.launch {
             try {
                 val settings = container.settingsRepository.settings.first()

@@ -7,7 +7,10 @@ import io.github.jack4b.shield.data.db.ShieldDatabase
 import io.github.jack4b.shield.data.feeds.FeedRepository
 import io.github.jack4b.shield.data.feeds.FeedSource
 import io.github.jack4b.shield.data.links.LinkHistoryRepository
+import io.github.jack4b.shield.data.scan.AppWatcher
+import io.github.jack4b.shield.data.scan.FileInspector
 import io.github.jack4b.shield.data.scan.MalwareScanner
+import io.github.jack4b.shield.data.selftest.SelfTestBus
 import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
 import io.github.jack4b.shield.data.secrets.EncryptedApiKeyStore
@@ -45,6 +48,9 @@ class AppContainer(context: Context) {
 
     // Skaner plików i aplikacji (skróty SHA-256 z MalwareBazaar/ThreatFox)
     val malwareScanner: MalwareScanner by lazy { MalwareScanner(context.applicationContext, feedRepository) }
+    val appWatcher: AppWatcher by lazy { AppWatcher(context.applicationContext, malwareScanner, settingsRepository, applicationScope) }
+    val fileInspector: FileInspector by lazy { FileInspector(context.applicationContext, malwareScanner) }
+    val selfTest = SelfTestBus()
 
     // Call Shield
     val callShieldRepository: CallShieldRepository by lazy {
@@ -72,12 +78,18 @@ class ShieldApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.applicationScope.launch { container.apiKeyStore.load() }
+        // Aplikacje zainstalowane/zaktualizowane od ostatniego uruchomienia — skan po skrótach (offline).
+        container.appWatcher.checkChangedSinceLastRun()
         // Zgoda na feed w Serwisach zewnętrznych = czy używać go przy sprawdzaniu linków.
         container.applicationScope.launch {
             container.settingsRepository.settings
                 .map { s -> FeedSource.entries.filter { it.service in s.serviceConsent }.toSet() }
                 .distinctUntilChanged()
                 .collect { container.feedRepository.enabledSources = it }
+        }
+        container.applicationScope.launch {
+            container.settingsRepository.settings.map { it.targetBrowser }.distinctUntilChanged()
+                .collect { io.github.jack4b.shield.feature.links.UrlOpener.preferredBrowser = it }
         }
     }
 }

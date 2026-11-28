@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import io.github.jack4b.shield.MainActivity
 import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.links.LinkOrigin
 import io.github.jack4b.shield.data.settings.AppSettings
+import io.github.jack4b.shield.engine.link.Verdict
 import io.github.jack4b.shield.ui.components.EmptyState
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
@@ -58,6 +60,16 @@ class LinkInterceptActivity : ComponentActivity() {
             val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings())
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+            // Tryb "jak URLCheck": kliknięty link oceniony offline jako bezpieczny otwiera się od razu.
+            val fromClick = intent?.action == Intent.ACTION_VIEW
+            LaunchedEffect(state.reports, settings.autoOpenSafeLinks) {
+                val only = state.reports?.singleOrNull() ?: return@LaunchedEffect
+                if (fromClick && settings.autoOpenSafeLinks && only.verdict == Verdict.SAFE) {
+                    UrlOpener.open(this@LinkInterceptActivity, only.cleanedUrl)
+                    finish()
+                }
+            }
 
             val actions = LinkActions(
                 onOpen = { url ->

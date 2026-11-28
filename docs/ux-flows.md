@@ -86,3 +86,15 @@ Wynik: „Nic nie znaleziono — sprawdzono 143 aplikacje w 11 s” albo lista z
 
 Ustawienia → Serwisy zewnętrzne → Numery telefonów → PhoneBlock → kreator (konto → ustawienia konta → klucz API) → Testuj klucz → **Pobierz teraz**.
 Od teraz Call Shield blokuje numery z ≥ 4 głosami społeczności — sprawdzanie na telefonie, numer dzwoniącego nigdy nie jest wysyłany. „Odśwież” pobiera tylko zmiany.
+
+## F13. Test działania ✅ (0.7.0)
+
+Pulpit → **Test działania** (lub Ustawienia → Ochrona) → 15 testów w 4 grupach, każdy: OK / Uwaga / Problem / Opcja + 1 zdanie + przycisk naprawy (rola, uprawnienie, okno baterii, pobranie bazy). Test na żywo Message Shield: Tarcza publikuje powiadomienie-SMS ze znacznikiem, własna usługa je ocenia i usuwa (nic nie trafia do Historii). Skaner: plik testowy jak EICAR. Po powrocie z ustawień systemu wyniki odświeżają się same.
+
+## F14. Każde kliknięcie przez Tarczę (jak URLCheck) ✅
+
+Ustawienia → **Linki** → Domyślna przeglądarka (rola systemowa) → **Otwieraj w** (wybór przeglądarki docelowej; przy jednej — automatycznie) → opcjonalnie **Bezpieczne otwieraj od razu**: kliknięty link oceniony offline jako bezpieczny idzie prosto do przeglądarki, arkusz tylko przy podejrzanych/niebezpiecznych.
+
+## F15. Plik / APK → Tarcza (jak Hypatia) ✅
+
+Udostępnij plik (application/*) → **Skanuj w Tarczy** albo dotknięcie APK → „Otwórz za pomocą” → arkusz: werdykt (baza skrótów / plik testowy / ryzykowne uprawnienia), aplikacja (nazwa, pakiet, wersja, „aktualizacja zainstalowanej”), uprawnienia warte uwagi (ułatwienia dostępu, SMS, nakładki, administrator…), SHA-256 do skopiowania, **VirusTotal (tylko skrót)**. Nowe instalacje i aktualizacje są skanowane automatycznie (natychmiast, gdy działa usługa powiadomień; inaczej przy uruchomieniu Tarczy) — powiadomienie z **Odinstaluj** tylko przy wykryciu.

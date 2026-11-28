@@ -87,6 +87,8 @@ enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
     }
 
     companion object {
+        val LINK_SOURCES = listOf(FeedSource.CERT_POLSKA, FeedSource.OPENPHISH, FeedSource.URLHAUS, FeedSource.THREATFOX)
+
         fun of(service: ExternalService): FeedSource? = entries.firstOrNull { it.service == service }
     }
 }
@@ -254,6 +256,13 @@ class FeedRepository(
     }
 
     /** Skrót pliku w lokalnej bazie (tylko źródła z włączoną zgodą). */
+    /** Host z włączonej bazy linków (CERT, OpenPhish…), który powinien zostać zablokowany — test działania. */
+    suspend fun sampleBlockedHost(): Pair<FeedSource, String>? = withContext(Dispatchers.IO) {
+        FeedSource.LINK_SOURCES.filter { it in enabledSources }.firstNotNullOfOrNull { source ->
+            dao.sample(source.name)?.let { source to it.host }
+        }
+    }
+
     suspend fun findMalware(sha256: String): MalwareHashEntity? =
         hashes?.find(sha256.lowercase())?.takeIf { hit -> enabledSources.any { it.name == hit.source } }
 

@@ -32,6 +32,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object ScanRoute
 
+@Serializable data object DiagnosticsRoute
+
+@Serializable data object LinkShieldRoute
+
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(
     val route: Any,

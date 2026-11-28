@@ -268,6 +268,10 @@ interface FeedDao {
     @Query("SELECT source, host, path FROM feed_entries WHERE host IN (:hosts)")
     fun findByHosts(hosts: List<String>): List<FeedRow>
 
+    /** Przykładowy wpis całej domeny — do testu działania (czy baza naprawdę blokuje). */
+    @Query("SELECT source, host, path FROM feed_entries WHERE source = :source AND path IS NULL LIMIT 1")
+    suspend fun sample(source: String): FeedRow?
+
     @Insert
     suspend fun insertAll(entries: List<FeedEntryEntity>)
 

@@ -15,6 +15,8 @@
         tools:ignore="QueryAllPackagesPermission" />
     <!-- Skaner: przycisk "Odinstaluj" przy wykrytej aplikacji (systemowe okno potwierdzenia). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Tylko okno systemowe "Zezwól na działanie w tle" na żądanie z Testu działania (Message Shield, skan nowych aplikacji). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Widoczność przeglądarek: żeby "Otwórz link" mogło ominąć samą Tarczę. -->
     <queries>
@@ -77,6 +79,27 @@
         </activity>
 
         <!-- Call Shield: Android przekazuje połączenia przychodzące aplikacji z rolą "Filtrowanie połączeń". -->
+        <!-- Skan pojedynczego pliku: Udostępnij → Tarcza, Otwórz plik APK za pomocą Tarczy. -->
+        <activity
+            android:name=".feature.scan.ScanFileActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/scan_file_label"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Shield.Translucent">
+            <intent-filter android:label="@string/scan_file_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+            <intent-filter android:label="@string/scan_file_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".feature.calls.ShieldCallScreeningService"
             android:exported="true"

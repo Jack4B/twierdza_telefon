@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.6.0-preview
+# Test na telefonie — Tarcza 0.7.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `tarcza-0.6.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.7.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -40,6 +40,8 @@ Android 13+ blokuje dostęp do powiadomień dla aplikacji zainstalowanych z plik
 | **Powiadomienia** | Info o zatrzymanym połączeniu (z „Odblokuj”), ostrzeżenia o SMS | Zaraz po włączeniu filtrowania połączeń | Zalecane |
 | **Dostęp do powiadomień** | Message Shield — czytanie SMS/komunikatorów (tylko na telefonie) | Pulpit → Wiadomości → **Włącz** → przełącznik przy Tarczy | Dla Message Shield |
 | **Kontakty** | Wyjątek „kontakty zawsze przechodzą” | Dopiero przy włączeniu tego wyjątku (Połączenia → Kontakty) | Opcjonalne |
+| **Działanie w tle** (bez optymalizacji baterii) | Message Shield i natychmiastowy skan nowych aplikacji nie są usypiane | Test działania → Działanie w tle → **Zezwól** (okno systemu) | Zalecane na Realme/Oppo/Xiaomi |
+| **Domyślna przeglądarka** (rola) | Każdy kliknięty link najpierw do Tarczy (jak URLCheck) | Ustawienia → Linki → Domyślna przeglądarka | Opcjonalne |
 | **Internet** | Tylko VirusTotal / pobieranie OpenPhish, URLhaus — po Twoim kliknięciu | Nie wymaga zgody | — |
 
 Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamięć.
@@ -51,6 +53,32 @@ Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamię
 - Call Shield działa nawet bez tego (system sam budzi usługę przy połączeniu), Message Shield — może się zatrzymywać.
 
 ## 5. Lista kontrolna testu
+
+### Najpierw: Test działania (0.7.0) — 1 tapnięcie
+Pulpit → **Test działania** (lub Ustawienia → Ochrona → Test działania). Tarcza sama sprawdza na tym telefonie:
+
+| Moduł | Co sprawdza | Jak |
+|---|---|---|
+| Linki | rozpoznawanie oszustw | analizuje testowy link „dopłaty do paczki” i gov.pl |
+| | bazy stron | bierze prawdziwy wpis z pobranej bazy (CERT…) i sprawdza, czy zostaje zablokowany; przypomina o odświeżeniu po 3 dniach |
+| | „Otwórz za pomocą” | czy system widzi Tarczę przy linkach |
+| | domyślna przeglądarka | czy Tarcza sprawdza każde kliknięcie |
+| Połączenia | rola, moduł, powiadomienia | stan systemu + przyciski naprawy |
+| | reguły | symulowane połączenie z +48 700 100 200 przez silnik z Twoimi regułami |
+| Wiadomości | dostęp i usługa | czy usługa nasłuchu jest połączona (jeśli nie — „Połącz ponownie”) |
+| | **test na żywo** | Tarcza wysyła sobie powiadomienie w stylu SMS-a z oszustwem, usługa je odbiera, ocenia i usuwa (≤ 6 s) |
+| | działanie w tle | optymalizacja baterii |
+| Skaner | baza, wykrywanie | skanuje niegroźny plik testowy (jak EICAR); „Zapisz plik testowy” → Skanuj folder… sprawdza całą ścieżkę |
+
+Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dole ekranu: 4 testy „w prawdziwym życiu”.
+
+### Nowe w 0.7.0 (zastępuje Hypatię i URLCheck)
+- [ ] Test działania → wszystko „OK” albo „Opcja” (po naprawach).
+- [ ] Ustawienia → **Linki** → Domyślna przeglądarka → Tarcza → „Otwieraj w” → np. Chrome/Firefox → „Bezpieczne otwieraj od razu”.
+      Kliknij link w SMS/poczcie: bezpieczny otwiera się od razu w przeglądarce, podejrzany pokazuje arkusz.
+- [ ] Pliki/Pobrane → przytrzymaj plik APK → **Udostępnij → Skanuj w Tarczy** → skrót SHA-256, wynik w bazie, uprawnienia warte uwagi, VirusTotal po skrócie.
+- [ ] Dotknij pliku APK w Pobranych → wybierz **Skanuj w Tarczy** (zamiast instalatora).
+- [ ] Zainstaluj/zaktualizuj dowolną aplikację → Tarcza sprawdza ją automatycznie (powiadomienie tylko przy wykryciu). Wyłączenie: Skaner → „Sprawdzaj nowe aplikacje”.
 
 ### Link Shield (bez żadnych uprawnień)
 - [ ] Pulpit → wklej `http://inpost-doplata.top/paczka.apk` → **Niebezpieczny link** z powodami.

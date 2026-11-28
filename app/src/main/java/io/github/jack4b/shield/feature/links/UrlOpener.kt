@@ -14,6 +14,10 @@ import androidx.core.net.toUri
 
 object UrlOpener {
 
+    /** Przeglądarka wybrana w ustawieniach Link Shield (aktualizowana z ustawień w [io.github.jack4b.shield.ShieldApp]). */
+    @Volatile
+    var preferredBrowser: String? = null
+
     /**
      * Otwiera URL w przeglądarce, z pominięciem samej Tarczy (żeby nie zrobić pętli,
      * gdy Tarcza jest domyślną aplikacją dla linków).
@@ -26,9 +30,13 @@ object UrlOpener {
             defaultPackage != context.packageName &&
             defaultPackage != "android" &&
             !resolved.name.contains("Resolver", ignoreCase = true)
+        // Gdy Tarcza jest domyślną przeglądarką: wybrana przeglądarka, a jeśli jest tylko jedna inna — ta.
+        val target = preferredBrowser?.takeIf { BrowserList.isInstalled(context, it) }
+            ?: defaultPackage.takeIf { isRealDefault }
+            ?: BrowserList.browsers(context).singleOrNull()?.packageName
 
-        val intent = if (isRealDefault) {
-            Intent(view).setPackage(defaultPackage)
+        val intent = if (target != null) {
+            Intent(view).setPackage(target)
         } else {
             Intent.createChooser(view, "Otwórz w").putExtra(
                 Intent.EXTRA_EXCLUDE_COMPONENTS,

@@ -39,6 +39,7 @@ data class ScanUiState(
     val virusTotalReady: Boolean = false,
     val online: Map<String, OnlineVerdict?> = emptyMap(),
     val removed: Set<String> = emptySet(),
+    val scanNewApps: Boolean = true,
 ) {
     val running: Boolean get() = progress is ScanProgress.Running
 }
@@ -47,7 +48,7 @@ class ScanViewModel(
     private val scanner: MalwareScanner,
     feeds: FeedRepository,
     private val apiKeyStore: ApiKeyStore,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     private val virusTotal: VirusTotalClient,
 ) : ViewModel() {
 
@@ -58,10 +59,15 @@ class ScanViewModel(
         s.copy(
             signatures = count,
             virusTotalReady = ExternalService.VIRUSTOTAL in keys && ExternalService.VIRUSTOTAL in set.serviceConsent,
+            scanNewApps = set.scanNewApps,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanUiState())
 
     fun setIncludeSystem(value: Boolean) = local.update { it.copy(includeSystem = value) }
+
+    fun setScanNewApps(value: Boolean) {
+        viewModelScope.launch { settings.setScanNewApps(value) }
+    }
 
     fun scanApps() = start("aplikacji") { scanner.appTargets(local.value.includeSystem) }
 

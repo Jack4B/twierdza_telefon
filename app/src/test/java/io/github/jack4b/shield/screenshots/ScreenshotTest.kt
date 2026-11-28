@@ -1,5 +1,12 @@
 package io.github.jack4b.shield.screenshots
 
+import io.github.jack4b.shield.feature.diagnostics.CheckId
+import io.github.jack4b.shield.feature.diagnostics.CheckResult
+import io.github.jack4b.shield.feature.diagnostics.CheckState
+import io.github.jack4b.shield.feature.diagnostics.DiagnosticsContent
+import io.github.jack4b.shield.feature.diagnostics.DiagnosticsUiState
+import io.github.jack4b.shield.feature.diagnostics.Fix
+
 import android.app.Application
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -496,6 +503,79 @@ class ScreenshotTest {
                 onBack = {},
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2000dp-xxhdpi")
+    fun diagnostics() = capture("29_diagnostics") {
+        ShieldTheme(ThemeMode.DARK) {
+            DiagnosticsContent(state = sampleDiagnostics(), onBack = {}, onRunAll = {}, onFix = {})
+        }
+    }
+
+    @Test
+    fun link_shield_settings() = capture("30_link_settings") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.links.LinkShieldContent(
+                settings = io.github.jack4b.shield.data.settings.AppSettings(autoOpenSafeLinks = true),
+                isDefaultBrowser = true,
+                browsers = listOf(
+                    io.github.jack4b.shield.feature.links.BrowserApp("org.mozilla.firefox", "Firefox", null),
+                    io.github.jack4b.shield.feature.links.BrowserApp("com.brave.browser", "Brave", null),
+                ),
+                onBack = {}, onEnabled = {}, onDefaultBrowser = {}, onAutoOpen = {}, onTargetBrowser = {}, onTry = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    fun scan_file_sheet() = capture("31_scan_file") {
+        val apk = io.github.jack4b.shield.data.scan.ApkInfo(
+            packageName = "pl.kurier.sledzenie",
+            label = "Śledzenie przesyłki",
+            versionName = "2.1",
+            icon = null,
+            risk = io.github.jack4b.shield.engine.scan.ApkRisk.analyze(
+                listOf("android.permission.RECEIVE_SMS", "android.permission.SYSTEM_ALERT_WINDOW"),
+                listOf("android.permission.BIND_ACCESSIBILITY_SERVICE"),
+            ),
+            installedLabel = null,
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                io.github.jack4b.shield.feature.scan.FileReport(
+                    inspection = io.github.jack4b.shield.data.scan.FileInspection(
+                        "sledzenie.apk", 4_812_000, "9f2c4be1a07d63b5e8c1f0a4d2e7b9c3a1f5e6d7c8b9a0f1e2d3c4b5a6978877", null, apk,
+                    ),
+                    signatures = 2757, online = null, onlineRunning = false, virusTotalReady = true,
+                    onVirusTotal = {}, onAddVirusTotal = {}, onOpenUrl = {}, onCopy = {},
+                )
+            }
+        }
+    }
+
+    private fun sampleDiagnostics(): DiagnosticsUiState {
+        fun r(state: CheckState, text: String, fix: Fix? = null) = CheckResult(state, text, fix)
+        return DiagnosticsUiState(
+            results = mapOf(
+                CheckId.LINK_ENGINE to r(CheckState.OK, "Testowy link „dopłaty do paczki” rozpoznany, gov.pl przepuszczony. Wypróbuj arkusz.", Fix.TRY_LINK),
+                CheckId.LINK_FEEDS to r(CheckState.OK, "127 090 adresów (CERT Polska, OpenPhish). Próbny wpis zablokowany."),
+                CheckId.LINK_HANDLER to r(CheckState.OK, "Dostępna w „Otwórz za pomocą”, „Udostępnij” i menu zaznaczenia tekstu."),
+                CheckId.LINK_BROWSER to r(CheckState.INFO, "Opcjonalnie: ustaw Tarczę jako domyślną przeglądarkę, a sprawdzi każdy link przed otwarciem — zastępuje URLCheck.", Fix.DEFAULT_BROWSER),
+                CheckId.CALL_ROLE to r(CheckState.OK, "Android przekazuje Tarczy każde przychodzące połączenie spoza kontaktów."),
+                CheckId.CALL_ENGINE to r(CheckState.OK, "Symulowane połączenie z +48700100200 zostałoby zatrzymane (odrzucone). Twoich blokad: 3."),
+                CheckId.CALL_REPUTATION to r(CheckState.INFO, "Opcjonalnie: PhoneBlock (darmowe konto) — tysiące numerów spamu, sprawdzane offline."),
+                CheckId.NOTIFICATIONS to r(CheckState.OK, "Zobaczysz zablokowane połączenia, ostrzeżenia o wiadomościach i wykryte aplikacje."),
+                CheckId.MESSAGE_ACCESS to r(CheckState.OK, "Tarcza czyta powiadomienia z aplikacji SMS i komunikatorów (tylko na telefonie)."),
+                CheckId.MESSAGE_SERVICE to r(CheckState.OK, "Usługa działa i czeka na wiadomości."),
+                CheckId.MESSAGE_E2E to r(CheckState.OK, "Odebrane i ocenione: niebezpieczna (14 pkt). Prawdziwy SMS tego typu da ostrzeżenie.", Fix.RUN_MESSAGE_TEST),
+                CheckId.BATTERY to r(CheckState.WARN, "Realme, Oppo, Xiaomi i inne mogą usypiać Tarczę. Zezwól na działanie w tle.", Fix.BATTERY),
+                CheckId.SCAN_SIGNATURES to r(CheckState.OK, "2 757 sygnatur złośliwych plików (MalwareBazaar, ThreatFox)."),
+                CheckId.SCAN_DETECTION to r(CheckState.OK, "Skaner wykrył niegroźny plik testowy (jak EICAR).", Fix.SAVE_TEST_FILE),
+                CheckId.SCAN_NEW_APPS to r(CheckState.OK, "Każda instalacja i aktualizacja jest sprawdzana od razu (offline)."),
+            ),
+        )
     }
 
     @Composable

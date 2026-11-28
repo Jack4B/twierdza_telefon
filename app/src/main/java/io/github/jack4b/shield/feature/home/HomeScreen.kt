@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
@@ -90,6 +91,8 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onOpenService: (ExternalService) -> Unit = {},
     onOpenScanner: () -> Unit = {},
+    onOpenLinks: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -112,6 +115,8 @@ fun HomeScreen(
         onOpenHistory = onOpenHistory,
         onOpenService = onOpenService,
         onOpenScanner = onOpenScanner,
+        onOpenLinks = onOpenLinks,
+        onOpenDiagnostics = onOpenDiagnostics,
     )
 }
 
@@ -129,6 +134,8 @@ fun HomeContent(
     onOpenHistory: () -> Unit = {},
     onOpenService: (ExternalService) -> Unit = {},
     onOpenScanner: () -> Unit = {},
+    onOpenLinks: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = { HomeTopBar() }) { padding ->
         LazyColumn(
@@ -155,6 +162,7 @@ fun HomeContent(
                             },
                             status = state.linkShield,
                             onToggle = onLinkShieldToggle,
+                            onClick = onOpenLinks,
                         )
                         ModuleRow(
                             icon = Icons.Rounded.Call,
@@ -183,6 +191,16 @@ fun HomeContent(
                             onClick = onOpenScanner,
                         )
                     }
+                }
+            }
+            item {
+                GroupCard {
+                    ListRow(
+                        title = "Test działania",
+                        subtitle = "Sprawdź jednym tapnięciem, czy każdy moduł działa na tym telefonie",
+                        leading = { IconBubble(Icons.Rounded.TaskAlt, size = 44) },
+                        modifier = Modifier.clickable(onClick = onOpenDiagnostics),
+                    )
                 }
             }
             item { HowToTip() }

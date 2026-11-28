@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.Card
@@ -64,6 +65,8 @@ fun SettingsScreen(
     onOpenCallShield: () -> Unit,
     onOpenMessageShield: () -> Unit,
     onOpenScanner: () -> Unit = {},
+    onOpenLinks: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -73,6 +76,8 @@ fun SettingsScreen(
         onOpenCallShield = onOpenCallShield,
         onOpenMessageShield = onOpenMessageShield,
         onOpenScanner = onOpenScanner,
+        onOpenLinks = onOpenLinks,
+        onOpenDiagnostics = onOpenDiagnostics,
         onThemeMode = viewModel::setThemeMode,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
@@ -86,6 +91,8 @@ fun SettingsContent(
     onOpenCallShield: () -> Unit = {},
     onOpenMessageShield: () -> Unit = {},
     onOpenScanner: () -> Unit = {},
+    onOpenLinks: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
@@ -101,11 +108,17 @@ fun SettingsContent(
             item {
                 SettingsCard {
                     ListRow(
+                        title = "Test działania",
+                        subtitle = "Sprawdza każdy moduł na tym telefonie i prowadzi do naprawy",
+                        leading = { IconBubble(Icons.Rounded.TaskAlt, size = 40) },
+                        modifier = Modifier.clickable(onClick = onOpenDiagnostics),
+                    )
+                    ListRow(
                         title = "Linki",
-                        subtitle = "Tarcza w „Otwórz za pomocą”, „Udostępnij” i menu zaznaczenia",
+                        subtitle = "Otwórz za pomocą, Udostępnij, domyślna przeglądarka (jak URLCheck)",
                         leading = { IconBubble(Icons.Rounded.Link, size = 40) },
                         trailing = { Switch(settings.linkShieldEnabled, onCheckedChange = onLinkShield) },
-                        modifier = Modifier.clickable { onLinkShield(!settings.linkShieldEnabled) },
+                        modifier = Modifier.clickable(onClick = onOpenLinks),
                     )
                     Divider()
                     ListRow(
@@ -123,7 +136,7 @@ fun SettingsContent(
                     )
                     ListRow(
                         title = "Skaner",
-                        subtitle = "Aplikacje i pliki — skróty znanego złośliwego oprogramowania, offline",
+                        subtitle = "Aplikacje, pliki i nowe instalacje — znane złośliwe oprogramowanie, offline",
                         leading = { IconBubble(Icons.Rounded.BugReport, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenScanner),
                     )

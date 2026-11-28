@@ -38,6 +38,12 @@ data class AppSettings(
     val messageScope: MessageScope = MessageScope.MESSAGING,
     /** Zapisywać fragment treści oznaczonych wiadomości w historii. */
     val storeMessageText: Boolean = true,
+    /** Skanuj automatycznie nowo instalowane i aktualizowane aplikacje. */
+    val scanNewApps: Boolean = true,
+    /** Link Shield: bezpieczne linki otwieraj od razu (bez arkusza) — tryb "domyślna przeglądarka". */
+    val autoOpenSafeLinks: Boolean = false,
+    /** Pakiet przeglądarki, do której Tarcza przekazuje linki (null = systemowy wybór). */
+    val targetBrowser: String? = null,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -58,6 +64,9 @@ class SettingsRepository(context: Context) {
             messageShieldEnabled = p[MESSAGE_ENABLED] ?: true,
             messageScope = p[MESSAGE_SCOPE]?.let { runCatching { MessageScope.valueOf(it) }.getOrNull() } ?: MessageScope.MESSAGING,
             storeMessageText = p[MESSAGE_STORE_TEXT] ?: true,
+            scanNewApps = p[SCAN_NEW_APPS] ?: true,
+            autoOpenSafeLinks = p[AUTO_OPEN_SAFE] ?: false,
+            targetBrowser = p[TARGET_BROWSER],
         )
     }
 
@@ -79,6 +88,14 @@ class SettingsRepository(context: Context) {
     suspend fun setMessageScope(scope: MessageScope) = store.edit { it[MESSAGE_SCOPE] = scope.name }
 
     suspend fun setStoreMessageText(enabled: Boolean) = store.edit { it[MESSAGE_STORE_TEXT] = enabled }
+
+    suspend fun setScanNewApps(enabled: Boolean) = store.edit { it[SCAN_NEW_APPS] = enabled }
+
+    suspend fun setAutoOpenSafeLinks(enabled: Boolean) = store.edit { it[AUTO_OPEN_SAFE] = enabled }
+
+    suspend fun setTargetBrowser(packageName: String?) = store.edit {
+        if (packageName == null) it.remove(TARGET_BROWSER) else it[TARGET_BROWSER] = packageName
+    }
 
     suspend fun setThemeMode(mode: ThemeMode) = store.edit { it[THEME_MODE] = mode.name }
 
@@ -115,5 +132,8 @@ class SettingsRepository(context: Context) {
         val MESSAGE_ENABLED = booleanPreferencesKey("message_enabled")
         val MESSAGE_SCOPE = stringPreferencesKey("message_scope")
         val MESSAGE_STORE_TEXT = booleanPreferencesKey("message_store_text")
+        val SCAN_NEW_APPS = booleanPreferencesKey("scan_new_apps")
+        val AUTO_OPEN_SAFE = booleanPreferencesKey("auto_open_safe_links")
+        val TARGET_BROWSER = stringPreferencesKey("target_browser")
     }
 }

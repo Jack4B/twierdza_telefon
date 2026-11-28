@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.ui.navigation.HistoryRoute
+import io.github.jack4b.shield.ui.navigation.ScanRoute
 import io.github.jack4b.shield.ui.navigation.ServiceRoute
 import io.github.jack4b.shield.ui.navigation.SettingsRoute
 import io.github.jack4b.shield.ui.navigation.ShieldNavHost
@@ -46,11 +47,13 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(EXTRA_OPEN_SERVICE)?.let { pendingRoute = ServiceRoute(it) }
         if (intent?.getBooleanExtra(EXTRA_OPEN_HISTORY, false) == true) pendingRoute = HistoryRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = SettingsRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
     }
 
     companion object {
         const val EXTRA_OPEN_SERVICE = "io.github.jack4b.shield.OPEN_SERVICE"
         const val EXTRA_OPEN_HISTORY = "io.github.jack4b.shield.OPEN_HISTORY"
         const val EXTRA_OPEN_SERVICES = "io.github.jack4b.shield.OPEN_SERVICES"
+        const val EXTRA_OPEN_SCANNER = "io.github.jack4b.shield.OPEN_SCANNER"
     }
 }

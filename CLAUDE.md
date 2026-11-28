@@ -72,8 +72,9 @@
 | 2. Call Shield | ✅ CallScreeningService, reguły numer/prefiks (Room), wyjątki, STIR/SHAKEN, powiadomienie z „Odblokuj”, Historia połączeń, ekran Reguł |
 | 4. Message Shield | ✅ NotificationListenerService (SMS + komunikatory), heurystyki PL, ostrzeżenia z akcjami, tester w aplikacji, słowa kluczowe, zaufani nadawcy |
 | 5. Historia + Room + feedy | ✅ Room v3 (migracje 1→2→3 testowane), feedy OpenPhish + URLhaus (Auth-Key) w lokalnej bazie i indeksie w pamięci, historia linków, wspólna Historia z filtrami, import/eksport reguł CSV |
-| 7. Testy i dopracowanie UX | 🔄 test na Realme GT7T / Android 16 ✅; **redesign 0.6** (paleta M3 generowana, listy segmentowe, karty stanu); dalej: teksty → strings.xml, TalkBack, onboarding |
-| 8. Skaner (jak Hypatia) | ✅ SHA-256 aplikacji (APK + split) i plików z folderu (SAF) vs lokalna baza skrótów (MalwareBazaar: najnowsze APK + 20 rodzin Android; ThreatFox); Odinstaluj / Usuń / VirusTotal po skrócie |
+| 7. Testy i dopracowanie UX | 🔄 test na Realme GT7T / Android 16 ✅; **redesign 0.6** (paleta M3 generowana, listy segmentowe, karty stanu); **Test działania 0.7**; dalej: teksty → strings.xml, TalkBack, onboarding |
+| 8. Skaner (jak Hypatia) | ✅ SHA-256 aplikacji (APK + split) i plików z folderu (SAF) vs lokalna baza skrótów (MalwareBazaar: najnowsze APK + 20 rodzin Android; ThreatFox); Odinstaluj / Usuń / VirusTotal po skrócie; **0.7**: skan nowych instalacji/aktualizacji, „Udostępnij plik/APK → Skanuj w Tarczy” z analizą uprawnień |
+| 9. Test działania + parytet URLCheck | ✅ ekran diagnostyki (15 testów, naprawa 1 tapnięciem, test na żywo Message Shield, plik testowy skanera); Tarcza jako domyślna przeglądarka, przeglądarka docelowa, „bezpieczne otwieraj od razu” |
 
 ## Architektura
 
@@ -88,17 +89,18 @@
                FeedMatcher (wspólna reguła dopasowania), FeedIndex (w pamięci, testy), RulesCsv
   engine/link  + RedirectUnwrapper (google.com/url, l.facebook.com, SafeLinks… — offline)
   engine/feed  + PhoneBlockParser (lista numerów), HashFeedParser (skróty MalwareBazaar/ThreatFox)
+  engine/scan  ApkRisk (heurystyka uprawnień APK: ułatwienia dostępu, SMS, nakładki, admin… → LOW/ELEVATED/HIGH)
 :app           Android (Compose, M3)
   data/        settings (DataStore, w tym CallPolicy), secrets (ApiKeyStore → EncryptedSharedPreferences),
                services (ExternalService – katalog, VirusTotalClient),
-               db (Room v6: …, feed_entries z indeksem host, number_reputation, malware_hashes; schematy w app/schemas),
-               scan (MalwareScanner), calls, messages,
+               db (Room v6 bez zmian w 0.7: …, feed_entries z indeksem host, number_reputation, malware_hashes; schematy w app/schemas),
+               scan (MalwareScanner, FileInspector, AppWatcher), selftest (SelfTestBus), calls, messages,
                feeds (FeedRepository — wyszukiwanie w bazie), links (LinkHistoryRepository, Unshortener),
                services (Http, SafeBrowsingClient, AbuseIpDbClient, OnlineVerdict, KeyTester)
   ui/          theme (tokeny), components, navigation (type-safe routes, dolny pasek)
-  feature/     home, links (+ LinkInterceptActivity), calls (ShieldCallScreeningService, CallNotifier,
+  feature/     home, diagnostics (Test działania: DiagnosticsViewModel, SystemChecks), links (+ LinkInterceptActivity, LinkShieldScreen, BrowserList), calls (ShieldCallScreeningService, CallNotifier,
                CallActionReceiver, CallShieldScreen, rola/uprawnienia), messages (ShieldNotificationListener,
-               MessageNotifier, MessageActionReceiver, MessageShieldScreen z testerem), scan (ScanScreen), history,
+               MessageNotifier, MessageActionReceiver, MessageShieldScreen z testerem), scan (ScanScreen, ScanFileActivity), history,
                rules, settings
   ui/theme     Color.kt + StatusColors.kt WYGENEROWANE skryptem docs/palette-gen.mjs (nie edytować ręcznie)
   ShieldApp.kt AppContainer — ręczne DI
@@ -143,6 +145,11 @@
 - **PhoneBlock = lista lokalna** (z kodu źródłowego haumacher/phoneblock): `GET /phoneblock/api/blocklist` z `Authorization: Bearer <klucz API z ustawień konta>`; pełna lista najwyżej raz na 30 dni, potem `?since=wersja` (votes=0 = usuń). Numery w `number_reputation`, sprawdzane lokalnie w `CallScreeningService` — **numer dzwoniącego nigdy nie jest wysyłany**. Spam od 4 głosów. Odrzucone alternatywy: `/api/num/{numer}` (pełny numer), `/api/check?sha1=` (SHA-1 numeru da się odwrócić słownikiem — to pseudonimizacja, nie anonimowość).
 - **Skaner (jak Hypatia)**: skrót SHA-256 całego pliku/APK porównany z `malware_hashes` (Room). Źródła: MalwareBazaar (`get_file_type apk` + `get_siginfo` dla 20 rodzin Android, ~2000 skrótów, przerwa 300 ms między zapytaniami) i skróty `sha256_hash` z ThreatFox (~800). Na żywo 28.11.2026: 2757 sygnatur. ClamAV (`database.clamav.net`) zwraca 403 poza freshclam, serwer baz Hypatii (divested.dev) nie odpowiada przez proxy — do ponownej próby. Aplikacje: `QUERY_ALL_PACKAGES` (jak Hypatia), domyślnie tylko instalowane przez użytkownika; foldery przez SAF (bez uprawnień do pamięci), limit 5000 plików / 512 MB. VirusTotal po skrócie (nigdy plik).
 - **Redesign 0.6**: paleta z `@material/material-color-utilities` (SchemeFidelity, seed `#3B5BDB`), statusy zharmonizowane (czerwień bez harmonizacji), stonowane kontenery; kolor statusu tylko w ikonach/pigułkach, karty stanu neutralne (`StatusCard`) — brak konfliktu z dynamic color; listy segmentowe (`GroupCard`/`GroupItem`, styl Androida 16); kompaktowe nagłówki; pigułki w `FlowRow` (duża czcionka).
+- **Test działania (0.7)**: diagnostyka sprawdza zachowanie, nie tylko flagi — prawdziwy wpis z bazy musi zostać zablokowany, silnik połączeń dostaje symulowane połączenie, Message Shield dostaje własne powiadomienie ze znacznikiem `EXTRA_SELF_TEST` (usługa ocenia je, zgłasza przez `SelfTestBus` i usuwa; nie trafia do Historii ani ostrzeżeń), skaner dostaje plik testowy (stała treść, skrót zawsze wykrywany jak EICAR; źródło `TEST`). Każdy wynik ma akcję naprawy.
+- **Domyślna przeglądarka (jak URLCheck)**: rola `ROLE_BROWSER` dla `LinkInterceptActivity` (filtr VIEW http/https już był). `UrlOpener` wybiera: przeglądarka z ustawień → prawdziwa domyślna → jedyna inna przeglądarka → chooser bez Tarczy. „Bezpieczne otwieraj od razu” tylko dla kliknięć (ACTION_VIEW), nie dla Udostępnij/zaznaczenia.
+- **Skan nowych aplikacji**: odbiornik PACKAGE_ADDED/REPLACED rejestrowany dynamicznie w `ShieldNotificationListener` (działa, dopóki działa usługa — bez osobnej usługi w tle) + przy każdym starcie `getChangedPackages(sequence)`; pierwszy start tylko zapamiętuje numer. Powiadomienie tylko przy wykryciu. Domyślnie włączone, offline.
+- **Plik → Tarcza**: `ScanFileActivity` (SEND application/*, VIEW APK z content://); plik kopiowany do cache z liczeniem SHA-256, dla APK `getPackageArchiveInfo` (uprawnienia + uprawnienia usług/odbiorników), kopia usuwana od razu. Heurystyka uprawnień to podpowiedź („Ryzykowna aplikacja”), nigdy werdykt „malware”.
+- `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: tylko okno systemowe na żądanie z Testu działania (F-Droid to akceptuje; Play ma ograniczenia — nie dotyczy).
 - **PhishTank**: od dawna nie wydaje nowych kluczy — pozostaje „wkrótce” z wyjaśnieniem.
 - **Granulacja blokady z feedu**: host + subdomeny; na hostingach współdzielonych (docs.google.com, github.com, dropbox…) tylko konkretna ścieżka; platformy (blogspot.com, github.io, pages.dev…) nigdy w całości. Na prawdziwym feedzie OpenPhish (300 linii → 283 wpisy) żadna popularna domena nie jest blokowana.
 - **URLhaus od 21.10.2026 wymaga Auth-Key** (darmowy, auth.abuse.ch); stare adresy eksportu zwracają 410. Używamy **API `GET urlhaus-api.abuse.ch/v1/urls/recent/` z nagłówkiem `Auth-Key`** (JSON, 1000 najnowszych adresów ≈ ostatnia doba, ~690 KB) — klucz nigdy w adresie URL. Odpowiedź 200 z `query_status: unknown_auth_key` traktowana jako zły klucz.
@@ -168,7 +175,7 @@
 - UI przy czcionce 130% sprawdzane zrzutami (`*_large_font`); TalkBack jeszcze nie.
 - Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi. **Call Shield wymaga sprawdzenia na prawdziwym telefonie** (rola, odrzucanie/wyciszanie, powiadomienie, „Odblokuj” z powiadomienia).
 - PhoneBlock testowany na przykładowych odpowiedziach (brak tokenu w środowisku); ewentualne prywatne zapytania online (k-anonimowość) — do rozważenia.
-- Skaner: brak skanowania w czasie rzeczywistym (Hypatia: FileObserver) i automatycznego skanu nowo instalowanych aplikacji; brak „Udostępnij plik → Tarcza” do skanu pojedynczego pliku; baza obejmuje znane próbki z ostatnich tygodni — nie zastępuje Play Protect.
+- Skaner: brak skanowania plików w czasie rzeczywistym (Hypatia: FileObserver); natychmiastowy skan nowych aplikacji tylko gdy działa usługa powiadomień (inaczej przy starcie Tarczy); baza obejmuje znane próbki z ostatnich tygodni — nie zastępuje Play Protect.
 - `PhoneNumbers.format` grupuje cyfry w przybliżeniu (dokładnie tylko dla PL).
 - Message Shield do sprawdzenia na telefonie: wyodrębnianie treści z powiadomień różnych aplikacji (MessagingStyle vs zwykłe), deduplikacja, Android 13+ „ustawienia z ograniczeniami” dla instalacji spoza sklepu.
 - Android 15+ ukrywa treść powiadomień z kodami jednorazowymi przed NotificationListenerami bez uprawnienia systemowego — Tarcza takich SMS-ów nie widzi (świadome ograniczenie systemu).
@@ -184,4 +191,4 @@
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
-*Ostatnia aktualizacja: 28 listopada 2026 (0.6.0: redesign UI, PhoneBlock, Skaner jak Hypatia)*
+*Ostatnia aktualizacja: 28 listopada 2026 (0.7.0: Test działania, domyślna przeglądarka jak URLCheck, skan pliku/APK i nowych aplikacji)*
