@@ -53,9 +53,11 @@ fun LinkCheckScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val clipboard = rememberClipboard()
 
+    val (opener, openerDialog) = rememberUrlOpener()
+    openerDialog()
     val actions = LinkActions(
-        onOpen = { UrlOpener.open(context, it) },
-        onOpenWith = { UrlOpener.openWith(context, it) },
+        onOpen = { opener.open(it) },
+        onOpenWith = { opener.openWith(it) },
         onShare = { UrlOpener.share(context, it) },
         onCopy = { UrlOpener.copy(context, it) },
         onCheckOnline = viewModel::checkOnline,

@@ -1,0 +1,468 @@
+package io.github.jack4b.shield.feature.network
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.ShieldMoon
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.jack4b.shield.AppContainer
+import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.data.adblock.AppWeek
+import io.github.jack4b.shield.data.adblock.DayReport
+import io.github.jack4b.shield.data.adblock.Insight
+import io.github.jack4b.shield.data.adblock.NetworkInsights
+import io.github.jack4b.shield.data.adblock.VpnStatus
+import io.github.jack4b.shield.feature.adblock.AdblockAppsContent
+import io.github.jack4b.shield.feature.adblock.AdblockLogContent
+import io.github.jack4b.shield.feature.adblock.AdblockUiState
+import io.github.jack4b.shield.feature.adblock.AdblockViewModel
+import io.github.jack4b.shield.feature.adblock.AppEntry
+import io.github.jack4b.shield.feature.adblock.AppMode
+import io.github.jack4b.shield.feature.adblock.AppsActions
+import io.github.jack4b.shield.feature.adblock.LogActions
+import io.github.jack4b.shield.feature.adblock.TodayCard
+import io.github.jack4b.shield.feature.adblock.WeekCard
+import io.github.jack4b.shield.feature.adblock.loadApps
+import io.github.jack4b.shield.feature.adblock.rememberPinGate
+import io.github.jack4b.shield.ui.components.GroupCard
+import io.github.jack4b.shield.ui.components.GroupItem
+import io.github.jack4b.shield.ui.components.SectionHeader
+import io.github.jack4b.shield.ui.components.StatusCard
+import io.github.jack4b.shield.ui.components.SwitchRow
+import io.github.jack4b.shield.ui.components.TopLevelScaffold
+import io.github.jack4b.shield.ui.components.breakableHost
+import io.github.jack4b.shield.ui.theme.ShieldTheme
+import io.github.jack4b.shield.ui.theme.Spacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+enum class NetworkTab(val label: String) { OVERVIEW("Przegląd"), APPS("Aplikacje"), LOG("Dziennik") }
+
+/** Dane sekcji Sieć: stan blokera (na żywo), 7 dni raportu (dziś na żywo) i lista aplikacji. */
+data class NetworkData(
+    val state: AdblockUiState = AdblockUiState(),
+    val week: List<DayReport> = emptyList(),
+    val apps: List<AppEntry>? = null,
+)
+
+data class NetworkActions(
+    val onOpenBlocker: () -> Unit = {},
+    val onOpenApp: (String) -> Unit = {},
+    val onAllowDomain: (String) -> Unit = {},
+    val onStats: (Boolean) -> Unit = {},
+    val onClearStats: () -> Unit = {},
+    val log: LogActions = LogActions(),
+    val apps: AppsActions = AppsActions(),
+)
+
+/**
+ * Sieć — osobna sekcja dolnego paska: analityka (Przegląd), zapora aplikacji (Aplikacje) i Dziennik.
+ * Ustawienia samego blokera (listy, DNS, tryb rodzinny) zostają na ekranie Bloker reklam.
+ */
+@Composable
+fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (String) -> Unit) {
+    val context = LocalContext.current
+    val c = context.appContainer
+    val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var reload by remember { mutableIntStateOf(0) }
+    val week = rememberLiveWeek(c, reload)
+    val apps by produceState<List<AppEntry>?>(null) { value = withContext(Dispatchers.IO) { loadApps(context) } }
+    val (gate, pinDialog) = rememberPinGate(state.settings.family)
+    pinDialog()
+    var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, NetworkTab.entries.lastIndex)) }
+    val appActions = rememberAppModeActions(state.settings, gate)
+    NetworkContent(
+        data = NetworkData(state, week, apps),
+        tab = NetworkTab.entries[tab],
+        onTab = { tab = it.ordinal },
+        actions = NetworkActions(
+            onOpenBlocker = onOpenBlocker,
+            onOpenApp = onOpenApp,
+            onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
+            onStats = { v -> scope.launch { c.adblockRepository.setStatsEnabled(v) } },
+            onClearStats = {
+                scope.launch {
+                    withContext(Dispatchers.IO) { c.adblockStats.clear() }
+                    c.adblockRuntime.appStats.clear()
+                    c.adblockRuntime.domainCounter.clear()
+                    c.adblockRuntime.publishApps()
+                    reload++
+                }
+            },
+            log = LogActions(
+                onEnableLog = { vm.setLog(true) },
+                onClear = vm::clearLog,
+                onAllow = { d -> gate.guard { vm.addDomain(d, false) } },
+                onBlock = { vm.addDomain(it, true) },
+                onUnblockApp = { pkg, m -> gate.guard { vm.unblockApp(pkg, m) } },
+                onBlockApp = vm::blockApp,
+            ),
+            apps = appActions.copy(onOpenApp = onOpenApp),
+        ),
+    )
+}
+
+/** 7 dni z plików + dziś z usługi na żywo (pliki zapisują się co minutę). */
+@Composable
+internal fun rememberLiveWeek(c: AppContainer, reload: Int): List<DayReport> {
+    val today by c.adblockRuntime.today.collectAsStateWithLifecycle()
+    val appsToday by c.adblockRuntime.appToday.collectAsStateWithLifecycle()
+    val domainsToday by c.adblockRuntime.domainsToday.collectAsStateWithLifecycle()
+    val stored by produceState(emptyList<DayReport>(), reload) { value = withContext(Dispatchers.IO) { c.adblockStats.week() } }
+    return stored.map { d ->
+        if (d.date == LocalDate.now() && (today.totalSum > 0 || appsToday.isNotEmpty())) {
+            DayReport(d.date, today.totalSum, today.blockedSum, appsToday, domainsToday)
+        } else {
+            d
+        }
+    }
+}
+
+/** Zmiana trybu aplikacji (zapora) — złagodzenie w trybie rodzinnym wymaga PIN-u. */
+@Composable
+internal fun rememberAppModeActions(
+    settings: io.github.jack4b.shield.data.adblock.AdblockSettings,
+    gate: io.github.jack4b.shield.feature.adblock.PinGate,
+): AppsActions {
+    val repo = LocalContext.current.appContainer.adblockRepository
+    val scope = rememberCoroutineScope()
+    return AppsActions(
+        onMode = { pkg, mode ->
+            val apply: () -> Unit = {
+                scope.launch {
+                    when (mode) {
+                        AppMode.FILTERED -> { repo.setExcluded(pkg, false); repo.setAppBlocked(pkg, false); repo.unblockAppFor(pkg, 0) }
+                        AppMode.BYPASS -> repo.setExcluded(pkg, true)
+                        AppMode.BLOCKED -> { repo.setAppBlocked(pkg, true); repo.unblockAppFor(pkg, 0) }
+                    }
+                }
+            }
+            val current = modeOf(settings, pkg)
+            val loosening = mode == AppMode.BYPASS || (current == AppMode.BLOCKED && mode != AppMode.BLOCKED)
+            if (loosening) gate.guard(apply) else apply()
+        },
+        onUnblockFor = { pkg, minutes ->
+            if (minutes == 0) scope.launch { repo.unblockAppFor(pkg, 0) } else gate.guard { scope.launch { repo.unblockAppFor(pkg, minutes) } }
+        },
+    )
+}
+
+internal fun modeOf(settings: io.github.jack4b.shield.data.adblock.AdblockSettings, pkg: String) = when (pkg) {
+    in settings.blockedApps -> AppMode.BLOCKED
+    in settings.excludedApps -> AppMode.BYPASS
+    else -> AppMode.FILTERED
+}
+
+@Composable
+fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Unit, actions: NetworkActions) {
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(if (tab == NetworkTab.LOG) "Wyczyścić dziennik?" else "Wyczyścić statystyki?") },
+            text = {
+                Text(
+                    if (tab == NetworkTab.LOG) "Zapytania z dziennika zostaną usunięte. Statystyki zostają."
+                    else "Raport aplikacji i domen z 7 dni zostanie usunięty z telefonu.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    if (tab == NetworkTab.LOG) actions.log.onClear() else actions.onClearStats()
+                }) { Text("Wyczyść") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Anuluj") } },
+        )
+    }
+    TopLevelScaffold(
+        title = "Sieć",
+        actions = {
+            val canClear = when (tab) {
+                NetworkTab.LOG -> data.state.log.isNotEmpty()
+                NetworkTab.OVERVIEW -> data.week.any { it.total > 0 || it.apps.isNotEmpty() }
+                NetworkTab.APPS -> false
+            }
+            if (canClear) {
+                IconButton(onClick = { confirmClear = true }) {
+                    Icon(Icons.Rounded.DeleteSweep, if (tab == NetworkTab.LOG) "Wyczyść dziennik" else "Wyczyść statystyki")
+                }
+            }
+            IconButton(onClick = actions.onOpenBlocker) { Icon(Icons.Rounded.Tune, "Ustawienia blokera") }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+                NetworkTab.entries.forEach { t ->
+                    Tab(selected = tab == t, onClick = { onTab(t) }, text = { Text(t.label, maxLines = 1) })
+                }
+            }
+            when (tab) {
+                NetworkTab.OVERVIEW -> Overview(data, actions, onAllApps = { onTab(NetworkTab.APPS) })
+                NetworkTab.APPS -> AdblockAppsContent(
+                    apps = data.apps,
+                    settings = data.state.settings,
+                    actions = actions.apps,
+                    onBack = {},
+                    embedded = true,
+                    blockedToday = data.state.appsToday.mapValues { it.value.blocked },
+                )
+                NetworkTab.LOG -> AdblockLogContent(state = data.state, actions = actions.log, onBack = {}, embedded = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Overview(data: NetworkData, actions: NetworkActions, onAllApps: () -> Unit) {
+    var weekMode by rememberSaveable { mutableStateOf(false) }
+    var moreDomains by rememberSaveable { mutableStateOf(false) }
+    val state = data.state
+    val period = if (weekMode) data.week else listOfNotNull(data.week.lastOrNull())
+    val domains = NetworkInsights.topDomains(period, if (moreDomains) 25 else 8)
+    val apps = NetworkInsights.apps(data.week).let { all ->
+        if (weekMode) all else all.filter { it.today > 0 }.sortedByDescending { it.today }
+    }
+    val insights = remember(data.week, state.today) { NetworkInsights.build(data.week, state.today) }
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item { BlockerStatus(state, actions.onOpenBlocker) }
+        item { TodayCard(state.today) }
+        item { SectionHeader("Wnioski") }
+        item { InsightsCard(insights) }
+        if (data.week.isNotEmpty()) item { WeekCard(data.week) }
+        item {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(false to "Dziś", true to "7 dni").forEachIndexed { i, (w, label) ->
+                    SegmentedButton(selected = weekMode == w, onClick = { weekMode = w }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                }
+            }
+        }
+        item { SectionHeader("Najczęściej blokowane domeny") }
+        if (domains.isEmpty()) {
+            item { Hint("Brak zablokowanych domen w tym okresie.") }
+        } else {
+            item {
+                DomainsCard(domains, state.settings.userAllowed, actions.onAllowDomain)
+            }
+            if (!moreDomains && domains.size >= 8) {
+                item { TextButton(onClick = { moreDomains = true }) { Text("Pokaż 25 najczęstszych") } }
+            }
+        }
+        item { SectionHeader("Aplikacje i trackery") }
+        if (!state.settings.statsEnabled) {
+            item { Hint("Raport aplikacji jest wyłączony — włącz go niżej.") }
+        } else if (apps.isEmpty()) {
+            item { Hint("Brak danych — raport zbiera się, gdy bloker działa.") }
+        } else {
+            val max = apps.maxOf { if (weekMode) it.total else it.today }.coerceAtLeast(1)
+            items(apps.take(8), key = { it.packageName }) { a ->
+                AppRow(a, weekMode, max, modeOf(state.settings, a.packageName)) { actions.onOpenApp(a.packageName) }
+            }
+            item { TextButton(onClick = onAllApps) { Text("Wszystkie aplikacje i zapora") } }
+        }
+        item { SectionHeader("Dane analityki") }
+        item {
+            GroupCard {
+                SwitchRow(
+                    title = "Zbieraj raport aplikacji",
+                    subtitle = "Które aplikacje łączą się z reklamami i trackerami. Tylko na telefonie, 7 dni, zapisywane są wyłącznie zablokowane domeny.",
+                    checked = state.settings.statsEnabled,
+                    onCheckedChange = actions.onStats,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockerStatus(state: AdblockUiState, onOpenBlocker: () -> Unit) {
+    val s = ShieldTheme.status
+    val paused = state.settings.isPaused()
+    val on = state.vpn.status == VpnStatus.ON
+    val (icon, color, title, subtitle) = when {
+        on && paused -> Quad(Icons.Rounded.PauseCircle, s.suspicious, "Bloker wstrzymany", "Statystyki nie rosną, dopóki filtr jest wstrzymany.")
+        on -> Quad(
+            Icons.Rounded.Shield, s.safe, "Bloker działa",
+            "${NetworkInsights.fmt(state.vpn.blockedDomains)} domen na listach · dziś zablokowano ${NetworkInsights.fmt(state.today.blockedSum)}",
+        )
+        else -> Quad(Icons.Rounded.ShieldMoon, s.unknown, "Bloker wyłączony", "Poniżej dane z ostatnich dni. Włącz bloker, żeby zbierać nowe.")
+    }
+    StatusCard(icon = icon, color = color, title = title, subtitle = subtitle) {
+        FilledTonalButton(onClick = onOpenBlocker) { Text(if (on) "Ustawienia blokera" else "Włącz bloker") }
+    }
+}
+
+private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+@Composable
+private fun InsightsCard(insights: List<Insight>) {
+    val s = ShieldTheme.status
+    GroupCard {
+        GroupItem(Modifier.padding(Spacing.l)) {
+            insights.forEach { i ->
+                val (icon, color) = when (i.kind) {
+                    Insight.Kind.GOOD -> Icons.Rounded.CheckCircle to s.safe.content
+                    Insight.Kind.WARN -> Icons.Rounded.WarningAmber to s.suspicious.content
+                    Insight.Kind.INFO -> Icons.Rounded.Lightbulb to MaterialTheme.colorScheme.primary
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.Top) {
+                    Icon(icon, null, tint = color, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+                    Text(i.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** Ranking domen z paskami i szybkim „Zezwól”. */
+@Composable
+internal fun DomainsCard(domains: List<Pair<String, Int>>, allowed: Set<String>, onAllow: (String) -> Unit) {
+    val s = ShieldTheme.status
+    val max = domains.firstOrNull()?.second?.coerceAtLeast(1) ?: 1
+    GroupCard {
+        domains.forEachIndexed { i, (domain, count) ->
+            GroupItem(Modifier.padding(start = Spacing.l, top = Spacing.s, bottom = Spacing.s)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                            Text("${i + 1}.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(breakableHost(domain), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            Text(NetworkInsights.fmt(count), style = MaterialTheme.typography.labelLarge, color = s.danger.content)
+                        }
+                        Bar(count / max.toFloat(), s.danger.content)
+                        if (domain in allowed) {
+                            Text("Dozwolona — od teraz nie jest blokowana", style = MaterialTheme.typography.labelMedium, color = s.safe.content)
+                        }
+                    }
+                    if (domain in allowed) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.CheckCircle, null, tint = s.safe.content) }
+                    } else {
+                        IconButton(onClick = { onAllow(domain) }) {
+                            Icon(Icons.Rounded.CheckCircle, "Zezwól domenie $domain", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRow(a: AppWeek, week: Boolean, max: Int, mode: AppMode, onClick: () -> Unit) {
+    val s = ShieldTheme.status
+    val value = if (week) a.total else a.today
+    GroupCard {
+        GroupItem(Modifier.clickable(onClickLabel = "Szczegóły", onClick = onClick).padding(Spacing.l)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Column(Modifier.weight(1f)) {
+                    Text(a.label, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${NetworkInsights.servers(a.servers)}" + if (mode != AppMode.FILTERED) " · ${mode.label.lowercase()}" else "",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(NetworkInsights.fmt(value), style = MaterialTheme.typography.titleMedium, color = s.danger.content)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Box(Modifier.weight(1f)) { Bar(value / max.toFloat(), s.danger.content) }
+                Sparkline(a.perDay, s.danger.content, Modifier.size(width = 56.dp, height = 18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Bar(fraction: Float, color: Color) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(CircleShape).background(color))
+    }
+}
+
+/** Mini wykres 7 dni (słupki). */
+@Composable
+internal fun Sparkline(values: List<Int>, color: Color, modifier: Modifier) {
+    val base = MaterialTheme.colorScheme.surfaceContainerHighest
+    val max = (values.maxOrNull() ?: 0).coerceAtLeast(1)
+    Canvas(modifier.semantics { contentDescription = "7 dni: " + values.joinToString() }) {
+        if (values.isEmpty()) return@Canvas
+        val slot = size.width / values.size
+        val bar = slot * 0.6f
+        values.forEachIndexed { i, v ->
+            val x = i * slot + (slot - bar) / 2
+            val h = (size.height * v / max).coerceAtLeast(2f)
+            drawRoundRect(if (v == 0) base else color, Offset(x, size.height - h), Size(bar, h), CornerRadius(bar / 3, bar / 3))
+        }
+    }
+}
+
+@Composable
+internal fun Hint(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = Spacing.xs),
+    )
+}

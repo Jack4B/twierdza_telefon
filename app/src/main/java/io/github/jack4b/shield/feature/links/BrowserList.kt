@@ -6,7 +6,8 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import androidx.core.net.toUri
 
-data class BrowserApp(val packageName: String, val label: String, val icon: Drawable?)
+/** [isApp] = aplikacja obsługująca konkretny adres (np. Instagram), nie przeglądarka. */
+data class BrowserApp(val packageName: String, val label: String, val icon: Drawable?, val isApp: Boolean = false)
 
 /** Przeglądarki zainstalowane na telefonie (bez Tarczy) — cel dla sprawdzonych linków. */
 object BrowserList {

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -61,59 +63,19 @@ enum class AppsFilter(val label: String) { ALL("Wszystkie"), BLOCKED("Bez intern
 data class AppsActions(
     val onMode: (String, AppMode) -> Unit = { _, _ -> },
     val onUnblockFor: (String, Int) -> Unit = { _, _ -> },
+    /** Szczegóły aplikacji (sekcja Sieć); null = wiersz nie jest klikalny. */
+    val onOpenApp: ((String) -> Unit)? = null,
 )
-
-/** Aplikacje: filtrowana (domyślnie), bez filtra (omija VPN) albo bez internetu (każde zapytanie DNS odrzucane). */
-@Composable
-fun AdblockAppsScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val repo = context.appContainer.adblockRepository
-    val settings by repo.settings.collectAsStateWithLifecycle(initialValue = AdblockSettings())
-    val scope = rememberCoroutineScope()
-    val apps by produceState<List<AppEntry>?>(null) { value = withContext(Dispatchers.IO) { loadApps(context) } }
-    val (gate, pinDialog) = rememberPinGate(settings.family)
-    pinDialog()
-    AdblockAppsContent(
-        apps = apps,
-        settings = settings,
-        onBack = onBack,
-        actions = AppsActions(
-            onMode = { pkg, mode ->
-                val apply: () -> Unit = {
-                    scope.launch {
-                        when (mode) {
-                            AppMode.FILTERED -> { repo.setExcluded(pkg, false); repo.setAppBlocked(pkg, false); repo.unblockAppFor(pkg, 0) }
-                            AppMode.BYPASS -> repo.setExcluded(pkg, true)
-                            AppMode.BLOCKED -> { repo.setAppBlocked(pkg, true); repo.unblockAppFor(pkg, 0) }
-                        }
-                    }
-                }
-                // Złagodzenie ochrony (bez filtra, zdjęcie blokady) w trybie rodzinnym wymaga PIN-u.
-                val current = when (pkg) { in settings.blockedApps -> AppMode.BLOCKED; in settings.excludedApps -> AppMode.BYPASS; else -> AppMode.FILTERED }
-                val loosening = mode == AppMode.BYPASS || (current == AppMode.BLOCKED && mode != AppMode.BLOCKED)
-                if (loosening) gate.guard(apply) else apply()
-            },
-            onUnblockFor = { pkg, minutes -> if (minutes == 0) scope.launch { repo.unblockAppFor(pkg, 0) } else gate.guard { scope.launch { repo.unblockAppFor(pkg, minutes) } } },
-        ),
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun AdblockAppsContent(apps: List<AppEntry>?, settings: AdblockSettings, actions: AppsActions, onBack: () -> Unit) {
+fun AdblockAppsContent(apps: List<AppEntry>?, settings: AdblockSettings, actions: AppsActions, onBack: () -> Unit, embedded: Boolean = false, blockedToday: Map<String, Int> = emptyMap()) {
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(AppsFilter.ALL) }
     val s = io.github.jack4b.shield.ui.theme.ShieldTheme.status
     fun modeOf(pkg: String) = when (pkg) { in settings.blockedApps -> AppMode.BLOCKED; in settings.excludedApps -> AppMode.BYPASS; else -> AppMode.FILTERED }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Aplikacje") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
-            )
-        },
-    ) { padding ->
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
         LazyColumn(
             contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -155,16 +117,28 @@ fun AdblockAppsContent(apps: List<AppEntry>?, settings: AdblockSettings, actions
                     .filter { showSystem || !it.system || modeOf(it.packageName) != AppMode.FILTERED }
                     .filter { when (filter) { AppsFilter.ALL -> true; AppsFilter.BLOCKED -> modeOf(it.packageName) == AppMode.BLOCKED; AppsFilter.BYPASS -> modeOf(it.packageName) == AppMode.BYPASS } }
                     .filter { query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true) }
-                    .sortedWith(compareBy<AppEntry> { modeOf(it.packageName).ordinal * -1 }.thenBy { it.label.lowercase() })
+                    .sortedWith(
+                        compareBy<AppEntry> { modeOf(it.packageName).ordinal * -1 }
+                            .thenByDescending { blockedToday[it.packageName] ?: 0 }
+                            .thenBy { it.label.lowercase() },
+                    )
                 items(visible, key = { it.packageName }) { app ->
                     val mode = modeOf(app.packageName)
                     val until = settings.tempExcluded[app.packageName]?.takeIf { it > System.currentTimeMillis() }
                     GroupCard {
                         GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                            val open = actions.onOpenApp
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                                modifier = if (open != null) Modifier.fillMaxWidth().clickable(onClickLabel = "Szczegóły") { open(app.packageName) } else Modifier,
+                            ) {
                                 app.icon?.let { Image(it, null, Modifier.size(36.dp)) }
                                 androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                                     Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                                    blockedToday[app.packageName]?.takeIf { it > 0 }?.let { n ->
+                                        Text("Dziś zablokowano: $n", style = MaterialTheme.typography.labelMedium, color = s.danger.content)
+                                    }
                                     if (until != null) {
                                         Text(
                                             "Odblokowana do ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(until))}",
@@ -172,6 +146,7 @@ fun AdblockAppsContent(apps: List<AppEntry>?, settings: AdblockSettings, actions
                                         )
                                     }
                                 }
+                                if (open != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
                             }
                             androidx.compose.foundation.layout.FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -193,9 +168,21 @@ fun AdblockAppsContent(apps: List<AppEntry>?, settings: AdblockSettings, actions
             }
         }
     }
+    if (embedded) {
+        body(PaddingValues(0.dp))
+    } else {
+        Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Aplikacje") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+            )
+        },
+            ) { body(it) }
+    }
 }
 
-private fun loadApps(context: Context): List<AppEntry> {
+internal fun loadApps(context: Context): List<AppEntry> {
     val pm = context.packageManager
     val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         .map { it.activityInfo.packageName }.toSet()

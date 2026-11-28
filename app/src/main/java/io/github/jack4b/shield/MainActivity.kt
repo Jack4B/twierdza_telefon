@@ -19,7 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.ui.navigation.HistoryRoute
-import io.github.jack4b.shield.ui.navigation.AdblockLogRoute
+import io.github.jack4b.shield.ui.navigation.NetworkRoute
 import io.github.jack4b.shield.ui.navigation.AdblockRoute
 import io.github.jack4b.shield.ui.navigation.ScanRoute
 import io.github.jack4b.shield.ui.navigation.ServiceRoute
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = SettingsRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK, false) == true) pendingRoute = AdblockRoute
-        if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK_LOG, false) == true) pendingRoute = AdblockLogRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK_LOG, false) == true) pendingRoute = NetworkRoute(2)
     }
 
     /** Obecni użytkownicy (sprzed kreatora): mają już bazy albo zgody — nie pokazuj kreatora. */

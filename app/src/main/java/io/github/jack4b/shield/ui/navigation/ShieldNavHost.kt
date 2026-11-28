@@ -51,6 +51,7 @@ fun ShieldNavHost(
             null -> return@LaunchedEffect
             HistoryRoute -> navController.navigateToTopLevel(TopLevelDestination.HISTORY)
             SettingsRoute -> navController.navigateToTopLevel(TopLevelDestination.SETTINGS)
+            is NetworkRoute -> navController.navigateToTopLevel(TopLevelDestination.NETWORK, pendingRoute)
             else -> navController.navigate(pendingRoute) { launchSingleTop = true }
         }
         onPendingRouteHandled()
@@ -67,7 +68,7 @@ fun ShieldNavHost(
                             selected = selected,
                             onClick = { navController.navigateToTopLevel(top) },
                             icon = { Icon(if (selected) top.selectedIcon else top.icon, contentDescription = null) },
-                            label = { Text(top.label) },
+                            label = { NavLabel(top.label) },
                         )
                     }
                 }
@@ -97,7 +98,7 @@ fun ShieldNavHost(
                 HistoryScreen(
                     onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
                     onOpenPhoneBlock = { navController.navigate(ServiceRoute(ExternalService.PHONEBLOCK.id)) },
-                    onOpenAdblock = { navController.navigate(AdblockReportRoute) },
+                    onOpenAdblock = { navController.navigateToTopLevel(TopLevelDestination.NETWORK) },
                 )
             }
             composable<RulesRoute> { RulesScreen() }
@@ -125,18 +126,26 @@ fun ShieldNavHost(
             composable<AdblockRoute> {
                 io.github.jack4b.shield.feature.adblock.AdblockScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenApps = { navController.navigate(AdblockAppsRoute) },
-                    onOpenLog = { navController.navigate(AdblockLogRoute) },
-                    onOpenReport = { navController.navigate(AdblockReportRoute) },
+                    onOpenNetwork = { tab -> navController.navigateToTopLevel(TopLevelDestination.NETWORK, NetworkRoute(tab)) },
                     onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
                     onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
                 )
             }
-            composable<AdblockReportRoute> { io.github.jack4b.shield.feature.adblock.AdblockReportScreen(onBack = { navController.popBackStack() }) }
+            composable<NetworkRoute> { entry ->
+                io.github.jack4b.shield.feature.network.NetworkScreen(
+                    initialTab = entry.toRoute<NetworkRoute>().tab,
+                    onOpenBlocker = { navController.navigate(AdblockRoute) },
+                    onOpenApp = { navController.navigate(NetworkAppRoute(it)) },
+                )
+            }
+            composable<NetworkAppRoute> { entry ->
+                io.github.jack4b.shield.feature.network.NetworkAppScreen(
+                    packageName = entry.toRoute<NetworkAppRoute>().packageName,
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable<AdblockFamilyRoute> { io.github.jack4b.shield.feature.adblock.AdblockFamilyScreen(onBack = { navController.popBackStack() }) }
             composable<AdblockScheduleRoute> { io.github.jack4b.shield.feature.adblock.AdblockScheduleScreen(onBack = { navController.popBackStack() }) }
-            composable<AdblockLogRoute> { io.github.jack4b.shield.feature.adblock.AdblockLogScreen(onBack = { navController.popBackStack() }) }
-            composable<AdblockAppsRoute> { io.github.jack4b.shield.feature.adblock.AdblockAppsScreen(onBack = { navController.popBackStack() }) }
             composable<LinkShieldRoute> { LinkShieldScreen(onBack = { navController.popBackStack() }) }
             composable<QrRoute> {
                 io.github.jack4b.shield.feature.qr.QrScanScreen(
@@ -186,10 +195,11 @@ fun ShieldNavHost(
     }
 }
 
-private fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
-    navigate(destination.route) {
+private fun NavHostController.navigateToTopLevel(destination: TopLevelDestination, route: Any = destination.route) {
+    navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
-        restoreState = true
+        // Konkretna zakładka (np. Sieć → Dziennik z powiadomienia) — bez przywracania starego stanu.
+        restoreState = route == destination.route
     }
 }

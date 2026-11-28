@@ -19,47 +19,73 @@ object UrlOpener {
     var preferredBrowser: String? = null
 
     /**
-     * Otwiera URL w przeglądarce, z pominięciem samej Tarczy (żeby nie zrobić pętli,
-     * gdy Tarcza jest domyślną aplikacją dla linków).
+     * Aplikacja, w której link otworzy się bez pytania: przeglądarka z ustawień → prawdziwa domyślna
+     * (także aplikacja z weryfikowanym linkiem, np. Instagram) → jedyna aplikacja, która obsługuje ten adres.
+     * Null = trzeba zapytać (okno wyboru w Tarczy, [OpenWithDialog]).
      */
-    fun open(context: Context, url: String) {
-        val view = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+    fun directTarget(context: Context, url: String): String? {
+        val view = viewIntent(url)
         val resolved = context.packageManager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
         val defaultPackage = resolved?.packageName
         val isRealDefault = defaultPackage != null &&
             defaultPackage != context.packageName &&
             defaultPackage != "android" &&
-            !resolved.name.contains("Resolver", ignoreCase = true)
-        // Gdy Tarcza jest domyślną przeglądarką: wybrana przeglądarka, a jeśli jest tylko jedna inna — ta.
-        val target = preferredBrowser?.takeIf { BrowserList.isInstalled(context, it) }
+            !resolved.name.contains("Resolver", ignoreCase = true) &&
+            !resolved.name.contains("Chooser", ignoreCase = true)
+        return preferredBrowser?.takeIf { BrowserList.isInstalled(context, it) }
             ?: defaultPackage.takeIf { isRealDefault }
-            ?: BrowserList.browsers(context).singleOrNull()?.packageName
+            ?: candidates(context, url).singleOrNull()?.packageName
+    }
 
-        val intent = if (target != null) {
-            Intent(view).setPackage(target)
-        } else {
-            Intent.createChooser(view, "Otwórz w").putExtra(
-                Intent.EXTRA_EXCLUDE_COMPONENTS,
-                arrayOf(ComponentName(context, LinkInterceptActivity::class.java)),
-            )
-        }
+    /**
+     * Aplikacje do wyboru: najpierw te, które obsługują właśnie ten adres (np. Instagram, YouTube),
+     * potem przeglądarki. Bez Tarczy. Tarcza ma QUERY_ALL_PACKAGES, więc widzi wszystkie.
+     */
+    fun candidates(context: Context, url: String): List<BrowserApp> {
+        val pm = context.packageManager
+        val browsers = BrowserList.browsers(context)
+        val browserPkgs = browsers.map { it.packageName }.toSet()
+        @Suppress("DEPRECATION")
+        val handlers = runCatching { pm.queryIntentActivities(viewIntent(url), PackageManager.MATCH_ALL) }.getOrDefault(emptyList())
+            .map { it.activityInfo }
+            .filter { it.packageName != context.packageName && it.packageName != "android" && it.packageName !in browserPkgs }
+            .distinctBy { it.packageName }
+            .map { BrowserApp(it.packageName, it.loadLabel(pm).toString(), runCatching { it.loadIcon(pm) }.getOrNull(), isApp = true) }
+        return handlers + browsers
+    }
+
+    /** Otwiera link we wskazanej aplikacji (jawnie — nigdy nie wraca do Tarczy). */
+    fun launch(context: Context, url: String, packageName: String): Boolean {
+        val intent = viewIntent(url).setPackage(packageName)
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
+        return try {
             context.startActivity(intent)
+            true
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, "Brak aplikacji do otwarcia linku", Toast.LENGTH_SHORT).show()
+            false
+        } catch (_: SecurityException) {
+            false
         }
     }
 
-    /** Zawsze pokazuje wybór aplikacji (bez Tarczy) — np. otwarcie w innej przeglądarce. */
-    fun openWith(context: Context, url: String) {
-        val view = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
-        val chooser = Intent.createChooser(view, "Otwórz w").putExtra(
-            Intent.EXTRA_EXCLUDE_COMPONENTS,
-            arrayOf(ComponentName(context, LinkInterceptActivity::class.java)),
-        )
-        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(chooser) }
+    /**
+     * Otwiera bez pytania, jeśli wiadomo gdzie ([directTarget]); inaczej pierwsza przeglądarka.
+     * Na ekranach z oknem wyboru używaj [rememberUrlOpener] — zapyta użytkownika.
+     * Systemowego okna wyboru nie używamy: na części telefonów (ColorOS/Realme) z wykluczeniem Tarczy było puste.
+     */
+    fun open(context: Context, url: String) {
+        val target = directTarget(context, url) ?: candidates(context, url).firstOrNull()?.packageName
+        if (target == null || !launch(context, url, target)) noApp(context, url)
+    }
+
+    internal fun noApp(context: Context, url: String) {
+        copy(context, url)
+        Toast.makeText(context, "Nie znaleziono przeglądarki — link skopiowany", Toast.LENGTH_LONG).show()
+    }
+
+    internal fun viewIntent(url: String): Intent {
+        val fixed = if (url.contains("://") || url.startsWith("mailto:") || url.startsWith("tel:")) url else "https://$url"
+        return Intent(Intent.ACTION_VIEW, fixed.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
     }
 
     fun share(context: Context, url: String) {

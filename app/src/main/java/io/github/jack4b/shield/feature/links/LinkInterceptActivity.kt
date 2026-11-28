@@ -63,23 +63,17 @@ class LinkInterceptActivity : ComponentActivity() {
 
             // Tryb "jak URLCheck": kliknięty link oceniony offline jako bezpieczny otwiera się od razu.
             val fromClick = intent?.action == Intent.ACTION_VIEW
+            val (opener, openerDialog) = rememberUrlOpener(onOpened = { finish() })
             LaunchedEffect(state.reports, settings.autoOpenSafeLinks) {
                 val only = state.reports?.singleOrNull() ?: return@LaunchedEffect
                 if (fromClick && settings.autoOpenSafeLinks && only.verdict == Verdict.SAFE) {
-                    UrlOpener.open(this@LinkInterceptActivity, only.cleanedUrl)
-                    finish()
+                    opener.open(only.cleanedUrl)
                 }
             }
 
             val actions = LinkActions(
-                onOpen = { url ->
-                    UrlOpener.open(this, url)
-                    finish()
-                },
-                onOpenWith = { url ->
-                    UrlOpener.openWith(this, url)
-                    finish()
-                },
+                onOpen = { url -> opener.open(url) },
+                onOpenWith = { url -> opener.openWith(url) },
                 onShare = { UrlOpener.share(this, it) },
                 onCopy = { UrlOpener.copy(this, it) },
                 onCheckOnline = viewModel::checkOnline,
@@ -95,6 +89,7 @@ class LinkInterceptActivity : ComponentActivity() {
             )
 
             ShieldTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
+                openerDialog()
                 ModalBottomSheet(
                     onDismissRequest = { finish() },
                     sheetState = sheetState,

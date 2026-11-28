@@ -3,10 +3,12 @@ package io.github.jack4b.shield.ui.navigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,17 +40,16 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AdblockRoute
 
-@Serializable data object AdblockAppsRoute
+/** Sekcja Sieć (dolny pasek): 0 = Przegląd, 1 = Aplikacje, 2 = Dziennik. */
+@Serializable data class NetworkRoute(val tab: Int = 0)
 
-@Serializable data object AdblockLogRoute
+@Serializable data class NetworkAppRoute(val packageName: String)
 
 @Serializable data object PermissionAuditRoute
 
 @Serializable data object NotificationsRoute
 
 @Serializable data object QrRoute
-
-@Serializable data object AdblockReportRoute
 
 @Serializable data object AdblockFamilyRoute
 
@@ -63,6 +64,7 @@ enum class TopLevelDestination(
 ) {
     HOME(HomeRoute, "Pulpit", Icons.Outlined.Shield, Icons.Rounded.Shield),
     HISTORY(HistoryRoute, "Historia", Icons.Outlined.History, Icons.Rounded.History),
+    NETWORK(NetworkRoute(), "Sieć", Icons.Outlined.Insights, Icons.Rounded.Insights),
     RULES(RulesRoute, "Reguły", Icons.Outlined.FilterAlt, Icons.Rounded.FilterAlt),
     SETTINGS(SettingsRoute, "Ustawienia", Icons.Outlined.Settings, Icons.Rounded.Settings),
 }

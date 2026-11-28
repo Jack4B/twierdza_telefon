@@ -82,29 +82,9 @@ data class LogActions(
     val onBlockApp: (String) -> Unit = {},
 )
 
-@Composable
-fun AdblockLogScreen(onBack: () -> Unit) {
-    val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
-    val state by vm.uiState.collectAsStateWithLifecycle()
-    val (gate, pinDialog) = rememberPinGate(state.settings.family)
-    pinDialog()
-    AdblockLogContent(
-        state = state,
-        onBack = onBack,
-        actions = LogActions(
-            onEnableLog = { vm.setLog(true) },
-            onClear = vm::clearLog,
-            onAllow = { d -> gate.guard { vm.addDomain(d, false) } },
-            onBlock = { vm.addDomain(it, true) },
-            onUnblockApp = { pkg, m -> gate.guard { vm.unblockApp(pkg, m) } },
-            onBlockApp = vm::blockApp,
-        ),
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> Unit) {
+fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> Unit, embedded: Boolean = false) {
     var filter by rememberSaveable { mutableStateOf(LogFilter.ALL) }
     var byApp by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -112,22 +92,14 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
         .filter { when (filter) { LogFilter.ALL -> true; LogFilter.BLOCKED -> it.blocked; LogFilter.ALLOWED -> !it.blocked } }
         .filter { query.isBlank() || it.name.contains(query, true) || it.app?.contains(query, true) == true }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Dziennik blokera") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
-                actions = { if (state.log.isNotEmpty()) IconButton(onClick = actions.onClear) { Icon(Icons.Rounded.DeleteSweep, "Wyczyść dziennik") } },
-            )
-        },
-    ) { padding ->
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
         LazyColumn(
             contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            item { TodayCard(state.today) }
-            if (state.appsToday.isNotEmpty()) {
+            if (!embedded) item { TodayCard(state.today) }
+            if (!embedded && state.appsToday.isNotEmpty()) {
                 item { SectionHeader("Najczęściej blokowane dziś") }
                 item { TopDomainsCard(state.appsToday, limit = 5) }
             }
@@ -145,7 +117,7 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
                     }
                 }
             } else {
-                if (state.log.isNotEmpty() && state.appsToday.isEmpty()) item { TopLists(state.log) }
+                if (!embedded && state.log.isNotEmpty() && state.appsToday.isEmpty()) item { TopLists(state.log) }
                 item {
                     OutlinedTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
@@ -183,11 +155,24 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
             }
         }
     }
+    if (embedded) {
+        body(PaddingValues(0.dp))
+    } else {
+        Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Dziennik blokera") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+                actions = { if (state.log.isNotEmpty()) IconButton(onClick = actions.onClear) { Icon(Icons.Rounded.DeleteSweep, "Wyczyść dziennik") } },
+            )
+        },
+            ) { body(it) }
+    }
 }
 
 /** Liczby dnia + wykres godzinowy (zapytania i blokady). */
 @Composable
-private fun TodayCard(today: DayStats) {
+internal fun TodayCard(today: DayStats) {
     val s = ShieldTheme.status
     val total = today.totalSum
     val blocked = today.blockedSum
@@ -226,7 +211,7 @@ private fun BigNumber(value: String, label: String, color: androidx.compose.ui.g
 }
 
 @Composable
-private fun Legend(color: androidx.compose.ui.graphics.Color, label: String) {
+internal fun Legend(color: androidx.compose.ui.graphics.Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -295,7 +280,7 @@ private fun TopRow(label: String, count: Int, max: Int) {
 }
 
 @Composable
-private fun LogEntryRow(e: QueryLogEntry, state: AdblockUiState, actions: LogActions) {
+internal fun LogEntryRow(e: QueryLogEntry, state: AdblockUiState, actions: LogActions) {
     val s = ShieldTheme.status
     val time = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
     var menu by remember { mutableStateOf(false) }

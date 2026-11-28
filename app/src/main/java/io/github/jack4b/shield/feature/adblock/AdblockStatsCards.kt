@@ -70,102 +70,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-@Composable
-fun AdblockReportScreen(onBack: () -> Unit) {
-    val c = LocalContext.current.appContainer
-    val settings by c.adblockRepository.settings.collectAsStateWithLifecycle(initialValue = AdblockSettings())
-    val today by c.adblockRuntime.today.collectAsStateWithLifecycle()
-    val appsToday by c.adblockRuntime.appToday.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var reload by remember { mutableStateOf(0) }
-    val stored by produceState(emptyList<DayReport>(), reload) { value = withContext(Dispatchers.IO) { c.adblockStats.week() } }
-    // Dziś: dane na żywo z usługi (pliki zapisują się co minutę).
-    val week = stored.map { d ->
-        if (d.date == LocalDate.now() && (today.totalSum > 0 || appsToday.isNotEmpty())) {
-            DayReport(d.date, today.totalSum, today.blockedSum, appsToday, c.adblockRuntime.domainsToday.value)
-        } else {
-            d
-        }
-    }
-    AdblockReportContent(
-        week = week,
-        statsEnabled = settings.statsEnabled,
-        onBack = onBack,
-        onStats = { v -> scope.launch { c.adblockRepository.setStatsEnabled(v) } },
-        onClear = {
-            scope.launch {
-                withContext(Dispatchers.IO) { c.adblockStats.clear() }
-                c.adblockRuntime.appStats.clear()
-                c.adblockRuntime.domainCounter.clear()
-                c.adblockRuntime.publishApps()
-                reload++
-            }
-        },
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AdblockReportContent(week: List<DayReport>, statsEnabled: Boolean, onBack: () -> Unit, onStats: (Boolean) -> Unit, onClear: () -> Unit) {
-    var weekMode by rememberSaveable { mutableStateOf(false) }
-    val todayReport = week.lastOrNull()
-    val apps: Map<String, AppStat> = if (weekMode) mergeApps(week) else todayReport?.apps.orEmpty()
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Raport") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
-                actions = { IconButton(onClick = onClear) { Icon(Icons.Rounded.DeleteSweep, "Wyczyść statystyki") } },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            item { WeekCard(week) }
-            item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(false to "Dziś", true to "7 dni").forEachIndexed { i, (w, label) ->
-                        SegmentedButton(selected = weekMode == w, onClick = { weekMode = w }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
-                    }
-                }
-            }
-            if (statsEnabled && apps.isNotEmpty()) {
-                item { SectionHeader("Najczęściej blokowane domeny") }
-                item { TopDomainsCard(apps) }
-            }
-            item { SectionHeader("Aplikacje i trackery") }
-            if (!statsEnabled) {
-                item { Text("Raport aplikacji jest wyłączony.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } else if (apps.isEmpty()) {
-                item {
-                    Text(
-                        "Brak danych — raport zbiera się, gdy bloker działa.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Spacing.xs),
-                    )
-                }
-            } else {
-                val sorted = apps.entries.sortedByDescending { it.value.blocked }
-                val max = sorted.first().value.blocked.coerceAtLeast(1)
-                items(sorted.take(40), key = { it.key }) { (pkg, st) -> AppReportRow(pkg, st, max, weekMode) }
-            }
-            item {
-                GroupCard {
-                    SwitchRow(
-                        title = "Zbieraj raport aplikacji",
-                        subtitle = "Które aplikacje łączą się z reklamami i trackerami. Tylko na telefonie, 7 dni, zapisywane są wyłącznie zablokowane domeny.",
-                        checked = statsEnabled,
-                        onCheckedChange = onStats,
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** Top 10 zablokowanych domen ze wszystkich aplikacji (z paskami proporcji i aplikacjami, które ich używały). */
 @Composable
 fun TopDomainsCard(apps: Map<String, AppStat>, limit: Int = 10) {
@@ -204,7 +108,7 @@ fun TopDomainsCard(apps: Map<String, AppStat>, limit: Int = 10) {
     }
 }
 
-private fun mergeApps(week: List<DayReport>): Map<String, AppStat> {
+internal fun mergeApps(week: List<DayReport>): Map<String, AppStat> {
     val out = HashMap<String, AppStat>()
     week.forEach { day ->
         day.apps.forEach { (pkg, st) ->
@@ -216,7 +120,7 @@ private fun mergeApps(week: List<DayReport>): Map<String, AppStat> {
 }
 
 @Composable
-private fun WeekCard(week: List<DayReport>) {
+internal fun WeekCard(week: List<DayReport>) {
     val s = ShieldTheme.status
     val blocked = week.sumOf { it.blocked }
     val total = week.sumOf { it.total }
@@ -269,40 +173,5 @@ private fun Num(value: String, label: String, color: androidx.compose.ui.graphic
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AppReportRow(pkg: String, st: AppStat, max: Int, week: Boolean) {
-    var expanded by rememberSaveable(pkg) { mutableStateOf(false) }
-    val s = ShieldTheme.status
-    val servers = st.domains.keys.count { it != AppStatsCollector.OTHER }
-    GroupCard {
-        GroupItem(Modifier.clickable { expanded = !expanded }.padding(Spacing.l)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Text(st.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(fmt(st.blocked), style = MaterialTheme.typography.titleMedium, color = s.danger.content)
-            }
-            Text(
-                "${if (week) "W tym tygodniu" else "Dziś"} łączyła się z ${plural(servers)}",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                Box(Modifier.fillMaxWidth(st.blocked / max.toFloat()).height(6.dp).clip(CircleShape).background(s.danger.content))
-            }
-            if (expanded) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    st.domains.entries.sortedByDescending { it.value }.take(12).forEach { (d, n) ->
-                        Surface(shape = CircleShape, color = s.danger.container, contentColor = s.danger.onContainer) {
-                            Text("${breakableHost(d)} · $n", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun plural(n: Int): String =
-    if (n == 1) "1 serwerem reklamowym lub śledzącym" else "${fmt(n)} serwerami reklamowymi i śledzącymi"
 
 private fun fmt(n: Int) = "%,d".format(n).replace(',', ' ')

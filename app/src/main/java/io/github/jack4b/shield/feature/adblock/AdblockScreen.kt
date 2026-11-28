@@ -104,9 +104,8 @@ data class AdblockActions(
     val onRemoveCustom: (FilterList) -> Unit = {},
     val onRefreshLists: () -> Unit = {},
     val onSecurity: (Boolean) -> Unit = {},
-    val onOpenApps: () -> Unit = {},
-    val onOpenLog: () -> Unit = {},
-    val onOpenReport: () -> Unit = {},
+    /** Sekcja Sieć: aplikacje (zapora), dziennik i statystyki. */
+    val onOpenNetwork: (Int) -> Unit = {},
     val onOpenFamily: () -> Unit = {},
     val onOpenSchedule: () -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
@@ -130,9 +129,7 @@ data class AdblockActions(
 @Composable
 fun AdblockScreen(
     onBack: () -> Unit,
-    onOpenApps: () -> Unit,
-    onOpenLog: () -> Unit = {},
-    onOpenReport: () -> Unit = {},
+    onOpenNetwork: (Int) -> Unit = {},
     onOpenFamily: () -> Unit = {},
     onOpenSchedule: () -> Unit = {},
 ) {
@@ -155,7 +152,6 @@ fun AdblockScreen(
         snackbar = snackbar,
         onBack = onBack,
         actions = AdblockActions(
-            onOpenReport = onOpenReport,
             onOpenFamily = onOpenFamily,
             onOpenSchedule = onOpenSchedule,
             onOpenUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
@@ -177,8 +173,7 @@ fun AdblockScreen(
             onRemoveCustom = vm::removeCustomList,
             onRefreshLists = vm::refreshLists,
             onSecurity = vm::setSecurity,
-            onOpenApps = { gate.guard(onOpenApps) },
-            onOpenLog = onOpenLog,
+            onOpenNetwork = onOpenNetwork,
             onAddDomain = { d, block -> if (block) vm.addDomain(d, true) else gate.guard { vm.addDomain(d, false) } },
             onRemoveDomain = { d -> gate.guard { vm.removeDomain(d) } },
             onLog = vm::setLog,
@@ -287,18 +282,34 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                 }
             }
 
-            item { SectionHeader("Aplikacje") }
+            item { SectionHeader("Sieć") }
             item {
                 GroupCard {
                     ListRow(
-                        title = "Aplikacje",
+                        title = "Statystyki i wnioski",
+                        subtitle = state.appsToday.values.flatMap { it.domains.entries }.groupBy({ it.key }, { it.value })
+                            .mapValues { it.value.sum() }.entries.filter { it.key != io.github.jack4b.shield.data.adblock.AppStatsCollector.OTHER }
+                            .sortedByDescending { it.value }.take(3).map { it.key }
+                            .takeIf { it.isNotEmpty() }?.let { "Dziś najczęściej: " + it.joinToString() }
+                            ?: "Wykres dnia i tygodnia, najczęściej blokowane domeny, aplikacje z trackerami",
+                        leading = { IconBubble(Icons.Rounded.Insights, size = 40) },
+                        modifier = Modifier.clickable { actions.onOpenNetwork(0) },
+                    )
+                    ListRow(
+                        title = "Aplikacje i zapora",
                         subtitle = if (settings.excludedApps.isEmpty() && settings.blockedApps.isEmpty()) {
                             "Wyłącz filtr dla banku albo odetnij wybranej aplikacji internet"
                         } else {
                             "Bez filtra: ${settings.excludedApps.size} · bez internetu: ${settings.blockedApps.size}"
                         },
                         leading = { IconBubble(Icons.Rounded.Apps, size = 40) },
-                        modifier = Modifier.clickable(onClick = actions.onOpenApps),
+                        modifier = Modifier.clickable { actions.onOpenNetwork(1) },
+                    )
+                    ListRow(
+                        title = "Dziennik",
+                        subtitle = if (settings.logEnabled) "Każde zapytanie na żywo — zezwól lub zablokuj jednym tapnięciem" else "Wyłączony — włączysz go w zakładce Dziennik",
+                        leading = { IconBubble(Icons.Rounded.History, size = 40) },
+                        modifier = Modifier.clickable { actions.onOpenNetwork(2) },
                     )
                 }
             }
@@ -306,15 +317,9 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             item { SectionHeader("Własne domeny") }
             item { DomainEditor(settings.userBlocked, settings.userAllowed, actions) }
 
-            item { SectionHeader("Kontrola i raporty") }
+            item { SectionHeader("Tryb rodzinny i harmonogram") }
             item {
                 GroupCard {
-                    ListRow(
-                        title = "Raport aplikacji",
-                        subtitle = "Które aplikacje łączą się z reklamami i trackerami — dziś i przez 7 dni",
-                        leading = { IconBubble(Icons.Rounded.Insights, size = 40) },
-                        modifier = Modifier.clickable(onClick = actions.onOpenReport),
-                    )
                     ListRow(
                         title = "Tryb rodzinny",
                         subtitle = if (settings.family.enabled) {
@@ -333,28 +338,6 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         },
                         leading = { IconBubble(Icons.Rounded.Schedule, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenSchedule),
-                    )
-                }
-            }
-
-            item { SectionHeader("Dziennik") }
-            item {
-                GroupCard {
-                    ListRow(
-                        title = "Dziennik i statystyki",
-                        subtitle = state.appsToday.values.flatMap { it.domains.entries }.groupBy({ it.key }, { it.value })
-                            .mapValues { it.value.sum() }.entries.filter { it.key != io.github.jack4b.shield.data.adblock.AppStatsCollector.OTHER }
-                            .sortedByDescending { it.value }.take(3).map { it.key }
-                            .takeIf { it.isNotEmpty() }?.let { "Dziś najczęściej: " + it.joinToString() }
-                            ?: "Wykres dnia, najczęściej blokowane domeny i aplikacje, szybkie odblokowanie",
-                        leading = { IconBubble(Icons.Rounded.History, size = 40) },
-                        modifier = Modifier.clickable(onClick = actions.onOpenLog),
-                    )
-                    SwitchRow(
-                        title = "Zapisuj zapytania",
-                        subtitle = "Ostatnie 300, tylko w pamięci telefonu. Przydatne, gdy coś nie działa — od razu zezwolisz domenie.",
-                        checked = settings.logEnabled,
-                        onCheckedChange = actions.onLog,
                     )
                 }
             }

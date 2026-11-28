@@ -84,6 +84,7 @@ import io.github.jack4b.shield.feature.settings.ServiceDetailUiState
 import io.github.jack4b.shield.feature.settings.SettingsContent
 import io.github.jack4b.shield.feature.settings.SettingsUiState
 import io.github.jack4b.shield.ui.navigation.TopLevelDestination
+import io.github.jack4b.shield.ui.navigation.NavLabel
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 import org.junit.Rule
@@ -661,7 +662,7 @@ open class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "+h2000dp")
-    fun adblock_log() = capture("35_adblock_log") {
+    fun adblock_log() = capture("35_network_log") {
         val now = System.currentTimeMillis()
         val apps = listOf("Onet" to "pl.onet", "Chrome" to "com.android.chrome", "Gra Puzzle" to "com.puzzle", "Allegro" to "pl.allegro")
         val dup = io.github.jack4b.shield.data.adblock.QueryLogEntry(now, "gemius.pl", true, "", "Onet", "pl.onet")
@@ -673,38 +674,108 @@ open class ScreenshotTest {
             )
         }
         ShieldTheme(ThemeMode.DARK) {
-            io.github.jack4b.shield.feature.adblock.AdblockLogContent(
-                state = io.github.jack4b.shield.feature.adblock.AdblockUiState(
-                    settings = io.github.jack4b.shield.data.adblock.AdblockSettings(enabled = true, logEnabled = true),
-                    log = log,
-                    today = io.github.jack4b.shield.data.adblock.DayStats(
-                        1, IntArray(24) { h -> if (h in 7..22) 200 + (h * 37 % 180) else 20 }, IntArray(24) { h -> if (h in 7..22) 40 + (h * 23 % 70) else 3 },
+            WithBottomBar(TopLevelDestination.NETWORK) {
+                io.github.jack4b.shield.feature.network.NetworkContent(
+                    data = io.github.jack4b.shield.feature.network.NetworkData(
+                        state = io.github.jack4b.shield.feature.adblock.AdblockUiState(
+                            settings = io.github.jack4b.shield.data.adblock.AdblockSettings(enabled = true, logEnabled = true),
+                            log = log,
+                        ),
                     ),
+                    tab = io.github.jack4b.shield.feature.network.NetworkTab.LOG,
+                    onTab = {},
+                    actions = io.github.jack4b.shield.feature.network.NetworkActions(),
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h3000dp")
+    fun network_overview() = capture("36_network_overview") {
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.NETWORK) {
+                io.github.jack4b.shield.feature.network.NetworkContent(
+                    data = sampleNetwork(),
+                    tab = io.github.jack4b.shield.feature.network.NetworkTab.OVERVIEW,
+                    onTab = {},
+                    actions = io.github.jack4b.shield.feature.network.NetworkActions(),
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1900dp")
+    fun network_app() = capture("48_network_app") {
+        val data = sampleNetwork()
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.network.NetworkAppContent(
+                packageName = "com.puzzle",
+                app = null,
+                appWeek = io.github.jack4b.shield.data.adblock.NetworkInsights.appWeek(data.week, "com.puzzle"),
+                state = data.state.copy(
+                    settings = data.state.settings.copy(tempExcluded = mapOf("com.puzzle" to System.currentTimeMillis() + 10 * 60_000)),
                 ),
-                actions = io.github.jack4b.shield.feature.adblock.LogActions(),
+                appActions = io.github.jack4b.shield.feature.adblock.AppsActions(),
+                logActions = io.github.jack4b.shield.feature.adblock.LogActions(),
                 onBack = {},
             )
         }
     }
 
     @Test
-    @Config(qualifiers = "+h2400dp")
-    fun adblock_report() = capture("36_adblock_report") {
-        val today = java.time.LocalDate.now()
-        val week = (6 downTo 0).map { back ->
-            val d = today.minusDays(back.toLong())
-            io.github.jack4b.shield.data.adblock.DayReport(
-                d, 4_000 + back * 310, 900 + back * 70,
-                if (back == 0) mapOf(
-                    "pl.onet" to io.github.jack4b.shield.data.adblock.AppStat("Onet", 412, mapOf("gemius.pl" to 120, "doubleclick.net" to 90, "adocean.pl" to 60, "googlesyndication.com" to 40)),
-                    "com.puzzle" to io.github.jack4b.shield.data.adblock.AppStat("Gra Puzzle", 288, mapOf("ads.mopub.com" to 150, "applovin.com" to 100, "unityads.unity3d.com" to 38)),
-                    "pl.allegro" to io.github.jack4b.shield.data.adblock.AppStat("Allegro", 54, mapOf("app-measurement.com" to 54)),
-                ) else emptyMap(),
+    fun open_with() = capture("49_open_with") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.links.OpenWithDialog(
+                url = "https://www.instagram.com/karwat_fit_and_go_brodnica/",
+                choices = listOf(
+                    io.github.jack4b.shield.feature.links.OpenChoice("Instagram", "com.instagram.android", null, isApp = true),
+                    io.github.jack4b.shield.feature.links.OpenChoice("Chrome", "com.android.chrome", null, isApp = false),
+                    io.github.jack4b.shield.feature.links.OpenChoice("Firefox", "org.mozilla.firefox", null, isApp = false),
+                ),
+                offerRemember = true,
+                onPick = { _, _ -> },
+                onDismiss = {},
             )
         }
-        ShieldTheme(ThemeMode.DARK) {
-            io.github.jack4b.shield.feature.adblock.AdblockReportContent(week, statsEnabled = true, onBack = {}, onStats = {}, onClear = {})
+    }
+
+    private fun sampleNetwork(): io.github.jack4b.shield.feature.network.NetworkData {
+        val today = java.time.LocalDate.now()
+        val now = System.currentTimeMillis()
+        fun apps(k: Int) = mapOf(
+            "pl.onet" to io.github.jack4b.shield.data.adblock.AppStat("Onet", 412 - k * 20, mapOf("gemius.pl" to 120, "doubleclick.net" to 90, "adocean.pl" to 60, "googlesyndication.com" to 40)),
+            "com.puzzle" to io.github.jack4b.shield.data.adblock.AppStat("Gra Puzzle", 288 - k * 30, mapOf("ads.mopub.com" to 150, "applovin.com" to 100, "unityads.unity3d.com" to 38)),
+            "pl.allegro" to io.github.jack4b.shield.data.adblock.AppStat("Allegro", 54 + k, mapOf("app-measurement.com" to 54)),
+        )
+        val week = (6 downTo 0).map { back ->
+            io.github.jack4b.shield.data.adblock.DayReport(
+                today.minusDays(back.toLong()), 4_000 + back * 310, 900 + back * 70, apps(back),
+                if (back == 0) mapOf("gemius.pl" to 412, "doubleclick.net" to 288, "app-measurement.com" to 154, "adocean.pl" to 97, "nowy-tracker-reklam.com" to 61, "ads.mopub.com" to 40, "applovin.com" to 33, "googlesyndication.com" to 21)
+                else mapOf("gemius.pl" to 380, "doubleclick.net" to 250, "app-measurement.com" to 140, "adocean.pl" to 90),
+            )
         }
+        return io.github.jack4b.shield.feature.network.NetworkData(
+            state = io.github.jack4b.shield.feature.adblock.AdblockUiState(
+                settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                    enabled = true, logEnabled = true, userAllowed = setOf("app-measurement.com"),
+                    blockedApps = setOf("com.puzzle"),
+                ),
+                vpn = io.github.jack4b.shield.data.adblock.VpnState(
+                    status = io.github.jack4b.shield.data.adblock.VpnStatus.ON, blocked = 1_284, total = 9_731, blockedDomains = 412_380,
+                ),
+                today = io.github.jack4b.shield.data.adblock.DayStats(
+                    1, IntArray(24) { h -> if (h in 7..22) 200 + (h * 37 % 180) else 20 }, IntArray(24) { h -> if (h in 7..22) 40 + (h * 23 % 70) else 3 },
+                ),
+                appsToday = apps(0),
+                log = listOf(
+                    io.github.jack4b.shield.data.adblock.QueryLogEntry(now, "ads.mopub.com", true, "", "Gra Puzzle", "com.puzzle"),
+                    io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 3_000, "api.puzzle-games.com", true, "", "Gra Puzzle", "com.puzzle"),
+                ),
+            ),
+            week = week,
+        )
     }
 
     @Test
@@ -746,7 +817,7 @@ open class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "+h1400dp")
-    fun adblock_apps() = capture("39_adblock_apps") {
+    fun adblock_apps() = capture("39_network_apps") {
         val apps = listOf(
             io.github.jack4b.shield.feature.adblock.AppEntry("com.tiktok", "TikTok", false, null),
             io.github.jack4b.shield.feature.adblock.AppEntry("pl.mbank", "mBank", false, null),
@@ -754,15 +825,25 @@ open class ScreenshotTest {
             io.github.jack4b.shield.feature.adblock.AppEntry("pl.onet", "Onet", false, null),
         )
         ShieldTheme(ThemeMode.DARK) {
-            io.github.jack4b.shield.feature.adblock.AdblockAppsContent(
-                apps = apps,
-                settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
-                    blockedApps = setOf("com.tiktok", "com.puzzle"), excludedApps = setOf("pl.mbank"),
-                    tempExcluded = mapOf("com.puzzle" to System.currentTimeMillis() + 10 * 60_000),
-                ),
-                actions = io.github.jack4b.shield.feature.adblock.AppsActions(),
-                onBack = {},
-            )
+            WithBottomBar(TopLevelDestination.NETWORK) {
+                io.github.jack4b.shield.feature.network.NetworkContent(
+                    data = io.github.jack4b.shield.feature.network.NetworkData(
+                        state = io.github.jack4b.shield.feature.adblock.AdblockUiState(
+                            settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                                blockedApps = setOf("com.tiktok", "com.puzzle"), excludedApps = setOf("pl.mbank"),
+                                tempExcluded = mapOf("com.puzzle" to System.currentTimeMillis() + 10 * 60_000),
+                            ),
+                            appsToday = mapOf("pl.onet" to io.github.jack4b.shield.data.adblock.AppStat("Onet", 412, emptyMap())),
+                        ),
+                        apps = apps,
+                    ),
+                    tab = io.github.jack4b.shield.feature.network.NetworkTab.APPS,
+                    onTab = {},
+                    actions = io.github.jack4b.shield.feature.network.NetworkActions(
+                        apps = io.github.jack4b.shield.feature.adblock.AppsActions(onOpenApp = {}),
+                    ),
+                )
+            }
         }
     }
 
@@ -918,7 +999,7 @@ open class ScreenshotTest {
                             selected = top == selected,
                             onClick = {},
                             icon = { Icon(if (top == selected) top.selectedIcon else top.icon, null) },
-                            label = { Text(top.label) },
+                            label = { NavLabel(top.label) },
                         )
                     }
                 }
