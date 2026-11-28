@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,6 +71,7 @@ import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.StatusBadge
 import io.github.jack4b.shield.ui.components.rememberClipboard
 import io.github.jack4b.shield.ui.theme.MonoStyle
+import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
 /** Akcje ekranu serwisu — oddzielone od ViewModelu, by treść była bezstanowa (podgląd, testy). */
@@ -79,6 +83,8 @@ data class ServiceDetailActions(
     val onRemove: () -> Unit = {},
     val onConsent: (Boolean) -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
+    val onUpdateFeed: () -> Unit = {},
+    val onClearFeed: () -> Unit = {},
 )
 
 @Composable
@@ -96,6 +102,9 @@ fun ServiceDetailScreen(service: ExternalService, onBack: () -> Unit) {
                     val result = snackbar.showSnackbar("Klucz usunięty", actionLabel = "Cofnij", duration = SnackbarDuration.Long)
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove()
                 }
+                is ServiceEvent.FeedUpdated -> snackbar.showSnackbar("Pobrano ${event.entryCount} adresów — sprawdzanie działa offline")
+                is ServiceEvent.FeedFailed -> snackbar.showSnackbar("Nie udało się pobrać: ${event.message}", duration = SnackbarDuration.Long)
+                ServiceEvent.FeedCleared -> snackbar.showSnackbar("Usunięto lokalną bazę")
             }
         }
     }
@@ -112,6 +121,8 @@ fun ServiceDetailScreen(service: ExternalService, onBack: () -> Unit) {
             onRemove = viewModel::removeKey,
             onConsent = viewModel::setConsent,
             onOpenUrl = { UrlOpener.open(context, it) },
+            onUpdateFeed = viewModel::updateFeed,
+            onClearFeed = viewModel::clearFeed,
         ),
     )
 }
@@ -148,7 +159,7 @@ fun ServiceDetailContent(
                 IconBubble(service.icon(), size = 56)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(service.description, style = MaterialTheme.typography.bodyLarge)
-                    StatusBadge(serviceStatus(service, state.hasKey, state.consent))
+                    StatusBadge(serviceStatus(service, state.hasKey, state.consent, state.feedStatus?.entryCount))
                 }
             }
 
@@ -168,17 +179,26 @@ fun ServiceDetailContent(
                 }
             }
 
+            if (service.feed) {
+                SectionCard("Baza lokalna") { FeedSection(state, actions) }
+            }
+
             SectionCard("Zgoda") {
                 val needsKey = service.keyRequirement == KeyRequirement.REQUIRED && !state.hasKey
-                val enabled = service.implemented && !needsKey
+                val enabled = service.implemented && !needsKey && (!service.feed || state.feedStatus != null)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                     Column(Modifier.weight(1f)) {
-                        Text("Zezwól na zapytania", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (service.feed) "Używaj tej bazy" else "Zezwól na zapytania",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                         Text(
                             when {
                                 !service.implemented ->
                                     "Integracja w przygotowaniu." + if (service.acceptsKey) " Klucz możesz zapisać już teraz." else ""
                                 needsKey -> "Najpierw dodaj klucz API."
+                                service.feed && state.feedStatus == null -> "Najpierw pobierz bazę."
+                                service.feed -> "Linki są porównywane z pobraną listą na telefonie — bez wysyłania czegokolwiek."
                                 else -> "Nawet z włączoną zgodą zapytanie wysyłasz sam, przyciskiem przy linku."
                             },
                             style = MaterialTheme.typography.bodyMedium,
@@ -192,13 +212,81 @@ fun ServiceDetailContent(
             SectionCard("Co opuszcza telefon") {
                 PrivacyRow(Icons.Rounded.Upload, "Wysyłane dane", service.dataSent)
                 PrivacyRow(Icons.Rounded.Public, "Dokąd", service.host)
-                PrivacyRow(Icons.Rounded.TouchApp, "Kiedy", "Tylko po Twojej akcji. Nigdy w tle.")
+                PrivacyRow(
+                    Icons.Rounded.TouchApp,
+                    "Kiedy",
+                    if (service.feed) "Tylko gdy dotkniesz „Pobierz teraz”. Nigdy w tle." else "Tylko po Twojej akcji. Nigdy w tle.",
+                )
                 if (service.acceptsKey) {
                     PrivacyRow(Icons.Rounded.Lock, "Klucz", "Szyfrowany (Android Keystore), wysyłany tylko do ${service.host}.")
                 }
             }
         }
     }
+}
+
+@Composable
+private fun FeedSection(state: ServiceDetailUiState, actions: ServiceDetailActions) {
+    val status = state.feedStatus
+    val needsKey = state.service.keyRequirement == KeyRequirement.REQUIRED && !state.hasKey
+    if (status == null) {
+        Text(
+            "Nie pobrano. Po pobraniu linki z tej listy będą rozpoznawane natychmiast i bez internetu.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        val ageDays = ((System.currentTimeMillis() - status.updatedAt) / 86_400_000L).toInt()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Icon(Icons.Rounded.Storage, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text("${status.entryCount} adresów", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Aktualizacja: ${formatFeedAge(ageDays)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (ageDays >= STALE_DAYS) {
+            Text(
+                "Strony phishingowe żyją zwykle kilka dni — pobierz świeżą listę.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = ShieldTheme.status.suspicious.content,
+            )
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+        Button(
+            onClick = actions.onUpdateFeed,
+            enabled = !state.feedUpdating && !needsKey,
+            modifier = Modifier.height(48.dp),
+        ) {
+            if (state.feedUpdating) {
+                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                Text("  Pobieram…")
+            } else {
+                Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                Text(if (status == null) "  Pobierz teraz" else "  Odśwież")
+            }
+        }
+        if (status != null) {
+            TextButton(onClick = actions.onClearFeed, enabled = !state.feedUpdating) {
+                Text("Usuń bazę", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    if (needsKey) {
+        Text("Wymaga klucza — dodaj go wyżej.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private const val STALE_DAYS = 3
+
+private fun formatFeedAge(days: Int): String = when (days) {
+    0 -> "dziś"
+    1 -> "wczoraj"
+    else -> "$days dni temu"
 }
 
 @Composable

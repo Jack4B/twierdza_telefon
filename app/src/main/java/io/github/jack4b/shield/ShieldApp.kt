@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import io.github.jack4b.shield.data.calls.CallShieldRepository
 import io.github.jack4b.shield.data.db.ShieldDatabase
+import io.github.jack4b.shield.data.feeds.FeedRepository
+import io.github.jack4b.shield.data.feeds.FeedSource
+import io.github.jack4b.shield.data.links.LinkHistoryRepository
 import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
 import io.github.jack4b.shield.data.secrets.EncryptedApiKeyStore
@@ -18,7 +21,10 @@ import io.github.jack4b.shield.feature.calls.CountryCodeProvider
 import io.github.jack4b.shield.feature.links.LinkShieldToggle
 import io.github.jack4b.shield.feature.messages.MessageNotifier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Ręczne DI — wystarczające na tym etapie, bez dodatkowych bibliotek. */
@@ -29,12 +35,14 @@ class AppContainer(context: Context) {
     val virusTotalClient = VirusTotalClient()
     val linkShieldToggle = LinkShieldToggle(context, settingsRepository)
 
-    // Etap 5: reputacja z Room (reguły użytkownika + feedy OpenPhish/URLhaus).
-    val domainReputation: DomainReputation = DomainReputation.NONE
+    // Feedy (OpenPhish, URLhaus) w pamięci — LinkAnalyzer pyta je bez sieci.
+    val database: ShieldDatabase by lazy { ShieldDatabase.create(context) }
+    val feedRepository: FeedRepository by lazy { FeedRepository(database.feeds()) }
+    val linkHistoryRepository: LinkHistoryRepository by lazy { LinkHistoryRepository(database.checkedLinks()) }
+    private val domainReputation = DomainReputation { host, path -> feedRepository.reputation.lookup(host, path) }
     val linkAnalyzer = LinkAnalyzer(domainReputation)
 
     // Call Shield
-    val database: ShieldDatabase by lazy { ShieldDatabase.create(context) }
     val callShieldRepository: CallShieldRepository by lazy {
         CallShieldRepository(database.callRules(), database.screenedCalls())
     }
@@ -60,6 +68,14 @@ class ShieldApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.applicationScope.launch { container.apiKeyStore.load() }
+        container.applicationScope.launch(Dispatchers.IO) { container.feedRepository.load() }
+        // Zgoda na feed w Serwisach zewnętrznych = czy używać go przy sprawdzaniu linków.
+        container.applicationScope.launch {
+            container.settingsRepository.settings
+                .map { s -> FeedSource.entries.filter { it.service in s.serviceConsent }.toSet() }
+                .distinctUntilChanged()
+                .collect { container.feedRepository.enabledSources = it }
+        }
     }
 }
 

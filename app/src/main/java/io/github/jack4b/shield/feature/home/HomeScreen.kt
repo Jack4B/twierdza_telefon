@@ -116,7 +116,8 @@ fun HomeContent(
                 ModuleCard(
                     icon = Icons.Rounded.Link,
                     title = "Linki",
-                    description = "Sprawdzanie przez „Otwórz za pomocą”, „Udostępnij” i zaznaczenie tekstu.",
+                    description = "Sprawdzanie przez „Otwórz za pomocą”, „Udostępnij” i zaznaczenie tekstu." +
+                        if (state.feedEntries > 0) " Baza phishingu: ${state.feedEntries} adresów." else "",
                     status = state.linkShield,
                     onToggle = onLinkShieldToggle,
                 )

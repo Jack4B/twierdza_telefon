@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.MainActivity
 import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.data.links.LinkOrigin
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.ui.components.EmptyState
@@ -45,7 +47,7 @@ import io.github.jack4b.shield.ui.theme.Spacing
  */
 class LinkInterceptActivity : ComponentActivity() {
 
-    private val viewModel: LinkCheckViewModel by viewModels { LinkCheckViewModel.factory(extractText(intent)) }
+    private val viewModel: LinkCheckViewModel by viewModels { LinkCheckViewModel.factory(extractText(intent), LinkOrigin.SHARE) }
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -98,7 +100,9 @@ class LinkInterceptActivity : ComponentActivity() {
                             IconButton(onClick = { finish() }) { Icon(Icons.Rounded.Close, "Zamknij") }
                         }
                         val reports = state.reports.orEmpty()
-                        if (reports.isEmpty()) {
+                        if (state.reports == null) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        } else if (reports.isEmpty()) {
                             EmptyState(
                                 icon = Icons.Rounded.LinkOff,
                                 title = "Brak linku",

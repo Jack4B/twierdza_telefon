@@ -123,3 +123,18 @@ class RulesCsvTest {
         assertEquals(listOf(2), parsed.skippedLines)
     }
 }
+
+/** Sprawdzenie na prawdziwym pliku: `OPENPHISH_SAMPLE=/ścieżka/feed.txt ./gradlew :core:engine:test`. */
+class RealFeedSampleTest {
+    @Test
+    fun `prawdziwy feed openphish`() {
+        val path = System.getenv("OPENPHISH_SAMPLE")?.takeIf { it.isNotBlank() } ?: return
+        val text = java.io.File(path).readText()
+        val entries = FeedParser.parse(FeedFormat.PLAIN_URLS, text)
+        val index = entries.fold(FeedIndex.Builder()) { b, e -> b.add(e, "OpenPhish") }.build()
+        println("REAL_FEED lines=${text.lines().count { it.isNotBlank() }} entries=${entries.size} indexed=${index.size} pathEntries=${entries.count { it.path != null }}")
+        for (safe in listOf("google.com", "docs.google.com", "github.com", "blogspot.com", "pages.dev", "weebly.com", "github.io", "allegro.pl", "inpost.pl")) {
+            assertNull(index.lookup(safe, "/"), "Nie wolno blokować: $safe")
+        }
+    }
+}

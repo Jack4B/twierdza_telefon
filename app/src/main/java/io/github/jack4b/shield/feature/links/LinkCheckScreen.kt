@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.jack4b.shield.data.links.LinkOrigin
 import io.github.jack4b.shield.ui.components.EmptyState
 import io.github.jack4b.shield.ui.components.rememberClipboard
 import io.github.jack4b.shield.ui.theme.MonoStyle
@@ -46,7 +47,7 @@ fun LinkCheckScreen(
     onBack: () -> Unit,
     onConfigureVirusTotal: () -> Unit,
 ) {
-    val viewModel: LinkCheckViewModel = viewModel(factory = LinkCheckViewModel.factory(initialUrl))
+    val viewModel: LinkCheckViewModel = viewModel(factory = LinkCheckViewModel.factory(initialUrl, LinkOrigin.APP))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current

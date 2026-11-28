@@ -31,6 +31,7 @@ class ShieldNotificationListener : NotificationListenerService() {
                 val message = extract(notification) ?: return@launch
                 if (!Dedup.firstTime("${sbn.packageName}|${message.sender}|${message.text}")) return@launch
 
+                container.feedRepository.awaitLoaded()
                 val rules = container.messageShieldRepository.ruleSet()
                 val report = container.messageAnalyzer.analyze(message.sender, message.text, rules.keywords, rules.trustedSenders)
                 if (!report.isFlagged) return@launch

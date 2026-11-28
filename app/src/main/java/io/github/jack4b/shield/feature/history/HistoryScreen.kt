@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PhoneDisabled
@@ -53,7 +54,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.engine.call.Decision
 import io.github.jack4b.shield.engine.call.PhoneNumbers
+import io.github.jack4b.shield.data.links.LinkOrigin
+import io.github.jack4b.shield.engine.link.LinkFinding
+import io.github.jack4b.shield.engine.link.Severity
 import io.github.jack4b.shield.engine.link.Verdict
+import io.github.jack4b.shield.feature.links.LinkTexts
+import io.github.jack4b.shield.ui.components.visual
 import io.github.jack4b.shield.feature.calls.CallTexts
 import io.github.jack4b.shield.feature.messages.MessageTexts
 import io.github.jack4b.shield.ui.components.EmptyState
@@ -98,6 +104,10 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}) {
                     val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.message)
                 }
+                is HistoryEvent.LinkDeleted -> {
+                    val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
+                    if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.link)
+                }
             }
         }
     }
@@ -111,6 +121,7 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}) {
             onDeleteCall = viewModel::delete,
             onTrustSender = viewModel::trustSender,
             onDeleteMessage = viewModel::delete,
+            onDeleteLink = viewModel::delete,
             onCheckLink = onCheckLink,
             onClearAll = viewModel::clearAll,
         ),
@@ -124,6 +135,7 @@ data class HistoryActions(
     val onDeleteCall: (HistoryItem) -> Unit = {},
     val onTrustSender: (MessageItem) -> Unit = {},
     val onDeleteMessage: (MessageItem) -> Unit = {},
+    val onDeleteLink: (LinkItem) -> Unit = {},
     val onCheckLink: (String) -> Unit = {},
     val onClearAll: () -> Unit = {},
 )
@@ -149,7 +161,7 @@ fun HistoryContent(
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
-                if (state.callCount + state.messageCount > 0) {
+                if (state.totalCount > 0) {
                     item { FilterRow(state, actions.onFilter) }
                 }
                 if (state.loaded && state.entries.isEmpty()) {
@@ -157,7 +169,7 @@ fun HistoryContent(
                         EmptyState(
                             icon = Icons.Rounded.History,
                             title = "Na razie pusto",
-                            message = "Tu pojawią się zatrzymane połączenia i podejrzane wiadomości. Każdy fałszywy alarm " +
+                            message = "Tu pojawią się zatrzymane połączenia, podejrzane wiadomości i groźne linki. Każdy fałszywy alarm " +
                                 "cofniesz jednym dotknięciem. Historia nigdy nie opuszcza telefonu.",
                         )
                     }
@@ -166,6 +178,7 @@ fun HistoryContent(
                     when (entry) {
                         is HistoryItem -> HistoryRow(entry, actions.onUnblock, actions.onBlock, actions.onDeleteCall)
                         is MessageItem -> MessageRow(entry, actions)
+                        is LinkItem -> LinkRow(entry, actions)
                     }
                 }
             }
@@ -273,14 +286,20 @@ private fun HistoryRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterRow(state: HistoryUiState, onFilter: (HistoryFilter) -> Unit) {
+    val scroll = rememberScrollState()
+    // Cztery filtry nie mieszczą się na wąskim ekranie — wybrany zawsze przewijamy do widoku.
+    LaunchedEffect(state.filter, scroll.maxValue) {
+        scroll.animateScrollTo(if (state.filter.ordinal >= 2) scroll.maxValue else 0)
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(bottom = Spacing.xs),
+        modifier = Modifier.horizontalScroll(scroll).padding(bottom = Spacing.xs),
     ) {
         listOf(
-            HistoryFilter.ALL to "Wszystko (${state.callCount + state.messageCount})",
+            HistoryFilter.ALL to "Wszystko (${state.totalCount})",
             HistoryFilter.CALLS to "Połączenia (${state.callCount})",
             HistoryFilter.MESSAGES to "Wiadomości (${state.messageCount})",
+            HistoryFilter.LINKS to "Linki (${state.linkCount})",
         ).forEach { (filter, label) ->
             FilterChip(selected = state.filter == filter, onClick = { onFilter(filter) }, label = { Text(label, maxLines = 1) })
         }
@@ -357,6 +376,64 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
                     item.senderTrusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
                     m.links.isNotEmpty() -> FilledTonalButton(onClick = { actions.onCheckLink(m.links.first()) }) { Text("Sprawdź link") }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkRow(item: LinkItem, actions: HistoryActions) {
+    val l = item.link
+    val visual = l.verdict.visual()
+    var menu by remember { mutableStateOf(false) }
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                IconBubble(Icons.Rounded.Link, container = visual.color.container, content = visual.color.content, size = 40)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(l.host, style = MonoStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        l.primaryCode?.let { LinkTexts.title(LinkFinding(it, Severity.INFO, l.primaryDetail)) } ?: LinkTexts.headline(l.verdict),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = visual.color.content,
+                    )
+                    Text(
+                        l.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Usuń z historii") },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                            onClick = {
+                                menu = false
+                                actions.onDeleteLink(item)
+                            },
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
+            ) {
+                Text(
+                    listOf(if (l.origin == LinkOrigin.SHARE) "Udostępniony" else "Sprawdzony w aplikacji", formatTime(l.timestamp)).joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                FilledTonalButton(onClick = { actions.onCheckLink(l.url) }) { Text("Szczegóły") }
             }
         }
     }

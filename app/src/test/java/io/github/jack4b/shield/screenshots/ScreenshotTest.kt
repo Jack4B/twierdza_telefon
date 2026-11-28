@@ -47,6 +47,12 @@ import io.github.jack4b.shield.engine.message.MessageAnalyzer
 import io.github.jack4b.shield.engine.message.MessageSignal
 import io.github.jack4b.shield.feature.history.HistoryFilter
 import io.github.jack4b.shield.feature.history.MessageItem
+import io.github.jack4b.shield.feature.history.LinkItem
+import io.github.jack4b.shield.data.links.CheckedLink
+import io.github.jack4b.shield.data.links.LinkOrigin
+import io.github.jack4b.shield.data.feeds.FeedSource
+import io.github.jack4b.shield.data.feeds.FeedStatus
+import io.github.jack4b.shield.engine.link.FindingCode
 import io.github.jack4b.shield.feature.messages.MessageShieldActions
 import io.github.jack4b.shield.feature.messages.MessageShieldContent
 import io.github.jack4b.shield.feature.messages.MessageShieldUiState
@@ -154,8 +160,9 @@ class ScreenshotTest {
             WithBottomBar(TopLevelDestination.SETTINGS) {
                 SettingsContent(
                     state = SettingsUiState(
-                        settings = AppSettings(serviceConsent = setOf(ExternalService.VIRUSTOTAL)),
+                        settings = AppSettings(serviceConsent = setOf(ExternalService.VIRUSTOTAL, ExternalService.OPENPHISH)),
                         savedKeys = setOf(ExternalService.VIRUSTOTAL),
+                        feedEntries = mapOf(ExternalService.OPENPHISH to 300),
                     ),
                     onOpenService = {},
                     onThemeMode = {},
@@ -330,6 +337,44 @@ class ScreenshotTest {
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.HISTORY) {
                 HistoryContent(HistoryUiState(true, HistoryFilter.ALL, entries, callCount = 1, messageCount = 2))
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    fun openphish_feed() = capture("19_openphish_feed") {
+        ShieldTheme(ThemeMode.DARK) {
+            ServiceDetailContent(
+                state = ServiceDetailUiState(
+                    ExternalService.OPENPHISH,
+                    consent = true,
+                    feedStatus = FeedStatus(FeedSource.OPENPHISH, System.currentTimeMillis() - 3_600_000, 300),
+                ),
+                actions = ServiceDetailActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun urlhaus_needs_key() = capture("20_urlhaus_key") {
+        ShieldTheme(ThemeMode.DARK) {
+            ServiceDetailContent(ServiceDetailUiState(ExternalService.URLHAUS, editing = true), ServiceDetailActions(), onBack = {})
+        }
+    }
+
+    @Test
+    fun history_links() = capture("21_history_links") {
+        val now = System.currentTimeMillis()
+        val entries = listOf(
+            LinkItem(CheckedLink(1, "https://f0undersfirm.com/home", "f0undersfirm.com", Verdict.DANGEROUS, FindingCode.BLOCKLISTED, "OpenPhish", LinkOrigin.SHARE, now - 30_000)),
+            LinkItem(CheckedLink(2, "http://inpost-doplata.top/pl/p4cz", "inpost-doplata.top", Verdict.DANGEROUS, FindingCode.BRAND_IMPERSONATION, "inpost", LinkOrigin.APP, now - 3_600_000)),
+            LinkItem(CheckedLink(3, "https://bit.ly/3xYz", "bit.ly", Verdict.SUSPICIOUS, FindingCode.URL_SHORTENER, "bit.ly", LinkOrigin.SHARE, now - 90_000_000)),
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.HISTORY) {
+                HistoryContent(HistoryUiState(true, HistoryFilter.LINKS, entries, callCount = 2, messageCount = 1, linkCount = 3))
             }
         }
     }

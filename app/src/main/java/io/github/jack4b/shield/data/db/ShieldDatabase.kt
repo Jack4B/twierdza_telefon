@@ -12,6 +12,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /** Reguła połączeń. `list`/`kind` to nazwy enumów z :core:engine (RuleList, RuleKind). */
@@ -151,22 +152,121 @@ interface MessageRuleDao {
     suspend fun delete(id: Long)
 }
 
+/** Wpis pobranego feedu (OpenPhish, URLhaus). `path` = null → cały host. */
+@Entity(tableName = "feed_entries", indices = [Index(value = ["source"])])
+data class FeedEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val source: String,
+    val host: String,
+    val path: String?,
+)
+
+@Entity(tableName = "feed_status")
+data class FeedStatusEntity(
+    @PrimaryKey val source: String,
+    val updatedAt: Long,
+    val entryCount: Int,
+)
+
+/** Link oznaczony jako podejrzany/niebezpieczny przy sprawdzaniu (bezpiecznych nie zapisujemy). */
+@Entity(tableName = "checked_links", indices = [Index(value = ["timestamp"])])
+data class CheckedLinkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Adres już bez trackerów. */
+    val url: String,
+    val host: String,
+    val verdict: String,
+    val primaryCode: String?,
+    val primaryDetail: String?,
+    /** Skąd przyszło sprawdzenie: SHARE (Udostępnij/Otwórz za pomocą) albo APP. */
+    val origin: String,
+    val timestamp: Long,
+)
+
+/** Wiersz do budowy indeksu w pamięci. */
+data class FeedRow(val source: String, val host: String, val path: String?)
+
+@Dao
+interface FeedDao {
+    @Query("SELECT source, host, path FROM feed_entries")
+    suspend fun allRows(): List<FeedRow>
+
+    @Insert
+    suspend fun insertAll(entries: List<FeedEntryEntity>)
+
+    @Query("DELETE FROM feed_entries WHERE source = :source")
+    suspend fun deleteSource(source: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStatus(status: FeedStatusEntity)
+
+    @Query("DELETE FROM feed_status WHERE source = :source")
+    suspend fun deleteStatus(source: String)
+
+    @Query("SELECT * FROM feed_status")
+    fun observeStatus(): Flow<List<FeedStatusEntity>>
+
+    /** Podmiana całego feedu atomowo — w razie błędu zostaje poprzednia wersja. */
+    @Transaction
+    suspend fun replace(source: String, entries: List<FeedEntryEntity>, status: FeedStatusEntity) {
+        deleteSource(source)
+        entries.chunked(INSERT_CHUNK).forEach { insertAll(it) }
+        upsertStatus(status)
+    }
+
+    @Transaction
+    suspend fun clear(source: String) {
+        deleteSource(source)
+        deleteStatus(source)
+    }
+
+    companion object {
+        const val INSERT_CHUNK = 500
+    }
+}
+
+@Dao
+interface CheckedLinkDao {
+    @Query("SELECT * FROM checked_links ORDER BY timestamp DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 500): Flow<List<CheckedLinkEntity>>
+
+    @Insert
+    suspend fun insert(link: CheckedLinkEntity): Long
+
+    @Insert
+    suspend fun restore(link: CheckedLinkEntity)
+
+    @Query("SELECT COUNT(*) FROM checked_links WHERE timestamp >= :since")
+    fun observeCountSince(since: Long): Flow<Int>
+
+    @Query("DELETE FROM checked_links WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM checked_links")
+    suspend fun clear()
+}
+
 @Database(
     entities = [
         CallRuleEntity::class,
         ScreenedCallEntity::class,
         ScreenedMessageEntity::class,
         MessageRuleEntity::class,
+        FeedEntryEntity::class,
+        FeedStatusEntity::class,
+        CheckedLinkEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class ShieldDatabase : RoomDatabase() {
     abstract fun callRules(): CallRuleDao
     abstract fun screenedCalls(): ScreenedCallDao
     abstract fun screenedMessages(): ScreenedMessageDao
     abstract fun messageRules(): MessageRuleDao
+    abstract fun feeds(): FeedDao
+    abstract fun checkedLinks(): CheckedLinkDao
 
     companion object {
         fun create(context: Context): ShieldDatabase =

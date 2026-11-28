@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.jack4b.shield.ShieldApp
+import io.github.jack4b.shield.data.feeds.FeedRepository
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.data.settings.AppSettings
@@ -21,16 +22,21 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
     val savedKeys: Set<ExternalService> = emptySet(),
+    /** Liczba wpisów pobranych feedów (brak klucza = nie pobrano). */
+    val feedEntries: Map<ExternalService, Int> = emptyMap(),
 )
 
 class SettingsViewModel(
     private val repository: SettingsRepository,
     apiKeyStore: ApiKeyStore,
     private val linkShieldToggle: LinkShieldToggle,
+    feeds: FeedRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<SettingsUiState> =
-        combine(repository.settings, apiKeyStore.savedKeys, ::SettingsUiState)
+        combine(repository.settings, apiKeyStore.savedKeys, feeds.status) { settings, keys, status ->
+            SettingsUiState(settings, keys, status.values.associate { it.source.service to it.entryCount })
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     fun setThemeMode(mode: ThemeMode) = launch { repository.setThemeMode(mode) }
@@ -45,7 +51,7 @@ class SettingsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                SettingsViewModel(c.settingsRepository, c.apiKeyStore, c.linkShieldToggle)
+                SettingsViewModel(c.settingsRepository, c.apiKeyStore, c.linkShieldToggle, c.feedRepository)
             }
         }
     }

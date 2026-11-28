@@ -25,6 +25,8 @@ enum class ExternalService(
     val keyHint: String? = null,
     /** Czy integracja jest już zaimplementowana. */
     val implemented: Boolean = false,
+    /** Feed pobierany do lokalnej bazy (zamiast zapytań o pojedyncze linki). */
+    val feed: Boolean = false,
 ) {
     VIRUSTOTAL(
         id = "virustotal",
@@ -64,20 +66,26 @@ enum class ExternalService(
     OPENPHISH(
         id = "openphish",
         displayName = "OpenPhish",
-        description = "Publiczny feed aktywnych stron phishingowych.",
+        description = "Darmowy feed aktywnych stron phishingowych (ok. 300 najnowszych adresów, odświeżany co kilka godzin).",
         area = ServiceArea.LINKS,
         keyRequirement = KeyRequirement.NONE,
         host = "openphish.com",
         dataSent = "Nic o Tobie — pobierana jest publiczna lista, sprawdzanie odbywa się lokalnie.",
+        implemented = true,
+        feed = true,
     ),
     URLHAUS(
         id = "urlhaus",
         displayName = "URLhaus",
-        description = "Baza adresów rozsyłających złośliwe oprogramowanie (abuse.ch).",
+        description = "Baza adresów rozsyłających złośliwe oprogramowanie (abuse.ch). Od 10.2026 wymaga darmowego klucza Auth-Key.",
         area = ServiceArea.LINKS,
-        keyRequirement = KeyRequirement.NONE,
-        host = "urlhaus.abuse.ch",
-        dataSent = "Nic o Tobie — pobierana jest publiczna lista, sprawdzanie odbywa się lokalnie.",
+        keyRequirement = KeyRequirement.REQUIRED,
+        host = "urlhaus-api.abuse.ch",
+        dataSent = "Tylko Twój Auth-Key (w adresie pobierania). Pobierana jest lista złośliwych adresów, sprawdzanie odbywa się lokalnie.",
+        keyUrl = "https://auth.abuse.ch/",
+        keyHint = "Auth-Key z auth.abuse.ch",
+        implemented = true,
+        feed = true,
     ),
     PHONEBLOCK(
         id = "phoneblock",

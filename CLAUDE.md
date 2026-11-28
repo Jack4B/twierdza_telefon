@@ -68,11 +68,11 @@
 |------|--------|
 | 1. Design system + podstawowy UI | ✅ `docs/design-system.md`, `docs/ux-flows.md`, motyw + komponenty w kodzie |
 | 3. Link Shield (offline) + miejsce na VirusTotal | ✅ silnik + ekran + arkusz „Otwórz za pomocą / Udostępnij / zaznacz tekst” |
-| 6. Ustawienia → Serwisy zewnętrzne | ✅ częściowo: katalog 7 serwisów, klucze (EncryptedSharedPreferences), zgoda; działa tylko VirusTotal |
+| 6. Ustawienia → Serwisy zewnętrzne | ✅ częściowo: działają VirusTotal, OpenPhish, URLhaus; „wkrótce”: Google Safe Browsing, PhishTank, PhoneBlock, AbuseIPDB |
 | 2. Call Shield | ✅ CallScreeningService, reguły numer/prefiks (Room), wyjątki, STIR/SHAKEN, powiadomienie z „Odblokuj”, Historia połączeń, ekran Reguł |
 | 4. Message Shield | ✅ NotificationListenerService (SMS + komunikatory), heurystyki PL, ostrzeżenia z akcjami, tester w aplikacji, słowa kluczowe, zaufani nadawcy |
-| 5. Historia + Room + feedy | 🔄 Room v2 (migracja testowana), wspólna historia połączeń i wiadomości z filtrami; brak: historia linków, feedy OpenPhish/URLhaus, import CSV — **następny krok** |
-| 7. Testy i dopracowanie UX | 🔄 ciągle: testy silnika + zrzuty ekranów |
+| 5. Historia + Room + feedy | ✅ Room v3 (migracje 1→2→3 testowane), feedy OpenPhish + URLhaus (Auth-Key) w lokalnej bazie i indeksie w pamięci, historia linków, wspólna Historia z filtrami, import/eksport reguł CSV |
+| 7. Testy i dopracowanie UX | 🔄 **następny krok**: testy na urządzeniu, teksty → strings.xml, dostępność (TalkBack), onboarding |
 
 ## Architektura
 
@@ -83,11 +83,14 @@
   engine/call  PhoneNumbers (E.164 bez libphonenumber), CallRule/RuleList/RuleKind,
                CallScreeningEngine (CallPolicy + IncomingCall → CallDecision), NumberReputation
   engine/message MessageAnalyzer (sygnały + punkty, wzorce PL po normalizacji bez diakrytyków)
+  engine/feed  FeedParser (lista URL / CSV URLhaus), FeedIndex (host → wpisy, ścieżki na hostingach
+               współdzielonych), RulesCsv (eksport/import reguł)
 :app           Android (Compose, M3)
   data/        settings (DataStore, w tym CallPolicy), secrets (ApiKeyStore → EncryptedSharedPreferences),
                services (ExternalService – katalog, VirusTotalClient),
-               db (Room v2: call_rules, screened_calls, screened_messages, message_rules; schematy w app/schemas),
-               calls (CallShieldRepository), messages (MessageShieldRepository)
+               db (Room v3: call_rules, screened_calls, screened_messages, message_rules, feed_entries,
+               feed_status, checked_links; schematy w app/schemas), calls, messages, feeds (FeedRepository),
+               links (LinkHistoryRepository)
   ui/          theme (tokeny), components, navigation (type-safe routes, dolny pasek)
   feature/     home, links (+ LinkInterceptActivity), calls (ShieldCallScreeningService, CallNotifier,
                CallActionReceiver, CallShieldScreen, rola/uprawnienia), messages (ShieldNotificationListener,
@@ -122,6 +125,12 @@
 - Zakres domyślny: aplikacje SMS + popularne komunikatory (+ domyślna aplikacja SMS wykryta w systemie); opcjonalnie wszystkie aplikacje.
 - Fałszywy alarm wiadomości: „To nie oszustwo” (z powiadomienia lub Historii) → nadawca do zaufanych.
 - Schematy Room są w assetach **tylko wariantu debug** (testy migracji w Robolectric); release ich nie zawiera.
+- **Feedy**: pobierane tylko przyciskiem „Pobierz teraz/Odśwież” (brak pobierania w tle); zgoda na serwis = „używaj tej bazy”. Wpisy w Room, przy starcie ładowane do `FeedIndex` w pamięci → sprawdzanie linku bez I/O. Podmiana feedu atomowa (transakcja) — błąd pobierania nie kasuje starej bazy.
+- **Granulacja blokady z feedu**: host + subdomeny; na hostingach współdzielonych (docs.google.com, github.com, dropbox…) tylko konkretna ścieżka; platformy (blogspot.com, github.io, pages.dev…) nigdy w całości. Na prawdziwym feedzie OpenPhish (300 linii → 283 wpisy) żadna popularna domena nie jest blokowana.
+- **URLhaus od 21.10.2026 wymaga Auth-Key** (darmowy, auth.abuse.ch); eksport: `urlhaus-api.abuse.ch/v2/files/exports/{KEY}/recent.csv` — klucz w ścieżce. Stare adresy zwracają 410.
+- Analiza linku czeka maks. 2 s na wczytanie feedów (nigdy nie blokuje na zawsze) i liczy się w tle (`Dispatchers.Default`).
+- **Historia linków**: zapisywane tylko podejrzane/niebezpieczne sprawdzenia, adres bez trackerów.
+- **CSV reguł**: `type,list,value` (number/prefix/keyword/trusted_sender, block/allow); import przyjmuje też gołą listę numerów; podgląd i potwierdzenie przed zapisem; prefiksy numerów skróconych eksportowane z `#`.
 - „Otwórz link” omija Tarczę (domyślna przeglądarka albo chooser z `EXTRA_EXCLUDE_COMPONENTS`) — brak pętli.
 - Schowek: sprawdzamy tylko opis zawartości; treść czytamy dopiero po tapnięciu (Android 12+ pokazuje komunikat przy odczycie).
 
@@ -130,9 +139,12 @@
 - Teksty UI są w Kotlinie (po polsku), nie w `strings.xml` → przenieść przed tłumaczeniami (Weblate/F-Droid).
 - `EncryptedSharedPreferences` jest deprecated w security-crypto 1.1.0 — działa; za interfejsem `ApiKeyStore`, można podmienić na Keystore + DataStore.
 - `registrableDomain` to przybliżenie bez pełnej Public Suffix List.
-- Do weryfikacji przed implementacją: czy API PhoneBlock przyjmuje zapytania hashowane i czy wymaga tokenu; aktualne zasady dostępu do feedów URLhaus/PhishTank.
+- Do weryfikacji przed implementacją: czy API PhoneBlock przyjmuje zapytania hashowane i czy wymaga tokenu; PhishTank (rejestracja kluczy).
+- URLhaus z prawdziwym Auth-Key nie był testowany (brak klucza) — format CSV przyjęty wg dokumentacji/legacy; parser jest tolerancyjny (URL w cudzysłowie lub w dowolnym polu, gzip/zip).
+- Brak automatycznego odświeżania feedów (WorkManager) — świadomie: tylko ręcznie; po 3 dniach ekran przypomina o odświeżeniu.
+- Brak własnych reguł domen (blokuj/ufaj domenie) — `InMemoryDomainReputation` gotowy w silniku, brak UI/Room.
 - Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi. **Call Shield wymaga sprawdzenia na prawdziwym telefonie** (rola, odrzucanie/wyciszanie, powiadomienie, „Odblokuj” z powiadomienia).
-- Call Shield: brak importu/eksportu reguł CSV (MVP w koncepcji), brak integracji PhoneBlock (`NumberReputation.NONE`).
+- Call Shield: brak integracji PhoneBlock (`NumberReputation.NONE`).
 - `PhoneNumbers.format` grupuje cyfry w przybliżeniu (dokładnie tylko dla PL).
 - Message Shield do sprawdzenia na telefonie: wyodrębnianie treści z powiadomień różnych aplikacji (MessagingStyle vs zwykłe), deduplikacja, Android 13+ „ustawienia z ograniczeniami” dla instalacji spoza sklepu.
 - Heurystyki wiadomości są tylko po polsku; brak lokalnego AI (TFLite) z koncepcji v1.5.
@@ -145,4 +157,4 @@
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
-*Ostatnia aktualizacja: 28 listopada 2026 (etap 4: Message Shield)*
+*Ostatnia aktualizacja: 28 listopada 2026 (etap 5: feedy, historia linków, CSV)*

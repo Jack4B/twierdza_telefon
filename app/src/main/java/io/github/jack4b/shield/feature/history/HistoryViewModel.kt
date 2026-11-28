@@ -9,6 +9,8 @@ import io.github.jack4b.shield.ShieldApp
 import io.github.jack4b.shield.data.calls.CallShieldRepository
 import io.github.jack4b.shield.data.calls.ScreenedCall
 import io.github.jack4b.shield.data.calls.UnblockResult
+import io.github.jack4b.shield.data.links.CheckedLink
+import io.github.jack4b.shield.data.links.LinkHistoryRepository
 import io.github.jack4b.shield.data.messages.MessageRule
 import io.github.jack4b.shield.data.messages.MessageRuleType
 import io.github.jack4b.shield.data.messages.MessageShieldRepository
@@ -48,7 +50,12 @@ data class MessageItem(val message: ScreenedMessage, val senderTrusted: Boolean)
     override val timestamp: Long get() = message.timestamp
 }
 
-enum class HistoryFilter { ALL, CALLS, MESSAGES }
+data class LinkItem(val link: CheckedLink) : HistoryEntry {
+    override val key: String get() = "l${link.id}"
+    override val timestamp: Long get() = link.timestamp
+}
+
+enum class HistoryFilter { ALL, CALLS, MESSAGES, LINKS }
 
 data class HistoryUiState(
     val loaded: Boolean = false,
@@ -56,7 +63,10 @@ data class HistoryUiState(
     val entries: List<HistoryEntry> = emptyList(),
     val callCount: Int = 0,
     val messageCount: Int = 0,
-)
+    val linkCount: Int = 0,
+) {
+    val totalCount: Int get() = callCount + messageCount + linkCount
+}
 
 sealed interface HistoryEvent {
     data class Unblocked(val number: String, val result: UnblockResult) : HistoryEvent
@@ -64,22 +74,26 @@ sealed interface HistoryEvent {
     data class CallDeleted(val call: ScreenedCall) : HistoryEvent
     data class SenderTrusted(val sender: String, val rule: MessageRule?) : HistoryEvent
     data class MessageDeleted(val message: ScreenedMessage) : HistoryEvent
+    data class LinkDeleted(val link: CheckedLink) : HistoryEvent
 }
 
 class HistoryViewModel(
     private val calls: CallShieldRepository,
     private val messages: MessageShieldRepository,
+    private val links: LinkHistoryRepository,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(HistoryFilter.ALL)
+
+    private val filterAndLinks = combine(filter, links.history) { f, l -> f to l }
 
     val uiState: StateFlow<HistoryUiState> = combine(
         calls.history,
         calls.rules,
         messages.history,
         messages.rules,
-        filter,
-    ) { callHistory, callRules, messageHistory, messageRules, filter ->
+        filterAndLinks,
+    ) { callHistory, callRules, messageHistory, messageRules, (filter, linkHistory) ->
         val trusted = callRules.filter { it.list == RuleList.ALLOW && it.kind == RuleKind.NUMBER }.map { it.value }.toSet()
         val blocked = callRules.filter { it.list == RuleList.BLOCK && it.kind == RuleKind.NUMBER }.map { it.value }.toSet()
         val trustedSenders = messageRules.filter { it.type == MessageRuleType.TRUSTED_SENDER }
@@ -89,12 +103,14 @@ class HistoryViewModel(
         val messageItems = messageHistory.map { m ->
             MessageItem(m, m.sender != null && MessageAnalyzer.normalizeSender(m.sender) in trustedSenders)
         }
+        val linkItems = linkHistory.map(::LinkItem)
         val entries = when (filter) {
-            HistoryFilter.ALL -> (callItems + messageItems).sortedByDescending { it.timestamp }
+            HistoryFilter.ALL -> (callItems + messageItems + linkItems).sortedByDescending { it.timestamp }
             HistoryFilter.CALLS -> callItems
             HistoryFilter.MESSAGES -> messageItems
+            HistoryFilter.LINKS -> linkItems
         }
-        HistoryUiState(true, filter, entries, callItems.size, messageItems.size)
+        HistoryUiState(true, filter, entries, callItems.size, messageItems.size, linkItems.size)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
 
     private val _events = Channel<HistoryEvent>(Channel.BUFFERED)
@@ -146,14 +162,25 @@ class HistoryViewModel(
 
     fun restore(message: ScreenedMessage) = launch { messages.restore(message) }
 
+    fun delete(item: LinkItem) {
+        viewModelScope.launch {
+            links.delete(item.link)
+            _events.send(HistoryEvent.LinkDeleted(item.link))
+        }
+    }
+
+    fun restore(link: CheckedLink) = launch { links.restore(link) }
+
     fun clearAll() = launch {
         when (uiState.value.filter) {
             HistoryFilter.ALL -> {
                 calls.clearHistory()
                 messages.clearHistory()
+                links.clear()
             }
             HistoryFilter.CALLS -> calls.clearHistory()
             HistoryFilter.MESSAGES -> messages.clearHistory()
+            HistoryFilter.LINKS -> links.clear()
         }
     }
 
@@ -165,7 +192,7 @@ class HistoryViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                HistoryViewModel(c.callShieldRepository, c.messageShieldRepository)
+                HistoryViewModel(c.callShieldRepository, c.messageShieldRepository, c.linkHistoryRepository)
             }
         }
     }

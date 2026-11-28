@@ -51,9 +51,20 @@ Brak dodatkowych ekranów; uprawnienie do kontaktów (dla reguły „zawsze prze
 4. Ekran Wiadomości → **Wypróbuj**: wklejasz treść SMS-a i od razu widzisz werdykt z powodami (nic nie jest zapisywane).
 5. Reguły → „Słowo w SMS” — własne słowa kluczowe (wielkość liter i polskie znaki bez znaczenia).
 
-## F8. Feedy offline 🔜 (etap 5)
+## F8. Feedy offline ✅
 
-Ustawienia → Serwisy zewnętrzne → OpenPhish / URLhaus → **Pobierz teraz** (ręcznie) → lokalna baza domen; data ostatniej aktualizacji na karcie.
+Ustawienia → Serwisy zewnętrzne → OpenPhish → **Pobierz teraz** (1 tap) → „Pobrano 283 adresów” → od teraz linki z listy są oznaczane „Na liście niebezpiecznych stron (OpenPhish)” — offline, natychmiast.
+- URLhaus: najpierw darmowy Auth-Key („Skąd wziąć klucz?” → auth.abuse.ch), potem Pobierz teraz.
+- Karta pokazuje liczbę adresów i datę; po 3 dniach przypomina o odświeżeniu. „Usuń bazę” kasuje dane i wyłącza źródło.
+- Błąd pobierania (sieć, zły klucz) → komunikat, stara baza zostaje.
+
+## F9. Historia linków ✅
+
+Podejrzane i niebezpieczne linki (z „Udostępnij” i z aplikacji) trafiają do Historii → filtr **Linki** → „Szczegóły” otwiera pełny wynik; ⋮ → Usuń (z Cofnij). Bezpieczne sprawdzenia nie zostawiają śladu.
+
+## F10. Import / eksport reguł ✅
+
+Reguły → ⋮ → **Eksportuj do pliku CSV** (systemowy wybór miejsca, np. Dysk / Pobrane) albo **Importuj z pliku CSV** → podgląd („Numery: 120, Słowa kluczowe: 4, pominięte linie: 3, 7”) → **Importuj** → „Dodano 117, już było 3”. Przyjmuje też zwykłą listę numerów, jeden w linii.
 
 ## Zasady wspólne
 

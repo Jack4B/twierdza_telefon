@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.rules
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +19,16 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -44,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -66,6 +76,8 @@ import io.github.jack4b.shield.ui.components.TopLevelScaffold
 import io.github.jack4b.shield.ui.theme.MonoStyle
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
+import io.github.jack4b.shield.engine.feed.RuleRecordType
+import java.time.LocalDate
 
 @Composable
 fun RulesScreen() {
@@ -86,9 +98,25 @@ fun RulesScreen() {
                     val r = snackbar.showSnackbar("Usunięto regułę", actionLabel = "Cofnij")
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.rule)
                 }
+                is RulesEvent.Exported -> snackbar.showSnackbar("Zapisano ${event.count} reguł do pliku")
+                is RulesEvent.Imported -> snackbar.showSnackbar(
+                    "Dodano ${event.added}" +
+                        (if (event.existing > 0) ", już było ${event.existing}" else "") +
+                        (if (event.invalid > 0) ", pominięto ${event.invalid}" else ""),
+                )
+                is RulesEvent.FileError -> snackbar.showSnackbar(event.message)
             }
         }
     }
+    val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
+    val resolver = LocalContext.current.contentResolver
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { viewModel.exportTo(resolver, it) }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.previewImport(resolver, it) }
+    }
+
     RulesContent(
         state = state,
         snackbar = snackbar,
@@ -96,7 +124,40 @@ fun RulesScreen() {
         onAdd = viewModel::add,
         onDelete = viewModel::delete,
         onDeleteMessageRule = viewModel::delete,
+        onExport = { exportLauncher.launch("tarcza-reguly-${LocalDate.now()}.csv") },
+        onImport = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/octet-stream")) },
     )
+
+    pendingImport?.let { preview ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelImport,
+            icon = { Icon(Icons.Rounded.FileOpen, null) },
+            title = { Text("Zaimportować ${preview.records.size} reguł?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    listOf(
+                        RuleRecordType.NUMBER to "Numery",
+                        RuleRecordType.PREFIX to "Prefiksy",
+                        RuleRecordType.KEYWORD to "Słowa kluczowe",
+                        RuleRecordType.TRUSTED_SENDER to "Zaufani nadawcy",
+                    ).forEach { (type, label) ->
+                        val n = preview.count(type)
+                        if (n > 0) Text("$label: $n")
+                    }
+                    if (preview.skippedLines.isNotEmpty()) {
+                        Text(
+                            "Pominięte linie (nieczytelne): ${preview.skippedLines.take(5).joinToString()}" +
+                                if (preview.skippedLines.size > 5) "…" else "",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text("Istniejące reguły zostaną zachowane, duplikaty pominięte.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmImport) { Text("Importuj") } },
+            dismissButton = { TextButton(onClick = viewModel::cancelImport) { Text("Anuluj") } },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,11 +169,40 @@ fun RulesContent(
     onAdd: (RuleList, RuleTarget, String) -> Unit = { _, _, _ -> },
     onDelete: (CallRule) -> Unit = {},
     onDeleteMessageRule: (MessageRule) -> Unit = {},
+    onExport: () -> Unit = {},
+    onImport: () -> Unit = {},
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
-        TopLevelScaffold(title = "Reguły") { padding ->
+        TopLevelScaffold(
+            title = "Reguły",
+            actions = {
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Importuj z pliku CSV") },
+                            leadingIcon = { Icon(Icons.Rounded.FileOpen, null) },
+                            onClick = {
+                                menu = false
+                                onImport()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Eksportuj do pliku CSV") },
+                            leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) },
+                            enabled = !state.isEmpty,
+                            onClick = {
+                                menu = false
+                                onExport()
+                            },
+                        )
+                    }
+                }
+            },
+        ) { padding ->
             LazyColumn(
                 contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),

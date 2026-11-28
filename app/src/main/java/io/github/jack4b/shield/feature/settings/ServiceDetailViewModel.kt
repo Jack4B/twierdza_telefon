@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.jack4b.shield.ShieldApp
+import io.github.jack4b.shield.data.feeds.FeedRepository
+import io.github.jack4b.shield.data.feeds.FeedSource
+import io.github.jack4b.shield.data.feeds.FeedStatus
+import io.github.jack4b.shield.data.feeds.FeedUpdateResult
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.data.settings.SettingsRepository
@@ -27,6 +31,9 @@ data class ServiceDetailUiState(
     val keyInput: String = "",
     /** Edycja klucza (nowy lub zamiana istniejącego). */
     val editing: Boolean = false,
+    /** Stan lokalnej bazy (tylko serwisy typu feed). */
+    val feedStatus: FeedStatus? = null,
+    val feedUpdating: Boolean = false,
 ) {
     val hasKey: Boolean get() = maskedKey != null
 
@@ -40,17 +47,23 @@ data class ServiceDetailUiState(
 sealed interface ServiceEvent {
     data object KeySaved : ServiceEvent
     data object KeyRemoved : ServiceEvent
+    data class FeedUpdated(val entryCount: Int) : ServiceEvent
+    data class FeedFailed(val message: String) : ServiceEvent
+    data object FeedCleared : ServiceEvent
 }
 
 class ServiceDetailViewModel(
     private val service: ExternalService,
     private val apiKeyStore: ApiKeyStore,
     private val settings: SettingsRepository,
+    private val feeds: FeedRepository,
 ) : ViewModel() {
 
     private val maskedKey = MutableStateFlow<String?>(null)
     private val keyInput = MutableStateFlow("")
     private val editing = MutableStateFlow(false)
+    private val feedUpdating = MutableStateFlow(false)
+    private val feedSource = FeedSource.of(service)
 
     /** Ostatnio usunięty klucz — trzymany tylko w pamięci na potrzeby "Cofnij". */
     private var lastRemovedKey: String? = null
@@ -58,16 +71,51 @@ class ServiceDetailViewModel(
     private val _events = Channel<ServiceEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    private val keyState = combine(maskedKey, keyInput, editing) { masked, input, edit -> Triple(masked, input, edit) }
+
     val uiState: StateFlow<ServiceDetailUiState> =
-        combine(settings.settings, maskedKey, keyInput, editing) { s, masked, input, edit ->
+        combine(settings.settings, keyState, feeds.status, feedUpdating) { s, (masked, input, edit), status, updating ->
             ServiceDetailUiState(
                 service = service,
                 consent = service in s.serviceConsent,
                 maskedKey = masked,
                 keyInput = input,
                 editing = edit || masked == null,
+                feedStatus = feedSource?.let { status[it] },
+                feedUpdating = updating,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServiceDetailUiState(service))
+
+    /** Pobranie feedu = jawna akcja użytkownika (i zgoda na używanie bazy). */
+    fun updateFeed() {
+        val source = feedSource ?: return
+        if (feedUpdating.value) return
+        feedUpdating.value = true
+        viewModelScope.launch {
+            val result = feeds.update(source, apiKeyStore.get(service))
+            feedUpdating.value = false
+            _events.send(
+                when (result) {
+                    is FeedUpdateResult.Success -> {
+                        settings.setServiceConsent(service, true)
+                        ServiceEvent.FeedUpdated(result.entryCount)
+                    }
+                    FeedUpdateResult.MissingKey -> ServiceEvent.FeedFailed("Najpierw dodaj klucz API")
+                    FeedUpdateResult.InvalidKey -> ServiceEvent.FeedFailed("Serwer odrzucił klucz — sprawdź go")
+                    is FeedUpdateResult.Failure -> ServiceEvent.FeedFailed(result.message)
+                },
+            )
+        }
+    }
+
+    fun clearFeed() {
+        val source = feedSource ?: return
+        viewModelScope.launch {
+            feeds.clear(source)
+            settings.setServiceConsent(service, false)
+            _events.send(ServiceEvent.FeedCleared)
+        }
+    }
 
     init {
         viewModelScope.launch { maskedKey.value = apiKeyStore.masked(service) }
@@ -132,7 +180,7 @@ class ServiceDetailViewModel(
         fun factory(service: ExternalService): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                ServiceDetailViewModel(service, c.apiKeyStore, c.settingsRepository)
+                ServiceDetailViewModel(service, c.apiKeyStore, c.settingsRepository, c.feedRepository)
             }
         }
     }

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.jack4b.shield.ShieldApp
 import io.github.jack4b.shield.data.calls.CallShieldRepository
+import io.github.jack4b.shield.data.feeds.FeedRepository
 import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.settings.SettingsRepository
 import io.github.jack4b.shield.feature.calls.startOfToday
@@ -29,6 +30,8 @@ data class HomeUiState(
     /** Uzupełniane przez ekran (dostęp do powiadomień). */
     val messageAccessGranted: Boolean = false,
     val flaggedToday: Int = 0,
+    /** Adresy w pobranych i włączonych feedach (0 = tylko heurystyki). */
+    val feedEntries: Int = 0,
 ) {
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
     val callShield: ModuleStatus
@@ -53,6 +56,7 @@ class HomeViewModel(
     private val settings: SettingsRepository,
     calls: CallShieldRepository,
     messages: MessageShieldRepository,
+    feeds: FeedRepository,
     private val linkShieldToggle: LinkShieldToggle,
 ) : ViewModel() {
 
@@ -60,8 +64,10 @@ class HomeViewModel(
         settings.settings,
         calls.blockedSince(startOfToday()),
         messages.flaggedSince(startOfToday()),
-    ) { s, blocked, flagged ->
+        feeds.status,
+    ) { s, blocked, flagged, feedStatus ->
         HomeUiState(
+            feedEntries = feedStatus.values.filter { it.source.service in s.serviceConsent }.sumOf { it.entryCount },
             linkShieldEnabled = s.linkShieldEnabled,
             callShieldEnabled = s.callPolicy.enabled,
             blockedToday = blocked,
@@ -86,7 +92,7 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                HomeViewModel(c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.linkShieldToggle)
+                HomeViewModel(c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.feedRepository, c.linkShieldToggle)
             }
         }
     }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
@@ -125,7 +126,12 @@ fun SettingsContent(
                 SettingsCard {
                     ExternalService.entries.forEachIndexed { index, service ->
                         if (index > 0) Divider()
-                        val status = serviceStatus(service, service in state.savedKeys, service in settings.serviceConsent)
+                        val status = serviceStatus(
+                            service,
+                            service in state.savedKeys,
+                            service in settings.serviceConsent,
+                            state.feedEntries[service],
+                        )
                         ListRow(
                             title = service.displayName,
                             subtitle = serviceSubtitle(service),
@@ -243,9 +249,11 @@ private fun serviceSubtitle(service: ExternalService): String {
 
 /** Status serwisu — wspólny dla listy i ekranu szczegółów. */
 @Composable
-fun serviceStatus(service: ExternalService, hasKey: Boolean, consent: Boolean): StatusVisual {
+fun serviceStatus(service: ExternalService, hasKey: Boolean, consent: Boolean, feedEntries: Int? = null): StatusVisual {
     val s = ShieldTheme.status
     return when {
+        service.feed && service.implemented && !(service.keyRequirement == KeyRequirement.REQUIRED && !hasKey) && feedEntries == null ->
+            StatusVisual("Nie pobrano", Icons.Rounded.Download, s.unknown)
         !service.implemented && hasKey -> StatusVisual("Klucz zapisany", Icons.Rounded.Key, s.unknown)
         !service.implemented -> StatusVisual("Wkrótce", Icons.Rounded.TipsAndUpdates, s.unknown)
         service.keyRequirement == KeyRequirement.REQUIRED && !hasKey -> StatusVisual("Brak klucza", Icons.Rounded.Key, s.unknown)
