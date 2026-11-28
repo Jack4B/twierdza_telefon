@@ -80,6 +80,7 @@ data class CallShieldActions(
     val onPack: (PrefixPack, Boolean) -> Unit = { _, _ -> },
     val onPackAction: (BlockAction) -> Unit = {},
     val onSilenceForeign: (Boolean) -> Unit = {},
+    val onContactsOnly: (Boolean) -> Unit = {},
     val onNotifications: (Boolean) -> Unit = {},
     val onOpenRules: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
@@ -113,6 +114,11 @@ fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory:
             onPack = viewModel::setPack,
             onPackAction = viewModel::setPackAction,
             onSilenceForeign = viewModel::setSilenceForeign,
+            onContactsOnly = { enabled ->
+                // Bez dostępu do kontaktów tryb odciąłby wszystkich — najpierw zgoda.
+                viewModel.setContactsOnly(enabled)
+                if (enabled && !access.contactsGranted) access.requestContacts()
+            },
             onNotifications = { enabled ->
                 viewModel.setNotifications(enabled)
                 if (enabled && !access.notificationsGranted) access.requestNotifications()
@@ -195,6 +201,22 @@ fun CallShieldContent(
                             checked = policy.allowRepeated,
                             onCheckedChange = actions.onAllowRepeated,
                             icon = Icons.Rounded.PhoneCallback,
+                        )
+                    }
+                }
+
+                item {
+                    GroupCard {
+                        SwitchRow(
+                            title = "Tylko kontakty",
+                            subtitle = if (policy.contactsOnly && !access.contactsGranted) {
+                                "Wymaga dostępu do kontaktów — bez niego zatrzymane byłyby wszystkie połączenia"
+                            } else {
+                                "Przechodzą wyłącznie kontakty i zaufane numery. Ktoś, kto zadzwoni drugi raz w ${policy.repeatedWindowMinutes} min, też przejdzie. Dobre dla starszej osoby."
+                            },
+                            checked = policy.contactsOnly,
+                            onCheckedChange = actions.onContactsOnly,
+                            icon = Icons.Rounded.Contacts,
                         )
                     }
                 }

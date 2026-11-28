@@ -18,6 +18,8 @@ data class CallPolicy(
     val packAction: BlockAction = BlockAction.SILENCE,
     /** Wyciszaj numery zagraniczne spoza kontaktów i zaufanych. */
     val silenceForeign: Boolean = false,
+    /** Tryb „tylko kontakty”: przechodzą wyłącznie kontakty i zaufane numery (np. dla starszej osoby). */
+    val contactsOnly: Boolean = false,
 )
 
 /** Fakty o połączeniu zebrane przez usługę systemową. */
@@ -40,6 +42,7 @@ enum class DecisionReason {
     CONTACT,
     BLOCK_RULE,
     HIDDEN_NUMBER,
+    CONTACTS_ONLY,
     REPEATED_CALL,
     REPUTATION,
     PREFIX_PACK,
@@ -96,6 +99,9 @@ class CallScreeningEngine(
         if (policy.allowRepeated && call.recentAttempts > 0) {
             return CallDecision(Decision.ALLOW, DecisionReason.REPEATED_CALL)
         }
+
+        // Tylko kontakty: wszystko spoza kontaktów i zaufanych jest zatrzymywane (powtórne połączenie wyżej nadal przechodzi).
+        if (policy.contactsOnly) return CallDecision(blocked, DecisionReason.CONTACTS_ONLY)
 
         if (number != null) {
             reputation.lookup(number)?.takeIf { it.spam }?.let {

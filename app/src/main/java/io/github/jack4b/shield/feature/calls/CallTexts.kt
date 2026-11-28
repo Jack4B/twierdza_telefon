@@ -22,6 +22,7 @@ object CallTexts {
         DecisionReason.BLOCK_RULE ->
             if (ruleKind == RuleKind.PREFIX && ruleValue != null) "Prefiks ${prefix(ruleValue)}" else "Twoja lista blokad"
         DecisionReason.HIDDEN_NUMBER -> "Blokada numerów ukrytych"
+        DecisionReason.CONTACTS_ONLY -> "Spoza kontaktów (tryb „tylko kontakty”)"
         DecisionReason.REPUTATION -> "Zgłoszony jako spam" + (reputationSource?.let { " ($it)" } ?: "")
         DecisionReason.PREFIX_PACK -> when (ruleValue?.let(PrefixPack::forPrefix)) {
             PrefixPack.PL_VOIP -> "Numer VoIP (+48\u00A039…) — zwykle telemarketing"

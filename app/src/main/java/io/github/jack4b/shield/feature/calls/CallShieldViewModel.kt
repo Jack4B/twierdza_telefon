@@ -48,6 +48,7 @@ class CallShieldViewModel(
     fun setPack(pack: PrefixPack, enabled: Boolean) = update { it.copy(prefixPacks = if (enabled) it.prefixPacks + pack else it.prefixPacks - pack) }
     fun setPackAction(action: BlockAction) = update { it.copy(packAction = action) }
     fun setSilenceForeign(enabled: Boolean) = update { it.copy(silenceForeign = enabled) }
+    fun setContactsOnly(enabled: Boolean) = update { it.copy(contactsOnly = enabled, allowContacts = it.allowContacts || enabled) }
     fun setNotifications(enabled: Boolean) {
         viewModelScope.launch { settings.setCallNotifications(enabled) }
     }

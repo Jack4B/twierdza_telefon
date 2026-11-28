@@ -208,3 +208,19 @@ class PrefixPackTest {
         assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+4915112345678"), emptyList(), CallPolicy()).decision)
     }
 }
+
+class ContactsOnlyTest {
+    private val engine = CallScreeningEngine()
+    private val policy = CallPolicy(contactsOnly = true)
+
+    @Test
+    fun `tylko kontakty i zaufane przechodza`() {
+        assertEquals(DecisionReason.CONTACTS_ONLY, engine.evaluate(IncomingCall("+48601234567"), emptyList(), policy).reason)
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+48601234567", isContact = true), emptyList(), policy).decision)
+        val allow = CallRule(list = RuleList.ALLOW, kind = RuleKind.NUMBER, value = "+48601234567")
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+48601234567"), listOf(allow), policy).decision)
+        assertEquals(DecisionReason.CONTACTS_ONLY, engine.evaluate(IncomingCall(null), emptyList(), policy).reason)
+        // Ktoś dzwoni drugi raz w ciągu 5 minut — przechodzi (może to pilne).
+        assertEquals(Decision.ALLOW, engine.evaluate(IncomingCall("+48601234567", recentAttempts = 1), emptyList(), policy).decision)
+    }
+}

@@ -94,6 +94,7 @@ class SettingsRepository(context: Context) {
         p[CALL_PACKS] = next.prefixPacks.map { it.name }.toSet()
         p[CALL_PACK_ACTION] = next.packAction.name
         p[CALL_SILENCE_FOREIGN] = next.silenceForeign
+        p[CALL_CONTACTS_ONLY] = next.contactsOnly
     }
 
     suspend fun setCallNotifications(enabled: Boolean) = store.edit { it[CALL_NOTIFICATIONS] = enabled }
@@ -143,6 +144,7 @@ class SettingsRepository(context: Context) {
         prefixPacks = p[CALL_PACKS]?.mapNotNull { runCatching { PrefixPack.valueOf(it) }.getOrNull() }?.toSet() ?: setOf(PrefixPack.WANGIRI),
         packAction = p[CALL_PACK_ACTION]?.let { runCatching { BlockAction.valueOf(it) }.getOrNull() } ?: BlockAction.SILENCE,
         silenceForeign = p[CALL_SILENCE_FOREIGN] ?: false,
+        contactsOnly = p[CALL_CONTACTS_ONLY] ?: false,
     )
 
     private companion object {
@@ -160,6 +162,7 @@ class SettingsRepository(context: Context) {
         val CALL_PACKS = stringSetPreferencesKey("call_prefix_packs")
         val CALL_PACK_ACTION = stringPreferencesKey("call_pack_action")
         val CALL_SILENCE_FOREIGN = booleanPreferencesKey("call_silence_foreign")
+        val CALL_CONTACTS_ONLY = booleanPreferencesKey("call_contacts_only")
         val MESSAGE_ENABLED = booleanPreferencesKey("message_enabled")
         val MESSAGE_SCOPE = stringPreferencesKey("message_scope")
         val MESSAGE_STORE_TEXT = booleanPreferencesKey("message_store_text")
