@@ -56,6 +56,7 @@ enum class Fix(val label: String) {
     OPEN_CALLS("Otwórz"),
     NOTIFICATIONS("Zezwól"),
     NOTIFICATION_ACCESS("Otwórz ustawienia"),
+    NOTIFICATION_SETTINGS("Ustawienia powiadomień"),
     REBIND("Połącz ponownie"),
     RUN_MESSAGE_TEST("Uruchom test"),
     BATTERY("Zezwól"),
@@ -300,22 +301,48 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
             set(CheckId.MESSAGE_E2E, CheckResult(CheckState.FAIL, "Tarcza potrzebuje zgody na powiadomienia, żeby wysłać testowe.", Fix.NOTIFICATIONS))
             return
         }
+        if (SystemChecks.selfTestChannelBlocked(app)) {
+            set(CheckId.MESSAGE_E2E, CheckResult(CheckState.FAIL, "Kanał „Test działania” jest wyłączony w powiadomieniach Tarczy — włącz go.", Fix.NOTIFICATION_SETTINGS))
+            return
+        }
         set(CheckId.MESSAGE_E2E, CheckResult(CheckState.RUNNING, "Wysyłam testowe powiadomienie…"))
-        val report = coroutineScope {
+        val live = coroutineScope {
             val awaiting = async(start = CoroutineStart.UNDISPATCHED) {
-                withTimeoutOrNull(MESSAGE_TIMEOUT_MS) { c.selfTest.messageResults.first() }
+                withTimeoutOrNull(LIVE_TIMEOUT_MS) { c.selfTest.messageResults.first() }
             }
             SystemChecks.postSelfTest(app)
             awaiting.await()
         }
+        // Zdarzenie nie dotarło: czy usługa w ogóle WIDZI powiadomienie (lista aktywnych)?
+        val probe = c.selfTest.probe
+        val polled = if (live == null) withContext(Dispatchers.Default) { probe?.findSelfTest() } else null
         SystemChecks.cancelSelfTest(app)
+        val got = live ?: polled
+        val report = got?.report
         set(
             CheckId.MESSAGE_E2E,
             when {
-                report == null -> CheckResult(
+                got == null && probe == null -> CheckResult(
                     CheckState.FAIL,
-                    "Usługa nie odebrała powiadomienia w ${MESSAGE_TIMEOUT_MS / 1000} s. Połącz ponownie albo wyłącz i włącz dostęp do powiadomień.",
+                    "Usługa powiadomień nie działa. Połącz ponownie — a jeśli nie pomoże: Dostęp do powiadomień → Tarcza → wyłącz i włącz.",
                     Fix.REBIND,
+                )
+                got == null -> CheckResult(
+                    CheckState.FAIL,
+                    "System nie przekazał Tarczy testowego powiadomienia. Sprawdź: Dostęp do powiadomień → Tarcza → dozwolone typy powiadomień " +
+                        "(zaznacz wszystkie), potem Połącz ponownie.",
+                    Fix.NOTIFICATION_ACCESS,
+                )
+                !got.live -> CheckResult(
+                    CheckState.WARN,
+                    "Tarcza widzi powiadomienia, ale system nie przekazuje nowych na bieżąco — ostrzeżenia mogą się spóźniać. " +
+                        "Połącz ponownie; jeśli nie pomoże: Dostęp do powiadomień → Tarcza → wyłącz i włącz.",
+                    Fix.REBIND,
+                )
+                report == null -> CheckResult(
+                    CheckState.WARN,
+                    "Powiadomienie dotarło, ale system ukrył jego treść przed Tarczą (Android 15+ robi tak z treścią uznaną za wrażliwą).",
+                    Fix.RUN_MESSAGE_TEST,
                 )
                 report.isFlagged -> CheckResult(
                     CheckState.OK,
@@ -326,6 +353,17 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
                 else -> CheckResult(CheckState.WARN, "Odebrane, ale nieoznaczone — sprawdź zaufanych nadawców.", Fix.RUN_MESSAGE_TEST)
             },
         )
+    }
+
+    /** Prawdziwe ponowne połączenie usługi, potem powtórka testu. */
+    fun reconnectListener() {
+        viewModelScope.launch {
+            val probe = c.selfTest.probe
+            if (probe != null) probe.reconnect() else SystemChecks.requestListenerRebind(app)
+            kotlinx.coroutines.delay(2_500)
+            refreshQuick()
+            runMessageTestInternal()
+        }
     }
 
     // ---------- Skaner ----------
@@ -386,7 +424,7 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
     companion object {
         const val TEST_NUMBER = "+48700100200"
         private const val TEST_PREFIX = "+48700"
-        private const val MESSAGE_TIMEOUT_MS = 6_000L
+        private const val LIVE_TIMEOUT_MS = 4_000L
 
         val Factory = viewModelFactory {
             initializer {

@@ -66,6 +66,11 @@ object SystemChecks {
             .setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, TEST_LINK)
 
+    /** Kanał testowy wyciszony przez użytkownika = powiadomienie nie zostanie opublikowane. */
+    fun selfTestChannelBlocked(context: Context): Boolean =
+        context.getSystemService(NotificationManager::class.java)
+            ?.getNotificationChannel(SELF_TEST_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+
     fun requestListenerRebind(context: Context) {
         runCatching { NotificationListenerService.requestRebind(ComponentName(context, ShieldNotificationListener::class.java)) }
     }
@@ -73,9 +78,14 @@ object SystemChecks {
     /** Testowe powiadomienie w stylu SMS-a. Usługa Tarczy je przechwyci, oceni i od razu usunie. */
     fun postSelfTest(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel(OLD_SELF_TEST_CHANNEL)
         nm.createNotificationChannel(
-            NotificationChannel(SELF_TEST_CHANNEL, "Test działania", NotificationManager.IMPORTANCE_LOW).apply {
+            // Zwykła (nie „cicha”) ważność: część systemów nie przekazuje cichych powiadomień do usług nasłuchu.
+            // Bez dźwięku i wibracji — znika po sekundzie.
+            NotificationChannel(SELF_TEST_CHANNEL, "Test działania", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Krótkie powiadomienie testowe — znika samo po sprawdzeniu."
+                setSound(null, null)
+                enableVibration(false)
             },
         )
         val sender = Person.Builder().setName("InPost (test)").build()
@@ -89,12 +99,13 @@ object SystemChecks {
             .addExtras(android.os.Bundle().apply { putBoolean(SelfTestBus.EXTRA_SELF_TEST, true) })
             .build()
         @SuppressLint("MissingPermission")
-        NotificationManagerCompat.from(context).notify(SELF_TEST_ID, notification)
+        NotificationManagerCompat.from(context).notify(SelfTestBus.NOTIFICATION_TAG, SELF_TEST_ID, notification)
     }
 
-    fun cancelSelfTest(context: Context) = NotificationManagerCompat.from(context).cancel(SELF_TEST_ID)
+    fun cancelSelfTest(context: Context) = NotificationManagerCompat.from(context).cancel(SelfTestBus.NOTIFICATION_TAG, SELF_TEST_ID)
 
     const val TEST_LINK = "http://inpost-doplata.top/paczka?id=48213"
-    private const val SELF_TEST_CHANNEL = "self_test"
+    private const val SELF_TEST_CHANNEL = "self_test_v2"
+    private const val OLD_SELF_TEST_CHANNEL = "self_test"
     private const val SELF_TEST_ID = 4242
 }

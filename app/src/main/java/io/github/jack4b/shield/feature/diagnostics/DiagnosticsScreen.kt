@@ -37,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,8 +56,6 @@ import io.github.jack4b.shield.ui.components.StatusCard
 import io.github.jack4b.shield.ui.components.StatusVisual
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun DiagnosticsScreen(
@@ -70,7 +67,6 @@ fun DiagnosticsScreen(
     val context = LocalContext.current
     val viewModel: DiagnosticsViewModel = viewModel(factory = DiagnosticsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
 
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
@@ -111,14 +107,9 @@ fun DiagnosticsScreen(
                     launchFirst(listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)))
                 }
             Fix.NOTIFICATION_ACCESS -> launchFirst(listOf(NotificationAccess.settingsIntent(context), NotificationAccess.listIntent()))
-            Fix.REBIND -> {
-                SystemChecks.requestListenerRebind(context)
-                scope.launch {
-                    delay(1_500)
-                    viewModel.refresh()
-                    viewModel.runMessageTest()
-                }
-            }
+            Fix.REBIND -> viewModel.reconnectListener()
+            Fix.NOTIFICATION_SETTINGS ->
+                launchFirst(listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)))
             Fix.RUN_MESSAGE_TEST -> viewModel.runMessageTest()
             Fix.BATTERY -> launchFirst(SystemChecks.batteryIntents(context))
             Fix.SAVE_TEST_FILE -> saveTestFile.launch("tarcza-test.txt")

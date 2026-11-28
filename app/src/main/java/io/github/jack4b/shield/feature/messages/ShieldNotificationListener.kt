@@ -7,6 +7,8 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.selftest.SelfTestBus
+import io.github.jack4b.shield.data.selftest.SelfTestMessage
+import io.github.jack4b.shield.data.selftest.SelfTestProbe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -15,16 +17,39 @@ import kotlinx.coroutines.launch
  * NA TELEFONIE i ostrzega o oszustwach. Nie blokuje, nie usuwa, nie wysyła niczego dalej.
  * Bezpieczne wiadomości nie są nigdzie zapisywane.
  */
-class ShieldNotificationListener : NotificationListenerService() {
+class ShieldNotificationListener : NotificationListenerService(), SelfTestProbe {
 
     override fun onListenerConnected() {
-        applicationContext.appContainer.selfTest.setListenerConnected(true)
+        Log.i(TAG, "Usługa połączona")
+        applicationContext.appContainer.selfTest.setListenerConnected(true, this)
         applicationContext.appContainer.appWatcher.register(this)
     }
 
     override fun onListenerDisconnected() {
-        applicationContext.appContainer.selfTest.setListenerConnected(false)
+        Log.i(TAG, "Usługa odłączona")
+        applicationContext.appContainer.selfTest.setListenerConnected(false, null)
         applicationContext.appContainer.appWatcher.unregister(this)
+    }
+
+    private fun isSelfTest(sbn: StatusBarNotification): Boolean =
+        sbn.packageName == packageName &&
+            (sbn.tag == SelfTestBus.NOTIFICATION_TAG || sbn.notification?.extras?.getBoolean(SelfTestBus.EXTRA_SELF_TEST) == true)
+
+    private fun analyzeSelfTest(sbn: StatusBarNotification, live: Boolean): SelfTestMessage {
+        val message = sbn.notification?.let(::extract)
+        val report = message?.let { applicationContext.appContainer.messageAnalyzer.analyze(it.sender, it.text) }
+        runCatching { cancelNotification(sbn.key) }
+        return SelfTestMessage(report, live)
+    }
+
+    override fun findSelfTest(): SelfTestMessage? = runCatching {
+        activeNotifications.orEmpty().firstOrNull(::isSelfTest)?.let { analyzeSelfTest(it, live = false) }
+    }.onFailure { Log.w(TAG, "Odczyt aktywnych powiadomień nieudany", it) }.getOrNull()
+
+    override fun reconnect() {
+        runCatching { requestUnbind() }
+        val component = android.content.ComponentName(applicationContext, ShieldNotificationListener::class.java)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { requestRebind(component) } }, 800)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -36,13 +61,12 @@ class ShieldNotificationListener : NotificationListenerService() {
 
         // Test działania: powiadomienie samej Tarczy ze znacznikiem — analizujemy, zgłaszamy, sprzątamy.
         // Nie trafia do Historii ani nie wywołuje ostrzeżenia.
-        if (sbn.packageName == packageName && notification.extras.getBoolean(SelfTestBus.EXTRA_SELF_TEST)) {
-            val message = extract(notification)
-            if (message != null) {
-                container.applicationScope.launch {
-                    container.selfTest.reportMessage(container.messageAnalyzer.analyze(message.sender, message.text))
-                    runCatching { cancelNotification(sbn.key) }
-                }
+        if (isSelfTest(sbn)) {
+            container.applicationScope.launch {
+                val result = runCatching { analyzeSelfTest(sbn, live = true) }
+                    .onFailure { Log.w(TAG, "Test działania: analiza nieudana", it) }
+                    .getOrElse { SelfTestMessage(null, live = true) }
+                container.selfTest.reportMessage(result)
             }
             return
         }

@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.7.0-preview
+# Test na telefonie — Tarcza 0.7.1-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.7.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.7.1-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -66,7 +66,7 @@ Pulpit → **Test działania** (lub Ustawienia → Ochrona → Test działania).
 | Połączenia | rola, moduł, powiadomienia | stan systemu + przyciski naprawy |
 | | reguły | symulowane połączenie z +48 700 100 200 przez silnik z Twoimi regułami |
 | Wiadomości | dostęp i usługa | czy usługa nasłuchu jest połączona (jeśli nie — „Połącz ponownie”) |
-| | **test na żywo** | Tarcza wysyła sobie powiadomienie w stylu SMS-a z oszustwem, usługa je odbiera, ocenia i usuwa (≤ 6 s) |
+| | **test na żywo** | Tarcza wysyła sobie powiadomienie w stylu SMS-a z oszustwem, usługa je odbiera, ocenia i usuwa (≤ 4 s); gdy zdarzenie nie dotrze — sprawdza, czy usługa w ogóle widzi powiadomienia, i mówi, co poprawić |
 | | działanie w tle | optymalizacja baterii |
 | Skaner | baza, wykrywanie | skanuje niegroźny plik testowy (jak EICAR); „Zapisz plik testowy” → Skanuj folder… sprawdza całą ścieżkę |
 
