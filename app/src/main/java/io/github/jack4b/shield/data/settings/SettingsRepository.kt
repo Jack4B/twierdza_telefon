@@ -50,6 +50,8 @@ data class AppSettings(
     val autoRefresh: Boolean = true,
     val autoRefreshDays: Int = 1,
     val autoRefreshWifiOnly: Boolean = true,
+    /** Kreator pierwszego uruchomienia zakończony (albo pominięty). */
+    val onboardingDone: Boolean = false,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -76,6 +78,7 @@ class SettingsRepository(context: Context) {
             autoRefresh = p[AUTO_REFRESH] ?: true,
             autoRefreshDays = p[AUTO_REFRESH_DAYS] ?: 1,
             autoRefreshWifiOnly = p[AUTO_REFRESH_WIFI] ?: true,
+            onboardingDone = p[ONBOARDING_DONE] ?: false,
         )
     }
 
@@ -104,6 +107,8 @@ class SettingsRepository(context: Context) {
     suspend fun exportPrefs(): org.json.JSONObject = io.github.jack4b.shield.data.backup.PrefsJson.encode(store.data.first())
 
     suspend fun importPrefs(json: org.json.JSONObject) = store.edit { io.github.jack4b.shield.data.backup.PrefsJson.decodeInto(it, json) }
+
+    suspend fun setOnboardingDone(done: Boolean) = store.edit { it[ONBOARDING_DONE] = done }
 
     suspend fun setAutoRefresh(enabled: Boolean) = store.edit { it[AUTO_REFRESH] = enabled }
     suspend fun setAutoRefreshDays(days: Int) = store.edit { it[AUTO_REFRESH_DAYS] = days }
@@ -162,6 +167,7 @@ class SettingsRepository(context: Context) {
         val AUTO_OPEN_SAFE = booleanPreferencesKey("auto_open_safe_links")
         val TARGET_BROWSER = stringPreferencesKey("target_browser")
         val AUTO_REFRESH = booleanPreferencesKey("auto_refresh")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val AUTO_REFRESH_DAYS = androidx.datastore.preferences.core.intPreferencesKey("auto_refresh_days")
         val AUTO_REFRESH_WIFI = booleanPreferencesKey("auto_refresh_wifi")
     }

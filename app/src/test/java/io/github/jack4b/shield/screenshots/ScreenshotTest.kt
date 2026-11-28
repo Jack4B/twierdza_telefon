@@ -785,6 +785,50 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun onboarding_0() = capture("41_onboarding_0") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.onboarding.OnboardingContent(
+                io.github.jack4b.shield.feature.onboarding.OnboardingState(step = 0),
+                io.github.jack4b.shield.feature.onboarding.OnboardingActions(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun onboarding_1() = capture("42_onboarding_1") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.onboarding.OnboardingContent(
+                io.github.jack4b.shield.feature.onboarding.OnboardingState(step = 1, downloaded = 3),
+                io.github.jack4b.shield.feature.onboarding.OnboardingActions(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun onboarding_2() = capture("43_onboarding_2") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.onboarding.OnboardingContent(
+                io.github.jack4b.shield.feature.onboarding.OnboardingState(step = 2, callRole = true, notifications = true),
+                io.github.jack4b.shield.feature.onboarding.OnboardingActions(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun onboarding_3() = capture("44_onboarding_3") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.onboarding.OnboardingContent(
+                io.github.jack4b.shield.feature.onboarding.OnboardingState(step = 3, callRole = true, messageAccess = true),
+                io.github.jack4b.shield.feature.onboarding.OnboardingActions(),
+            )
+        }
+    }
+
     private fun sampleDiagnostics(): DiagnosticsUiState {
         fun r(state: CheckState, text: String, fix: Fix? = null) = CheckResult(state, text, fix)
         return DiagnosticsUiState(

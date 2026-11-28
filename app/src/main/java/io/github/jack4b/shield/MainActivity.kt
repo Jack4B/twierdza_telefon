@@ -1,5 +1,12 @@
 package io.github.jack4b.shield
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.launch
 import android.content.Intent
 import android.os.Bundle
@@ -33,11 +40,38 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings())
+            // null = ustawienia jeszcze się wczytują (bez mignięcia kreatora u obecnych użytkowników).
+            val onboarded by remember { settingsFlow.map { it.onboardingDone } }.collectAsStateWithLifecycle(initialValue = null)
+            val scope = rememberCoroutineScope()
+            val restoreRequest = remember { mutableStateOf(false) }
+            LaunchedEffect(onboarded) { if (onboarded == false) markOnboardedIfAlreadySetUp() }
             ShieldTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
-                ShieldNavHost(
-                    pendingRoute = pendingRoute,
-                    onPendingRouteHandled = { pendingRoute = null },
-                )
+                when (onboarded) {
+                    null -> androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background),
+                    )
+                    false -> {
+                        io.github.jack4b.shield.feature.onboarding.OnboardingScreen(
+                            onDone = { openTest ->
+                                scope.launch { appContainer.settingsRepository.setOnboardingDone(true) }
+                                if (openTest) pendingRoute = io.github.jack4b.shield.ui.navigation.DiagnosticsRoute
+                            },
+                            onRestore = { restoreRequest.value = true },
+                        )
+                        if (restoreRequest.value) {
+                            // Przywrócenie kopii od razu z kreatora — w Ustawieniach (sekcja Kopia zapasowa).
+                            LaunchedEffect(Unit) {
+                                appContainer.settingsRepository.setOnboardingDone(true)
+                                pendingRoute = SettingsRoute
+                                restoreRequest.value = false
+                            }
+                        }
+                    }
+                    true -> ShieldNavHost(
+                        pendingRoute = pendingRoute,
+                        onPendingRouteHandled = { pendingRoute = null },
+                    )
+                }
             }
         }
     }
@@ -54,6 +88,15 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK, false) == true) pendingRoute = AdblockRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK_LOG, false) == true) pendingRoute = AdblockLogRoute
+    }
+
+    /** Obecni użytkownicy (sprzed kreatora): mają już bazy albo zgody — nie pokazuj kreatora. */
+    private suspend fun markOnboardedIfAlreadySetUp() {
+        val c = appContainer
+        val hasFeeds = c.feedRepository.status.first().isNotEmpty()
+        val hasRole = io.github.jack4b.shield.feature.calls.CallScreeningRole.isHeld(this)
+        val hasAccess = io.github.jack4b.shield.feature.messages.NotificationAccess.isGranted(this)
+        if (hasFeeds || hasRole || hasAccess) c.settingsRepository.setOnboardingDone(true)
     }
 
     /** Bloker był włączony (np. przed restartem telefonu), zgoda na VPN nadal jest — uruchom ponownie. */
