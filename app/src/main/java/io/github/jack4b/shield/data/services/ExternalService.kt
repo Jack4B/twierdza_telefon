@@ -77,11 +77,11 @@ enum class ExternalService(
     URLHAUS(
         id = "urlhaus",
         displayName = "URLhaus",
-        description = "Baza adresów rozsyłających złośliwe oprogramowanie (abuse.ch). Od 10.2026 wymaga darmowego klucza Auth-Key.",
+        description = "1000 najnowszych adresów rozsyłających złośliwe oprogramowanie (abuse.ch). Od 10.2026 wymaga darmowego klucza Auth-Key.",
         area = ServiceArea.LINKS,
         keyRequirement = KeyRequirement.REQUIRED,
         host = "urlhaus-api.abuse.ch",
-        dataSent = "Tylko Twój Auth-Key (w adresie pobierania). Pobierana jest lista złośliwych adresów, sprawdzanie odbywa się lokalnie.",
+        dataSent = "Tylko Twój Auth-Key (w nagłówku zapytania). Pobierana jest lista złośliwych adresów, sprawdzanie odbywa się lokalnie.",
         keyUrl = "https://auth.abuse.ch/",
         keyHint = "Auth-Key z auth.abuse.ch",
         implemented = true,

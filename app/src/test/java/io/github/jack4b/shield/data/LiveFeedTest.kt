@@ -1,0 +1,58 @@
+package io.github.jack4b.shield.data
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.jack4b.shield.data.db.ShieldDatabase
+import io.github.jack4b.shield.data.feeds.FeedRepository
+import io.github.jack4b.shield.data.feeds.FeedSource
+import io.github.jack4b.shield.data.feeds.FeedUpdateResult
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Prawdziwe pobranie feedów przez kod aplikacji (sieć!). Domyślnie pomijany.
+ * `LIVE_FEEDS=1 URLHAUS_KEY=… ./gradlew :app:testDebugUnitTest --tests '*LiveFeedTest*'`
+ * (W środowisku z proxy wstrzykującym Auth-Key wystarczy dowolna wartość URLHAUS_KEY.)
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class LiveFeedTest {
+
+    @Test
+    fun `pobranie prawdziwych feedow`() = runBlocking<Unit> {
+        assumeTrue(System.getenv("LIVE_FEEDS") == "1")
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), ShieldDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = FeedRepository(db.feeds())
+            val openPhish = repo.update(FeedSource.OPENPHISH, null)
+            println("LIVE openphish=$openPhish")
+            assertIs<FeedUpdateResult.Success>(openPhish)
+
+            val key = System.getenv("URLHAUS_KEY")
+            if (!key.isNullOrBlank()) {
+                val urlhaus = repo.update(FeedSource.URLHAUS, key)
+                println("LIVE urlhaus=$urlhaus")
+                assertIs<FeedUpdateResult.Success>(urlhaus)
+            }
+            val status = repo.status.first()
+            println("LIVE status=${status.values.map { "${it.source}:${it.entryCount}" }}")
+            assertTrue(status.isNotEmpty())
+            for (safe in listOf("github.com", "raw.githubusercontent.com", "google.com", "allegro.pl", "inpost.pl")) {
+                assertNull(repo.reputation.lookup(safe, "/"), "Nie wolno blokować: $safe")
+            }
+        } finally {
+            db.close()
+        }
+    }
+}

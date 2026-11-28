@@ -54,7 +54,7 @@ Brak dodatkowych ekranów; uprawnienie do kontaktów (dla reguły „zawsze prze
 ## F8. Feedy offline ✅
 
 Ustawienia → Serwisy zewnętrzne → OpenPhish → **Pobierz teraz** (1 tap) → „Pobrano 283 adresów” → od teraz linki z listy są oznaczane „Na liście niebezpiecznych stron (OpenPhish)” — offline, natychmiast.
-- URLhaus: najpierw darmowy Auth-Key („Skąd wziąć klucz?” → auth.abuse.ch), potem Pobierz teraz.
+- URLhaus: najpierw darmowy Auth-Key („Skąd wziąć klucz?” → auth.abuse.ch), potem Pobierz teraz (1000 najnowszych adresów; klucz wysyłany w nagłówku, nie w adresie).
 - Karta pokazuje liczbę adresów i datę; po 3 dniach przypomina o odświeżeniu. „Usuń bazę” kasuje dane i wyłącza źródło.
 - Błąd pobierania (sieć, zły klucz) → komunikat, stara baza zostaje.
 

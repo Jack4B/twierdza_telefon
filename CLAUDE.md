@@ -127,7 +127,8 @@
 - Schematy Room są w assetach **tylko wariantu debug** (testy migracji w Robolectric); release ich nie zawiera.
 - **Feedy**: pobierane tylko przyciskiem „Pobierz teraz/Odśwież” (brak pobierania w tle); zgoda na serwis = „używaj tej bazy”. Wpisy w Room, przy starcie ładowane do `FeedIndex` w pamięci → sprawdzanie linku bez I/O. Podmiana feedu atomowa (transakcja) — błąd pobierania nie kasuje starej bazy.
 - **Granulacja blokady z feedu**: host + subdomeny; na hostingach współdzielonych (docs.google.com, github.com, dropbox…) tylko konkretna ścieżka; platformy (blogspot.com, github.io, pages.dev…) nigdy w całości. Na prawdziwym feedzie OpenPhish (300 linii → 283 wpisy) żadna popularna domena nie jest blokowana.
-- **URLhaus od 21.10.2026 wymaga Auth-Key** (darmowy, auth.abuse.ch); eksport: `urlhaus-api.abuse.ch/v2/files/exports/{KEY}/recent.csv` — klucz w ścieżce. Stare adresy zwracają 410.
+- **URLhaus od 21.10.2026 wymaga Auth-Key** (darmowy, auth.abuse.ch); stare adresy eksportu zwracają 410. Używamy **API `GET urlhaus-api.abuse.ch/v1/urls/recent/` z nagłówkiem `Auth-Key`** (JSON, 1000 najnowszych adresów ≈ ostatnia doba, ~690 KB) — klucz nigdy w adresie URL. Odpowiedź 200 z `query_status: unknown_auth_key` traktowana jako zły klucz.
+- Na prawdziwych danych URLhaus (28.11.2026): 1000 URL → 757–758 wpisów, w tym ~420 na github.com/raw.githubusercontent.com — dlatego blokada ścieżki na hostingach współdzielonych jest kluczowa.
 - Analiza linku czeka maks. 2 s na wczytanie feedów (nigdy nie blokuje na zawsze) i liczy się w tle (`Dispatchers.Default`).
 - **Historia linków**: zapisywane tylko podejrzane/niebezpieczne sprawdzenia, adres bez trackerów.
 - **CSV reguł**: `type,list,value` (number/prefix/keyword/trusted_sender, block/allow); import przyjmuje też gołą listę numerów; podgląd i potwierdzenie przed zapisem; prefiksy numerów skróconych eksportowane z `#`.
@@ -140,7 +141,8 @@
 - `EncryptedSharedPreferences` jest deprecated w security-crypto 1.1.0 — działa; za interfejsem `ApiKeyStore`, można podmienić na Keystore + DataStore.
 - `registrableDomain` to przybliżenie bez pełnej Public Suffix List.
 - Do weryfikacji przed implementacją: czy API PhoneBlock przyjmuje zapytania hashowane i czy wymaga tokenu; PhishTank (rejestracja kluczy).
-- URLhaus z prawdziwym Auth-Key nie był testowany (brak klucza) — format CSV przyjęty wg dokumentacji/legacy; parser jest tolerancyjny (URL w cudzysłowie lub w dowolnym polu, gzip/zip).
+- Testy na żywo (opcjonalne, sieć): `LIVE_FEEDS=1 URLHAUS_KEY=… ./gradlew :app:testDebugUnitTest --tests '*LiveFeedTest*'` oraz próbki w silniku (`OPENPHISH_SAMPLE`, `URLHAUS_SAMPLE`). Ostatnio: OpenPhish 283, URLhaus 757 wpisów, bez blokad popularnych domen.
+- Środowisko chmurowe **twierdza_telefon** (osobiste): ograniczona sieć (Google/Maven/Gradle, openphish.com, urlhaus-api.abuse.ch, virustotal.com) + sekret „URLhaus Auth-Key” wstrzykiwany przez proxy jako nagłówek `Auth-Key` dla urlhaus-api.abuse.ch (wartość nigdy nie trafia do repo ani do kodu).
 - Brak automatycznego odświeżania feedów (WorkManager) — świadomie: tylko ręcznie; po 3 dniach ekran przypomina o odświeżeniu.
 - Brak własnych reguł domen (blokuj/ufaj domenie) — `InMemoryDomainReputation` gotowy w silniku, brak UI/Room.
 - Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi. **Call Shield wymaga sprawdzenia na prawdziwym telefonie** (rola, odrzucanie/wyciszanie, powiadomienie, „Odblokuj” z powiadomienia).

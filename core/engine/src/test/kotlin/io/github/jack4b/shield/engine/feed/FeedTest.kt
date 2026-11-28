@@ -14,6 +14,14 @@ import kotlin.test.assertNull
 
 class FeedTest {
 
+    @Test
+    fun `json urlhaus z escape'ami`() {
+        // Surowy string: pojedynczy backslash jak w prawdziwej odpowiedzi API.
+        val json = """{"urls":[{"urlhaus_reference":"https:\/\/urlhaus.abuse.ch\/url\/1\/","url":"http:\/\/evil\u002Dhost.example\/a"}]}"""
+        assertEquals(listOf(FeedEntry("evil-host.example", null)), FeedParser.parse(FeedFormat.URLHAUS_JSON, json))
+        assertEquals("http://x/a b", FeedParser.unescapeJson("http:\\/\\/x\\/a\\u0020b"))
+    }
+
     private val openPhishSample = """
         http://f0undersfirm.com/home
         https://www.hadiah-telkomsel95.blogspot.com/
@@ -136,5 +144,20 @@ class RealFeedSampleTest {
         for (safe in listOf("google.com", "docs.google.com", "github.com", "blogspot.com", "pages.dev", "weebly.com", "github.io", "allegro.pl", "inpost.pl")) {
             assertNull(index.lookup(safe, "/"), "Nie wolno blokować: $safe")
         }
+    }
+}
+
+/** Sprawdzenie na prawdziwej odpowiedzi API: `URLHAUS_SAMPLE=/ścieżka/recent.json ./gradlew :core:engine:test`. */
+class RealUrlhausSampleTest {
+    @Test
+    fun `prawdziwa odpowiedz urlhaus`() {
+        val path = System.getenv("URLHAUS_SAMPLE")?.takeIf { it.isNotBlank() } ?: return
+        val entries = FeedParser.parse(FeedFormat.URLHAUS_JSON, java.io.File(path).readText())
+        val index = entries.fold(FeedIndex.Builder()) { b, e -> b.add(e, "URLhaus") }.build()
+        println("REAL_URLHAUS entries=${entries.size} pathEntries=${entries.count { it.path != null }}")
+        for (safe in listOf("github.com", "raw.githubusercontent.com", "google.com", "docs.google.com", "allegro.pl")) {
+            assertNull(index.lookup(safe, "/"), "Nie wolno blokować: $safe")
+        }
+        assertNull(index.lookup("github.com", "/jack4b/twierdza_telefon"), "Cudze repozytorium nie może być blokowane")
     }
 }

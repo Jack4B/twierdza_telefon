@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.jack4b.shield.data.db.ShieldDatabase
 import io.github.jack4b.shield.data.feeds.FeedRepository
+import io.github.jack4b.shield.data.feeds.FeedRequest
 import io.github.jack4b.shield.data.feeds.FeedSource
 import io.github.jack4b.shield.data.feeds.FeedUpdateResult
 import io.github.jack4b.shield.data.feeds.HttpStatusException
@@ -30,6 +31,7 @@ import java.util.zip.GZIPOutputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -37,7 +39,7 @@ class FeedRepositoryTest {
 
     private lateinit var db: ShieldDatabase
     private var response: () -> ByteArray = { FEED.toByteArray() }
-    private val requested = mutableListOf<String>()
+    private val requested = mutableListOf<FeedRequest>()
     private lateinit var repo: FeedRepository
 
     @get:Rule
@@ -63,7 +65,7 @@ class FeedRepositoryTest {
     fun `pobrany feed blokuje linki offline`() = runBlocking<Unit> {
         val result = repo.update(FeedSource.OPENPHISH, null)
         assertEquals(FeedUpdateResult.Success(2), result)
-        assertEquals(listOf("https://openphish.com/feed.txt"), requested)
+        assertEquals(listOf(FeedRequest("https://openphish.com/feed.txt")), requested)
         assertIs<ReputationHit.Blocked>(repo.reputation.lookup("evil-login.example", "/x"))
 
         val report = LinkAnalyzer(repo.reputation).analyze("https://evil-login.example/konto")!!
@@ -91,9 +93,22 @@ class FeedRepositoryTest {
         assertEquals(FeedUpdateResult.MissingKey, repo.update(FeedSource.URLHAUS, null))
         assertEquals(emptyList(), requested)
 
-        response = { "\"1\",\"2026-11-27\",\"http://malware.example/a.apk\",\"online\"".toByteArray() }
-        assertEquals(FeedUpdateResult.Success(1), repo.update(FeedSource.URLHAUS, "abc123"))
-        assertEquals("https://urlhaus-api.abuse.ch/v2/files/exports/abc123/recent.csv", requested.single())
+        response = { URLHAUS_JSON.toByteArray() }
+        assertEquals(FeedUpdateResult.Success(2), repo.update(FeedSource.URLHAUS, " abc123 "))
+        val request = requested.single()
+        assertEquals("https://urlhaus-api.abuse.ch/v1/urls/recent/", request.url)
+        assertEquals(mapOf("Auth-Key" to "abc123"), request.headers)
+        assertTrue("abc123" !in request.url, "Klucz nie może trafić do adresu")
+        assertIs<ReputationHit.Blocked>(repo.reputation.lookup("41.141.118.24", "/bin.sh"))
+        // GitHub: blokowana tylko konkretna ścieżka, nie cały serwis.
+        assertIs<ReputationHit.Blocked>(repo.reputation.lookup("raw.githubusercontent.com", "/evil/repo/main/payload.exe"))
+        assertNull(repo.reputation.lookup("raw.githubusercontent.com", "/jack4b/twierdza_telefon/main/README.md"))
+    }
+
+    @Test
+    fun `odrzucony klucz w tresci odpowiedzi urlhaus`() = runBlocking<Unit> {
+        response = { "{\"query_status\": \"unknown_auth_key\"}".toByteArray() }
+        assertEquals(FeedUpdateResult.InvalidKey, repo.update(FeedSource.URLHAUS, "zly"))
     }
 
     @Test
@@ -147,6 +162,14 @@ class FeedRepositoryTest {
 
     private companion object {
         const val TEST_DB = "migration-test-3"
+        val URLHAUS_JSON = """
+            {"query_status": "ok", "urls": [
+              {"id": 4078764, "urlhaus_reference": "https:\/\/urlhaus.abuse.ch\/url\/4078764\/",
+               "url": "http:\/\/41.141.118.24:52556\/bin.sh", "url_status": "online", "host": "41.141.118.24"},
+              {"id": 4078700, "urlhaus_reference": "https:\/\/urlhaus.abuse.ch\/url\/4078700\/",
+               "url": "https:\/\/raw.githubusercontent.com\/evil\/repo\/main\/payload.exe", "url_status": "online"}
+            ]}
+        """.trimIndent()
         val FEED = """
             https://evil-login.example/konto
             http://phish.example.net/a

@@ -25,16 +25,22 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 import javax.net.ssl.HttpsURLConnection
 
+/** Zapytanie o feed. Klucz zawsze w nagłówku — nigdy w adresie (adresy lądują w logach). */
+data class FeedRequest(val url: String, val headers: Map<String, String> = emptyMap())
+
 /** Feed pobierany do lokalnej bazy. */
 enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
     OPENPHISH(ExternalService.OPENPHISH, FeedFormat.PLAIN_URLS),
-    URLHAUS(ExternalService.URLHAUS, FeedFormat.URLHAUS_CSV),
+
+    /** API URLhaus: 1000 najnowszych adresów (ok. doby), od 10.2026 wymaga Auth-Key. */
+    URLHAUS(ExternalService.URLHAUS, FeedFormat.URLHAUS_JSON),
     ;
 
-    /** Adres pobierania. URLhaus (od 10.2026) wymaga klucza w ścieżce. */
-    fun url(apiKey: String?): String? = when (this) {
-        OPENPHISH -> "https://openphish.com/feed.txt"
-        URLHAUS -> apiKey?.takeIf { it.isNotBlank() }?.let { "https://urlhaus-api.abuse.ch/v2/files/exports/${it.trim()}/recent.csv" }
+    fun request(apiKey: String?): FeedRequest? = when (this) {
+        OPENPHISH -> FeedRequest("https://openphish.com/feed.txt")
+        URLHAUS -> apiKey?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            FeedRequest("https://urlhaus-api.abuse.ch/v1/urls/recent/", mapOf("Auth-Key" to it))
+        }
     }
 
     companion object {
@@ -58,7 +64,7 @@ sealed interface FeedUpdateResult {
 class FeedRepository(
     private val dao: FeedDao,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val download: suspend (String) -> ByteArray = ::httpGet,
+    private val download: suspend (FeedRequest) -> ByteArray = ::httpGet,
 ) {
     /** Indeks per źródło — żeby wyłączenie zgody na feed od razu go pomijało. */
     private val indexes = MutableStateFlow<Map<FeedSource, FeedIndex>>(emptyMap())
@@ -102,9 +108,9 @@ class FeedRepository(
     }
 
     suspend fun update(source: FeedSource, apiKey: String?): FeedUpdateResult = withContext(Dispatchers.IO) {
-        val url = source.url(apiKey) ?: return@withContext FeedUpdateResult.MissingKey
+        val request = source.request(apiKey) ?: return@withContext FeedUpdateResult.MissingKey
         val bytes = try {
-            download(url)
+            download(request)
         } catch (e: HttpStatusException) {
             return@withContext if (e.code == 401 || e.code == 403) {
                 FeedUpdateResult.InvalidKey
@@ -114,7 +120,12 @@ class FeedRepository(
         } catch (e: IOException) {
             return@withContext FeedUpdateResult.Failure(e.message ?: "Błąd sieci")
         }
-        val entries = FeedParser.parse(source.format, decode(bytes))
+        val text = decode(bytes)
+        // API abuse.ch potrafi zwrócić 200 z błędem w treści.
+        if (source.format == FeedFormat.URLHAUS_JSON && API_KEY_ERROR.containsMatchIn(text)) {
+            return@withContext FeedUpdateResult.InvalidKey
+        }
+        val entries = FeedParser.parse(source.format, text)
         if (entries.isEmpty()) return@withContext FeedUpdateResult.Failure("Pobrany plik nie zawiera adresów")
 
         dao.replace(
@@ -133,6 +144,8 @@ class FeedRepository(
     }
 
     companion object {
+        private val API_KEY_ERROR = Regex("\"query_status\"\\s*:\\s*\"(unknown_auth_key|no_auth_key|invalid_auth_key)\"")
+
         /** Twardy limit — feed większy niż to jest raczej błędem niż listą. */
         const val MAX_BYTES = 64 * 1024 * 1024
 
@@ -163,13 +176,14 @@ private fun InputStream.readCapped(): ByteArray {
     return out.toByteArray()
 }
 
-private suspend fun httpGet(url: String): ByteArray = withContext(Dispatchers.IO) {
-    val connection = URL(url).openConnection() as HttpsURLConnection
+private suspend fun httpGet(request: FeedRequest): ByteArray = withContext(Dispatchers.IO) {
+    val connection = URL(request.url).openConnection() as HttpsURLConnection
     try {
         connection.connectTimeout = 20_000
         connection.readTimeout = 60_000
         connection.useCaches = false
         connection.setRequestProperty("User-Agent", "Tarcza (FOSS)")
+        request.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
         val code = connection.responseCode
         if (code !in 200..299) throw HttpStatusException(code)
         connection.inputStream.use { it.readCapped() }

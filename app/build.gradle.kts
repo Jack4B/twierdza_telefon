@@ -56,7 +56,13 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware") }
+            all {
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                // Opcjonalny test na żywo (LiveFeedTest) — domyślnie pomijany.
+                it.environment("LIVE_FEEDS", System.getenv("LIVE_FEEDS") ?: "")
+                it.environment("URLHAUS_KEY", System.getenv("URLHAUS_KEY") ?: "")
+                it.testLogging.showStandardStreams = true
+            }
         }
     }
 

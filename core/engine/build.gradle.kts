@@ -23,5 +23,6 @@ dependencies {
 tasks.withType<Test>().configureEach {
     // Przekazanie ścieżki do próbki feedu (opcjonalny test na prawdziwych danych).
     environment("OPENPHISH_SAMPLE", System.getenv("OPENPHISH_SAMPLE") ?: "")
+    environment("URLHAUS_SAMPLE", System.getenv("URLHAUS_SAMPLE") ?: "")
     testLogging { showStandardStreams = true }
 }
