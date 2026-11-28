@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.ui.navigation.HistoryRoute
+import io.github.jack4b.shield.ui.navigation.AdblockLogRoute
 import io.github.jack4b.shield.ui.navigation.AdblockRoute
 import io.github.jack4b.shield.ui.navigation.ScanRoute
 import io.github.jack4b.shield.ui.navigation.ServiceRoute
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = SettingsRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK, false) == true) pendingRoute = AdblockRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK_LOG, false) == true) pendingRoute = AdblockLogRoute
     }
 
     /** Bloker był włączony (np. przed restartem telefonu), zgoda na VPN nadal jest — uruchom ponownie. */
@@ -71,5 +73,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_SERVICES = "io.github.jack4b.shield.OPEN_SERVICES"
         const val EXTRA_OPEN_SCANNER = "io.github.jack4b.shield.OPEN_SCANNER"
         const val EXTRA_OPEN_ADBLOCK = "io.github.jack4b.shield.OPEN_ADBLOCK"
+        const val EXTRA_OPEN_ADBLOCK_LOG = "io.github.jack4b.shield.OPEN_ADBLOCK_LOG"
     }
 }

@@ -15,6 +15,7 @@ class AdblockActionReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_PAUSE -> c.adblockRepository.pauseFor(5)
+                    ACTION_RESUME -> c.adblockRepository.resume()
                     ACTION_STOP -> {
                         c.adblockRepository.setEnabled(false)
                         c.adblockRuntime.requestStop()
@@ -28,6 +29,7 @@ class AdblockActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_PAUSE = "io.github.jack4b.shield.adblock.PAUSE"
+        const val ACTION_RESUME = "io.github.jack4b.shield.adblock.RESUME"
         const val ACTION_STOP = "io.github.jack4b.shield.adblock.STOP_FROM_NOTIFICATION"
     }
 }

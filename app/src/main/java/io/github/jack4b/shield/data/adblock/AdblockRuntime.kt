@@ -21,7 +21,20 @@ data class VpnState(
     val privateDnsBypass: Boolean = false,
 )
 
-data class QueryLogEntry(val time: Long, val name: String, val blocked: Boolean, val reason: String, val app: String?)
+data class QueryLogEntry(
+    val time: Long,
+    val name: String,
+    val blocked: Boolean,
+    val reason: String,
+    val app: String?,
+    val packageName: String? = null,
+)
+
+/** Statystyki dnia: zapytania i blokady w każdej godzinie (do wykresu i powiadomienia). */
+data class DayStats(val day: Int = 0, val total: IntArray = IntArray(24), val blocked: IntArray = IntArray(24)) {
+    val totalSum: Int get() = total.sum()
+    val blockedSum: Int get() = blocked.sum()
+}
 
 /** Stan działającego VPN dla ekranów (usługa ↔ UI w jednym procesie). */
 class AdblockRuntime {
@@ -36,6 +49,35 @@ class AdblockRuntime {
 
     val blocked = AtomicInteger()
     val total = AtomicInteger()
+
+    private val _today = MutableStateFlow(DayStats())
+    val today: StateFlow<DayStats> = _today.asStateFlow()
+
+    private var dayTotal = IntArray(24)
+    private var dayBlocked = IntArray(24)
+    private var day = 0
+
+    /** Licznik godzinowy (wywoływany z wątku DNS). */
+    @Synchronized
+    fun count(blocked: Boolean, now: java.util.Calendar = java.util.Calendar.getInstance()) {
+        val d = now.get(java.util.Calendar.YEAR) * 1000 + now.get(java.util.Calendar.DAY_OF_YEAR)
+        if (d != day) { day = d; dayTotal = IntArray(24); dayBlocked = IntArray(24) }
+        val h = now.get(java.util.Calendar.HOUR_OF_DAY)
+        dayTotal[h]++
+        if (blocked) dayBlocked[h]++
+    }
+
+    /** Publikuje statystyki dnia (co sekundę z usługi). */
+    @Synchronized
+    fun publishDay() { _today.value = DayStats(day, dayTotal.copyOf(), dayBlocked.copyOf()) }
+
+    /** Przywraca statystyki dnia po restarcie usługi. */
+    @Synchronized
+    fun restoreDay(stats: DayStats) {
+        if (stats.day == 0) return
+        day = stats.day; dayTotal = stats.total.copyOf(); dayBlocked = stats.blocked.copyOf()
+        _today.value = stats
+    }
 
     fun update(transform: (VpnState) -> VpnState) { _state.value = transform(_state.value) }
 

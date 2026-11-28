@@ -44,12 +44,39 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             excludedApps = p[EXCLUDED] ?: emptySet(),
             userBlocked = p[USER_BLOCKED] ?: emptySet(),
             userAllowed = p[USER_ALLOWED] ?: emptySet(),
-            lists = p[LISTS]?.mapNotNull(AdblockList::fromId)?.toSet() ?: AdblockList.defaults,
+            lists = p[LISTS] ?: FilterCatalog.defaults,
+            customLists = p[CUSTOM].orEmpty().mapNotNull { e ->
+                val parts = e.split('\t')
+                if (parts.size < 3) null else FilterList(parts[0], parts[1], "Twoja lista", parts[2], "—", ListCategory.CUSTOM, custom = true)
+            }.sortedBy { it.displayName.lowercase() },
             securityFeeds = p[SECURITY] ?: true,
             upstream = p[UPSTREAM]?.let { runCatching { DnsUpstream.valueOf(it) }.getOrNull() } ?: DnsUpstream.SYSTEM,
             nxdomain = p[NXDOMAIN] ?: false,
             logEnabled = p[LOG] ?: false,
+            tempExcluded = p[TEMP_EXCLUDED].orEmpty().mapNotNull { e ->
+                val pkg = e.substringBefore('|'); val until = e.substringAfter('|').toLongOrNull()
+                if (until == null) null else pkg to until
+            }.toMap(),
+            blockBrowserDoh = p[DOH] ?: true,
+            ipv6 = p[IPV6] ?: true,
+            autostart = p[AUTOSTART] ?: true,
+            autoRefresh = p[AUTOREFRESH] ?: true,
+            notificationStats = p[NOTIF_STATS] ?: true,
+            cacheSeconds = p[CACHE] ?: 60,
         )
+    }
+
+    suspend fun setBlockBrowserDoh(v: Boolean) = store.edit { it[DOH] = v }
+    suspend fun setIpv6(v: Boolean) = store.edit { it[IPV6] = v }
+    suspend fun setAutostart(v: Boolean) = store.edit { it[AUTOSTART] = v }
+    suspend fun setAutoRefresh(v: Boolean) = store.edit { it[AUTOREFRESH] = v }
+    suspend fun setNotificationStats(v: Boolean) = store.edit { it[NOTIF_STATS] = v }
+    suspend fun setCacheSeconds(v: Int) = store.edit { it[CACHE] = v }
+
+    /** Listy starsze niż [maxAgeMs] (do automatycznego odświeżania). */
+    fun staleLists(s: AdblockSettings, maxAgeMs: Long): List<FilterList> {
+        val now = System.currentTimeMillis()
+        return s.allLists.filter { it.id in s.lists }.filter { l -> (listStatus.value[l.id]?.updatedAt ?: 0) < now - maxAgeMs }
     }
 
     suspend fun current(): AdblockSettings = settings.first()
@@ -61,9 +88,39 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         val cur = it[EXCLUDED] ?: emptySet()
         it[EXCLUDED] = if (excluded) cur + pkg else cur - pkg
     }
-    suspend fun setList(list: AdblockList, on: Boolean) = store.edit {
-        val cur = it[LISTS]?.toSet() ?: AdblockList.defaults.map(AdblockList::id).toSet()
-        it[LISTS] = if (on) cur + list.id else cur - list.id
+    /** Odblokuj aplikację na [minutes] minut (0 = zdejmij tymczasowe odblokowanie). */
+    suspend fun unblockAppFor(pkg: String, minutes: Int) = store.edit {
+        val now = System.currentTimeMillis()
+        val cur = it[TEMP_EXCLUDED].orEmpty().filter { e -> e.substringBefore('|') != pkg && (e.substringAfter('|').toLongOrNull() ?: 0) > now }
+        it[TEMP_EXCLUDED] = if (minutes > 0) (cur + "$pkg|${now + minutes * 60_000L}").toSet() else cur.toSet()
+    }
+
+    suspend fun setList(id: String, on: Boolean) = store.edit {
+        val cur = it[LISTS] ?: FilterCatalog.defaults
+        it[LISTS] = if (on) cur + id else cur - id
+    }
+
+    /** Własna lista z adresu: najpierw pobranie i sprawdzenie (czy są domeny), dopiero potem zapis. */
+    suspend fun addCustomList(name: String, url: String): Result<Pair<FilterList, Int>> {
+        val clean = url.trim()
+        if (!clean.startsWith("https://")) return Result.failure(IOException("Adres musi zaczynać się od https://"))
+        val id = "custom_" + java.lang.Long.toHexString(DomainSet.hash(clean))
+        val list = FilterList(id, name.trim().ifBlank { clean.substringAfter("://").substringBefore('/') }, "Twoja lista", clean, "—", ListCategory.CUSTOM, custom = true)
+        return download(list).map { count ->
+            store.edit {
+                it[CUSTOM] = it[CUSTOM].orEmpty().filterNot { e -> e.startsWith("$id\t") }.toSet() + "${list.id}\t${list.displayName.replace('\t', ' ')}\t${list.url}"
+                it[LISTS] = (it[LISTS] ?: FilterCatalog.defaults) + id
+            }
+            list to count
+        }
+    }
+
+    suspend fun removeCustomList(list: FilterList) {
+        store.edit {
+            it[CUSTOM] = it[CUSTOM].orEmpty().filterNot { e -> e.startsWith("${list.id}\t") }.toSet()
+            it[LISTS] = (it[LISTS] ?: FilterCatalog.defaults) - list.id
+        }
+        deleteList(list)
     }
     suspend fun setSecurityFeeds(v: Boolean) = store.edit { it[SECURITY] = v }
     suspend fun setUpstream(v: DnsUpstream) = store.edit { it[UPSTREAM] = v.name }
@@ -90,17 +147,21 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     // ---------- Listy ----------
 
     private val _status = MutableStateFlow(readStatus())
-    val listStatus: StateFlow<Map<AdblockList, ListStatus>> = _status.asStateFlow()
+    /** Stan pobranych list wg id (wbudowane i własne). */
+    val listStatus: StateFlow<Map<String, ListStatus>> = _status.asStateFlow()
 
-    private fun readStatus(): Map<AdblockList, ListStatus> = AdblockList.entries.mapNotNull { l ->
-        val count = meta.getInt("${l.id}.count", -1)
-        if (count < 0 || !file(l).exists()) null else l to ListStatus(count, meta.getLong("${l.id}.updated", 0))
-    }.toMap()
+    private fun readStatus(): Map<String, ListStatus> = dir.listFiles().orEmpty()
+        .filter { it.name.endsWith(".txt") }
+        .mapNotNull { f ->
+            val id = f.name.removeSuffix(".txt")
+            val count = meta.getInt("$id.count", -1)
+            if (count < 0) null else id to ListStatus(count, meta.getLong("$id.updated", 0))
+        }.toMap()
 
-    private fun file(l: AdblockList) = File(dir, "${l.id}.txt")
+    private fun file(id: String) = File(dir, "$id.txt")
 
     /** Pobiera listę (tylko po akcji użytkownika albo przy pierwszym włączeniu modułu). */
-    suspend fun download(list: AdblockList): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun download(list: FilterList): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val tmp = File(dir, "${list.id}.part")
             val c = URL(list.url).openConnection() as HttpsURLConnection
@@ -126,15 +187,15 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             }
             val count = FilterListParser.parse(tmp.readText()).blocked.size
             if (count == 0) throw IOException("Pobrany plik nie zawiera domen")
-            tmp.renameTo(file(list))
+            tmp.renameTo(file(list.id))
             meta.edit().putInt("${list.id}.count", count).putLong("${list.id}.updated", System.currentTimeMillis()).apply()
             _status.value = readStatus()
             count
         }
     }
 
-    suspend fun deleteList(list: AdblockList) = withContext(Dispatchers.IO) {
-        file(list).delete()
+    suspend fun deleteList(list: FilterList) = withContext(Dispatchers.IO) {
+        file(list.id).delete()
         meta.edit().remove("${list.id}.count").remove("${list.id}.updated").apply()
         _status.value = readStatus()
     }
@@ -150,8 +211,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun rebuild(s: AdblockSettings): DnsFilter = withContext(Dispatchers.Default) {
         val blocked = DomainSet.Builder()
         val allowed = DomainSet.Builder()
-        for (l in s.lists) {
-            val f = file(l)
+        for (id in s.lists) {
+            val f = file(id)
             if (!f.exists()) continue
             val r = FilterListParser.parse(f.readText())
             blocked.addAll(r.blocked); allowed.addAll(r.allowed)
@@ -160,6 +221,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             val sources = securityConsent().filter { it in FeedSource.LINK_SOURCES }.map { it.name }
             if (sources.isNotEmpty()) blocked.addAll(feeds.domainHosts(sources))
         }
+        if (s.blockBrowserDoh) blocked.addAll(io.github.jack4b.shield.data.adblock.BrowserDoh.hosts)
         DnsFilter(
             blocked = blocked.build(),
             allowed = allowed.build(),
@@ -180,6 +242,14 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val UPSTREAM = stringPreferencesKey("upstream")
         private val NXDOMAIN = booleanPreferencesKey("nxdomain")
         private val LOG = booleanPreferencesKey("log")
+        private val TEMP_EXCLUDED = stringSetPreferencesKey("temp_excluded")
+        private val CUSTOM = stringSetPreferencesKey("custom_lists")
+        private val DOH = booleanPreferencesKey("block_browser_doh")
+        private val IPV6 = booleanPreferencesKey("ipv6")
+        private val AUTOSTART = booleanPreferencesKey("autostart")
+        private val AUTOREFRESH = booleanPreferencesKey("auto_refresh")
+        private val NOTIF_STATS = booleanPreferencesKey("notification_stats")
+        private val CACHE = androidx.datastore.preferences.core.intPreferencesKey("cache_seconds")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

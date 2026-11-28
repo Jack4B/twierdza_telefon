@@ -40,6 +40,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AdblockAppsRoute
 
+@Serializable data object AdblockLogRoute
+
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(
     val route: Any,

@@ -589,7 +589,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h2600dp")
+    @Config(qualifiers = "+h4200dp")
     fun adblock_on() = capture("33_adblock_on") {
         val now = System.currentTimeMillis()
         ShieldTheme(ThemeMode.DARK) {
@@ -599,15 +599,27 @@ open class ScreenshotTest {
                         enabled = true, logEnabled = true,
                         userBlocked = setOf("tiktok.com"), userAllowed = setOf("pagead2.googlesyndication.com"),
                         excludedApps = setOf("pl.mbank"),
+                        customLists = listOf(
+                            io.github.jack4b.shield.data.adblock.FilterList(
+                                "custom_1", "Moja lista z forum", "Twoja lista", "https://example.org/listy/moja-lista-reklam.txt", "—",
+                                io.github.jack4b.shield.data.adblock.ListCategory.CUSTOM, custom = true,
+                            ),
+                        ),
+                        lists = io.github.jack4b.shield.data.adblock.FilterCatalog.defaults + "custom_1",
                     ),
                     vpn = io.github.jack4b.shield.data.adblock.VpnState(
                         status = io.github.jack4b.shield.data.adblock.VpnStatus.ON, blocked = 1_284, total = 9_731, blockedDomains = 412_380,
                     ),
                     lists = mapOf(
-                        io.github.jack4b.shield.data.adblock.AdblockList.MAJKIIT_ADS to io.github.jack4b.shield.data.adblock.ListStatus(42_531, now),
-                        io.github.jack4b.shield.data.adblock.AdblockList.MAJKIIT_SCAM to io.github.jack4b.shield.data.adblock.ListStatus(1_445, now),
-                        io.github.jack4b.shield.data.adblock.AdblockList.MAJKIIT_ABP to io.github.jack4b.shield.data.adblock.ListStatus(297, now),
-                        io.github.jack4b.shield.data.adblock.AdblockList.HAGEZI_LIGHT to io.github.jack4b.shield.data.adblock.ListStatus(80_426, now),
+                        "majkiit_ads" to io.github.jack4b.shield.data.adblock.ListStatus(42_531, now),
+                        "majkiit_scam" to io.github.jack4b.shield.data.adblock.ListStatus(1_445, now),
+                        "majkiit_abp" to io.github.jack4b.shield.data.adblock.ListStatus(297, now),
+                        "kad_przekrety" to io.github.jack4b.shield.data.adblock.ListStatus(991, now),
+                        "hagezi_light" to io.github.jack4b.shield.data.adblock.ListStatus(80_426, now),
+                        "custom_1" to io.github.jack4b.shield.data.adblock.ListStatus(12_004, now),
+                    ),
+                    today = io.github.jack4b.shield.data.adblock.DayStats(
+                        1, IntArray(24) { h -> if (h in 7..22) 200 + (h * 37 % 180) else 20 }, IntArray(24) { h -> if (h in 7..22) 40 + (h * 23 % 70) else 3 },
                     ),
                     log = listOf(
                         io.github.jack4b.shield.data.adblock.QueryLogEntry(now, "gemius.pl", true, "gemius.pl", "Onet"),
@@ -627,6 +639,33 @@ open class ScreenshotTest {
             io.github.jack4b.shield.feature.adblock.AdblockContent(
                 state = io.github.jack4b.shield.feature.adblock.AdblockUiState(),
                 actions = io.github.jack4b.shield.feature.adblock.AdblockActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2000dp")
+    fun adblock_log() = capture("35_adblock_log") {
+        val now = System.currentTimeMillis()
+        val apps = listOf("Onet" to "pl.onet", "Chrome" to "com.android.chrome", "Gra Puzzle" to "com.puzzle", "Allegro" to "pl.allegro")
+        val log = (0 until 24).map { i ->
+            val (app, pkg) = apps[i % apps.size]
+            io.github.jack4b.shield.data.adblock.QueryLogEntry(
+                now - i * 4_000L, listOf("gemius.pl", "doubleclick.net", "ads.puzzle-games.com", "www.allegro.pl", "app-measurement.com", "onet.pl")[i % 6],
+                i % 6 != 3 && i % 6 != 5, "", app, pkg,
+            )
+        }
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockLogContent(
+                state = io.github.jack4b.shield.feature.adblock.AdblockUiState(
+                    settings = io.github.jack4b.shield.data.adblock.AdblockSettings(enabled = true, logEnabled = true),
+                    log = log,
+                    today = io.github.jack4b.shield.data.adblock.DayStats(
+                        1, IntArray(24) { h -> if (h in 7..22) 200 + (h * 37 % 180) else 20 }, IntArray(24) { h -> if (h in 7..22) 40 + (h * 23 % 70) else 3 },
+                    ),
+                ),
+                actions = io.github.jack4b.shield.feature.adblock.LogActions(),
                 onBack = {},
             )
         }

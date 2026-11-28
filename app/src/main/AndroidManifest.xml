@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Bloker reklam: odczyt serwerów DNS sieci pod VPN-em (uprawnienie zwykłe, bez okna). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Bloker reklam jako usługa pierwszoplanowa (stałe powiadomienie, system jej nie usypia). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Autostart blokera po restarcie telefonu (tylko gdy był włączony). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Opcjonalne: reguła "zawsze przepuszczaj kontakty". Proszone dopiero przy włączaniu tej reguły. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -106,16 +111,29 @@
         <service
             android:name=".feature.adblock.ShieldVpnService"
             android:exported="false"
+            android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
             <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true" />
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Lokalny filtr DNS (bloker reklam): tunel VPN tylko dla zapytań DNS, stałe powiadomienie ze stanem" />
         </service>
 
         <receiver
             android:name=".feature.adblock.AdblockActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".feature.adblock.AdblockBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".feature.adblock.AdblockTileService"

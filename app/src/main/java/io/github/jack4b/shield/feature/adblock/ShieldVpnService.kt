@@ -30,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -85,8 +86,9 @@ class ShieldVpnService : VpnService() {
         runtime.update { it.copy(blockedDomains = filter.blockedCount) }
         if (!establish()) return
         runtime.reset()
+        runtime.restoreDay(loadDayStats())
         runtime.update { it.copy(status = VpnStatus.ON, startedAt = System.currentTimeMillis()) }
-        showNotification()
+        showNotification(initial = true)
         watchSettings()
     }
 
@@ -102,10 +104,10 @@ class ShieldVpnService : VpnService() {
             .addRoute(V4_DNS, 32)
             .addDnsServer(V4_DNS)
             .setBlocking(true)
-            .setConfigureIntent(openAppIntent())
-        runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
+            .setConfigureIntent(openAppIntent(log = false))
+        if (settings.ipv6) runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
         // Tarcza sama nie filtruje swoich zapytań (pobieranie list), wybrane aplikacje omijają VPN.
-        (settings.excludedApps + packageName).forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
+        (settings.effectiveExcluded() + packageName).forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
         val fd = try {
             builder.establish()
@@ -129,7 +131,7 @@ class ShieldVpnService : VpnService() {
         watchers = scope.launch {
             launch {
                 container.adblockRepository.settings
-                    .map { Triple(it.lists, it.userBlocked to it.userAllowed, it.securityFeeds) }
+                    .map { listOf(it.lists, it.userBlocked, it.userAllowed, it.securityFeeds, it.blockBrowserDoh, it.customLists) }
                     .distinctUntilChanged().drop(1)
                     .collect {
                         val f = container.adblockRepository.rebuild()
@@ -142,14 +144,44 @@ class ShieldVpnService : VpnService() {
             }
             launch {
                 container.adblockRepository.settings
-                    .map { it.excludedApps to it.upstream }
+                    .map { Triple(it.effectiveExcluded(), it.upstream, it.ipv6) }
                     .distinctUntilChanged().drop(1)
                     .collect { restartTunnel() }
             }
+            // Koniec tymczasowego odblokowania aplikacji → tunel zestawiany ponownie (aplikacja wraca pod filtr).
+            launch {
+                container.adblockRepository.settings.map { it.nextTempExpiry() }.distinctUntilChanged().collectLatest { until ->
+                    if (until != null) {
+                        delay((until - System.currentTimeMillis()).coerceAtLeast(0) + 500)
+                        restartTunnel()
+                    }
+                }
+            }
             launch { container.adblockRuntime.stopRequests.collect { shutdown() } }
+            // Automatyczne odświeżanie list: co 7 dni, tylko w sieci bez limitu (Wi-Fi). Tarcza omija VPN, więc pobiera bezpośrednio.
             launch {
                 while (isActive) {
+                    val s = settings
+                    if (s.autoRefresh && unmetered()) {
+                        val stale = container.adblockRepository.staleLists(s, 7L * 24 * 3600 * 1000)
+                        if (stale.isNotEmpty()) {
+                            stale.forEach { container.adblockRepository.download(it) }
+                            val f = container.adblockRepository.rebuild()
+                            cache.clear()
+                            container.adblockRuntime.update { st -> st.copy(blockedDomains = f.blockedCount) }
+                        }
+                    }
+                    delay(6L * 3600 * 1000)
+                }
+            }
+            launch {
+                var tick = 0
+                while (isActive) {
                     container.adblockRuntime.publishCounters()
+                    container.adblockRuntime.publishDay()
+                    if (tick % 10 == 0) showNotification()
+                    if (tick % 30 == 0) saveDayStats()
+                    tick++
                     delay(1_000)
                 }
             }
@@ -185,11 +217,18 @@ class ShieldVpnService : VpnService() {
         val runtime = container.adblockRuntime
         val s = settings
         runtime.total.incrementAndGet()
+        // Firefox: NXDOMAIN dla domeny kanarkowej wyłącza jego wbudowany DoH (który ominąłby filtr).
+        if (s.blockBrowserDoh && !s.isPaused() && query.name == io.github.jack4b.shield.data.adblock.BrowserDoh.FIREFOX_CANARY) {
+            write(output, packet.reply(query.blockedResponse(nxdomain = true)))
+            return
+        }
         val decision = if (s.isPaused()) null else container.adblockRepository.filter.decide(query.name)
         val blocked = decision?.verdict == DnsVerdict.BLOCK
+        runtime.count(blocked)
         if (s.logEnabled) {
             pool.execute {
-                runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), ownerApp(packet)))
+                val owner = ownerApp(packet)
+                runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), owner?.second, owner?.first))
             }
         }
         if (blocked) {
@@ -198,7 +237,8 @@ class ShieldVpnService : VpnService() {
             return
         }
         pool.execute {
-            val answer = cache.get(query) ?: forward(query.raw)?.also { cache.put(query, it) }
+            val ttl = settings.cacheSeconds
+            val answer = (if (ttl > 0) cache.get(query) else null) ?: forward(query.raw)?.also { if (ttl > 0) cache.put(query, it, ttl) }
             if (answer != null) write(output, packet.reply(answer))
         }
     }
@@ -227,15 +267,15 @@ class ShieldVpnService : VpnService() {
         runCatching { output.write(bytes) }
     }
 
-    /** Aplikacja, która zapytała (tylko do dziennika, gdy jest włączony). */
-    private fun ownerApp(packet: IpUdpPacket): String? = runCatching {
+    /** Aplikacja, która zapytała: (pakiet, nazwa) — tylko do dziennika, gdy jest włączony. */
+    private fun ownerApp(packet: IpUdpPacket): Pair<String, String>? = runCatching {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val cm = getSystemService(ConnectivityManager::class.java)
         val local = InetSocketAddress(InetAddress.getByAddress(packet.source), packet.sourcePort)
         val remote = InetSocketAddress(InetAddress.getByAddress(packet.destination), packet.destinationPort)
         val uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_UDP, local, remote)
         if (uid < 0) null else packageManager.getPackagesForUid(uid)?.firstOrNull()?.let { pkg ->
-            runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            pkg to runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
         }
     }.getOrNull()
 
@@ -258,38 +298,97 @@ class ShieldVpnService : VpnService() {
         return (chosen.sortedBy { if (it is Inet4Address) 0 else 1 } + FALLBACK).distinct()
     }
 
-    private fun showNotification() {
+    private var lastNotificationText: String? = null
+
+    /** Stałe powiadomienie z licznikiem na żywo (usługa pierwszoplanowa — system i Realme jej nie ubijają). */
+    private fun showNotification(initial: Boolean = false) {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Bloker reklam", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Stałe powiadomienie, gdy Tarcza filtruje DNS."
-            },
+        if (initial) {
+            nm.deleteNotificationChannel(OLD_CHANNEL)
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Bloker reklam — stan", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Stałe, ciche powiadomienie: czy Tarcza blokuje reklamy i ile zablokowała dziś."
+                    setShowBadge(false)
+                },
+            )
+        }
+        val s = settings
+        val today = container.adblockRuntime.today.value
+        val paused = s.isPaused()
+        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+        val title = if (paused) "Bloker reklam wstrzymany do ${time.format(java.util.Date(s.pausedUntil))}" else "Tarcza blokuje reklamy"
+        val text = (if (s.notificationStats) "Dziś zablokowano ${fmt(today.blockedSum)} z ${fmt(today.totalSum)} zapytań" else "Reklamy i trackery są blokowane") +
+            (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · odblokowane aplikacje: $it" } ?: "")
+        if (!initial && text + title == lastNotificationText) return
+        lastNotificationText = text + title
+
+        fun broadcast(action: String, code: Int) = PendingIntent.getBroadcast(
+            this, code, Intent(this, AdblockActionReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
         )
-        val pause = PendingIntent.getBroadcast(
-            this, 1, Intent(this, AdblockActionReceiver::class.java).setAction(AdblockActionReceiver.ACTION_PAUSE),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val stop = PendingIntent.getBroadcast(
-            this, 2, Intent(this, AdblockActionReceiver::class.java).setAction(AdblockActionReceiver.ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val n = NotificationCompat.Builder(this, CHANNEL)
+        val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_shield)
-            .setContentTitle("Bloker reklam działa")
-            .setContentText("Reklamy i trackery są blokowane w aplikacjach i przeglądarkach")
+            .setContentTitle(title)
+            .setContentText(text)
             .setOngoing(true)
             .setSilent(true)
-            .setContentIntent(openAppIntent())
-            .addAction(0, "Wstrzymaj 5 min", pause)
-            .addAction(0, "Wyłącz", stop)
-            .build()
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openAppIntent(log = false))
+        if (paused) builder.addAction(0, "Wznów", broadcast(AdblockActionReceiver.ACTION_RESUME, 3))
+        else builder.addAction(0, "Wstrzymaj 5 min", broadcast(AdblockActionReceiver.ACTION_PAUSE, 1))
+        builder.addAction(0, "Dziennik", openAppIntent(log = true))
+        builder.addAction(0, "Wyłącz", broadcast(AdblockActionReceiver.ACTION_STOP, 2))
+        val n = builder.build()
+        if (initial) {
+            try {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    startForeground(NOTIFICATION_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                } else {
+                    startForeground(NOTIFICATION_ID, n)
+                }
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "startForeground", e)
+            }
+        }
         @Suppress("MissingPermission")
         runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, n) }
     }
 
-    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
-        this, 0,
-        Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_ADBLOCK, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    private fun unmetered(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        @Suppress("DEPRECATION")
+        return cm.allNetworks.any { n ->
+            val c = cm.getNetworkCapabilities(n) ?: return@any false
+            !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+    }
+
+    private fun fmt(n: Int) = "%,d".format(n).replace(',', '\u00A0')
+
+    private val statsPrefs by lazy { getSharedPreferences("adblock_stats", Context.MODE_PRIVATE) }
+
+    private fun saveDayStats() {
+        val d = container.adblockRuntime.today.value
+        statsPrefs.edit().putInt("day", d.day).putString("total", d.total.joinToString(",")).putString("blocked", d.blocked.joinToString(",")).apply()
+    }
+
+    private fun loadDayStats(): io.github.jack4b.shield.data.adblock.DayStats {
+        val cal = java.util.Calendar.getInstance()
+        val today = cal.get(java.util.Calendar.YEAR) * 1000 + cal.get(java.util.Calendar.DAY_OF_YEAR)
+        if (statsPrefs.getInt("day", 0) != today) return io.github.jack4b.shield.data.adblock.DayStats()
+        fun arr(key: String) = statsPrefs.getString(key, null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 24 }?.toIntArray() ?: IntArray(24)
+        return io.github.jack4b.shield.data.adblock.DayStats(today, arr("total"), arr("blocked"))
+    }
+
+    private fun openAppIntent(log: Boolean = false): PendingIntent = PendingIntent.getActivity(
+        this, if (log) 5 else 0,
+        Intent(this, MainActivity::class.java)
+            .putExtra(if (log) MainActivity.EXTRA_OPEN_ADBLOCK_LOG else MainActivity.EXTRA_OPEN_ADBLOCK, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -303,7 +402,9 @@ class ShieldVpnService : VpnService() {
 
     private fun shutdown() {
         watchers?.cancel()
+        saveDayStats()
         closeTunnel()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID)
         container.adblockRuntime.update { it.copy(status = VpnStatus.OFF) }
         stopSelf()
@@ -330,7 +431,8 @@ class ShieldVpnService : VpnService() {
         const val V6_CLIENT = "fd00:7a72::2"
         const val V6_DNS = "fd00:7a72::1"
         const val ACTION_STOP = "io.github.jack4b.shield.adblock.STOP"
-        private const val CHANNEL = "adblock"
+        private const val CHANNEL = "adblock_status"
+        private const val OLD_CHANNEL = "adblock"
         private const val NOTIFICATION_ID = 7_007
         private val FALLBACK = listOf(InetAddress.getByAddress(byteArrayOf(9, 9, 9, 9)))
 
@@ -359,9 +461,9 @@ class DnsCache {
     }
 
     @Synchronized
-    fun put(q: DnsQuery, bytes: ByteArray) {
+    fun put(q: DnsQuery, bytes: ByteArray, seconds: Int = 60) {
         if (bytes.size < 12 || (bytes[3].toInt() and 0x0F) != 0) return // błędów nie zapamiętujemy
-        map["${q.type}|${q.name}"] = Entry(bytes, System.currentTimeMillis() + 60_000)
+        map["${q.type}|${q.name}"] = Entry(bytes, System.currentTimeMillis() + seconds * 1000L)
     }
 
     @Synchronized

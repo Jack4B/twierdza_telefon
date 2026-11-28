@@ -134,3 +134,12 @@ Szacunek: E1–E3 to główna praca. Moduł działa sensownie po E3, a dopracowa
    - „Dodaj listę z adresu URL” (hosts / domeny / AdGuard `||domena^`): podgląd liczby domen i pominiętych reguł przed zapisem, nazwa, włącz/wyłącz, odśwież, usuń; zapis jak listy wbudowane (`filesDir/adblock/custom_<id>.txt`).
    - Więcej polskich list (sprawdzić aktualność, licencję i format przed dodaniem): FiltersHeroes/KAD (sekcje DNS), PolishFilters-Team (tylko części domenowe — reszta kosmetyczna), ewentualne listy fake-news/hazard.
    - Popularne światowe (sprawdzić adresy i rozmiary): OISD small/big, StevenBlack hosts, 1Hosts Lite/Pro, Peter Lowe (pgl.yoyo.org), HaGeZi Multi Normal/Ultimate, EasyList + EasyPrivacy (tylko reguły domenowe), Dan Pollock (someonewhocares). Pogrupować w ekranie: Polskie / Reklamy / Prywatność / Bezpieczeństwo / Własne; przy każdej liczba domen, licencja, data.
+
+### Zrobione w 0.11.0
+- [x] 1. Stałe powiadomienie: usługa pierwszoplanowa (`specialUse` — `systemExempted` wymagałby uprawnień do dokładnych alarmów), kanał LOW `adblock_status`, „Dziś zablokowano N z M”, stan wstrzymania z godziną, akcje Wstrzymaj/Wznów, Dziennik, Wyłącz; prośba o zgodę na powiadomienia przy włączaniu.
+- [x] 2. Tymczasowe odblokowanie aplikacji (15 min / 1 godz.) z dziennika i z listy aplikacji, „Blokuj znowu”, automatyczny powrót (ponowne zestawienie tunelu po czasie).
+- [x] 3. Dziennik: wykres godzinowy (licznik dnia zapisywany, przetrwa restart usługi), liczby dnia, top domen i aplikacji z paskami, filtry, wyszukiwarka, grupowanie po aplikacji, akcje w menu.
+- [x] 4. Ustawienia: blokada DoH przeglądarek (+ kanarek Firefoksa `use-application-dns.net` → NXDOMAIN), IPv6, autostart po restarcie (BOOT_COMPLETED), automatyczne odświeżanie list co 7 dni na Wi-Fi, licznik w powiadomieniu, pamięć podręczna 0/1/5 min.
+- [x] 5. Test działania: VPN blokera, filtr (próbna domena doubleclick.net), Prywatny DNS.
+- [x] 6. Własne listy z URL (sprawdzenie przed zapisem) + katalog w grupach: Polskie (MajkiIT ×3, KAD Przekręty, KADhosts), Reklamy (HaGeZi Light/Multi/Pro, AdGuard DNS — mirror GitHub, StevenBlack, 1Hosts Lite, OISD small, Peter Lowe), Prywatność (EasyPrivacy, EasyList — tylko reguły domenowe). Odrzucone: Polskie Filtry Elementów Irytujących (7–12 reguł DNS, reszta kosmetyczna), KADfakenews (404). OISD, Peter Lowe — adresy niedostępne z serwera budowania (proxy), sprawdzane przy pobraniu na telefonie (pusta lista = błąd).
+- [ ] Dalej: szyfrowany DNS do serwera (DoT/DoH), test na telefonie.

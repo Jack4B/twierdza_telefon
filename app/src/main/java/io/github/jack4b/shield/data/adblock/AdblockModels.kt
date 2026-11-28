@@ -1,56 +1,76 @@
 package io.github.jack4b.shield.data.adblock
 
-/** Listy filtrów reklam/trackerów (pobierane przez telefon, nie dołączone do APK — licencje NC/SA). */
-enum class AdblockList(
+enum class ListCategory(val label: String) {
+    POLISH("Polskie"),
+    ADS("Reklamy i trackery"),
+    PRIVACY("Prywatność"),
+    SECURITY("Bezpieczeństwo"),
+    CUSTOM("Twoje listy"),
+}
+
+/**
+ * Lista filtrów (pobierana przez telefon, nie dołączona do APK — licencje NC/SA).
+ * Wbudowane sprawdzone 28.11.2026 na prawdziwych danych: liczba domen i brak blokad popularnych polskich stron.
+ */
+data class FilterList(
     val id: String,
     val displayName: String,
     val description: String,
     val url: String,
     val license: String,
-    val defaultOn: Boolean,
-) {
-    MAJKIIT_ADS(
-        "majkiit_ads", "Polskie Filtry — reklamy",
-        "Serwery reklamowe i śledzące na polskich stronach i w aplikacjach (MajkiIT, Pi-hole, ok. 42 tys.).",
-        "https://raw.githubusercontent.com/MajkiIT/polish-ads-filter/master/polish-pihole-filters/adservers.txt",
-        "CC BY-NC-SA 4.0", true,
-    ),
-    MAJKIIT_SCAM(
-        "majkiit_scam", "Polskie Filtry — oszustwa",
-        "Fałszywe serwisy informacyjne i inne przekręty (MajkiIT).",
-        "https://raw.githubusercontent.com/MajkiIT/polish-ads-filter/master/polish-pihole-filters/hostfile.txt",
-        "CC BY-NC-SA 4.0", true,
-    ),
-    MAJKIIT_ABP(
-        "majkiit_abp", "Polskie Filtry — reguły domenowe",
-        "Domenowe reguły z głównej listy Polskich Filtrów (reguły kosmetyczne są pomijane — nie działają przez DNS).",
-        "https://raw.githubusercontent.com/MajkiIT/polish-ads-filter/master/polish-adblock-filters/adblock.txt",
-        "CC BY-NC-SA 4.0", true,
-    ),
-    HAGEZI_LIGHT(
-        "hagezi_light", "HaGeZi Light",
-        "Reklamy, trackery, telemetria — wersja z najmniejszym ryzykiem zepsucia aplikacji (ok. 80 tys.).",
-        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt",
-        "GPL-3.0", true,
-    ),
-    HAGEZI_PRO(
-        "hagezi_pro", "HaGeZi Pro",
-        "Mocniejsza (ok. 240 tys.). Lepsza skuteczność, czasem trzeba odblokować domenę.",
-        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt",
-        "GPL-3.0", false,
-    ),
-    ADGUARD_DNS(
-        "adguard_dns", "AdGuard DNS filter",
-        "Lista używana przez AdGuard DNS — reklamy i trackery z całego świata.",
-        "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
-        "GPL-3.0", false,
-    ),
-    ;
+    val category: ListCategory,
+    val defaultOn: Boolean = false,
+    val custom: Boolean = false,
+)
 
-    companion object {
-        val defaults: Set<AdblockList> = entries.filter { it.defaultOn }.toSet()
-        fun fromId(id: String) = entries.firstOrNull { it.id == id }
-    }
+/** Serwery DoH, których przeglądarki używają same z siebie — zablokowane, przeglądarka wraca do zwykłego DNS (czyli do Tarczy). */
+object BrowserDoh {
+    /** Firefox: odpowiedź NXDOMAIN dla tej domeny = „nie włączaj DoH” (oficjalny mechanizm Mozilli). */
+    const val FIREFOX_CANARY = "use-application-dns.net"
+    val hosts = listOf(
+        "dns.google", "dns.google.com", "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com",
+        "dns.quad9.net", "dns9.quad9.net", "doh.opendns.com", "dns.nextdns.io", "doh.cleanbrowsing.org", "dns.adguard-dns.com",
+        "doh.dns.sb", "dns.controld.com", "doh.mullvad.net", "dns.mullvad.net", "freedns.controld.com", "doh.libredns.gr",
+    )
+}
+
+object FilterCatalog {
+    private const val GH = "https://raw.githubusercontent.com"
+
+    val builtin: List<FilterList> = listOf(
+        FilterList("majkiit_ads", "Polskie Filtry — reklamy", "Serwery reklamowe i śledzące na polskich stronach i w aplikacjach (MajkiIT, ok. 42 tys.).",
+            "$GH/MajkiIT/polish-ads-filter/master/polish-pihole-filters/adservers.txt", "CC BY-NC-SA 4.0", ListCategory.POLISH, defaultOn = true),
+        FilterList("majkiit_scam", "Polskie Filtry — oszustwa", "Fałszywe serwisy informacyjne i inne przekręty (MajkiIT).",
+            "$GH/MajkiIT/polish-ads-filter/master/polish-pihole-filters/hostfile.txt", "CC BY-NC-SA 4.0", ListCategory.POLISH, defaultOn = true),
+        FilterList("majkiit_abp", "Polskie Filtry — reguły domenowe", "Domenowe reguły z głównej listy Polskich Filtrów (kosmetyczne są pomijane).",
+            "$GH/MajkiIT/polish-ads-filter/master/polish-adblock-filters/adblock.txt", "CC BY-NC-SA 4.0", ListCategory.POLISH, defaultOn = true),
+        FilterList("kad_przekrety", "KAD — Przekręty", "Polska lista przekrętów: subskrypcje SMS, fałszywe sklepy, wyłudzenia (FiltersHeroes, ok. 1 tys.).",
+            "$GH/FiltersHeroes/KAD/master/sections/przekrety.txt", "CC BY-SA 4.0", ListCategory.POLISH, defaultOn = true),
+        FilterList("kadhosts", "KADhosts", "Pełna lista KAD: przekręty, ostrzeżenia KNF, nielegalny hazard, piractwo (ok. 25 tys.).",
+            "$GH/FiltersHeroes/KADhosts/master/KADhosts.txt", "CC BY-SA 4.0", ListCategory.POLISH),
+        FilterList("hagezi_light", "HaGeZi Light", "Reklamy, trackery, telemetria — najmniejsze ryzyko zepsucia aplikacji (ok. 80 tys.).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt", "GPL-3.0", ListCategory.ADS, defaultOn = true),
+        FilterList("hagezi_multi", "HaGeZi Multi Normal", "Złoty środek: reklamy, trackery, malware (ok. 180 tys.).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/multi-onlydomains.txt", "GPL-3.0", ListCategory.ADS),
+        FilterList("hagezi_pro", "HaGeZi Pro", "Mocniejsza (ok. 240 tys.). Czasem trzeba odblokować domenę.",
+            "$GH/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt", "GPL-3.0", ListCategory.ADS),
+        FilterList("adguard_dns", "AdGuard DNS filter", "Lista AdGuard DNS — reklamy i trackery z całego świata (ok. 195 tys.).",
+            "$GH/AdguardTeam/AdGuardSDNSFilter/gh-pages/Filters/filter.txt", "GPL-3.0", ListCategory.ADS),
+        FilterList("stevenblack", "StevenBlack hosts", "Klasyczny plik hosts: reklamy i malware (ok. 82 tys.).",
+            "$GH/StevenBlack/hosts/master/hosts", "MIT", ListCategory.ADS),
+        FilterList("onehosts_lite", "1Hosts Lite", "Reklamy i trackery, nastawiona na brak fałszywych blokad (ok. 100 tys.).",
+            "$GH/badmojr/1Hosts/master/Lite/domains.wildcards", "MPL-2.0", ListCategory.ADS),
+        FilterList("oisd_small", "OISD small", "Popularna lista Pi-hole — tylko pewne wpisy.",
+            "https://small.oisd.nl/domainswild2", "oisd.nl", ListCategory.ADS),
+        FilterList("peter_lowe", "Peter Lowe", "Długo prowadzona, mała lista serwerów reklamowych (ok. 3,5 tys.).",
+            "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext", "pgl.yoyo.org", ListCategory.ADS),
+        FilterList("easyprivacy", "EasyPrivacy", "Trackery i analityka — reguły domenowe (ok. 47 tys.).",
+            "$GH/easylist/easylist/gh-pages/easyprivacy.txt", "GPL-3.0 / CC BY-SA 3.0", ListCategory.PRIVACY),
+        FilterList("easylist", "EasyList", "Najpopularniejsza lista reklam — tylko reguły domenowe (ok. 48 tys.).",
+            "$GH/easylist/easylist/gh-pages/easylist.txt", "GPL-3.0 / CC BY-SA 3.0", ListCategory.PRIVACY),
+    )
+
+    val defaults: Set<String> = builtin.filter { it.defaultOn }.map { it.id }.toSet()
 }
 
 /** Serwer DNS, do którego Tarcza przekazuje dozwolone zapytania. */
@@ -70,7 +90,10 @@ data class AdblockSettings(
     val excludedApps: Set<String> = emptySet(),
     val userBlocked: Set<String> = emptySet(),
     val userAllowed: Set<String> = emptySet(),
-    val lists: Set<AdblockList> = AdblockList.defaults,
+    /** Włączone listy (id wbudowanych i własnych). */
+    val lists: Set<String> = FilterCatalog.defaults,
+    /** Listy dodane przez użytkownika z adresu URL. */
+    val customLists: List<FilterList> = emptyList(),
     /** Blokuj też domeny z baz bezpieczeństwa Tarczy (CERT, KAD, HaGeZi TIF…) — dla wszystkich aplikacji. */
     val securityFeeds: Boolean = true,
     val upstream: DnsUpstream = DnsUpstream.SYSTEM,
@@ -78,8 +101,30 @@ data class AdblockSettings(
     val nxdomain: Boolean = false,
     /** Dziennik zapytań (tylko w pamięci, ostatnie 300). */
     val logEnabled: Boolean = false,
+    /** Aplikacje odblokowane na chwilę: pakiet → do kiedy (ms). */
+    val tempExcluded: Map<String, Long> = emptyMap(),
+    /** Blokuj wbudowany „bezpieczny DNS” przeglądarek (DoH), który omija filtr. */
+    val blockBrowserDoh: Boolean = true,
+    val ipv6: Boolean = true,
+    /** Włącz bloker po restarcie telefonu. */
+    val autostart: Boolean = true,
+    /** Odświeżaj listy co 7 dni, tylko przez Wi-Fi. */
+    val autoRefresh: Boolean = true,
+    /** Licznik blokad w stałym powiadomieniu. */
+    val notificationStats: Boolean = true,
+    /** Pamięć podręczna odpowiedzi DNS (s); 0 = wyłączona. */
+    val cacheSeconds: Int = 60,
 ) {
     fun isPaused(now: Long = System.currentTimeMillis()) = pausedUntil > now
+
+    val allLists: List<FilterList> get() = FilterCatalog.builtin + customLists
+
+    /** Aplikacje omijające VPN teraz: na stałe + odblokowane na chwilę (jeszcze ważne). */
+    fun effectiveExcluded(now: Long = System.currentTimeMillis()): Set<String> =
+        excludedApps + tempExcluded.filterValues { it > now }.keys
+
+    /** Najbliższy moment, gdy kończy się tymczasowe odblokowanie (do ponownego zestawienia tunelu). */
+    fun nextTempExpiry(now: Long = System.currentTimeMillis()): Long? = tempExcluded.values.filter { it > now }.minOrNull()
 }
 
 data class ListStatus(val entries: Int, val updatedAt: Long)

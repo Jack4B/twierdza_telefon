@@ -63,6 +63,7 @@ fun DiagnosticsScreen(
     onOpenService: (ExternalService) -> Unit,
     onOpenLinks: () -> Unit,
     onOpenCallShield: () -> Unit,
+    onOpenAdblock: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: DiagnosticsViewModel = viewModel(factory = DiagnosticsViewModel.Factory)
@@ -114,6 +115,8 @@ fun DiagnosticsScreen(
             Fix.BATTERY -> launchFirst(SystemChecks.batteryIntents(context))
             Fix.SAVE_TEST_FILE -> saveTestFile.launch("tarcza-test.txt")
             Fix.ENABLE_SCAN_NEW -> viewModel.enableScanNewApps()
+            Fix.OPEN_ADBLOCK -> onOpenAdblock()
+            Fix.NETWORK_SETTINGS -> launchFirst(listOf(Intent(Settings.ACTION_WIRELESS_SETTINGS)))
         }
     }
 

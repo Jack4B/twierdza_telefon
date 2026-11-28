@@ -44,6 +44,7 @@ enum class CheckGroup(val label: String) {
     CALLS("Połączenia"),
     MESSAGES("Wiadomości"),
     SCANNER("Skaner"),
+    ADBLOCK("Bloker reklam"),
 }
 
 /** Akcja naprawy — wykonywana przez ekran (uprawnienia, okna systemowe, nawigacja). */
@@ -63,6 +64,8 @@ enum class Fix(val label: String) {
     DOWNLOAD_SIGNATURES("Pobierz bazę"),
     SAVE_TEST_FILE("Zapisz plik testowy"),
     ENABLE_SCAN_NEW("Włącz"),
+    OPEN_ADBLOCK("Otwórz bloker"),
+    NETWORK_SETTINGS("Ustawienia sieci"),
 }
 
 enum class CheckId(val group: CheckGroup, val title: String) {
@@ -81,6 +84,9 @@ enum class CheckId(val group: CheckGroup, val title: String) {
     SCAN_SIGNATURES(CheckGroup.SCANNER, "Baza sygnatur"),
     SCAN_DETECTION(CheckGroup.SCANNER, "Wykrywanie pliku testowego"),
     SCAN_NEW_APPS(CheckGroup.SCANNER, "Skan nowych aplikacji"),
+    ADBLOCK_VPN(CheckGroup.ADBLOCK, "VPN blokera"),
+    ADBLOCK_FILTER(CheckGroup.ADBLOCK, "Filtr reklam"),
+    ADBLOCK_PRIVATE_DNS(CheckGroup.ADBLOCK, "Prywatny DNS"),
 }
 
 data class CheckResult(val state: CheckState, val detail: String, val fix: Fix? = null)
@@ -126,6 +132,50 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
         checkCalls()
         checkMessagesStatic()
         checkScanner()
+        checkAdblock()
+    }
+
+    // ---------- Bloker reklam ----------
+
+    private suspend fun checkAdblock() {
+        val vpn = c.adblockRuntime.state.value
+        val settings = c.adblockRepository.current()
+        val today = c.adblockRuntime.today.value
+        val on = vpn.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON
+        set(
+            CheckId.ADBLOCK_VPN,
+            when {
+                on && settings.isPaused() -> CheckResult(CheckState.WARN, "Wstrzymany — reklamy chwilowo nie są blokowane.", Fix.OPEN_ADBLOCK)
+                on -> CheckResult(CheckState.OK, "Działa. Dziś zablokowano ${fmt(today.blockedSum)} z ${fmt(today.totalSum)} zapytań.")
+                vpn.status == io.github.jack4b.shield.data.adblock.VpnStatus.ERROR -> CheckResult(CheckState.FAIL, vpn.error ?: "Nie udało się uruchomić VPN.", Fix.OPEN_ADBLOCK)
+                settings.enabled -> CheckResult(CheckState.WARN, "Włączony w ustawieniach, ale VPN nie działa (inny VPN?).", Fix.OPEN_ADBLOCK)
+                else -> CheckResult(CheckState.INFO, "Opcjonalnie: blokuje reklamy, trackery i strony oszustów w każdej aplikacji.", Fix.OPEN_ADBLOCK)
+            },
+        )
+        if (!on) {
+            set(CheckId.ADBLOCK_FILTER, CheckResult(CheckState.INFO, "Działa, gdy bloker jest włączony."))
+            set(CheckId.ADBLOCK_PRIVATE_DNS, CheckResult(CheckState.INFO, "Sprawdzane, gdy bloker jest włączony."))
+            return
+        }
+        val filter = c.adblockRepository.filter
+        val probe = filter.decide("doubleclick.net")
+        set(
+            CheckId.ADBLOCK_FILTER,
+            when {
+                filter.blockedCount == 0 -> CheckResult(CheckState.FAIL, "Brak pobranych list — nic nie jest blokowane.", Fix.OPEN_ADBLOCK)
+                probe.verdict == io.github.jack4b.shield.engine.dns.DnsVerdict.BLOCK ->
+                    CheckResult(CheckState.OK, "${fmt(filter.blockedCount)} domen na listach. Próbna domena reklamowa (doubleclick.net) zablokowana.")
+                else -> CheckResult(CheckState.WARN, "${fmt(filter.blockedCount)} domen, ale próbna domena reklamowa nie jest blokowana (${probe.reason.ifBlank { "brak na listach" }}).", Fix.OPEN_ADBLOCK)
+            },
+        )
+        set(
+            CheckId.ADBLOCK_PRIVATE_DNS,
+            if (vpn.privateDnsBypass) {
+                CheckResult(CheckState.FAIL, "Prywatny DNS z wpisanym serwerem omija bloker. Ustaw „Automatycznie” lub „Wyłączony”.", Fix.NETWORK_SETTINGS)
+            } else {
+                CheckResult(CheckState.OK, "Nie omija blokera.")
+            },
+        )
     }
 
     // ---------- Linki ----------

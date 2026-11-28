@@ -81,7 +81,7 @@ fun AdblockAppsScreen(onBack: () -> Unit) {
         ) {
             item {
                 Text(
-                    "Włączona aplikacja omija blokowanie. Przydaje się dla banku, Android Auto albo gry, która bez reklam nie działa.",
+                    "Włączona aplikacja omija blokowanie na stałe — np. bank, Android Auto. „Odblokuj na 15 min”, gdy coś chwilowo nie działa; potem blokowanie wraca samo.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs),
@@ -103,13 +103,26 @@ fun AdblockAppsScreen(onBack: () -> Unit) {
                 val visible = list
                     .filter { showSystem || !it.system || it.packageName in settings.excludedApps }
                     .filter { query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true) }
-                    .sortedWith(compareBy<AppEntry> { it.packageName !in settings.excludedApps }.thenBy { it.label.lowercase() })
+                    .sortedWith(compareBy<AppEntry> { it.packageName !in settings.effectiveExcluded() }.thenBy { it.label.lowercase() })
                 items(visible, key = { it.packageName }) { app ->
                     GroupCard {
                         GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                                 app.icon?.let { Image(it, null, Modifier.size(36.dp)) }
-                                Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                                    Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                                    val until = settings.tempExcluded[app.packageName]?.takeIf { it > System.currentTimeMillis() }
+                                    if (until != null) {
+                                        Text(
+                                            "Odblokowana do ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(until))}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = io.github.jack4b.shield.ui.theme.ShieldTheme.status.suspicious.content,
+                                        )
+                                        androidx.compose.material3.TextButton(onClick = { scope.launch { repo.unblockAppFor(app.packageName, 0) } }) { Text("Blokuj znowu") }
+                                    } else if (app.packageName !in settings.excludedApps) {
+                                        androidx.compose.material3.TextButton(onClick = { scope.launch { repo.unblockAppFor(app.packageName, 15) } }) { Text("Odblokuj na 15 min") }
+                                    }
+                                }
                                 Switch(
                                     checked = app.packageName in settings.excludedApps,
                                     onCheckedChange = { on -> scope.launch { repo.setExcluded(app.packageName, on) } },

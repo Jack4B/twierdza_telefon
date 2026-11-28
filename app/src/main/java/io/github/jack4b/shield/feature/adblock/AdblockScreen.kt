@@ -69,7 +69,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.jack4b.shield.data.adblock.AdblockList
+import io.github.jack4b.shield.data.adblock.FilterList
+import io.github.jack4b.shield.data.adblock.ListCategory
 import io.github.jack4b.shield.data.adblock.DnsUpstream
 import io.github.jack4b.shield.data.adblock.QueryLogEntry
 import io.github.jack4b.shield.data.adblock.VpnStatus
@@ -95,22 +96,31 @@ data class AdblockActions(
     val onDisable: () -> Unit = {},
     val onPause: (Int) -> Unit = {},
     val onResume: () -> Unit = {},
-    val onList: (AdblockList, Boolean) -> Unit = { _, _ -> },
+    val onList: (FilterList, Boolean) -> Unit = { _, _ -> },
+    val onAddCustom: (String, String) -> Unit = { _, _ -> },
+    val onRemoveCustom: (FilterList) -> Unit = {},
     val onRefreshLists: () -> Unit = {},
     val onSecurity: (Boolean) -> Unit = {},
     val onOpenApps: () -> Unit = {},
+    val onOpenLog: () -> Unit = {},
     val onAddDomain: (String, Boolean) -> Unit = { _, _ -> },
     val onRemoveDomain: (String) -> Unit = {},
     val onLog: (Boolean) -> Unit = {},
     val onClearLog: () -> Unit = {},
     val onUpstream: (DnsUpstream) -> Unit = {},
     val onNxdomain: (Boolean) -> Unit = {},
+    val onBlockBrowserDoh: (Boolean) -> Unit = {},
+    val onIpv6: (Boolean) -> Unit = {},
+    val onAutostart: (Boolean) -> Unit = {},
+    val onAutoRefresh: (Boolean) -> Unit = {},
+    val onNotificationStats: (Boolean) -> Unit = {},
+    val onCacheSeconds: (Int) -> Unit = {},
     val onOpenNetworkSettings: () -> Unit = {},
     val onOpenVpnSettings: () -> Unit = {},
 )
 
 @Composable
-fun AdblockScreen(onBack: () -> Unit, onOpenApps: () -> Unit) {
+fun AdblockScreen(onBack: () -> Unit, onOpenApps: () -> Unit, onOpenLog: () -> Unit = {}) {
     val context = LocalContext.current
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -121,12 +131,20 @@ fun AdblockScreen(onBack: () -> Unit, onOpenApps: () -> Unit) {
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) vm.start(context)
     }
+    // Stałe powiadomienie o działaniu wymaga zgody na powiadomienia (Android 13+).
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     AdblockContent(
         state = state,
         snackbar = snackbar,
         onBack = onBack,
         actions = AdblockActions(
             onEnable = {
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
                 val intent = VpnService.prepare(context)
                 if (intent != null) consent.launch(intent) else vm.start(context)
             },
@@ -134,15 +152,24 @@ fun AdblockScreen(onBack: () -> Unit, onOpenApps: () -> Unit) {
             onPause = vm::pause,
             onResume = vm::resume,
             onList = vm::setList,
+            onAddCustom = vm::addCustomList,
+            onRemoveCustom = vm::removeCustomList,
             onRefreshLists = vm::refreshLists,
             onSecurity = vm::setSecurity,
             onOpenApps = onOpenApps,
+            onOpenLog = onOpenLog,
             onAddDomain = vm::addDomain,
             onRemoveDomain = vm::removeDomain,
             onLog = vm::setLog,
             onClearLog = vm::clearLog,
             onUpstream = vm::setUpstream,
             onNxdomain = vm::setNxdomain,
+            onBlockBrowserDoh = vm::setBlockBrowserDoh,
+            onIpv6 = vm::setIpv6,
+            onAutostart = vm::setAutostart,
+            onAutoRefresh = vm::setAutoRefresh,
+            onNotificationStats = vm::setNotificationStats,
+            onCacheSeconds = vm::setCacheSeconds,
             onOpenNetworkSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } },
             onOpenVpnSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) } },
         ),
@@ -179,7 +206,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     paused -> Quad(Icons.Rounded.PauseCircle, s.suspicious, "Wstrzymany do ${time.format(Date(settings.pausedUntil))}", "Reklamy chwilowo nie są blokowane")
                     on -> Quad(
                         Icons.Rounded.CheckCircle, s.safe, "Blokowanie działa",
-                        "Zablokowano ${"%,d".format(vpn.blocked).replace(',', '\u00A0')} z ${"%,d".format(vpn.total).replace(',', '\u00A0')} zapytań · ${"%,d".format(vpn.blockedDomains).replace(',', '\u00A0')} domen na listach",
+                        "Dziś zablokowano ${"%,d".format(state.today.blockedSum).replace(',', '\u00A0')} z ${"%,d".format(state.today.totalSum).replace(',', '\u00A0')} zapytań · ${"%,d".format(vpn.blockedDomains).replace(',', '\u00A0')} domen na listach",
                     )
                     else -> Quad(Icons.Rounded.Shield, s.unknown, "Wyłączony", "Reklamy, trackery i strony oszustów blokowane w każdej aplikacji — przez lokalny VPN tylko dla DNS.")
                 }
@@ -206,27 +233,25 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             }
 
             item { SectionHeader("Listy filtrów") }
+            ListCategory.entries.forEach { category ->
+                val lists = settings.allLists.filter { it.category == category }
+                if (lists.isEmpty() && category != ListCategory.CUSTOM) return@forEach
+                item(key = "cat_${category.name}") {
+                    Text(category.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = Spacing.xs, top = Spacing.s))
+                }
+                item(key = "lists_${category.name}") {
+                    GroupCard {
+                        lists.forEach { list -> FilterListRow(list, state, actions) }
+                        if (category == ListCategory.CUSTOM) {
+                            GroupItem(Modifier.padding(Spacing.l)) {
+                                AddCustomList(busy = "custom_new" in state.downloading, onAdd = actions.onAddCustom)
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 GroupCard {
-                    AdblockList.entries.forEach { list ->
-                        val st = state.lists[list]
-                        SwitchRow(
-                            title = list.displayName,
-                            subtitle = buildString {
-                                append(list.description)
-                                append("\n")
-                                append(
-                                    when {
-                                        list in state.downloading -> "Pobieram…"
-                                        st != null -> "${"%,d".format(st.entries).replace(',', '\u00A0')} domen · ${SimpleDateFormat("d.MM", Locale.getDefault()).format(Date(st.updatedAt))} · ${list.license}"
-                                        else -> "Nie pobrano · ${list.license}"
-                                    },
-                                )
-                            },
-                            checked = list in settings.lists,
-                            onCheckedChange = { actions.onList(list, it) },
-                        )
-                    }
                     SwitchRow(
                         title = "Bazy bezpieczeństwa Tarczy",
                         subtitle = "Strony oszustów z CERT Polska, KAD, HaGeZi i innych pobranych baz — zablokowane w każdej aplikacji",
@@ -255,24 +280,21 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             item { SectionHeader("Własne domeny") }
             item { DomainEditor(settings.userBlocked, settings.userAllowed, actions) }
 
-            item { SectionHeader("Dziennik zapytań") }
+            item { SectionHeader("Dziennik") }
             item {
                 GroupCard {
+                    ListRow(
+                        title = "Dziennik i statystyki",
+                        subtitle = "Wykres dnia, najczęściej blokowane domeny i aplikacje, szybkie odblokowanie",
+                        leading = { IconBubble(Icons.Rounded.History, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenLog),
+                    )
                     SwitchRow(
                         title = "Zapisuj zapytania",
                         subtitle = "Ostatnie 300, tylko w pamięci telefonu. Przydatne, gdy coś nie działa — od razu zezwolisz domenie.",
                         checked = settings.logEnabled,
                         onCheckedChange = actions.onLog,
-                        icon = Icons.Rounded.History,
                     )
-                }
-            }
-            if (settings.logEnabled) {
-                if (state.log.isEmpty()) {
-                    item { Text("Brak zapytań — otwórz dowolną aplikację.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.xs)) }
-                } else {
-                    item { TextButton(onClick = actions.onClearLog) { Text("Wyczyść dziennik") } }
-                    items(state.log.take(100), key = { it.time.toString() + it.name }) { e -> LogRow(e, settings, actions) }
                 }
             }
 
@@ -294,6 +316,52 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                                         Text(u.label, style = MaterialTheme.typography.bodyLarge)
                                         Text(u.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                }
+                            }
+                        }
+                    }
+                    SwitchRow(
+                        title = "Blokuj „bezpieczny DNS” przeglądarek",
+                        subtitle = "Chrome, Firefox, Edge potrafią same szyfrować DNS i omijać filtr. Tarcza blokuje ich serwery DoH — przeglądarka wraca do zwykłego DNS",
+                        checked = settings.blockBrowserDoh,
+                        onCheckedChange = actions.onBlockBrowserDoh,
+                    )
+                    SwitchRow(
+                        title = "Włączaj po restarcie telefonu",
+                        subtitle = "Bloker wraca sam, jeśli był włączony",
+                        checked = settings.autostart,
+                        onCheckedChange = actions.onAutostart,
+                    )
+                    SwitchRow(
+                        title = "Odświeżaj listy automatycznie",
+                        subtitle = "Co 7 dni, tylko przez Wi-Fi",
+                        checked = settings.autoRefresh,
+                        onCheckedChange = actions.onAutoRefresh,
+                    )
+                    SwitchRow(
+                        title = "Licznik w powiadomieniu",
+                        subtitle = "„Dziś zablokowano …” w stałym powiadomieniu",
+                        checked = settings.notificationStats,
+                        onCheckedChange = actions.onNotificationStats,
+                    )
+                    SwitchRow(
+                        title = "Filtruj także IPv6",
+                        subtitle = "Wyłącz tylko, gdy sieć ma problemy z IPv6",
+                        checked = settings.ipv6,
+                        onCheckedChange = actions.onIpv6,
+                    )
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Text("Pamięć podręczna DNS", style = MaterialTheme.typography.titleMedium)
+                        Column(Modifier.selectableGroup()) {
+                            listOf(0 to "Wyłączona", 60 to "1 minuta", 300 to "5 minut").forEach { (sec, label) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .selectable(selected = settings.cacheSeconds == sec, role = Role.RadioButton) { actions.onCacheSeconds(sec) }
+                                        .padding(vertical = Spacing.xs),
+                                ) {
+                                    RadioButton(selected = settings.cacheSeconds == sec, onClick = null)
+                                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.m))
                                 }
                             }
                         }
@@ -327,6 +395,60 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
 }
 
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+@Composable
+private fun FilterListRow(list: FilterList, state: AdblockUiState, actions: AdblockActions) {
+    val st = state.lists[list.id]
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            SwitchRow(
+                title = list.displayName,
+                subtitle = buildString {
+                    if (!list.custom) append(list.description).append("\n")
+                    append(
+                        when {
+                            list.id in state.downloading -> "Pobieram…"
+                            st != null -> "${"%,d".format(st.entries).replace(',', '\u00A0')} domen · ${SimpleDateFormat("d.MM", Locale.getDefault()).format(Date(st.updatedAt))}" +
+                                (if (list.custom) "" else " · ${list.license}")
+                            else -> "Nie pobrano" + (if (list.custom) "" else " · ${list.license}")
+                        },
+                    )
+                    if (list.custom) append("\n").append(breakableHost(list.url.substringAfter("://")))
+                },
+                checked = list.id in state.settings.lists,
+                onCheckedChange = { actions.onList(list, it) },
+            )
+        }
+        if (list.custom) IconButton(onClick = { actions.onRemoveCustom(list) }) { Icon(Icons.Rounded.Close, "Usuń listę ${list.displayName}") }
+    }
+}
+
+/** Dodanie listy z adresu: hosts, same domeny albo reguły AdGuard/uBlock (`||domena^`). */
+@Composable
+private fun AddCustomList(busy: Boolean, onAdd: (String, String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var url by rememberSaveable { mutableStateOf("") }
+    Text("Dodaj listę z adresu", style = MaterialTheme.typography.titleMedium)
+    OutlinedTextField(
+        value = url, onValueChange = { url = it.trim() }, singleLine = true,
+        label = { Text("Adres https://…") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = name, onValueChange = { name = it }, singleLine = true,
+        label = { Text("Nazwa (opcjonalnie)") },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(
+        "Format: plik hosts, jedna domena w linii albo reguły AdGuard/uBlock (||domena^). Reguły kosmetyczne są pomijane. Tarcza najpierw pobierze listę i sprawdzi, czy zawiera domeny.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FilledTonalButton(onClick = { onAdd(name, url); name = ""; url = "" }, enabled = !busy && url.startsWith("https://")) {
+        Text(if (busy) "Pobieram…" else "Dodaj listę")
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -365,29 +487,6 @@ private fun DomainEditor(blocked: Set<String>, allowed: Set<String>, actions: Ad
                         )
                     }
                     IconButton(onClick = { actions.onRemoveDomain(domain) }) { Icon(Icons.Rounded.Close, "Usuń $domain") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LogRow(e: QueryLogEntry, settings: io.github.jack4b.shield.data.adblock.AdblockSettings, actions: AdblockActions) {
-    val s = ShieldTheme.status
-    val time = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-    GroupCard {
-        GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Icon(
-                    if (e.blocked) Icons.Rounded.Block else Icons.Rounded.CheckCircle, null,
-                    tint = if (e.blocked) s.danger.content else s.safe.content,
-                )
-                Text(breakableHost(e.name), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            }
-            MetaRow(listOfNotNull(time.format(Date(e.time)), e.app, e.reason.takeIf { it.isNotBlank() }).joinToString(" · ")) {
-                when {
-                    e.blocked && e.name !in settings.userAllowed -> TextButton(onClick = { actions.onAddDomain(e.name, false) }) { Text("Zezwól") }
-                    !e.blocked && e.name !in settings.userBlocked -> TextButton(onClick = { actions.onAddDomain(e.name, true) }) { Text("Blokuj") }
                 }
             }
         }

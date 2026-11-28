@@ -116,14 +116,17 @@ fun ShieldNavHost(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
+                    onOpenAdblock = { navController.navigate(AdblockRoute) },
                 )
             }
             composable<AdblockRoute> {
                 io.github.jack4b.shield.feature.adblock.AdblockScreen(
                     onBack = { navController.popBackStack() },
                     onOpenApps = { navController.navigate(AdblockAppsRoute) },
+                    onOpenLog = { navController.navigate(AdblockLogRoute) },
                 )
             }
+            composable<AdblockLogRoute> { io.github.jack4b.shield.feature.adblock.AdblockLogScreen(onBack = { navController.popBackStack() }) }
             composable<AdblockAppsRoute> { io.github.jack4b.shield.feature.adblock.AdblockAppsScreen(onBack = { navController.popBackStack() }) }
             composable<LinkShieldRoute> { LinkShieldScreen(onBack = { navController.popBackStack() }) }
             composable<ScanRoute> {
