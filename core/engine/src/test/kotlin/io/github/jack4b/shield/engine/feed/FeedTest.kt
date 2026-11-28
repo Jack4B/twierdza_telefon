@@ -147,6 +147,51 @@ class RealFeedSampleTest {
     }
 }
 
+class HostsFormatTest {
+    @Test
+    fun `plik hosts KADhosts`() {
+        val text = """
+            # Title: KADhosts
+            # License: CC BY-SA 4.0
+            127.0.0.1 localhost
+            0.0.0.0 0.0.0.0
+            0.0.0.0 5tysiecy.pl
+            0.0.0.0 abc.amaretto.xja.pl # komentarz
+            0.0.0.0    tab-i-spacje.com
+            127.0.0.1 inny-zlew.net
+            golna-domena.pl
+            0.0.0.0 blogspot.com
+            0.0.0.0 docs.google.com
+            ::1 ip6-localhost
+            1.2.3.4 nie-zlew.pl
+        """.trimIndent()
+        val hosts = FeedParser.parse(FeedFormat.HOSTS, text).map { it.host }.toSet()
+        assertEquals(setOf("5tysiecy.pl", "abc.amaretto.xja.pl", "tab-i-spacje.com", "inny-zlew.net", "golna-domena.pl"), hosts)
+    }
+}
+
+/** Prawdziwe listy: `KADHOSTS_SAMPLE=… HAGEZI_SAMPLE=… ./gradlew :core:engine:test --tests '*RealPolishListsTest*'`. */
+class RealPolishListsTest {
+    private val safe = listOf(
+        "google.com", "docs.google.com", "github.com", "blogspot.com", "pages.dev", "github.io", "allegro.pl", "olx.pl",
+        "inpost.pl", "gov.pl", "mbank.pl", "pkobp.pl", "onet.pl", "wp.pl", "interia.pl", "facebook.com", "youtube.com",
+        "poczta-polska.pl", "pocztapolska.pl", "ing.pl", "santander.pl", "revolut.com", "blik.com", "vinted.pl", "dpd.com",
+    )
+
+    private fun check(env: String, format: FeedFormat, name: String) {
+        val path = System.getenv(env)?.takeIf { it.isNotBlank() } ?: return
+        val text = java.io.File(path).readText()
+        val entries = FeedParser.parse(format, text)
+        val index = entries.fold(FeedIndex.Builder()) { b, e -> b.add(e, name) }.build()
+        println("REAL_$name lines=${text.lines().count { it.isNotBlank() && !it.startsWith("#") }} entries=${entries.size} pl=${entries.count { it.host.endsWith(".pl") }}")
+        for (domain in safe) assertNull(index.lookup(domain, "/"), "Nie wolno blokować: $domain")
+    }
+
+    @Test fun kadhosts() = check("KADHOSTS_SAMPLE", FeedFormat.HOSTS, "KADhosts")
+
+    @Test fun hagezi() = check("HAGEZI_SAMPLE", FeedFormat.PLAIN_DOMAINS, "HaGeZi")
+}
+
 /** Sprawdzenie na prawdziwej odpowiedzi API: `URLHAUS_SAMPLE=/ścieżka/recent.json ./gradlew :core:engine:test`. */
 class RealUrlhausSampleTest {
     @Test

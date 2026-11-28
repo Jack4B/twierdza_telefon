@@ -43,6 +43,12 @@ enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
     CERT_POLSKA(ExternalService.CERT_POLSKA, FeedFormat.PLAIN_DOMAINS),
     OPENPHISH(ExternalService.OPENPHISH, FeedFormat.PLAIN_URLS),
 
+    /** Polskie Filtry (FiltersHeroes/KADhosts): plik hosts z przekrętami wymierzonymi w Polaków. */
+    KADHOSTS(ExternalService.KADHOSTS, FeedFormat.HOSTS),
+
+    /** HaGeZi Threat Intelligence Feeds, wersja mini (same domeny). */
+    HAGEZI(ExternalService.HAGEZI, FeedFormat.PLAIN_DOMAINS),
+
     /** API URLhaus: 1000 najnowszych adresów (ok. doby), od 10.2026 wymaga Auth-Key. */
     URLHAUS(ExternalService.URLHAUS, FeedFormat.URLHAUS_JSON),
 
@@ -62,6 +68,8 @@ enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
         return when (this) {
             CERT_POLSKA -> FeedRequest("https://hole.cert.pl/domains/v2/domains.txt")
             OPENPHISH -> FeedRequest("https://openphish.com/feed.txt")
+            KADHOSTS -> FeedRequest("https://raw.githubusercontent.com/FiltersHeroes/KADhosts/master/KADhosts.txt")
+            HAGEZI -> FeedRequest("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt")
             URLHAUS -> key?.let { FeedRequest("https://urlhaus-api.abuse.ch/v1/urls/recent/", mapOf("Auth-Key" to it)) }
             THREATFOX -> key?.let {
                 FeedRequest(
@@ -87,7 +95,10 @@ enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
     }
 
     companion object {
-        val LINK_SOURCES = listOf(FeedSource.CERT_POLSKA, FeedSource.OPENPHISH, FeedSource.URLHAUS, FeedSource.THREATFOX)
+        val LINK_SOURCES = listOf(
+            FeedSource.CERT_POLSKA, FeedSource.KADHOSTS, FeedSource.HAGEZI,
+            FeedSource.OPENPHISH, FeedSource.URLHAUS, FeedSource.THREATFOX,
+        )
 
         fun of(service: ExternalService): FeedSource? = entries.firstOrNull { it.service == service }
     }

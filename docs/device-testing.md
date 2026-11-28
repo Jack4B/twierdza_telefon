@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.7.1-preview
+# Test na telefonie — Tarcza 0.8.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.7.1-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.8.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -71,6 +71,11 @@ Pulpit → **Test działania** (lub Ustawienia → Ochrona → Test działania).
 | Skaner | baza, wykrywanie | skanuje niegroźny plik testowy (jak EICAR); „Zapisz plik testowy” → Skanuj folder… sprawdza całą ścieżkę |
 
 Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dole ekranu: 4 testy „w prawdziwym życiu”.
+
+### Nowe w 0.8.0
+- [ ] Ustawienia → Serwisy zewnętrzne → **KAD — Polskie Filtry** → Pobierz teraz (~25 tys. domen) i **HaGeZi Threat Intelligence** → Pobierz teraz (~170 tys.).
+- [ ] Pulpit: liczba „groźnych stron w bazie” rośnie do ok. 325 tys.; Test działania → Bazy niebezpiecznych stron wymienia nowe bazy.
+- [ ] Pulpit: nowe Centrum kontroli — kafelki modułów i liczby są klikalne; przy dużej czcionce układ w jednej kolumnie.
 
 ### Nowe w 0.7.0 (zastępuje Hypatię i URLCheck)
 - [ ] Test działania → wszystko „OK” albo „Opcja” (po naprawach).

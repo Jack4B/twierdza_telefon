@@ -68,11 +68,11 @@
 |------|--------|
 | 1. Design system + podstawowy UI | ✅ `docs/design-system.md`, `docs/ux-flows.md`, motyw + komponenty w kodzie |
 | 3. Link Shield (offline) + miejsce na VirusTotal | ✅ silnik + ekran + arkusz „Otwórz za pomocą / Udostępnij / zaznacz tekst” |
-| 6. Ustawienia → Serwisy zewnętrzne | ✅ Bazy offline: CERT Polska, OpenPhish, URLhaus, ThreatFox, MalwareBazaar; online: VirusTotal, Google Safe Browsing, AbuseIPDB; numery: PhoneBlock (lista lokalna); kreatory kluczy + „Testuj klucz”; PhishTank wstrzymany |
+| 6. Ustawienia → Serwisy zewnętrzne | ✅ Bazy offline: CERT Polska, **KAD — Polskie Filtry (KADhosts)**, **HaGeZi TIF mini** (0.8), OpenPhish, URLhaus, ThreatFox, MalwareBazaar; online: VirusTotal, Google Safe Browsing, AbuseIPDB; numery: PhoneBlock (lista lokalna); kreatory kluczy + „Testuj klucz”; PhishTank wstrzymany |
 | 2. Call Shield | ✅ CallScreeningService, reguły numer/prefiks (Room), wyjątki, STIR/SHAKEN, powiadomienie z „Odblokuj”, Historia połączeń, ekran Reguł |
 | 4. Message Shield | ✅ NotificationListenerService (SMS + komunikatory), heurystyki PL, ostrzeżenia z akcjami, tester w aplikacji, słowa kluczowe, zaufani nadawcy |
 | 5. Historia + Room + feedy | ✅ Room v3 (migracje 1→2→3 testowane), feedy OpenPhish + URLhaus (Auth-Key) w lokalnej bazie i indeksie w pamięci, historia linków, wspólna Historia z filtrami, import/eksport reguł CSV |
-| 7. Testy i dopracowanie UX | 🔄 test na Realme GT7T / Android 16 ✅; **redesign 0.6** (paleta M3 generowana, listy segmentowe, karty stanu); **Test działania 0.7**; dalej: teksty → strings.xml, TalkBack, onboarding |
+| 7. Testy i dopracowanie UX | 🔄 test na Realme GT7T / Android 16 ✅; **redesign 0.6** (paleta M3 generowana, listy segmentowe, karty stanu); **Test działania 0.7**; **Centrum kontroli 0.8** (pierścień modułów, liczby, kafelki); dalej: teksty → strings.xml, TalkBack, onboarding |
 | 8. Skaner (jak Hypatia) | ✅ SHA-256 aplikacji (APK + split) i plików z folderu (SAF) vs lokalna baza skrótów (MalwareBazaar: najnowsze APK + 20 rodzin Android; ThreatFox); Odinstaluj / Usuń / VirusTotal po skrócie; **0.7**: skan nowych instalacji/aktualizacji, „Udostępnij plik/APK → Skanuj w Tarczy” z analizą uprawnień |
 | 9. Test działania + parytet URLCheck | ✅ ekran diagnostyki (15 testów, naprawa 1 tapnięciem, test na żywo Message Shield, plik testowy skanera); Tarcza jako domyślna przeglądarka, przeglądarka docelowa, „bezpieczne otwieraj od razu” |
 
@@ -85,7 +85,7 @@
   engine/call  PhoneNumbers (E.164 bez libphonenumber), CallRule/RuleList/RuleKind,
                CallScreeningEngine (CallPolicy + IncomingCall → CallDecision), NumberReputation
   engine/message MessageAnalyzer (sygnały + punkty, wzorce PL po normalizacji bez diakrytyków)
-  engine/feed  FeedParser (URL, domeny, CSV/JSON URLhaus, JSON ThreatFox; kotlinx-serialization), FeedEntries,
+  engine/feed  FeedParser (URL, domeny, hosts, CSV/JSON URLhaus, JSON ThreatFox; kotlinx-serialization), FeedEntries,
                FeedMatcher (wspólna reguła dopasowania), FeedIndex (w pamięci, testy), RulesCsv
   engine/link  + RedirectUnwrapper (google.com/url, l.facebook.com, SafeLinks… — offline)
   engine/feed  + PhoneBlockParser (lista numerów), HashFeedParser (skróty MalwareBazaar/ThreatFox)
@@ -98,7 +98,7 @@
                feeds (FeedRepository — wyszukiwanie w bazie), links (LinkHistoryRepository, Unshortener),
                services (Http, SafeBrowsingClient, AbuseIpDbClient, OnlineVerdict, KeyTester)
   ui/          theme (tokeny), components, navigation (type-safe routes, dolny pasek)
-  feature/     home, diagnostics (Test działania: DiagnosticsViewModel, SystemChecks), links (+ LinkInterceptActivity, LinkShieldScreen, BrowserList), calls (ShieldCallScreeningService, CallNotifier,
+  feature/     home (ControlCenter), diagnostics (Test działania: DiagnosticsViewModel, SystemChecks), links (+ LinkInterceptActivity, LinkShieldScreen, BrowserList), calls (ShieldCallScreeningService, CallNotifier,
                CallActionReceiver, CallShieldScreen, rola/uprawnienia), messages (ShieldNotificationListener,
                MessageNotifier, MessageActionReceiver, MessageShieldScreen z testerem), scan (ScanScreen, ScanFileActivity), history,
                rules, settings
@@ -151,6 +151,8 @@
 - **Skan nowych aplikacji**: odbiornik PACKAGE_ADDED/REPLACED rejestrowany dynamicznie w `ShieldNotificationListener` (działa, dopóki działa usługa — bez osobnej usługi w tle) + przy każdym starcie `getChangedPackages(sequence)`; pierwszy start tylko zapamiętuje numer. Powiadomienie tylko przy wykryciu. Domyślnie włączone, offline.
 - **Plik → Tarcza**: `ScanFileActivity` (SEND application/*, VIEW APK z content://); plik kopiowany do cache z liczeniem SHA-256, dla APK `getPackageArchiveInfo` (uprawnienia + uprawnienia usług/odbiorników), kopia usuwana od razu. Heurystyka uprawnień to podpowiedź („Ryzykowna aplikacja”), nigdy werdykt „malware”.
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: tylko okno systemowe na żądanie z Testu działania (F-Droid to akceptuje; Play ma ograniczenia — nie dotyczy).
+- **Polskie i światowe listy domen (0.8)**, porównane z CERT na danych z 28.11.2026: **KADhosts** (FiltersHeroes, CC BY-SA 4.0, format hosts; 51 tys. linii = 25 589 unikalnych domen, bo połowa to duplikaty `www.`; 2 889 spoza CERT, w tym 1 119 `.pl`; obejmuje też listę hazardową MF, ostrzeżenia KNF, piractwo — opis mówi o tym wprost) i **HaGeZi TIF mini** (GPL-3.0, 171 365 domen, 113 tys. spoza CERT+KAD). Pełna HaGeZi (875 tys., 15,8 MB) za duża na telefon. Odrzucone: jarelllama (ostatnia wersja 03.2025), Phishing Army (to głównie CERT/OpenPhish/PhishTank), Phishing.Database (392 tys., 11 MB — ewentualnie później). Test na żywo: pobranie 0,5 s / 1,2 s, żadna popularna domena PL nie jest blokowana, wyszukiwanie ~0,4 ms. Brak otwartej polskiej bazy numerów spamu (CERT 8080 nie publikuje listy).
+- **Centrum kontroli (0.8)**: tarcza w pierścieniu (łuk = odsetek aktywnych modułów, animowany; „oddech” poświaty tylko przy pełnej ochronie), gradient tła w kolorze statusu, 3 liczby (strony w bazach, sygnatury, zatrzymane dziś) i kafelki modułów 2×2 prowadzące do ich ekranów. Przy czcionce >115% wszystko w jednej kolumnie (zero ucinania). Zrzuty z `animate = false`.
 - **PhishTank**: od dawna nie wydaje nowych kluczy — pozostaje „wkrótce” z wyjaśnieniem.
 - **Granulacja blokady z feedu**: host + subdomeny; na hostingach współdzielonych (docs.google.com, github.com, dropbox…) tylko konkretna ścieżka; platformy (blogspot.com, github.io, pages.dev…) nigdy w całości. Na prawdziwym feedzie OpenPhish (300 linii → 283 wpisy) żadna popularna domena nie jest blokowana.
 - **URLhaus od 21.10.2026 wymaga Auth-Key** (darmowy, auth.abuse.ch); stare adresy eksportu zwracają 410. Używamy **API `GET urlhaus-api.abuse.ch/v1/urls/recent/` z nagłówkiem `Auth-Key`** (JSON, 1000 najnowszych adresów ≈ ostatnia doba, ~690 KB) — klucz nigdy w adresie URL. Odpowiedź 200 z `query_status: unknown_auth_key` traktowana jako zły klucz.
@@ -192,4 +194,4 @@
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
-*Ostatnia aktualizacja: 28 listopada 2026 (0.7.1: odporny test na żywo wiadomości; 0.7.0: Test działania, domyślna przeglądarka jak URLCheck, skan pliku/APK i nowych aplikacji)*
+*Ostatnia aktualizacja: 28 listopada 2026 (0.8.0: KADhosts + HaGeZi, Centrum kontroli; 0.7.1: odporny test na żywo wiadomości; 0.7.0: Test działania, domyślna przeglądarka jak URLCheck, skan pliku/APK i nowych aplikacji)*

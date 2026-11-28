@@ -117,14 +117,14 @@ class ScreenshotTest {
     @Test
     fun home_dark() = capture("01_home_dark") {
         ShieldTheme(ThemeMode.DARK) {
-            WithBottomBar(TopLevelDestination.HOME) { HomeContent(HomeUiState(), {}, {}) }
+            WithBottomBar(TopLevelDestination.HOME) { HomeContent(HomeUiState(), {}, {}, animate = false) }
         }
     }
 
     @Test
     fun home_light() = capture("02_home_light") {
         ShieldTheme(ThemeMode.LIGHT) {
-            WithBottomBar(TopLevelDestination.HOME) { HomeContent(HomeUiState(), {}, {}) }
+            WithBottomBar(TopLevelDestination.HOME) { HomeContent(HomeUiState(), {}, {}, animate = false) }
         }
     }
 
@@ -219,7 +219,7 @@ class ScreenshotTest {
     fun home_call_shield_active() = capture("09_home_calls_active") {
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.HOME) {
-                HomeContent(HomeUiState(callRoleHeld = true, blockedToday = 3), {}, {})
+                HomeContent(HomeUiState(callRoleHeld = true, blockedToday = 3), {}, {}, animate = false)
             }
         }
     }
@@ -298,7 +298,7 @@ class ScreenshotTest {
     @Config(qualifiers = "w411dp-h1200dp-xxhdpi")
     fun home_all_modules() = capture("15_home_all_modules") {
         ShieldTheme(ThemeMode.DARK) {
-            HomeContent(HomeUiState(callRoleHeld = true, blockedToday = 2, messageAccessGranted = false, flaggedToday = 0), {}, {})
+            HomeContent(HomeUiState(callRoleHeld = true, blockedToday = 2, messageAccessGranted = false, flaggedToday = 0), {}, {}, animate = false)
         }
     }
 
@@ -416,7 +416,7 @@ class ScreenshotTest {
         ShieldTheme(ThemeMode.DARK) {
             LargeFont {
                 WithBottomBar(TopLevelDestination.HOME) {
-                    HomeContent(HomeUiState(callRoleHeld = false, messageAccessGranted = true, blockedToday = 1), {}, {})
+                    HomeContent(HomeUiState(callRoleHeld = false, messageAccessGranted = true, blockedToday = 1), {}, {}, animate = false)
                 }
             }
         }
@@ -552,6 +552,20 @@ class ScreenshotTest {
                     onVirusTotal = {}, onAddVirusTotal = {}, onOpenUrl = {}, onCopy = {},
                 )
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1100dp-xxhdpi")
+    fun home_control_center() = capture("32_home_control_center") {
+        ShieldTheme(ThemeMode.DARK) {
+            HomeContent(
+                HomeUiState(
+                    linkShieldEnabled = true, callRoleHeld = true, messageAccessGranted = true,
+                    blockedToday = 2, flaggedToday = 1, feedEntries = 324_311, signatures = 2_757,
+                ),
+                {}, {}, animate = false,
+            )
         }
     }
 

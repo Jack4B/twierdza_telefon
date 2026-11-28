@@ -26,5 +26,7 @@ tasks.withType<Test>().configureEach {
     // Przekazanie ścieżki do próbki feedu (opcjonalny test na prawdziwych danych).
     environment("OPENPHISH_SAMPLE", System.getenv("OPENPHISH_SAMPLE") ?: "")
     environment("URLHAUS_SAMPLE", System.getenv("URLHAUS_SAMPLE") ?: "")
+    environment("KADHOSTS_SAMPLE", System.getenv("KADHOSTS_SAMPLE") ?: "")
+    environment("HAGEZI_SAMPLE", System.getenv("HAGEZI_SAMPLE") ?: "")
     testLogging { showStandardStreams = true }
 }

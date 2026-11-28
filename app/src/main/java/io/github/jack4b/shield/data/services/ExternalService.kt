@@ -63,6 +63,33 @@ enum class ExternalService(
         implemented = true,
         note = "Zalecane dla Polski. Nowe strony phishingowe trafiają na listę codziennie — odświeżaj co kilka dni.",
     ),
+    KADHOSTS(
+        id = "kadhosts",
+        displayName = "KAD — Polskie Filtry",
+        description = "Polska społeczna lista przekrętów (FiltersHeroes): fałszywe sklepy, subskrypcje SMS, ostrzeżenia KNF, " +
+            "nielegalny hazard. Ok. 25 tys. domen, w tym ok. 3 tys. spoza listy CERT (ponad 1100 w domenie .pl).",
+        area = ServiceArea.LINKS,
+        kind = ServiceKind.FEED,
+        keyRequirement = KeyRequirement.NONE,
+        host = "raw.githubusercontent.com",
+        dataSent = "Nic o Tobie — pobierana jest publiczna lista (ok. 1,6 MB, licencja CC BY-SA 4.0), sprawdzanie odbywa się lokalnie.",
+        implemented = true,
+        note = "Zalecane razem z CERT Polska. Lista obejmuje też strony z pirackimi filmami i nielegalne kasyna — " +
+            "jeśli Tarcza ostrzeże przed stroną, której ufasz, dodaj ją do zaufanych.",
+    ),
+    HAGEZI(
+        id = "hagezi_tif",
+        displayName = "HaGeZi Threat Intelligence",
+        description = "Światowa lista phishingu, malware i oszustw, aktualizowana codziennie. Wersja mini: ok. 170 tys. domen (3 MB), " +
+            "z czego ponad 110 tys. nie ma na listach CERT i KAD.",
+        area = ServiceArea.LINKS,
+        kind = ServiceKind.FEED,
+        keyRequirement = KeyRequirement.NONE,
+        host = "raw.githubusercontent.com",
+        dataSent = "Nic o Tobie — pobierana jest publiczna lista (licencja GPL-3.0), sprawdzanie odbywa się lokalnie.",
+        implemented = true,
+        note = "Uzupełnia CERT Polska o zagrożenia z całego świata. Odświeżaj co kilka dni.",
+    ),
     OPENPHISH(
         id = "openphish",
         displayName = "OpenPhish",

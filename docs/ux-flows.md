@@ -57,7 +57,7 @@ Brak dodatkowych ekranów; uprawnienie do kontaktów (dla reguły „zawsze prze
 ## F8. Feedy offline ✅
 
 Pulpit → karta **„Wzmocnij ochronę linków”** (widoczna, dopóki nie ma żadnej bazy) → CERT Polska → **Pobierz teraz** → „Pobrano 127 090 wpisów” → od teraz linki z listy są oznaczane „Na liście niebezpiecznych stron (CERT Polska)” — offline, natychmiast.
-Analogicznie OpenPhish (bez klucza), URLhaus i ThreatFox (klucz abuse.ch).
+Analogicznie KAD — Polskie Filtry i HaGeZi (bez klucza, polecane razem z CERT), OpenPhish (bez klucza), URLhaus i ThreatFox (klucz abuse.ch).
 - URLhaus: najpierw darmowy Auth-Key („Skąd wziąć klucz?” → auth.abuse.ch), potem Pobierz teraz (1000 najnowszych adresów; klucz wysyłany w nagłówku, nie w adresie).
 - Karta pokazuje liczbę adresów i datę; po 3 dniach przypomina o odświeżeniu. „Usuń bazę” kasuje dane i wyłącza źródło.
 - Błąd pobierania (sieć, zły klucz) → komunikat, stara baza zostaje.

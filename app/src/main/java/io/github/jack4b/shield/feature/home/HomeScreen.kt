@@ -136,6 +136,7 @@ fun HomeContent(
     onOpenScanner: () -> Unit = {},
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    animate: Boolean = true,
 ) {
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = { HomeTopBar() }) { padding ->
         LazyColumn(
@@ -143,7 +144,20 @@ fun HomeContent(
             verticalArrangement = Arrangement.spacedBy(Spacing.l),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            item { StatusHero(state, onEnable = { onLinkShieldToggle(true) }, onOpenHistory = onOpenHistory) }
+            item {
+                ControlCenter(
+                    state,
+                    ControlCenterActions(
+                        onEnable = { onLinkShieldToggle(true) },
+                        onOpenHistory = onOpenHistory,
+                        onOpenLinks = onOpenLinks,
+                        onOpenCalls = onOpenCallShield,
+                        onOpenMessages = onOpenMessageShield,
+                        onOpenScanner = onOpenScanner,
+                    ),
+                    animate = animate,
+                )
+            }
             item { QuickLinkCheck(onCheckLink) }
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
@@ -231,108 +245,6 @@ private fun HomeTopBar() {
  * dzięki czemu nic nie gryzie się z kolorami marki ani z kolorami z tapety.
  */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun StatusHero(state: HomeUiState, onEnable: () -> Unit, onOpenHistory: () -> Unit) {
-    val active = state.activeCount > 0
-    val full = state.activeCount == state.availableCount && state.availableCount > 0
-    val s = ShieldTheme.status
-    val color = when {
-        full -> s.safe
-        active -> s.suspicious
-        else -> s.danger
-    }
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
-                Surface(shape = CircleShape, color = color.container, contentColor = color.onContainer, modifier = Modifier.size(64.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(if (full) Icons.Rounded.VerifiedUser else Icons.Rounded.GppMaybe, null, Modifier.size(34.dp))
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        when {
-                            full -> "Jesteś chroniony"
-                            active -> "Ochrona częściowa"
-                            else -> "Ochrona wyłączona"
-                        },
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    Text(
-                        "${state.activeCount} z ${state.availableCount} modułów · działa offline",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            // FlowRow: przy dużej czcionce pigułki przechodzą do nowej linii zamiast się ucinać.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                verticalArrangement = Arrangement.spacedBy(Spacing.s),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ModulePill("Linki", state.linkShield)
-                ModulePill("Połączenia", state.callShield)
-                ModulePill("SMS", state.messageShield)
-                ModulePill("Skaner", state.scanner)
-            }
-            val today = listOfNotNull(
-                state.blockedToday.takeIf { it > 0 }?.let { "$it ${callsWord(it)}" },
-                state.flaggedToday.takeIf { it > 0 }?.let { "$it ${messagesWord(it)}" },
-            )
-            if (today.isNotEmpty()) {
-                Surface(
-                    onClick = onOpenHistory,
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                    ) {
-                        Icon(Icons.Rounded.History, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            "Dziś zatrzymano: ${today.joinToString(", ")}",
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-                    }
-                }
-            }
-            if (!active) {
-                Button(onClick = onEnable, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Włącz ochronę linków") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModulePill(label: String, status: ModuleStatus, modifier: Modifier = Modifier) {
-    val s = ShieldTheme.status
-    val (color, icon) = when (status) {
-        ModuleStatus.ACTIVE -> s.safe to Icons.Rounded.CheckCircle
-        ModuleStatus.OFF, ModuleStatus.NEEDS_SETUP -> s.suspicious to Icons.Rounded.ErrorOutline
-        ModuleStatus.COMING_SOON -> s.unknown to Icons.Rounded.Schedule
-    }
-    Surface(shape = CircleShape, color = color.container, contentColor = color.onContainer, modifier = modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        ) {
-            Icon(icon, null, Modifier.size(16.dp))
-            Text(" $label", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
-        }
-    }
-}
-
 /** Pole w stylu paska wyszukiwania: wklej → sprawdź. Jedno dotknięcie ze schowka. */
 @Composable
 private fun QuickLinkCheck(onCheckLink: (String) -> Unit) {

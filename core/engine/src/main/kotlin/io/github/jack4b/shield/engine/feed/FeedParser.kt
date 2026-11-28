@@ -17,6 +17,9 @@ enum class FeedFormat {
     /** Jedna domena w linii (CERT Polska — Lista ostrzeżeń). */
     PLAIN_DOMAINS,
 
+    /** Plik hosts: `0.0.0.0 domena` (KADhosts); dopuszczalne też gołe domeny i komentarze `#` na końcu linii. */
+    HOSTS,
+
     /** CSV URLhaus: linie `#` to komentarze, URL w jednym z pól w cudzysłowie. */
     URLHAUS_CSV,
 
@@ -62,6 +65,7 @@ object FeedParser {
                         line.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
                             ?.let { FeedEntries.fromUrl(it) }
                     FeedFormat.PLAIN_DOMAINS -> FeedEntries.fromDomain(line)
+                    FeedFormat.HOSTS -> hostsDomain(line)?.let { FeedEntries.fromDomain(it) }
                     FeedFormat.URLHAUS_CSV -> (QUOTED_URL.find(line)?.groupValues?.get(1) ?: line.split(',').firstOrNull { it.startsWith("http") })
                         ?.let { FeedEntries.fromUrl(it) }
                     else -> null
@@ -70,6 +74,23 @@ object FeedParser {
             .distinct()
             .toList()
     }
+
+    private val HOSTS_SINKS = setOf("0.0.0.0", "127.0.0.1", "::", "::1", "::0")
+    private val HOSTS_SKIP = setOf("localhost", "localhost.localdomain", "local", "broadcasthost", "0.0.0.0", "ip6-localhost", "ip6-loopback")
+
+    /** Domena z linii pliku hosts (`0.0.0.0 zly.pl # komentarz`) albo gołej domeny. */
+    private fun hostsDomain(line: String): String? {
+        val parts = line.substringBefore('#').trim().split(WHITESPACE).filter { it.isNotEmpty() }
+        val domain = when {
+            parts.isEmpty() -> return null
+            parts.size >= 2 && parts[0] in HOSTS_SINKS -> parts[1]
+            parts.size == 1 -> parts[0]
+            else -> return null
+        }
+        return domain.takeUnless { it.lowercase() in HOSTS_SKIP }
+    }
+
+    private val WHITESPACE = Regex("\\s+")
 
     /**
      * ThreatFox: URL → jak zwykle; domena → cały host; `ip:port` → cały adres IP.

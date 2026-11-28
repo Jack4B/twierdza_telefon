@@ -43,6 +43,17 @@ class LiveFeedTest {
             println("LIVE cert=$cert")
             assertIs<FeedUpdateResult.Success>(cert)
 
+            for (source in listOf(FeedSource.KADHOSTS, FeedSource.HAGEZI)) {
+                val t0 = System.currentTimeMillis()
+                val result = repo.update(source, null)
+                println("LIVE ${source.name.lowercase()}=$result w ${System.currentTimeMillis() - t0} ms")
+                assertIs<FeedUpdateResult.Success>(result)
+            }
+            // Próbka z bazy musi zostać zablokowana (to samo robi Test działania).
+            val sample = repo.sampleBlockedHost()
+            println("LIVE sample=$sample")
+            assertTrue(sample != null && repo.reputation.lookup(sample.second, "/") != null)
+
             val key = System.getenv("URLHAUS_KEY")
             if (!key.isNullOrBlank()) {
                 val urlhaus = repo.update(FeedSource.URLHAUS, key)
@@ -61,7 +72,10 @@ class LiveFeedTest {
             val start = System.nanoTime()
             repeat(1000) { repo.reputation.lookup("sub$it.example-safe-domain.pl", "/") }
             println("LIVE lookup avg=${(System.nanoTime() - start) / 1000 / 1000.0} µs")
-            for (safe in listOf("github.com", "raw.githubusercontent.com", "google.com", "allegro.pl", "inpost.pl", "gov.pl", "mbank.pl")) {
+            for (safe in listOf(
+                "github.com", "raw.githubusercontent.com", "google.com", "allegro.pl", "inpost.pl", "gov.pl", "mbank.pl",
+                "pkobp.pl", "olx.pl", "onet.pl", "wp.pl", "facebook.com", "vinted.pl", "poczta-polska.pl",
+            )) {
                 assertNull(repo.reputation.lookup(safe, "/"), "Nie wolno blokować: $safe")
             }
         } finally {
