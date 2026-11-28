@@ -52,6 +52,8 @@ data class AppSettings(
     val autoRefreshWifiOnly: Boolean = true,
     /** Kreator pierwszego uruchomienia zakończony (albo pominięty). */
     val onboardingDone: Boolean = false,
+    /** Ciche podsumowanie tygodnia w niedzielę. */
+    val weeklySummary: Boolean = true,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -79,6 +81,7 @@ class SettingsRepository(context: Context) {
             autoRefreshDays = p[AUTO_REFRESH_DAYS] ?: 1,
             autoRefreshWifiOnly = p[AUTO_REFRESH_WIFI] ?: true,
             onboardingDone = p[ONBOARDING_DONE] ?: false,
+            weeklySummary = p[WEEKLY_SUMMARY] ?: true,
         )
     }
 
@@ -108,6 +111,8 @@ class SettingsRepository(context: Context) {
     suspend fun exportPrefs(): org.json.JSONObject = io.github.jack4b.shield.data.backup.PrefsJson.encode(store.data.first())
 
     suspend fun importPrefs(json: org.json.JSONObject) = store.edit { io.github.jack4b.shield.data.backup.PrefsJson.decodeInto(it, json) }
+
+    suspend fun setWeeklySummary(v: Boolean) = store.edit { it[WEEKLY_SUMMARY] = v }
 
     suspend fun setOnboardingDone(done: Boolean) = store.edit { it[ONBOARDING_DONE] = done }
 
@@ -171,6 +176,7 @@ class SettingsRepository(context: Context) {
         val TARGET_BROWSER = stringPreferencesKey("target_browser")
         val AUTO_REFRESH = booleanPreferencesKey("auto_refresh")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val WEEKLY_SUMMARY = booleanPreferencesKey("weekly_summary")
         val AUTO_REFRESH_DAYS = androidx.datastore.preferences.core.intPreferencesKey("auto_refresh_days")
         val AUTO_REFRESH_WIFI = booleanPreferencesKey("auto_refresh_wifi")
     }

@@ -106,6 +106,10 @@ class ShieldApp : Application() {
                 .distinctUntilChanged()
                 .collect { container.feedRepository.enabledSources = it }
         }
+        container.applicationScope.launch {
+            container.settingsRepository.settings.map { it.weeklySummary }.distinctUntilChanged()
+                .collect { runCatching { io.github.jack4b.shield.data.refresh.WeeklySummary.schedule(this@ShieldApp, it) } }
+        }
         // Automatyczne odświeżanie baz — planowane w systemie (JobScheduler), zgodnie z ustawieniami.
         container.applicationScope.launch {
             container.settingsRepository.settings.map { Triple(it.autoRefresh, it.autoRefreshDays, it.autoRefreshWifiOnly) }.distinctUntilChanged()

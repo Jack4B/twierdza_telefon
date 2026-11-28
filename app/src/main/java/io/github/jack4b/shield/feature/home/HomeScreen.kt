@@ -170,51 +170,6 @@ fun HomeContent(
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    SectionHeader("Moduły ochrony", Modifier.padding(start = 0.dp))
-                    GroupCard {
-                        ModuleRow(
-                            icon = Icons.Rounded.Link,
-                            title = "Linki",
-                            description = if (state.feedEntries > 0) {
-                                "Offline + bazy phishingu: ${formatCount(state.feedEntries)} wpisów"
-                            } else {
-                                "Udostępnij, Otwórz za pomocą, zaznacz tekst"
-                            },
-                            status = state.linkShield,
-                            onToggle = onLinkShieldToggle,
-                            onClick = onOpenLinks,
-                        )
-                        ModuleRow(
-                            icon = Icons.Rounded.Call,
-                            title = "Połączenia",
-                            description = if (state.callShield == ModuleStatus.NEEDS_SETUP) "Wymaga jednej zgody systemu" else "Reguły, kontakty, powtórne połączenia",
-                            status = state.callShield,
-                            onToggle = onCallShieldToggle,
-                            onSetup = onSetupCallShield,
-                            onClick = onOpenCallShield,
-                        )
-                        ModuleRow(
-                            icon = Icons.Rounded.Sms,
-                            title = "Wiadomości",
-                            description = if (state.messageShield == ModuleStatus.NEEDS_SETUP) "Wymaga dostępu do powiadomień" else "SMS i komunikatory: linki, BLIK, dopłaty",
-                            status = state.messageShield,
-                            onToggle = onMessageShieldToggle,
-                            onSetup = onSetupMessageShield,
-                            onClick = onOpenMessageShield,
-                        )
-                        ModuleRow(
-                            icon = Icons.Rounded.BugReport,
-                            title = "Skaner",
-                            description = if (state.signatures > 0) "Aplikacje i pliki · ${formatCount(state.signatures)} sygnatur" else "Pobierz bazę sygnatur (jak Hypatia)",
-                            status = state.scanner,
-                            onSetup = { onOpenService(ExternalService.MALWAREBAZAAR) },
-                            onClick = onOpenScanner,
-                        )
-                    }
-                }
-            }
-            item {
                 GroupCard {
                     ListRow(
                         title = "Test działania",

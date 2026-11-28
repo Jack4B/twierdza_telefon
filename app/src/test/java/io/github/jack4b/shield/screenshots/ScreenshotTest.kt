@@ -829,6 +829,44 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h1600dp")
+    fun permission_audit() = capture("45_permission_audit") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.scan.PermissionAuditContent(
+                audits = listOf(
+                    io.github.jack4b.shield.data.scan.AppAudit(
+                        "pl.kurier.sledzenie", "Śledzenie przesyłki",
+                        io.github.jack4b.shield.engine.scan.ApkRisk.analyze(
+                            listOf("android.permission.RECEIVE_SMS", "android.permission.SYSTEM_ALERT_WINDOW"), listOf("android.permission.BIND_ACCESSIBILITY_SERVICE"),
+                        ),
+                        setOf(io.github.jack4b.shield.engine.scan.ApkCapability.ACCESSIBILITY), sideloaded = true,
+                    ),
+                    io.github.jack4b.shield.data.scan.AppAudit(
+                        "com.whatsapp", "WhatsApp",
+                        io.github.jack4b.shield.engine.scan.ApkRisk.analyze(
+                            listOf("android.permission.READ_CONTACTS", "android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.ACCESS_FINE_LOCATION"), emptyList(),
+                        ),
+                        emptySet(), sideloaded = false,
+                    ),
+                ),
+                actions = io.github.jack4b.shield.feature.scan.AuditActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1300dp")
+    fun notifications_settings() = capture("46_notifications") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.settings.NotificationsContent(
+                settings = AppSettings(), adblock = io.github.jack4b.shield.data.adblock.AdblockSettings(),
+                actions = io.github.jack4b.shield.feature.settings.NotificationActions(), onBack = {},
+            )
+        }
+    }
+
     private fun sampleDiagnostics(): DiagnosticsUiState {
         fun r(state: CheckState, text: String, fix: Fix? = null) = CheckResult(state, text, fix)
         return DiagnosticsUiState(

@@ -109,6 +109,7 @@ fun ShieldNavHost(
                     onOpenAdblock = { navController.navigate(AdblockRoute) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
+                    onOpenNotifications = { navController.navigate(NotificationsRoute) },
                 )
             }
             composable<DiagnosticsRoute> {
@@ -136,9 +137,12 @@ fun ShieldNavHost(
             composable<AdblockLogRoute> { io.github.jack4b.shield.feature.adblock.AdblockLogScreen(onBack = { navController.popBackStack() }) }
             composable<AdblockAppsRoute> { io.github.jack4b.shield.feature.adblock.AdblockAppsScreen(onBack = { navController.popBackStack() }) }
             composable<LinkShieldRoute> { LinkShieldScreen(onBack = { navController.popBackStack() }) }
+            composable<NotificationsRoute> { io.github.jack4b.shield.feature.settings.NotificationsScreen(onBack = { navController.popBackStack() }) }
+            composable<PermissionAuditRoute> { io.github.jack4b.shield.feature.scan.PermissionAuditScreen(onBack = { navController.popBackStack() }) }
             composable<ScanRoute> {
                 ScanScreen(
                     onBack = { navController.popBackStack() },
+                    onOpenAudit = { navController.navigate(PermissionAuditRoute) },
                     onManageSignatures = { navController.navigate(ServiceRoute(ExternalService.MALWAREBAZAAR.id)) },
                 )
             }

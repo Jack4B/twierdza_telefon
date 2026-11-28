@@ -42,6 +42,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AdblockLogRoute
 
+@Serializable data object PermissionAuditRoute
+
+@Serializable data object NotificationsRoute
+
 @Serializable data object AdblockReportRoute
 
 @Serializable data object AdblockFamilyRoute

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Shield
@@ -72,6 +73,7 @@ fun SettingsScreen(
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -84,6 +86,7 @@ fun SettingsScreen(
         onOpenLinks = onOpenLinks,
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenAdblock = onOpenAdblock,
+        onOpenNotifications = onOpenNotifications,
         autoRefresh = { AutoRefreshCardConnected(state.settings) },
         backup = { BackupSection() },
         onThemeMode = viewModel::setThemeMode,
@@ -102,6 +105,7 @@ fun SettingsContent(
     onOpenLinks: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
     autoRefresh: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
     onThemeMode: (ThemeMode) -> Unit,
@@ -207,6 +211,17 @@ fun SettingsContent(
                         }
                     }
                   }
+                }
+            }
+
+            item {
+                SettingsCard {
+                    ListRow(
+                        title = "Powiadomienia",
+                        subtitle = "Co Tarcza pokazuje: połączenia, aplikacje, bloker, podsumowanie tygodnia",
+                        leading = { IconBubble(Icons.Rounded.Notifications, size = 40) },
+                        modifier = Modifier.clickable(onClick = onOpenNotifications),
+                    )
                 }
             }
 

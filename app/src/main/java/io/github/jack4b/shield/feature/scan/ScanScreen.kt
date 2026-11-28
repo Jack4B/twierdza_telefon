@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.scan
 
+import androidx.compose.foundation.clickable
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,10 +77,11 @@ data class ScanActions(
     val onVirusTotal: (Detection) -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
     val onManageSignatures: () -> Unit = {},
+    val onOpenAudit: () -> Unit = {},
 )
 
 @Composable
-fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit) {
+fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: () -> Unit = {}) {
     val viewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -104,6 +106,7 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit) {
             onVirusTotal = viewModel::checkVirusTotal,
             onOpenUrl = { UrlOpener.open(context, it) },
             onManageSignatures = onManageSignatures,
+            onOpenAudit = onOpenAudit,
         ),
     )
 }
@@ -176,6 +179,17 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit) {
                         subtitle = "Każda instalacja i aktualizacja — powiadomienie z „Odinstaluj”, gdy to znane malware",
                         checked = state.scanNewApps,
                         onCheckedChange = actions.onScanNewApps,
+                    )
+                }
+            }
+
+            item {
+                GroupCard {
+                    ListRow(
+                        title = "Audyt uprawnień",
+                        subtitle = "Które aplikacje mogą czytać ekran, SMS-y i powiadomienia — i które mają to włączone",
+                        leading = { IconBubble(Icons.Rounded.Security, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenAudit),
                     )
                 }
             }
