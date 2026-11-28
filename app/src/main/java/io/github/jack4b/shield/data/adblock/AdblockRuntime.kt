@@ -28,7 +28,13 @@ data class QueryLogEntry(
     val reason: String,
     val app: String?,
     val packageName: String? = null,
-)
+    /** Unikalny numer wpisu (klucz listy — A i AAAA tej samej domeny przychodzą w tej samej milisekundzie). */
+    val id: Long = nextId.incrementAndGet(),
+) {
+    companion object {
+        private val nextId = java.util.concurrent.atomic.AtomicLong()
+    }
+}
 
 /** Statystyki dnia: zapytania i blokady w każdej godzinie (do wykresu i powiadomienia). */
 data class DayStats(val day: Int = 0, val total: IntArray = IntArray(24), val blocked: IntArray = IntArray(24)) {

@@ -664,7 +664,8 @@ open class ScreenshotTest {
     fun adblock_log() = capture("35_adblock_log") {
         val now = System.currentTimeMillis()
         val apps = listOf("Onet" to "pl.onet", "Chrome" to "com.android.chrome", "Gra Puzzle" to "com.puzzle", "Allegro" to "pl.allegro")
-        val log = (0 until 24).map { i ->
+        val dup = io.github.jack4b.shield.data.adblock.QueryLogEntry(now, "gemius.pl", true, "", "Onet", "pl.onet")
+        val log = listOf(dup, dup.copy(id = dup.id + 100_000)) + (0 until 24).map { i ->
             val (app, pkg) = apps[i % apps.size]
             io.github.jack4b.shield.data.adblock.QueryLogEntry(
                 now - i * 4_000L, listOf("gemius.pl", "doubleclick.net", "ads.puzzle-games.com", "www.allegro.pl", "app-measurement.com", "onet.pl")[i % 6],

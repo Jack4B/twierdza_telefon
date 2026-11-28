@@ -175,10 +175,10 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
                         .toList().sortedByDescending { (_, list) -> list.count { it.blocked } }
                         .forEach { (app, list) ->
                             item(key = "app_$app") { SectionHeader("$app · ${list.size} (zablokowane: ${list.count { it.blocked }})") }
-                            items(list.take(30), key = { "a_${it.time}_${it.name}" }) { LogEntryRow(it, state, actions) }
+                            items(list.take(30), key = { "a_${it.id}" }) { LogEntryRow(it, state, actions) }
                         }
                 } else {
-                    items(entries, key = { "${it.time}_${it.name}" }) { LogEntryRow(it, state, actions) }
+                    items(entries, key = { it.id }) { LogEntryRow(it, state, actions) }
                 }
             }
         }
