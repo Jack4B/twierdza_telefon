@@ -161,3 +161,32 @@ class RealUrlhausSampleTest {
         assertNull(index.lookup("github.com", "/jack4b/twierdza_telefon"), "Cudze repozytorium nie może być blokowane")
     }
 }
+
+class PhoneBlockParserTest {
+    @Test
+    fun `lista blokad phoneblock`() {
+        val json = """
+            {"numbers":[
+              {"phone":"+49123456789","votes":42,"rating":"C_POLL","lastActivity":1700000000000},
+              {"phone":"0048221112233","votes":4,"rating":"G_FRAUD"},
+              {"phone":"0221112233","votes":10},
+              {"phone":"+48600111222","votes":0}
+            ],"version":1234}
+        """.trimIndent()
+        val feed = PhoneBlockParser.parse(json)
+        assertEquals(1234L, feed.version)
+        assertEquals(
+            listOf(
+                NumberEntry("+49123456789", 42, "C_POLL"),
+                NumberEntry("+48221112233", 4, "G_FRAUD"),
+                NumberEntry("+48600111222", 0, null),
+            ),
+            feed.entries,
+        )
+    }
+
+    @Test
+    fun `smieci nie wywracaja parsera`() {
+        assertEquals(NumberFeed(emptyList(), null), PhoneBlockParser.parse("<html>"))
+    }
+}

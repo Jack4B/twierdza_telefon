@@ -3,6 +3,12 @@ package io.github.jack4b.shield.data.feeds
 import io.github.jack4b.shield.data.db.FeedDao
 import io.github.jack4b.shield.data.db.FeedEntryEntity
 import io.github.jack4b.shield.data.db.FeedStatusEntity
+import io.github.jack4b.shield.data.db.NumberReputationDao
+import io.github.jack4b.shield.data.db.NumberReputationEntity
+import io.github.jack4b.shield.engine.call.NumberReputation
+import io.github.jack4b.shield.engine.call.ReputationVerdict
+import io.github.jack4b.shield.engine.feed.NumberEntry
+import io.github.jack4b.shield.engine.feed.PhoneBlockParser
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.engine.feed.FeedFormat
 import io.github.jack4b.shield.engine.feed.FeedMatcher
@@ -39,9 +45,13 @@ enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
 
     /** API ThreatFox: wskaźniki z ostatnich 3 dni (ten sam Auth-Key co URLhaus). */
     THREATFOX(ExternalService.THREATFOX, FeedFormat.THREATFOX_JSON),
+
+    /** Lista numerów spamowych PhoneBlock (token konta). Zapis do tabeli numerów, nie domen. */
+    PHONEBLOCK(ExternalService.PHONEBLOCK, FeedFormat.PHONEBLOCK_JSON),
     ;
 
-    fun request(apiKey: String?): FeedRequest? {
+    /** @param sinceVersion wersja listy do synchronizacji przyrostowej (tylko PhoneBlock). */
+    fun request(apiKey: String?, sinceVersion: Long? = null): FeedRequest? {
         val key = apiKey?.trim()?.takeIf { it.isNotEmpty() }
         return when (this) {
             CERT_POLSKA -> FeedRequest("https://hole.cert.pl/domains/v2/domains.txt")
@@ -54,6 +64,10 @@ enum class FeedSource(val service: ExternalService, val format: FeedFormat) {
                     method = "POST",
                     body = """{"query":"get_iocs","days":3}""",
                 )
+            }
+            PHONEBLOCK -> key?.let {
+                val since = sinceVersion?.let { v -> "?since=$v" }.orEmpty()
+                FeedRequest("https://phoneblock.net/phoneblock/api/blocklist$since", mapOf("Authorization" to "Bearer $it", "Accept" to "application/json"))
             }
         }
     }
@@ -79,6 +93,7 @@ sealed interface FeedUpdateResult {
  */
 class FeedRepository(
     private val dao: FeedDao,
+    private val numbers: NumberReputationDao? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val download: suspend (FeedRequest) -> ByteArray = ::httpGet,
 ) {
@@ -104,7 +119,18 @@ class FeedRepository(
         }
     }
 
+    /**
+     * Reputacja numerów dla Call Shield — blokujące zapytanie do lokalnej tabeli (usługa filtrowania
+     * działa poza wątkiem głównym). Numer dzwoniącego nigdy nie opuszcza telefonu.
+     */
+    val numberReputation = NumberReputation { number ->
+        if (FeedSource.PHONEBLOCK !in enabledSources) return@NumberReputation null
+        val entry = numbers?.find(number) ?: return@NumberReputation null
+        ReputationVerdict(ExternalService.PHONEBLOCK.displayName, spam = entry.votes >= MIN_PHONEBLOCK_VOTES, votes = entry.votes)
+    }
+
     suspend fun update(source: FeedSource, apiKey: String?): FeedUpdateResult = withContext(Dispatchers.IO) {
+        if (source == FeedSource.PHONEBLOCK) return@withContext updatePhoneBlock(apiKey)
         val request = source.request(apiKey) ?: return@withContext FeedUpdateResult.MissingKey
         val bytes = try {
             download(request)
@@ -132,9 +158,62 @@ class FeedRepository(
         FeedUpdateResult.Success(entries.size)
     }
 
-    suspend fun clear(source: FeedSource) = dao.clear(source.name)
+    /**
+     * PhoneBlock: pełna lista przy pierwszym pobraniu (albo po [FULL_SYNC_INTERVAL_MS]), potem tylko zmiany
+     * od ostatniej wersji (`?since=`) — zgodnie z zasadami API (pełna synchronizacja najwyżej raz w miesiącu).
+     */
+    private suspend fun updatePhoneBlock(apiKey: String?): FeedUpdateResult {
+        val numberDao = numbers ?: return FeedUpdateResult.Failure("Brak bazy numerów")
+        val source = FeedSource.PHONEBLOCK
+        val previous = dao.status(source.name)
+        val incremental = previous?.version != null && previous.fullSyncAt != null &&
+            clock() - previous.fullSyncAt < FULL_SYNC_INTERVAL_MS
+        val request = source.request(apiKey, if (incremental) previous?.version else null) ?: return FeedUpdateResult.MissingKey
+
+        val text = try {
+            decode(download(request))
+        } catch (e: HttpStatusException) {
+            return if (e.code == 401 || e.code == 403) FeedUpdateResult.InvalidKey else FeedUpdateResult.Failure("Serwer odpowiedział: HTTP ${e.code}")
+        } catch (e: IOException) {
+            return FeedUpdateResult.Failure(e.message ?: "Błąd sieci")
+        }
+        val feed = PhoneBlockParser.parse(text)
+        if (feed.version == null) return FeedUpdateResult.Failure("Nieoczekiwana odpowiedź PhoneBlock")
+
+        val toEntity = { e: NumberEntry -> NumberReputationEntity(e.number, source.name, e.votes, e.rating) }
+        if (incremental) {
+            numberDao.applyDiff(
+                upserts = feed.entries.filter { it.votes > 0 }.map(toEntity),
+                removals = feed.entries.filter { it.votes == 0 }.map { it.number },
+            )
+        } else {
+            numberDao.replace(source.name, feed.entries.filter { it.votes > 0 }.map(toEntity))
+        }
+        val count = numberDao.count(source.name)
+        dao.upsertStatus(
+            FeedStatusEntity(
+                source = source.name,
+                updatedAt = clock(),
+                entryCount = count,
+                version = feed.version,
+                fullSyncAt = if (incremental) previous?.fullSyncAt else clock(),
+            ),
+        )
+        return FeedUpdateResult.Success(count)
+    }
+
+    suspend fun clear(source: FeedSource) {
+        dao.clear(source.name)
+        if (source == FeedSource.PHONEBLOCK) numbers?.deleteSource(source.name)
+    }
 
     companion object {
+        /** Próg z PhoneBlock: od tylu głosów numer uznajemy za spam. */
+        const val MIN_PHONEBLOCK_VOTES = 4
+
+        /** Pełna synchronizacja PhoneBlock najwyżej raz na 30 dni. */
+        const val FULL_SYNC_INTERVAL_MS = 30L * 24 * 60 * 60 * 1000
+
         /** Twardy limit — feed większy niż to jest raczej błędem niż listą. */
         const val MAX_BYTES = 64 * 1024 * 1024
 

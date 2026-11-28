@@ -25,6 +25,9 @@ enum class FeedFormat {
 
     /** JSON z API ThreatFox (`get_iocs`): `{"data":[{"ioc":"…","ioc_type":"url|domain|ip:port", …}]}`. */
     THREATFOX_JSON,
+
+    /** Lista numerów PhoneBlock — parsowana przez [PhoneBlockParser], nie daje wpisów domen. */
+    PHONEBLOCK_JSON,
 }
 
 object FeedParser {
@@ -39,6 +42,8 @@ object FeedParser {
             .mapNotNull { FeedEntries.fromUrl(it) }
             .distinct()
             .toList()
+
+        FeedFormat.PHONEBLOCK_JSON -> emptyList()
 
         FeedFormat.THREATFOX_JSON -> objects(text, "data")
             .mapNotNull(::threatFoxEntry)

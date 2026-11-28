@@ -166,7 +166,51 @@ data class FeedStatusEntity(
     @PrimaryKey val source: String,
     val updatedAt: Long,
     val entryCount: Int,
+    /** Wersja listy po stronie serwera (synchronizacja przyrostowa, np. PhoneBlock `since`). */
+    val version: Long? = null,
+    /** Kiedy była ostatnia PEŁNA synchronizacja (PhoneBlock prosi: najwyżej raz w miesiącu). */
+    val fullSyncAt: Long? = null,
 )
+
+/** Numer z bazy spamu (PhoneBlock) — sprawdzany lokalnie przy połączeniu. */
+@Entity(tableName = "number_reputation")
+data class NumberReputationEntity(
+    @PrimaryKey val number: String,
+    val source: String,
+    val votes: Int,
+    val rating: String?,
+)
+
+@Dao
+interface NumberReputationDao {
+    /** Blokujące — wołane z usługi filtrowania (poza wątkiem głównym). */
+    @Query("SELECT * FROM number_reputation WHERE number = :number LIMIT 1")
+    fun find(number: String): NumberReputationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<NumberReputationEntity>)
+
+    @Query("DELETE FROM number_reputation WHERE number IN (:numbers)")
+    suspend fun deleteNumbers(numbers: List<String>)
+
+    @Query("DELETE FROM number_reputation WHERE source = :source")
+    suspend fun deleteSource(source: String)
+
+    @Query("SELECT COUNT(*) FROM number_reputation WHERE source = :source")
+    suspend fun count(source: String): Int
+
+    @Transaction
+    suspend fun replace(source: String, entries: List<NumberReputationEntity>) {
+        deleteSource(source)
+        entries.chunked(FeedDao.INSERT_CHUNK).forEach { upsertAll(it) }
+    }
+
+    @Transaction
+    suspend fun applyDiff(upserts: List<NumberReputationEntity>, removals: List<String>) {
+        upserts.chunked(FeedDao.INSERT_CHUNK).forEach { upsertAll(it) }
+        removals.chunked(FeedDao.INSERT_CHUNK).forEach { deleteNumbers(it) }
+    }
+}
 
 /** Link oznaczony jako podejrzany/niebezpieczny przy sprawdzaniu (bezpiecznych nie zapisujemy). */
 @Entity(tableName = "checked_links", indices = [Index(value = ["timestamp"])])
@@ -209,6 +253,9 @@ interface FeedDao {
 
     @Query("SELECT * FROM feed_status")
     fun observeStatus(): Flow<List<FeedStatusEntity>>
+
+    @Query("SELECT * FROM feed_status WHERE source = :source LIMIT 1")
+    suspend fun status(source: String): FeedStatusEntity?
 
     /** Podmiana całego feedu atomowo — w razie błędu zostaje poprzednia wersja. */
     @Transaction
@@ -259,10 +306,16 @@ interface CheckedLinkDao {
         FeedEntryEntity::class,
         FeedStatusEntity::class,
         CheckedLinkEntity::class,
+        NumberReputationEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
+    ],
 )
 abstract class ShieldDatabase : RoomDatabase() {
     abstract fun callRules(): CallRuleDao
@@ -271,6 +324,7 @@ abstract class ShieldDatabase : RoomDatabase() {
     abstract fun messageRules(): MessageRuleDao
     abstract fun feeds(): FeedDao
     abstract fun checkedLinks(): CheckedLinkDao
+    abstract fun numberReputation(): NumberReputationDao
 
     companion object {
         fun create(context: Context): ShieldDatabase =

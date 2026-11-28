@@ -162,6 +162,10 @@ object KeyTester {
                 if (v.level == OnlineVerdict.Level.MALICIOUS) KeyTestResult.Valid
                 else if (v.title.contains("odrzucony")) KeyTestResult.Invalid else KeyTestResult.Failed(v.title)
             }
+            ExternalService.PHONEBLOCK -> {
+                val r = Http.request("https://phoneblock.net/phoneblock/api/test", headers = mapOf("Authorization" to "Bearer $key"))
+                classify(r.code, ok = setOf(200))
+            }
             ExternalService.ABUSEIPDB -> classify(
                 Http.request("https://api.abuseipdb.com/api/v2/check?ipAddress=127.0.0.1", headers = mapOf("Key" to key, "Accept" to "application/json")).code,
                 ok = setOf(200),

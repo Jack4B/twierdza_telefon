@@ -48,6 +48,8 @@ enum class ExternalService(
     val keyId: String = id,
     /** Dodatkowa uwaga wyświetlana na ekranie serwisu. */
     val note: String? = null,
+    /** Lista pobierana na telefon (bazy offline i lista numerów PhoneBlock). */
+    val downloadable: Boolean = kind == ServiceKind.FEED,
 ) {
     CERT_POLSKA(
         id = "cert_polska",
@@ -176,18 +178,28 @@ enum class ExternalService(
     PHONEBLOCK(
         id = "phoneblock",
         displayName = "PhoneBlock",
-        description = "Społecznościowa baza numerów spamowych (FOSS).",
+        description = "Społecznościowa baza numerów spamowych (FOSS). Lista trafia na telefon — przy połączeniu nic nie jest wysyłane.",
         area = ServiceArea.CALLS,
         kind = ServiceKind.NUMBERS,
-        keyRequirement = KeyRequirement.NONE,
+        keyRequirement = KeyRequirement.REQUIRED,
         host = "phoneblock.net",
-        dataSent = "Planowane: skrót (hash) numeru zamiast samego numeru.",
-        note = "Publiczne API przyjmuje pełny numer, a wariant z hashem wymaga konta — czekamy na prywatną metodę zapytań.",
+        dataSent = "Tylko Twój token (w nagłówku), przy pobieraniu listy. Numery dzwoniących NIGDY nie są wysyłane — sprawdzanie odbywa się na telefonie.",
+        keyUrl = "https://phoneblock.net/phoneblock/settings",
+        keyHint = "Klucz API z ustawień konta PhoneBlock",
+        implemented = true,
+        keySteps = listOf(
+            KeyStep("Załóż darmowe konto PhoneBlock (e-mail lub konto Google).", "https://phoneblock.net/phoneblock/login", "Zaloguj / załóż konto"),
+            KeyStep("W ustawieniach konta ustaw kraj na Polskę i utwórz klucz API („Utwórz klucz”). Skopiuj go — pokazuje się tylko raz.", "https://phoneblock.net/phoneblock/settings", "Ustawienia konta"),
+            KeyStep("Wklej klucz tutaj, potem „Pobierz teraz”. Lista odświeża się przyrostowo; pełne pobranie najwyżej raz w miesiącu."),
+        ),
+        note = "Pobierana jest lista numerów zgłoszonych przez społeczność. Połączenie jest sprawdzane lokalnie (od 4 głosów).",
+        downloadable = true,
     ),
     ;
 
     val acceptsKey: Boolean get() = keyRequirement != KeyRequirement.NONE
-    val feed: Boolean get() = kind == ServiceKind.FEED
+    /** Czy serwis ma lokalną bazę do pobrania (sekcja "Baza lokalna"). */
+    val feed: Boolean get() = downloadable
 
     companion object {
         fun fromId(id: String): ExternalService? = entries.firstOrNull { it.id == id }

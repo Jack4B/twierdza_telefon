@@ -37,7 +37,7 @@ class AppContainer(context: Context) {
 
     // Feedy (CERT Polska, OpenPhish, URLhaus, ThreatFox) w Room — LinkAnalyzer pyta je bez sieci.
     val database: ShieldDatabase by lazy { ShieldDatabase.create(context) }
-    val feedRepository: FeedRepository by lazy { FeedRepository(database.feeds()) }
+    val feedRepository: FeedRepository by lazy { FeedRepository(database.feeds(), database.numberReputation()) }
     val linkHistoryRepository: LinkHistoryRepository by lazy { LinkHistoryRepository(database.checkedLinks()) }
     private val domainReputation = DomainReputation { host, path -> feedRepository.reputation.lookup(host, path) }
     val linkAnalyzer = LinkAnalyzer(domainReputation)
@@ -47,8 +47,8 @@ class AppContainer(context: Context) {
         CallShieldRepository(database.callRules(), database.screenedCalls())
     }
 
-    // Etap PhoneBlock: NumberReputation z lokalnej kopii bazy.
-    val callScreeningEngine = CallScreeningEngine()
+    // PhoneBlock: reputacja numerów z lokalnej kopii listy (bez zapytań przy połączeniu).
+    val callScreeningEngine: CallScreeningEngine by lazy { CallScreeningEngine(feedRepository.numberReputation) }
     val countryCodeProvider = CountryCodeProvider(context.applicationContext)
     val callNotifier = CallNotifier(context.applicationContext)
 

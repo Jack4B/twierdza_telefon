@@ -53,7 +53,9 @@ class FeedRepositoryTest {
         repo = newRepo()
     }
 
-    private fun newRepo() = FeedRepository(db.feeds(), { 5_000L }) { url ->
+    private var now = 5_000L
+
+    private fun newRepo() = FeedRepository(db.feeds(), db.numberReputation(), { now }) { url ->
         requested += url
         response()
     }
@@ -85,6 +87,41 @@ class FeedRepositoryTest {
         repo.update(FeedSource.OPENPHISH, null)
         val afterRestart = newRepo()
         assertIs<ReputationHit.Blocked>(afterRestart.reputation.lookup("evil-login.example", "/"))
+    }
+
+    @Test
+    fun `phoneblock pelna lista potem przyrostowo i prog glosow`() = runBlocking<Unit> {
+        response = { """{"numbers":[{"phone":"+48221112233","votes":10},{"phone":"+48600000001","votes":2}],"version":100}""".toByteArray() }
+        assertEquals(FeedUpdateResult.MissingKey, repo.update(FeedSource.PHONEBLOCK, null))
+        assertEquals(FeedUpdateResult.Success(2), repo.update(FeedSource.PHONEBLOCK, "tok"))
+        val first = requested.last()
+        assertEquals("https://phoneblock.net/phoneblock/api/blocklist", first.url)
+        assertEquals("Bearer tok", first.headers["Authorization"])
+
+        val engine = io.github.jack4b.shield.engine.call.CallScreeningEngine(repo.numberReputation)
+        val policy = io.github.jack4b.shield.engine.call.CallPolicy()
+        fun decide(n: String) = engine.evaluate(io.github.jack4b.shield.engine.call.IncomingCall(n), emptyList(), policy)
+        assertEquals(io.github.jack4b.shield.engine.call.DecisionReason.REPUTATION, decide("+48221112233").reason)
+        // 2 głosy < progu 4 — przepuszczamy.
+        assertEquals(io.github.jack4b.shield.engine.call.DecisionReason.NO_MATCH, decide("+48600000001").reason)
+
+        // Przyrostowo: usuń jeden, dodaj nowy.
+        now += 86_400_000L
+        response = { """{"numbers":[{"phone":"+48221112233","votes":0},{"phone":"+48333444555","votes":20}],"version":101}""".toByteArray() }
+        assertEquals(FeedUpdateResult.Success(2), repo.update(FeedSource.PHONEBLOCK, "tok"))
+        assertEquals("https://phoneblock.net/phoneblock/api/blocklist?since=100", requested.last().url)
+        assertEquals(io.github.jack4b.shield.engine.call.DecisionReason.NO_MATCH, decide("+48221112233").reason)
+        assertEquals(io.github.jack4b.shield.engine.call.DecisionReason.REPUTATION, decide("+48333444555").reason)
+
+        // Po 31 dniach znowu pełna lista.
+        now += 31L * 86_400_000L
+        response = { """{"numbers":[{"phone":"+48333444555","votes":20}],"version":150}""".toByteArray() }
+        repo.update(FeedSource.PHONEBLOCK, "tok")
+        assertEquals("https://phoneblock.net/phoneblock/api/blocklist", requested.last().url)
+
+        // Brak zgody = brak reputacji.
+        repo.enabledSources = emptySet()
+        assertEquals(io.github.jack4b.shield.engine.call.DecisionReason.NO_MATCH, decide("+48333444555").reason)
     }
 
     @Test
@@ -158,12 +195,12 @@ class FeedRepositoryTest {
     }
 
     @Test
-    fun `migracja 1 do 4 zachowuje dane`() {
+    fun `migracja 1 do 5 zachowuje dane`() {
         migrations.createDatabase(TEST_DB, 1).apply {
             execSQL("INSERT INTO call_rules (list, kind, value, createdAt) VALUES ('BLOCK', 'PREFIX', '+48801', 1)")
             close()
         }
-        val db3 = migrations.runMigrationsAndValidate(TEST_DB, 4, true)
+        val db3 = migrations.runMigrationsAndValidate(TEST_DB, 5, true)
         db3.query("SELECT value FROM call_rules").use {
             it.moveToFirst()
             assertEquals("+48801", it.getString(0))
