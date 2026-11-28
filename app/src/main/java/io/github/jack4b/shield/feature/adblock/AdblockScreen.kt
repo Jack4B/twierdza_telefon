@@ -32,7 +32,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GppMaybe
+import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
@@ -103,6 +106,10 @@ data class AdblockActions(
     val onSecurity: (Boolean) -> Unit = {},
     val onOpenApps: () -> Unit = {},
     val onOpenLog: () -> Unit = {},
+    val onOpenReport: () -> Unit = {},
+    val onOpenFamily: () -> Unit = {},
+    val onOpenSchedule: () -> Unit = {},
+    val onOpenUrl: (String) -> Unit = {},
     val onAddDomain: (String, Boolean) -> Unit = { _, _ -> },
     val onRemoveDomain: (String) -> Unit = {},
     val onLog: (Boolean) -> Unit = {},
@@ -120,7 +127,14 @@ data class AdblockActions(
 )
 
 @Composable
-fun AdblockScreen(onBack: () -> Unit, onOpenApps: () -> Unit, onOpenLog: () -> Unit = {}) {
+fun AdblockScreen(
+    onBack: () -> Unit,
+    onOpenApps: () -> Unit,
+    onOpenLog: () -> Unit = {},
+    onOpenReport: () -> Unit = {},
+    onOpenFamily: () -> Unit = {},
+    onOpenSchedule: () -> Unit = {},
+) {
     val context = LocalContext.current
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -133,11 +147,17 @@ fun AdblockScreen(onBack: () -> Unit, onOpenApps: () -> Unit, onOpenLog: () -> U
     }
     // Stałe powiadomienie o działaniu wymaga zgody na powiadomienia (Android 13+).
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val (gate, pinDialog) = rememberPinGate(state.settings.family)
+    pinDialog()
     AdblockContent(
         state = state,
         snackbar = snackbar,
         onBack = onBack,
         actions = AdblockActions(
+            onOpenReport = onOpenReport,
+            onOpenFamily = onOpenFamily,
+            onOpenSchedule = onOpenSchedule,
+            onOpenUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
             onEnable = {
                 if (android.os.Build.VERSION.SDK_INT >= 33 &&
                     androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
@@ -148,18 +168,18 @@ fun AdblockScreen(onBack: () -> Unit, onOpenApps: () -> Unit, onOpenLog: () -> U
                 val intent = VpnService.prepare(context)
                 if (intent != null) consent.launch(intent) else vm.start(context)
             },
-            onDisable = { vm.stop(context) },
-            onPause = vm::pause,
+            onDisable = { gate.guard { vm.stop(context) } },
+            onPause = { m -> gate.guard { vm.pause(m) } },
             onResume = vm::resume,
             onList = vm::setList,
             onAddCustom = vm::addCustomList,
             onRemoveCustom = vm::removeCustomList,
             onRefreshLists = vm::refreshLists,
             onSecurity = vm::setSecurity,
-            onOpenApps = onOpenApps,
+            onOpenApps = { gate.guard(onOpenApps) },
             onOpenLog = onOpenLog,
-            onAddDomain = vm::addDomain,
-            onRemoveDomain = vm::removeDomain,
+            onAddDomain = { d, block -> if (block) vm.addDomain(d, true) else gate.guard { vm.addDomain(d, false) } },
+            onRemoveDomain = { d -> gate.guard { vm.removeDomain(d) } },
             onLog = vm::setLog,
             onClearLog = vm::clearLog,
             onUpstream = vm::setUpstream,
@@ -280,6 +300,37 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             item { SectionHeader("Własne domeny") }
             item { DomainEditor(settings.userBlocked, settings.userAllowed, actions) }
 
+            item { SectionHeader("Kontrola i raporty") }
+            item {
+                GroupCard {
+                    ListRow(
+                        title = "Raport aplikacji",
+                        subtitle = "Które aplikacje łączą się z reklamami i trackerami — dziś i przez 7 dni",
+                        leading = { IconBubble(Icons.Rounded.Insights, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenReport),
+                    )
+                    ListRow(
+                        title = "Tryb rodzinny",
+                        subtitle = if (settings.family.enabled) {
+                            "Włączony: " + settings.family.categories.joinToString { it.label.lowercase() } + if (settings.family.pin != null) " · PIN" else ""
+                        } else {
+                            "Hazard, treści dla dorosłych, zakupy — z PIN-em do wyłączenia"
+                        },
+                        leading = { IconBubble(Icons.Rounded.FamilyRestroom, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenFamily),
+                    )
+                    ListRow(
+                        title = "Harmonogram",
+                        subtitle = if (settings.schedules.isEmpty()) "Np. media społecznościowe zablokowane w godzinach pracy" else {
+                            val active = settings.schedules.filter { it.isActive() }.map { it.name }
+                            "Reguł: ${settings.schedules.size}" + if (active.isNotEmpty()) " · teraz: ${active.joinToString()}" else ""
+                        },
+                        leading = { IconBubble(Icons.Rounded.Schedule, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenSchedule),
+                    )
+                }
+            }
+
             item { SectionHeader("Dziennik") }
             item {
                 GroupCard {
@@ -297,6 +348,9 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     )
                 }
             }
+
+            item { SectionHeader("Jeszcze lepiej w przeglądarce") }
+            item { BrowserTip(actions.onOpenUrl) }
 
             item { SectionHeader("Zaawansowane") }
             item {
@@ -395,6 +449,32 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
 }
 
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+/** Firefox + uBlock Origin: tam działają też reguły ukrywające elementy stron, których DNS nie obejmuje. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BrowserTip(onOpenUrl: (String) -> Unit) {
+    GroupCard {
+        GroupItem(Modifier.padding(Spacing.l)) {
+            Text("Firefox + uBlock Origin", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "DNS blokuje serwery reklam, ale nie ukryje pustych ramek ani reklam z serwera strony. " +
+                    "uBlock Origin w Firefoksie robi to w przeglądarce — razem z Tarczą to najpełniejsza ochrona.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "1. Zainstaluj Firefoksa.\n2. Dodaj uBlock Origin.\n3. uBlock → Panel → Listy filtrów → Regiony → zaznacz „POL: Oficjalne Polskie Filtry” (MajkiIT) → Zastosuj zmiany.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                OutlinedButton(onClick = { onOpenUrl("https://f-droid.org/packages/org.mozilla.fennec_fdroid/") }) { Text("Firefox (F-Droid)") }
+                OutlinedButton(onClick = { onOpenUrl("https://play.google.com/store/apps/details?id=org.mozilla.firefox") }) { Text("Firefox (Sklep Play)") }
+                OutlinedButton(onClick = { onOpenUrl("https://addons.mozilla.org/pl/android/addon/ublock-origin/") }) { Text("uBlock Origin") }
+            }
+        }
+    }
+}
 
 @Composable
 private fun FilterListRow(list: FilterList, state: AdblockUiState, actions: AdblockActions) {

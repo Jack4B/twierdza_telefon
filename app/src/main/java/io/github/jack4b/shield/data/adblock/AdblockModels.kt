@@ -6,6 +6,8 @@ enum class ListCategory(val label: String) {
     PRIVACY("Prywatność"),
     SECURITY("Bezpieczeństwo"),
     CUSTOM("Twoje listy"),
+    /** Listy kategorii (tryb rodzinny, harmonogram) — nie pokazywane jako zwykłe listy reklam. */
+    CATEGORY("Kategorie"),
 }
 
 /**
@@ -66,11 +68,21 @@ object FilterCatalog {
             "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext", "pgl.yoyo.org", ListCategory.ADS),
         FilterList("easyprivacy", "EasyPrivacy", "Trackery i analityka — reguły domenowe (ok. 47 tys.).",
             "$GH/easylist/easylist/gh-pages/easyprivacy.txt", "GPL-3.0 / CC BY-SA 3.0", ListCategory.PRIVACY),
+        FilterList("hagezi_fake", "HaGeZi Fake", "Fałszywe sklepy, oszustwa inwestycyjne i inne naciągactwa (ok. 11 tys.).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt", "GPL-3.0", ListCategory.SECURITY, defaultOn = true),
+        FilterList("hagezi_gambling", "Hazard (HaGeZi)", "Kasyna i zakłady online (ok. 110 tys.).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/gambling.medium-onlydomains.txt", "GPL-3.0", ListCategory.CATEGORY),
+        FilterList("hagezi_nsfw", "Dla dorosłych (HaGeZi)", "Treści pornograficzne (ok. 100 tys.).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt", "GPL-3.0", ListCategory.CATEGORY),
+        FilterList("hagezi_social", "Media społecznościowe (HaGeZi)", "Serwisy społecznościowe (ok. 8 tys.).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/social-onlydomains.txt", "GPL-3.0", ListCategory.CATEGORY),
         FilterList("easylist", "EasyList", "Najpopularniejsza lista reklam — tylko reguły domenowe (ok. 48 tys.).",
             "$GH/easylist/easylist/gh-pages/easylist.txt", "GPL-3.0 / CC BY-SA 3.0", ListCategory.PRIVACY),
     )
 
     val defaults: Set<String> = builtin.filter { it.defaultOn }.map { it.id }.toSet()
+
+    fun byId(id: String) = builtin.firstOrNull { it.id == id }
 }
 
 /** Serwer DNS, do którego Tarcza przekazuje dozwolone zapytania. */
@@ -114,7 +126,14 @@ data class AdblockSettings(
     val notificationStats: Boolean = true,
     /** Pamięć podręczna odpowiedzi DNS (s); 0 = wyłączona. */
     val cacheSeconds: Int = 60,
+    /** Raport aplikacji (które aplikacje łączą się z reklamami/trackerami) — tylko na telefonie, 7 dni. */
+    val statsEnabled: Boolean = true,
+    val family: FamilySettings = FamilySettings(),
+    val schedules: List<ScheduleRule> = emptyList(),
 ) {
+    /** Kategorie potrzebne teraz lub w harmonogramach (do pobrania list). */
+    val neededCategories: Set<ContentCategory>
+        get() = (if (family.enabled) family.categories else emptySet()) + schedules.filter { it.enabled }.flatMap { it.categories }
     fun isPaused(now: Long = System.currentTimeMillis()) = pausedUntil > now
 
     val allLists: List<FilterList> get() = FilterCatalog.builtin + customLists

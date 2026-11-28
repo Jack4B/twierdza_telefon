@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.11.0-preview
+# Test na telefonie — Tarcza 0.12.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.11.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.12.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -71,6 +71,12 @@ Pulpit → **Test działania** (lub Ustawienia → Ochrona → Test działania).
 | Skaner | baza, wykrywanie | skanuje niegroźny plik testowy (jak EICAR); „Zapisz plik testowy” → Skanuj folder… sprawdza całą ścieżkę |
 
 Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dole ekranu: 4 testy „w prawdziwym życiu”.
+
+### Nowe w 0.12.0
+- [ ] Bloker → Kontrola i raporty → **Raport aplikacji**: po kilku minutach używania aplikacje z liczbą blokad i „łączyła się z N serwerami”; dotknięcie pokazuje domeny; przełącznik Dziś / 7 dni.
+- [ ] **Tryb rodzinny**: włącz → ustaw PIN → hazard + dla dorosłych; wejdź na stronę bukmachera → nie otwiera się; „Wyłącz” blokera i „Wstrzymaj” proszą o PIN; w powiadomieniu brak „Wyłącz”.
+- [ ] **Harmonogram**: „Szybki start → Praca” albo własna reguła z bieżącą godziną → facebook.com nie otwiera się, w powiadomieniu nazwa reguły; po czasie działa.
+- [ ] Jeszcze lepiej w przeglądarce: przyciski Firefox / uBlock Origin otwierają właściwe strony.
 
 ### Nowe w 0.11.0
 - [ ] Po włączeniu blokera: stałe powiadomienie „Tarcza blokuje reklamy · Dziś zablokowano N z M”, licznik rośnie; akcje Wstrzymaj 5 min / Wznów, Dziennik, Wyłącz.

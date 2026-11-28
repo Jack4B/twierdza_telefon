@@ -87,6 +87,10 @@ class ShieldVpnService : VpnService() {
         if (!establish()) return
         runtime.reset()
         runtime.restoreDay(loadDayStats())
+        runtime.appStats.restore(container.adblockStats.load(java.time.LocalDate.now()))
+        container.adblockRepository.ensureCategoryLists(settings)
+        if (settings.neededCategories.isNotEmpty()) container.adblockRepository.rebuild(settings)
+        refreshSchedules()
         runtime.update { it.copy(status = VpnStatus.ON, startedAt = System.currentTimeMillis()) }
         showNotification(initial = true)
         watchSettings()
@@ -131,10 +135,12 @@ class ShieldVpnService : VpnService() {
         watchers = scope.launch {
             launch {
                 container.adblockRepository.settings
-                    .map { listOf(it.lists, it.userBlocked, it.userAllowed, it.securityFeeds, it.blockBrowserDoh, it.customLists) }
+                    .map { listOf(it.lists, it.userBlocked, it.userAllowed, it.securityFeeds, it.blockBrowserDoh, it.customLists, it.neededCategories) }
                     .distinctUntilChanged().drop(1)
                     .collect {
+                        container.adblockRepository.ensureCategoryLists(container.adblockRepository.current())
                         val f = container.adblockRepository.rebuild()
+                        refreshSchedules()
                         cache.clear()
                         container.adblockRuntime.update { s -> s.copy(blockedDomains = f.blockedCount) }
                     }
@@ -179,8 +185,11 @@ class ShieldVpnService : VpnService() {
                 while (isActive) {
                     container.adblockRuntime.publishCounters()
                     container.adblockRuntime.publishDay()
+                    if (tick % 15 == 0) refreshSchedules()
+                    if (tick % 5 == 0) container.adblockRuntime.publishApps()
                     if (tick % 10 == 0) showNotification()
                     if (tick % 30 == 0) saveDayStats()
+                    if (tick % 60 == 30) saveDayReport()
                     tick++
                     delay(1_000)
                 }
@@ -222,13 +231,15 @@ class ShieldVpnService : VpnService() {
             write(output, packet.reply(query.blockedResponse(nxdomain = true)))
             return
         }
-        val decision = if (s.isPaused()) null else container.adblockRepository.filter.decide(query.name)
+        val decision = decide(query.name, s)
         val blocked = decision?.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)
-        if (s.logEnabled) {
+        val wantStats = blocked && s.statsEnabled
+        if (s.logEnabled || wantStats) {
             pool.execute {
                 val owner = ownerApp(packet)
-                runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), owner?.second, owner?.first))
+                if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), owner?.second, owner?.first))
+                if (wantStats) runtime.appStats.record(owner?.first ?: "?", owner?.second ?: "Nieznana aplikacja", decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
             }
         }
         if (blocked) {
@@ -241,6 +252,47 @@ class ShieldVpnService : VpnService() {
             val answer = (if (ttl > 0) cache.get(query) else null) ?: forward(query.raw)?.also { if (ttl > 0) cache.put(query, it, ttl) }
             if (answer != null) write(output, packet.reply(answer))
         }
+    }
+
+    /** Aktywne reguły harmonogramu z gotowymi zbiorami domen (odświeżane co 15 s). */
+    @Volatile private var activeRules: List<Pair<String, List<io.github.jack4b.shield.engine.dns.DomainSet>>> = emptyList()
+
+    private fun refreshSchedules() {
+        val sets = container.adblockRepository.categorySets
+        val active = settings.schedules.filter { it.isActive() }
+        activeRules = active.map { rule ->
+            rule.name to (rule.categories.mapNotNull { sets[it] } + io.github.jack4b.shield.engine.dns.DomainSet.Builder().addAll(rule.domains).build())
+        }
+        container.adblockRuntime.setActiveSchedules(active.map { it.name })
+    }
+
+    /**
+     * Kolejność: tryb rodzinny (działa też przy wstrzymaniu) > wstrzymanie > Twoje „zezwól” > harmonogram > listy.
+     */
+    private fun decide(name: String, s: AdblockSettings): io.github.jack4b.shield.engine.dns.DnsDecision? {
+        if (s.family.enabled) {
+            val sets = container.adblockRepository.categorySets
+            s.family.categories.firstOrNull { sets[it]?.matches(name) == true }?.let {
+                return io.github.jack4b.shield.engine.dns.DnsDecision(DnsVerdict.BLOCK, "Tryb rodzinny: ${it.label}")
+            }
+        }
+        if (s.isPaused()) return null
+        val d = container.adblockRepository.filter.decide(name)
+        if (d.verdict == DnsVerdict.ALLOW && !d.reason.startsWith("Twoja lista dozwolonych")) {
+            activeRules.firstOrNull { (_, sets) -> sets.any { it.matches(name) } }?.let { (ruleName, _) ->
+                return io.github.jack4b.shield.engine.dns.DnsDecision(DnsVerdict.BLOCK, "Harmonogram: $ruleName")
+            }
+        }
+        return d
+    }
+
+    private fun saveDayReport() {
+        val today = container.adblockRuntime.today.value
+        container.adblockStats.save(
+            io.github.jack4b.shield.data.adblock.DayReport(
+                java.time.LocalDate.now(), today.totalSum, today.blockedSum, container.adblockRuntime.appStats.snapshot(),
+            ),
+        )
     }
 
     private fun forward(payload: ByteArray): ByteArray? {
@@ -316,7 +368,13 @@ class ShieldVpnService : VpnService() {
         val today = container.adblockRuntime.today.value
         val paused = s.isPaused()
         val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-        val title = if (paused) "Bloker reklam wstrzymany do ${time.format(java.util.Date(s.pausedUntil))}" else "Tarcza blokuje reklamy"
+        val schedules = container.adblockRuntime.activeSchedules.value
+        val title = when {
+            paused -> "Bloker reklam wstrzymany do ${time.format(java.util.Date(s.pausedUntil))}"
+            schedules.isNotEmpty() -> "Tarcza blokuje reklamy · ${schedules.joinToString()}"
+            s.family.enabled -> "Tarcza blokuje reklamy · tryb rodzinny"
+            else -> "Tarcza blokuje reklamy"
+        }
         val text = (if (s.notificationStats) "Dziś zablokowano ${fmt(today.blockedSum)} z ${fmt(today.totalSum)} zapytań" else "Reklamy i trackery są blokowane") +
             (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · odblokowane aplikacje: $it" } ?: "")
         if (!initial && text + title == lastNotificationText) return
@@ -336,10 +394,13 @@ class ShieldVpnService : VpnService() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openAppIntent(log = false))
-        if (paused) builder.addAction(0, "Wznów", broadcast(AdblockActionReceiver.ACTION_RESUME, 3))
-        else builder.addAction(0, "Wstrzymaj 5 min", broadcast(AdblockActionReceiver.ACTION_PAUSE, 1))
+        // Tryb rodzinny z PIN-em: z powiadomienia nie da się wstrzymać ani wyłączyć.
+        if (!s.family.locked) {
+            if (paused) builder.addAction(0, "Wznów", broadcast(AdblockActionReceiver.ACTION_RESUME, 3))
+            else builder.addAction(0, "Wstrzymaj 5 min", broadcast(AdblockActionReceiver.ACTION_PAUSE, 1))
+        }
         builder.addAction(0, "Dziennik", openAppIntent(log = true))
-        builder.addAction(0, "Wyłącz", broadcast(AdblockActionReceiver.ACTION_STOP, 2))
+        if (!s.family.locked) builder.addAction(0, "Wyłącz", broadcast(AdblockActionReceiver.ACTION_STOP, 2))
         val n = builder.build()
         if (initial) {
             try {
@@ -403,6 +464,7 @@ class ShieldVpnService : VpnService() {
     private fun shutdown() {
         watchers?.cancel()
         saveDayStats()
+        runCatching { saveDayReport() }
         closeTunnel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID)

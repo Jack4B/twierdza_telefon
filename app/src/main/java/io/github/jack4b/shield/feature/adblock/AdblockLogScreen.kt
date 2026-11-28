@@ -85,15 +85,17 @@ data class LogActions(
 fun AdblockLogScreen(onBack: () -> Unit) {
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val (gate, pinDialog) = rememberPinGate(state.settings.family)
+    pinDialog()
     AdblockLogContent(
         state = state,
         onBack = onBack,
         actions = LogActions(
             onEnableLog = { vm.setLog(true) },
             onClear = vm::clearLog,
-            onAllow = { vm.addDomain(it, false) },
+            onAllow = { d -> gate.guard { vm.addDomain(d, false) } },
             onBlock = { vm.addDomain(it, true) },
-            onUnblockApp = vm::unblockApp,
+            onUnblockApp = { pkg, m -> gate.guard { vm.unblockApp(pkg, m) } },
         ),
     )
 }

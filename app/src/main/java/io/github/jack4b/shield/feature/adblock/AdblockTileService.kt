@@ -26,9 +26,12 @@ class AdblockTileService : TileService() {
     override fun onClick() {
         val c = applicationContext.appContainer
         if (c.adblockRuntime.state.value.status == VpnStatus.ON) {
-            c.applicationScope.launch { c.adblockRepository.setEnabled(false) }
-            c.adblockRuntime.requestStop()
-            qsTile?.apply { state = Tile.STATE_INACTIVE; updateTile() }
+            c.applicationScope.launch {
+                // Tryb rodzinny z PIN-em: wyłączenie tylko w aplikacji, po podaniu PIN-u.
+                if (c.adblockRepository.current().family.locked) return@launch
+                c.adblockRepository.setEnabled(false)
+                c.adblockRuntime.requestStop()
+            }
         } else if (VpnService.prepare(this) == null) {
             c.applicationScope.launch { c.adblockRepository.setEnabled(true) }
             ShieldVpnService.start(this)

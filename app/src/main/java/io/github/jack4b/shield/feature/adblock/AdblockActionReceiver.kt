@@ -13,6 +13,8 @@ class AdblockActionReceiver : BroadcastReceiver() {
         val pending = goAsync()
         c.applicationScope.launch {
             try {
+                // Tryb rodzinny z PIN-em: akcje z powiadomienia nie działają (stare powiadomienie mogło zostać).
+                if (c.adblockRepository.current().family.locked && intent.action != ACTION_RESUME) return@launch
                 when (intent.action) {
                     ACTION_PAUSE -> c.adblockRepository.pauseFor(5)
                     ACTION_RESUME -> c.adblockRepository.resume()

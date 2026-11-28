@@ -589,7 +589,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h4200dp")
+    @Config(qualifiers = "+h5200dp")
     fun adblock_on() = capture("33_adblock_on") {
         val now = System.currentTimeMillis()
         ShieldTheme(ThemeMode.DARK) {
@@ -667,6 +667,63 @@ open class ScreenshotTest {
                 ),
                 actions = io.github.jack4b.shield.feature.adblock.LogActions(),
                 onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun adblock_report() = capture("36_adblock_report") {
+        val today = java.time.LocalDate.now()
+        val week = (6 downTo 0).map { back ->
+            val d = today.minusDays(back.toLong())
+            io.github.jack4b.shield.data.adblock.DayReport(
+                d, 4_000 + back * 310, 900 + back * 70,
+                if (back == 0) mapOf(
+                    "pl.onet" to io.github.jack4b.shield.data.adblock.AppStat("Onet", 412, mapOf("gemius.pl" to 120, "doubleclick.net" to 90, "adocean.pl" to 60, "googlesyndication.com" to 40)),
+                    "com.puzzle" to io.github.jack4b.shield.data.adblock.AppStat("Gra Puzzle", 288, mapOf("ads.mopub.com" to 150, "applovin.com" to 100, "unityads.unity3d.com" to 38)),
+                    "pl.allegro" to io.github.jack4b.shield.data.adblock.AppStat("Allegro", 54, mapOf("app-measurement.com" to 54)),
+                ) else emptyMap(),
+            )
+        }
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockReportContent(week, statsEnabled = true, onBack = {}, onStats = {}, onClear = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1300dp")
+    fun adblock_family() = capture("37_adblock_family") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockFamilyContent(
+                settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                    family = io.github.jack4b.shield.data.adblock.FamilySettings(enabled = true, pin = "s:h"),
+                ),
+                downloaded = io.github.jack4b.shield.data.adblock.ContentCategory.entries.toSet(),
+                locked = true,
+                actions = io.github.jack4b.shield.feature.adblock.FamilyActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun adblock_schedule() = capture("38_adblock_schedule") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockScheduleContent(
+                settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                    schedules = listOf(
+                        io.github.jack4b.shield.data.adblock.ScheduleRule(
+                            "a", "Praca", setOf(io.github.jack4b.shield.data.adblock.ContentCategory.SOCIAL), emptySet(),
+                            io.github.jack4b.shield.data.adblock.ScheduleRule.WEEKDAYS, 9 * 60, 17 * 60,
+                        ),
+                        io.github.jack4b.shield.data.adblock.ScheduleRule(
+                            "b", "Noc", setOf(io.github.jack4b.shield.data.adblock.ContentCategory.SOCIAL, io.github.jack4b.shield.data.adblock.ContentCategory.SHOPPING),
+                            setOf("youtube.com"), io.github.jack4b.shield.data.adblock.ScheduleRule.ALL_DAYS, 22 * 60, 6 * 60, enabled = false,
+                        ),
+                    ),
+                ),
+                onBack = {}, onSave = {}, onDelete = {}, onToggle = { _, _ -> },
             )
         }
     }

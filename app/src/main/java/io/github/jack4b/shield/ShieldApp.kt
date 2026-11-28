@@ -53,6 +53,9 @@ class AppContainer(context: Context) {
     val fileInspector: FileInspector by lazy { FileInspector(context.applicationContext, malwareScanner) }
     val selfTest = SelfTestBus()
     val adblockRuntime = io.github.jack4b.shield.data.adblock.AdblockRuntime()
+    val adblockStats: io.github.jack4b.shield.data.adblock.AdblockStatsStore by lazy {
+        io.github.jack4b.shield.data.adblock.AdblockStatsStore(context.applicationContext)
+    }
     val adblockRepository: io.github.jack4b.shield.data.adblock.AdblockRepository by lazy {
         io.github.jack4b.shield.data.adblock.AdblockRepository(context.applicationContext, database.feeds()) {
             val consent = settingsRepository.settings.first().serviceConsent

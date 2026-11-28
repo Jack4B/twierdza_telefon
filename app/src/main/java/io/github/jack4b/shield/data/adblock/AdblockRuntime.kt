@@ -93,6 +93,17 @@ class AdblockRuntime {
 
     fun requestStop() { _stopRequests.tryEmit(Unit) }
 
+    /** Blokady per aplikacja dziś (raport); publikowane co kilka sekund przez usługę. */
+    val appStats = AppStatsCollector()
+    private val _appToday = MutableStateFlow<Map<String, AppStat>>(emptyMap())
+    val appToday: StateFlow<Map<String, AppStat>> = _appToday.asStateFlow()
+    fun publishApps() { _appToday.value = appStats.snapshot() }
+
+    /** Nazwy aktywnych reguł harmonogramu (do ekranu i powiadomienia). */
+    private val _activeSchedules = MutableStateFlow<List<String>>(emptyList())
+    val activeSchedules: StateFlow<List<String>> = _activeSchedules.asStateFlow()
+    fun setActiveSchedules(names: List<String>) { if (_activeSchedules.value != names) _activeSchedules.value = names }
+
     fun reset() {
         blocked.set(0); total.set(0)
     }

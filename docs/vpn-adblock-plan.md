@@ -143,3 +143,11 @@ Szacunek: E1–E3 to główna praca. Moduł działa sensownie po E3, a dopracowa
 - [x] 5. Test działania: VPN blokera, filtr (próbna domena doubleclick.net), Prywatny DNS.
 - [x] 6. Własne listy z URL (sprawdzenie przed zapisem) + katalog w grupach: Polskie (MajkiIT ×3, KAD Przekręty, KADhosts), Reklamy (HaGeZi Light/Multi/Pro, AdGuard DNS — mirror GitHub, StevenBlack, 1Hosts Lite, OISD small, Peter Lowe), Prywatność (EasyPrivacy, EasyList — tylko reguły domenowe). Odrzucone: Polskie Filtry Elementów Irytujących (7–12 reguł DNS, reszta kosmetyczna), KADfakenews (404). OISD, Peter Lowe — adresy niedostępne z serwera budowania (proxy), sprawdzane przy pobraniu na telefonie (pusta lista = błąd).
 - [ ] Dalej: szyfrowany DNS do serwera (DoT/DoH), test na telefonie.
+
+### Zrobione w 0.12.0
+- [x] Podpowiedź „Firefox + uBlock Origin” z Polskimi Filtrami (instrukcja + przyciski).
+- [x] Raport aplikacji: dziś / 7 dni, liczba blokad, „łączyła się z N serwerami reklamowymi i śledzącymi”, domeny po dotknięciu, wykres tygodnia.
+- [x] Tryb rodzinny: hazard, dla dorosłych, media społecznościowe, zakupy; PIN (sól + SHA-256).
+- [x] Harmonogram: reguły z kategoriami i domenami, dni, godziny (także przez północ), gotowe: Praca / Nauka / Noc.
+- [x] HaGeZi Fake (fałszywe sklepy) w bezpieczeństwie.
+- [ ] Dalej: szyfrowany DNS do serwera, Bezpieczne wyszukiwanie (SafeSearch przez DNS), test na telefonie.

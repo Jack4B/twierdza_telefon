@@ -63,8 +63,40 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             autoRefresh = p[AUTOREFRESH] ?: true,
             notificationStats = p[NOTIF_STATS] ?: true,
             cacheSeconds = p[CACHE] ?: 60,
+            statsEnabled = p[STATS] ?: true,
+            family = FamilySettings(
+                enabled = p[FAMILY] ?: false,
+                categories = p[FAMILY_CATS]?.mapNotNull { runCatching { ContentCategory.valueOf(it) }.getOrNull() }?.toSet()
+                    ?: FamilySettings().categories,
+                pin = p[FAMILY_PIN],
+            ),
+            schedules = p[SCHEDULES].orEmpty().mapNotNull(ScheduleRule::decode).sortedBy { it.startMinute },
         )
     }
+
+    suspend fun setStatsEnabled(v: Boolean) = store.edit { it[STATS] = v }
+    suspend fun setFamilyEnabled(v: Boolean) = store.edit { it[FAMILY] = v }
+    suspend fun setFamilyCategory(c: ContentCategory, on: Boolean) = store.edit {
+        val cur = it[FAMILY_CATS] ?: FamilySettings().categories.map { x -> x.name }.toSet()
+        it[FAMILY_CATS] = if (on) cur + c.name else cur - c.name
+    }
+    suspend fun setFamilyPin(pin: String?) = store.edit { if (pin.isNullOrBlank()) it.remove(FAMILY_PIN) else it[FAMILY_PIN] = Pin.hash(pin) }
+    suspend fun saveSchedule(rule: ScheduleRule) = store.edit {
+        it[SCHEDULES] = it[SCHEDULES].orEmpty().filterNot { e -> e.startsWith(rule.id + "|") }.toSet() + rule.encode()
+    }
+    suspend fun deleteSchedule(id: String) = store.edit { it[SCHEDULES] = it[SCHEDULES].orEmpty().filterNot { e -> e.startsWith("$id|") }.toSet() }
+
+    /** Pobiera brakujące listy kategorii (tryb rodzinny, harmonogram). */
+    suspend fun ensureCategoryLists(s: AdblockSettings): List<String> {
+        val errors = mutableListOf<String>()
+        s.neededCategories.mapNotNull { it.listId }.distinct().mapNotNull(FilterCatalog::byId)
+            .filter { it.id !in listStatus.value }
+            .forEach { l -> download(l).onFailure { e -> errors += "${l.displayName}: ${e.message}" } }
+        return errors
+    }
+
+    private val categoryRef = AtomicReference<Map<ContentCategory, DomainSet>>(emptyMap())
+    val categorySets: Map<ContentCategory, DomainSet> get() = categoryRef.get()
 
     suspend fun setBlockBrowserDoh(v: Boolean) = store.edit { it[DOH] = v }
     suspend fun setIpv6(v: Boolean) = store.edit { it[IPV6] = v }
@@ -222,6 +254,14 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             if (sources.isNotEmpty()) blocked.addAll(feeds.domainHosts(sources))
         }
         if (s.blockBrowserDoh) blocked.addAll(io.github.jack4b.shield.data.adblock.BrowserDoh.hosts)
+        // Kategorie (tryb rodzinny, harmonogram) — osobne zbiory, sprawdzane tylko gdy reguła jest aktywna.
+        categoryRef.set(
+            s.neededCategories.associateWith { cat ->
+                val b = DomainSet.Builder().addAll(cat.builtin)
+                cat.listId?.let { id -> file(id).takeIf { it.exists() }?.let { f -> b.addAll(FilterListParser.parse(f.readText()).blocked) } }
+                b.build()
+            },
+        )
         DnsFilter(
             blocked = blocked.build(),
             allowed = allowed.build(),
@@ -250,6 +290,11 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val AUTOREFRESH = booleanPreferencesKey("auto_refresh")
         private val NOTIF_STATS = booleanPreferencesKey("notification_stats")
         private val CACHE = androidx.datastore.preferences.core.intPreferencesKey("cache_seconds")
+        private val STATS = booleanPreferencesKey("stats_enabled")
+        private val FAMILY = booleanPreferencesKey("family_enabled")
+        private val FAMILY_CATS = stringSetPreferencesKey("family_categories")
+        private val FAMILY_PIN = stringPreferencesKey("family_pin")
+        private val SCHEDULES = stringSetPreferencesKey("schedules")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

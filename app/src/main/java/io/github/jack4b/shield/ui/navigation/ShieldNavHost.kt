@@ -124,8 +124,14 @@ fun ShieldNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenApps = { navController.navigate(AdblockAppsRoute) },
                     onOpenLog = { navController.navigate(AdblockLogRoute) },
+                    onOpenReport = { navController.navigate(AdblockReportRoute) },
+                    onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
+                    onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
                 )
             }
+            composable<AdblockReportRoute> { io.github.jack4b.shield.feature.adblock.AdblockReportScreen(onBack = { navController.popBackStack() }) }
+            composable<AdblockFamilyRoute> { io.github.jack4b.shield.feature.adblock.AdblockFamilyScreen(onBack = { navController.popBackStack() }) }
+            composable<AdblockScheduleRoute> { io.github.jack4b.shield.feature.adblock.AdblockScheduleScreen(onBack = { navController.popBackStack() }) }
             composable<AdblockLogRoute> { io.github.jack4b.shield.feature.adblock.AdblockLogScreen(onBack = { navController.popBackStack() }) }
             composable<AdblockAppsRoute> { io.github.jack4b.shield.feature.adblock.AdblockAppsScreen(onBack = { navController.popBackStack() }) }
             composable<LinkShieldRoute> { LinkShieldScreen(onBack = { navController.popBackStack() }) }
