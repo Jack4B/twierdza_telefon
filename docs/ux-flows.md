@@ -43,9 +43,13 @@ Brak dodatkowych ekranów; uprawnienie do kontaktów (dla reguły „zawsze prze
 - Z Historii: menu ⋮ → „Blokuj na stałe” (1 tap + Cofnij).
 - Z zakładki Reguły: FAB → Blokuj/Zaufaj → Numer/Prefiks → wartość → Zapisz. Podgląd na żywo: „Zablokuje wszystkie numery: +44 70…”. Usunięcie reguły z Cofnij. (Słowa i domeny — etapy 4/5.)
 
-## F7. Wiadomości 🔜 (etap 4)
+## F7. Wiadomości ✅
 
-Screening SMS (keyword + heurystyki + linki z Link Shield). Podejrzana wiadomość → powiadomienie z werdyktem linku.
+1. Pulpit → karta **Wiadomości** → „Włącz” → systemowy ekran dostępu do powiadomień (od razu na przełączniku Tarczy, Android 11+). Jeśli przełącznik jest wyszarzony (Android 13+, instalacja spoza sklepu) — podpowiedź i przycisk do „Informacji o aplikacji”.
+2. Przychodzi SMS / wiadomość z komunikatora → analiza offline → przy podejrzeniu **osobne powiadomienie Tarczy**: werdykt + nadawca + 3 główne powody, akcje **Sprawdź link** (arkusz Link Shield) i **To nie oszustwo** (zaufany nadawca, 1 tap).
+3. Historia → filtr **Wiadomości**: nadawca, główny powód, fragment treści, „Sprawdź link”; menu ⋮ → „Ufaj nadawcy” / „Usuń”, zawsze z Cofnij.
+4. Ekran Wiadomości → **Wypróbuj**: wklejasz treść SMS-a i od razu widzisz werdykt z powodami (nic nie jest zapisywane).
+5. Reguły → „Słowo w SMS” — własne słowa kluczowe (wielkość liter i polskie znaki bez znaczenia).
 
 ## F8. Feedy offline 🔜 (etap 5)
 

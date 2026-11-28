@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.history
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -18,12 +20,15 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PhoneDisabled
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,12 +47,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.engine.call.Decision
 import io.github.jack4b.shield.engine.call.PhoneNumbers
+import io.github.jack4b.shield.engine.link.Verdict
 import io.github.jack4b.shield.feature.calls.CallTexts
+import io.github.jack4b.shield.feature.messages.MessageTexts
 import io.github.jack4b.shield.ui.components.EmptyState
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.StatusBadge
@@ -62,7 +70,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HistoryScreen() {
+fun HistoryScreen(onCheckLink: (String) -> Unit = {}) {
     val viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -78,31 +86,60 @@ fun HistoryScreen() {
                     val r = snackbar.showSnackbar("${PhoneNumbers.format(event.number)} — zablokowany na stałe", "Cofnij")
                     if (r == SnackbarResult.ActionPerformed) event.rule?.let(viewModel::undoBlock)
                 }
-                is HistoryEvent.Deleted -> {
+                is HistoryEvent.CallDeleted -> {
                     val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.call)
+                }
+                is HistoryEvent.SenderTrusted -> {
+                    val r = snackbar.showSnackbar("${event.sender} — zaufany nadawca", "Cofnij")
+                    if (r == SnackbarResult.ActionPerformed) event.rule?.let(viewModel::undoTrust)
+                }
+                is HistoryEvent.MessageDeleted -> {
+                    val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
+                    if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.message)
                 }
             }
         }
     }
-    HistoryContent(state, snackbar, viewModel::unblock, viewModel::block, viewModel::delete, viewModel::clearAll)
+    HistoryContent(
+        state = state,
+        snackbar = snackbar,
+        actions = HistoryActions(
+            onFilter = viewModel::setFilter,
+            onUnblock = viewModel::unblock,
+            onBlock = viewModel::block,
+            onDeleteCall = viewModel::delete,
+            onTrustSender = viewModel::trustSender,
+            onDeleteMessage = viewModel::delete,
+            onCheckLink = onCheckLink,
+            onClearAll = viewModel::clearAll,
+        ),
+    )
 }
+
+data class HistoryActions(
+    val onFilter: (HistoryFilter) -> Unit = {},
+    val onUnblock: (HistoryItem) -> Unit = {},
+    val onBlock: (HistoryItem) -> Unit = {},
+    val onDeleteCall: (HistoryItem) -> Unit = {},
+    val onTrustSender: (MessageItem) -> Unit = {},
+    val onDeleteMessage: (MessageItem) -> Unit = {},
+    val onCheckLink: (String) -> Unit = {},
+    val onClearAll: () -> Unit = {},
+)
 
 @Composable
 fun HistoryContent(
     state: HistoryUiState,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    onUnblock: (HistoryItem) -> Unit = {},
-    onBlock: (HistoryItem) -> Unit = {},
-    onDelete: (HistoryItem) -> Unit = {},
-    onClearAll: () -> Unit = {},
+    actions: HistoryActions = HistoryActions(),
 ) {
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         TopLevelScaffold(
             title = "Historia",
             actions = {
-                if (state.items.isNotEmpty()) {
+                if (state.entries.isNotEmpty()) {
                     IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, "Wyczyść historię") }
                 }
             },
@@ -112,18 +149,24 @@ fun HistoryContent(
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
-                if (state.loaded && state.items.isEmpty()) {
+                if (state.callCount + state.messageCount > 0) {
+                    item { FilterRow(state, actions.onFilter) }
+                }
+                if (state.loaded && state.entries.isEmpty()) {
                     item {
                         EmptyState(
                             icon = Icons.Rounded.History,
                             title = "Na razie pusto",
-                            message = "Tu pojawią się zatrzymane połączenia. Każde odblokujesz jednym dotknięciem. " +
-                                "Historia nigdy nie opuszcza telefonu.",
+                            message = "Tu pojawią się zatrzymane połączenia i podejrzane wiadomości. Każdy fałszywy alarm " +
+                                "cofniesz jednym dotknięciem. Historia nigdy nie opuszcza telefonu.",
                         )
                     }
                 }
-                items(state.items, key = { it.call.id }) { item ->
-                    HistoryRow(item, onUnblock, onBlock, onDelete)
+                items(state.entries, key = { it.key }) { entry ->
+                    when (entry) {
+                        is HistoryItem -> HistoryRow(entry, actions.onUnblock, actions.onBlock, actions.onDeleteCall)
+                        is MessageItem -> MessageRow(entry, actions)
+                    }
                 }
             }
         }
@@ -133,12 +176,12 @@ fun HistoryContent(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Wyczyścić historię?") },
+            title = { Text(if (state.filter == HistoryFilter.ALL) "Wyczyścić historię?" else "Wyczyścić widoczne wpisy?") },
             text = { Text("Wpisy zostaną usunięte z telefonu. Reguły zostają bez zmian.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
-                    onClearAll()
+                    actions.onClearAll()
                 }) { Text("Wyczyść") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Anuluj") } },
@@ -221,6 +264,98 @@ private fun HistoryRow(
                 when {
                     item.trusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
                     call.number != null -> FilledTonalButton(onClick = { onUnblock(item) }) { Text("Odblokuj") }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterRow(state: HistoryUiState, onFilter: (HistoryFilter) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(bottom = Spacing.xs),
+    ) {
+        listOf(
+            HistoryFilter.ALL to "Wszystko (${state.callCount + state.messageCount})",
+            HistoryFilter.CALLS to "Połączenia (${state.callCount})",
+            HistoryFilter.MESSAGES to "Wiadomości (${state.messageCount})",
+        ).forEach { (filter, label) ->
+            FilterChip(selected = state.filter == filter, onClick = { onFilter(filter) }, label = { Text(label, maxLines = 1) })
+        }
+    }
+}
+
+@Composable
+private fun MessageRow(item: MessageItem, actions: HistoryActions) {
+    val s = ShieldTheme.status
+    val m = item.message
+    val color = if (m.verdict == Verdict.DANGEROUS) s.danger else s.suspicious
+    var menu by remember { mutableStateOf(false) }
+
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                IconBubble(Icons.Rounded.Sms, container = color.container, content = color.content, size = 40)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(m.sender ?: m.appLabel ?: "Nieznany nadawca", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Text(
+                        m.signals.firstOrNull()?.let(MessageTexts::title) ?: MessageTexts.headline(m.verdict),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = color.content,
+                    )
+                    m.excerpt?.let {
+                        Text(
+                            "„${it.replace('\n', ' ')}”",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (m.sender != null && !item.senderTrusted) {
+                            DropdownMenuItem(
+                                text = { Text("To nie oszustwo — ufaj nadawcy") },
+                                leadingIcon = { Icon(Icons.Rounded.VerifiedUser, null) },
+                                onClick = {
+                                    menu = false
+                                    actions.onTrustSender(item)
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Usuń z historii") },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                            onClick = {
+                                menu = false
+                                actions.onDeleteMessage(item)
+                            },
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
+            ) {
+                Text(
+                    listOfNotNull(m.appLabel, formatTime(m.timestamp)).joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                when {
+                    item.senderTrusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
+                    m.links.isNotEmpty() -> FilledTonalButton(onClick = { actions.onCheckLink(m.links.first()) }) { Text("Sprawdź link") }
                 }
             }
         }

@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -49,6 +49,9 @@ android {
         includeInApk = false
         includeInBundle = false
     }
+
+    // Schematy Room dostępne w testach migracji (Robolectric czyta assety wariantu; release ich nie zawiera).
+    sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
 
     testOptions {
         unitTests {
@@ -100,6 +103,7 @@ dependencies {
     testImplementation(libs.kotlin.test)
     // Zrzuty ekranu na JVM (Robolectric + Roborazzi): ./gradlew :app:recordRoborazziDebug
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.test.junit)
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)

@@ -1,0 +1,316 @@
+package io.github.jack4b.shield.feature.messages
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SpeakerNotesOff
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.jack4b.shield.data.settings.MessageScope
+import io.github.jack4b.shield.engine.link.Verdict
+import io.github.jack4b.shield.engine.message.MessageReport
+import io.github.jack4b.shield.engine.message.MessageSignal
+import io.github.jack4b.shield.ui.components.GroupCard
+import io.github.jack4b.shield.ui.components.GroupDivider
+import io.github.jack4b.shield.ui.components.IconBubble
+import io.github.jack4b.shield.ui.components.ListRow
+import io.github.jack4b.shield.ui.components.SectionHeader
+import io.github.jack4b.shield.ui.components.StatusBadge
+import io.github.jack4b.shield.ui.components.SwitchRow
+import io.github.jack4b.shield.ui.components.visual
+import io.github.jack4b.shield.ui.theme.ShieldTheme
+import io.github.jack4b.shield.ui.theme.Spacing
+
+data class MessageShieldActions(
+    val onGrantAccess: () -> Unit = {},
+    val onOpenAppInfo: () -> Unit = {},
+    val onEnabled: (Boolean) -> Unit = {},
+    val onScope: (MessageScope) -> Unit = {},
+    val onStoreText: (Boolean) -> Unit = {},
+    val onTestInput: (String) -> Unit = {},
+    val onRunTest: () -> Unit = {},
+    val onOpenRules: () -> Unit = {},
+    val onOpenHistory: () -> Unit = {},
+)
+
+@Composable
+fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit) {
+    val viewModel: MessageShieldViewModel = viewModel(factory = MessageShieldViewModel.Factory)
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val access = rememberMessageAccess()
+    MessageShieldContent(
+        state = state,
+        accessGranted = access.granted,
+        onBack = onBack,
+        actions = MessageShieldActions(
+            onGrantAccess = access.openSettings,
+            onOpenAppInfo = access.openAppInfo,
+            onEnabled = viewModel::setEnabled,
+            onScope = viewModel::setScope,
+            onStoreText = viewModel::setStoreText,
+            onTestInput = viewModel::onTestInput,
+            onRunTest = viewModel::runTest,
+            onOpenRules = onOpenRules,
+            onOpenHistory = onOpenHistory,
+        ),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MessageShieldContent(
+    state: MessageShieldUiState,
+    accessGranted: Boolean,
+    actions: MessageShieldActions,
+    onBack: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Wiadomości") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(Spacing.screen),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+        ) {
+            item { StatusCard(state, accessGranted, actions) }
+
+            item { SectionHeader("Wypróbuj na dowolnym SMS-ie") }
+            item { TesterCard(state, actions) }
+
+            item { SectionHeader("Co sprawdzamy") }
+            item {
+                GroupCard {
+                    Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                        val options = listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to "Wszystkie aplikacje")
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            options.forEachIndexed { i, (scope, label) ->
+                                SegmentedButton(
+                                    selected = state.scope == scope,
+                                    onClick = { actions.onScope(scope) },
+                                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                                ) { Text(label, maxLines = 1) }
+                            }
+                        }
+                        Text(
+                            when (state.scope) {
+                                MessageScope.MESSAGING -> "Domyślna aplikacja SMS, Signal, WhatsApp, Telegram, Messenger, Viber i inne."
+                                MessageScope.ALL -> "Także poczta, sklepy, banki. Więcej ochrony, ale i więcej ostrzeżeń."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            item { SectionHeader("Prywatność") }
+            item {
+                GroupCard {
+                    ListRow(
+                        title = "Analiza tylko na telefonie",
+                        subtitle = "Treść nie jest nigdzie wysyłana. Bezpieczne wiadomości nie są zapisywane.",
+                        leading = { IconBubble(Icons.Rounded.CloudOff, size = 40) },
+                        trailing = null,
+                    )
+                    GroupDivider()
+                    SwitchRow(
+                        title = "Zapisuj fragment treści",
+                        subtitle = if (state.storeText) {
+                            "Tylko podejrzanych wiadomości — żeby w Historii było widać, czego dotyczyło ostrzeżenie"
+                        } else {
+                            "W Historii zostaje tylko nadawca, powody i linki"
+                        },
+                        checked = state.storeText,
+                        onCheckedChange = actions.onStoreText,
+                        icon = if (state.storeText) Icons.Rounded.Notes else Icons.Rounded.SpeakerNotesOff,
+                    )
+                }
+            }
+
+            item { SectionHeader("Na skróty") }
+            item {
+                GroupCard {
+                    ListRow(
+                        title = "Słowa kluczowe i zaufani nadawcy",
+                        subtitle = if (state.ruleCount == 0) "Np. „fotowoltaika”, „pożyczka”" else "Reguł: ${state.ruleCount}",
+                        leading = { IconBubble(Icons.Rounded.FilterAlt, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenRules),
+                    )
+                    GroupDivider()
+                    ListRow(
+                        title = "Historia ostrzeżeń",
+                        subtitle = "Oznaczone wiadomości i powody",
+                        leading = { IconBubble(Icons.Rounded.History, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenHistory),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(state: MessageShieldUiState, accessGranted: Boolean, actions: MessageShieldActions) {
+    val s = ShieldTheme.status
+    val active = accessGranted && state.enabled
+    val color = if (active) s.safe else s.suspicious
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = color.container, contentColor = color.content),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                Icon(if (active) Icons.Rounded.Shield else Icons.Rounded.SpeakerNotesOff, null, Modifier.size(44.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            !accessGranted -> "Ochrona wiadomości nieaktywna"
+                            active -> "Ochrona wiadomości aktywna"
+                            else -> "Ochrona wiadomości wstrzymana"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(
+                        if (accessGranted) {
+                            "Dziś ostrzeżeń: ${state.flaggedToday} · analiza na telefonie"
+                        } else {
+                            "Tarcza potrzebuje dostępu do powiadomień, żeby ostrzegać o oszustwach w SMS-ach i komunikatorach. Niczego nie blokuje ani nie wysyła."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            when {
+                !accessGranted -> {
+                    Button(onClick = actions.onGrantAccess, modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight)) {
+                        Text("Zezwól na dostęp do powiadomień")
+                    }
+                    Text(
+                        "Przełącznik jest wyszarzony? Android 13+ blokuje go dla aplikacji spoza sklepu Google: " +
+                            "Informacje o aplikacji → ⋮ → „Zezwól na ustawienia z ograniczeniami”.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = actions.onOpenAppInfo) { Text("Informacje o aplikacji", color = color.content) }
+                }
+                state.enabled -> TextButton(onClick = { actions.onEnabled(false) }) { Text("Wstrzymaj", color = color.content) }
+                else -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) { Text("Wznów ochronę") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldActions) {
+    GroupCard {
+        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            OutlinedTextField(
+                value = state.testInput,
+                onValueChange = actions.onTestInput,
+                placeholder = { Text("Wklej treść podejrzanej wiadomości…") },
+                minLines = 3,
+                maxLines = 8,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = actions.onRunTest,
+                enabled = state.testInput.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
+                Text("  Sprawdź wiadomość")
+            }
+            state.testReport?.let { MessageReportView(it) }
+        }
+    }
+}
+
+/** Werdykt wiadomości + powody + linki. */
+@Composable
+fun MessageReportView(report: MessageReport) {
+    val visual = report.verdict.visual()
+    Surface(color = visual.color.container, contentColor = visual.color.content, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.fillMaxWidth().padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Icon(visual.icon, null, Modifier.size(32.dp))
+                Text(MessageTexts.headline(report.verdict), style = MaterialTheme.typography.titleLarge)
+            }
+            if (report.findings.isEmpty()) {
+                Text("Nie znaleziono typowych cech oszustwa. Mimo to nie podawaj nikomu kodów ani haseł.", style = MaterialTheme.typography.bodyMedium)
+            }
+            report.findings.forEach { f ->
+                val strong = f.signal.points >= MessageSignal.ACCOUNT_THREAT.points
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Icon(
+                        when {
+                            strong -> Icons.Rounded.Error
+                            f.signal.points >= MessageSignal.PAYMENT_REQUEST.points -> Icons.Rounded.Warning
+                            else -> Icons.Rounded.Info
+                        },
+                        null,
+                        Modifier.size(18.dp).padding(top = 2.dp),
+                    )
+                    Column {
+                        Text(MessageTexts.title(f.signal), style = MaterialTheme.typography.titleSmall)
+                        Text(MessageTexts.description(f.signal, f.detail), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            report.links.forEach { link ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    StatusBadge(link.verdict.visual())
+                    Text(link.url.unicodeHost, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                }
+            }
+            if (report.verdict == Verdict.SAFE && report.links.isNotEmpty()) {
+                Text("Linki sprawdzone offline.", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}

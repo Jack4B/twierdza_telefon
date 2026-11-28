@@ -26,6 +26,7 @@ import io.github.jack4b.shield.feature.calls.CallShieldScreen
 import io.github.jack4b.shield.feature.history.HistoryScreen
 import io.github.jack4b.shield.feature.home.HomeScreen
 import io.github.jack4b.shield.feature.links.LinkCheckScreen
+import io.github.jack4b.shield.feature.messages.MessageShieldScreen
 import io.github.jack4b.shield.feature.rules.RulesScreen
 import io.github.jack4b.shield.feature.settings.ServiceDetailScreen
 import io.github.jack4b.shield.feature.settings.SettingsScreen
@@ -78,15 +79,24 @@ fun ShieldNavHost(
                 HomeScreen(
                     onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
+                    onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                 )
             }
-            composable<HistoryRoute> { HistoryScreen() }
+            composable<HistoryRoute> { HistoryScreen(onCheckLink = { navController.navigate(LinkCheckRoute(it)) }) }
             composable<RulesRoute> { RulesScreen() }
             composable<SettingsRoute> {
                 SettingsScreen(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
+                    onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
+                )
+            }
+            composable<MessageShieldRoute> {
+                MessageShieldScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenRules = { navController.navigateToTopLevel(TopLevelDestination.RULES) },
+                    onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                 )
             }
             composable<CallShieldRoute> {

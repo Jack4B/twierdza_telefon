@@ -37,7 +37,19 @@ import io.github.jack4b.shield.feature.history.HistoryItem
 import io.github.jack4b.shield.feature.history.HistoryUiState
 import io.github.jack4b.shield.feature.rules.AddRuleForm
 import io.github.jack4b.shield.feature.rules.RulesContent
+import io.github.jack4b.shield.feature.rules.RuleTarget
 import io.github.jack4b.shield.feature.rules.RulesUiState
+import io.github.jack4b.shield.data.messages.MessageRule
+import io.github.jack4b.shield.data.messages.MessageRuleType
+import io.github.jack4b.shield.data.messages.ScreenedMessage
+import io.github.jack4b.shield.engine.link.Verdict
+import io.github.jack4b.shield.engine.message.MessageAnalyzer
+import io.github.jack4b.shield.engine.message.MessageSignal
+import io.github.jack4b.shield.feature.history.HistoryFilter
+import io.github.jack4b.shield.feature.history.MessageItem
+import io.github.jack4b.shield.feature.messages.MessageShieldActions
+import io.github.jack4b.shield.feature.messages.MessageShieldContent
+import io.github.jack4b.shield.feature.messages.MessageShieldUiState
 import io.github.jack4b.shield.data.services.VirusTotalResult
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.data.settings.ThemeMode
@@ -218,7 +230,7 @@ class ScreenshotTest {
             HistoryItem(call(5, "+48600123456", Decision.SILENCE, DecisionReason.VERIFICATION_FAILED, 100_000_000), trusted = true, blockedExplicitly = false),
         )
         ShieldTheme(ThemeMode.DARK) {
-            WithBottomBar(TopLevelDestination.HISTORY) { HistoryContent(HistoryUiState(loaded = true, items = items)) }
+            WithBottomBar(TopLevelDestination.HISTORY) { HistoryContent(HistoryUiState(loaded = true, entries = items, callCount = items.size)) }
         }
     }
 
@@ -232,6 +244,7 @@ class ScreenshotTest {
                 CallRule(3, RuleList.BLOCK, RuleKind.NUMBER, "+48221112233"),
             ),
             allowed = listOf(CallRule(4, RuleList.ALLOW, RuleKind.NUMBER, "+48801000000")),
+            keywords = listOf(MessageRule(5, MessageRuleType.KEYWORD, "fotowoltaika", 0)),
         )
         ShieldTheme(ThemeMode.DARK) { WithBottomBar(TopLevelDestination.RULES) { RulesContent(rules) } }
     }
@@ -242,7 +255,7 @@ class ScreenshotTest {
             Sheet {
                 AddRuleForm(
                     list = RuleList.BLOCK,
-                    kind = RuleKind.PREFIX,
+                    kind = RuleTarget.PREFIX,
                     input = "+44 70",
                     normalized = "+4470",
                     onList = {},
@@ -250,6 +263,73 @@ class ScreenshotTest {
                     onInput = {},
                     onSubmit = {},
                 )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1200dp-xxhdpi")
+    fun home_all_modules() = capture("15_home_all_modules") {
+        ShieldTheme(ThemeMode.DARK) {
+            HomeContent(HomeUiState(callRoleHeld = true, blockedToday = 2, messageAccessGranted = false, flaggedToday = 0), {}, {})
+        }
+    }
+
+    @Test
+    fun message_shield_setup() = capture("16_message_shield_setup") {
+        ShieldTheme(ThemeMode.DARK) {
+            MessageShieldContent(MessageShieldUiState(), accessGranted = false, actions = MessageShieldActions(), onBack = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1400dp-xxhdpi")
+    fun message_shield_tester() = capture("17_message_shield_tester") {
+        val sms = "Twoja paczka InPost czeka. Dopłać 1,99 zł w ciągu 24h: http://inpost-doplata.top/p"
+        val report = MessageAnalyzer().analyze(null, sms)
+        ShieldTheme(ThemeMode.DARK) {
+            MessageShieldContent(
+                MessageShieldUiState(flaggedToday = 2, testInput = sms, testReport = report),
+                accessGranted = true,
+                actions = MessageShieldActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun history_mixed() = capture("18_history_mixed") {
+        val now = System.currentTimeMillis()
+        val entries = listOf(
+            MessageItem(
+                ScreenedMessage(
+                    1, "com.google.android.apps.messaging", "Wiadomości", "+48 512 345 678",
+                    "Twoja paczka InPost czeka. Dopłać 1,99 zł w ciągu 24h: http://inpost-doplata.top/p",
+                    now - 60_000, Verdict.DANGEROUS,
+                    listOf(MessageSignal.DANGEROUS_LINK, MessageSignal.PAYMENT_REQUEST, MessageSignal.URGENCY),
+                    "inpost-doplata.top", listOf("http://inpost-doplata.top/p"),
+                ),
+                senderTrusted = false,
+            ),
+            HistoryItem(
+                ScreenedCall(2, "+48221112233", now - 600_000, Decision.REJECT, DecisionReason.BLOCK_RULE, RuleKind.NUMBER, "+48221112233", null),
+                trusted = false,
+                blockedExplicitly = true,
+            ),
+            MessageItem(
+                ScreenedMessage(
+                    3, "org.thoughtcrime.securesms", "Signal", "+48 600 111 222",
+                    "Mamo, to mój nowy numer, zepsuł mi się telefon. Prześlij mi szybko kod BLIK",
+                    now - 7_200_000, Verdict.DANGEROUS,
+                    listOf(MessageSignal.CREDENTIALS_REQUEST, MessageSignal.FAMILY_NEW_NUMBER),
+                    "kod blik", emptyList(),
+                ),
+                senderTrusted = false,
+            ),
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.HISTORY) {
+                HistoryContent(HistoryUiState(true, HistoryFilter.ALL, entries, callCount = 1, messageCount = 2))
             }
         }
     }

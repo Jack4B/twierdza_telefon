@@ -54,13 +54,14 @@ import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
 @Composable
-fun SettingsScreen(onOpenService: (ExternalService) -> Unit, onOpenCallShield: () -> Unit) {
+fun SettingsScreen(onOpenService: (ExternalService) -> Unit, onOpenCallShield: () -> Unit, onOpenMessageShield: () -> Unit) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     SettingsContent(
         state = state,
         onOpenService = onOpenService,
         onOpenCallShield = onOpenCallShield,
+        onOpenMessageShield = onOpenMessageShield,
         onThemeMode = viewModel::setThemeMode,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
@@ -72,6 +73,7 @@ fun SettingsContent(
     state: SettingsUiState,
     onOpenService: (ExternalService) -> Unit,
     onOpenCallShield: () -> Unit = {},
+    onOpenMessageShield: () -> Unit = {},
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
@@ -101,7 +103,12 @@ fun SettingsContent(
                         modifier = Modifier.clickable(onClick = onOpenCallShield),
                     )
                     Divider()
-                    ComingSoonRow(Icons.Rounded.Sms, "Wiadomości", "Screening SMS — etap 4")
+                    ListRow(
+                        title = "Wiadomości",
+                        subtitle = "Ostrzeżenia o oszustwach w SMS-ach i komunikatorach",
+                        leading = { IconBubble(Icons.Rounded.Sms, size = 40) },
+                        modifier = Modifier.clickable(onClick = onOpenMessageShield),
+                    )
                 }
             }
 
@@ -216,16 +223,6 @@ private fun Divider() = HorizontalDivider(
     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     modifier = Modifier.padding(horizontal = Spacing.l),
 )
-
-@Composable
-private fun ComingSoonRow(icon: ImageVector, title: String, subtitle: String) {
-    ListRow(
-        title = title,
-        subtitle = subtitle,
-        leading = { IconBubble(icon, size = 40) },
-        trailing = { StatusBadge(StatusVisual("Wkrótce", Icons.Rounded.TipsAndUpdates, ShieldTheme.status.unknown)) },
-    )
-}
 
 fun ExternalService.icon(): ImageVector = when {
     keyRequirement == KeyRequirement.REQUIRED -> Icons.Rounded.Key

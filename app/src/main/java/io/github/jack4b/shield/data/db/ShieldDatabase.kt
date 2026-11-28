@@ -1,6 +1,7 @@
 package io.github.jack4b.shield.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -84,10 +85,88 @@ interface ScreenedCallDao {
     suspend fun clear()
 }
 
-@Database(entities = [CallRuleEntity::class, ScreenedCallEntity::class], version = 1, exportSchema = true)
+/**
+ * Oznaczona wiadomość (podejrzana/niebezpieczna). Bezpiecznych NIE zapisujemy.
+ * [excerpt] jest `null`, gdy użytkownik wyłączył zapisywanie treści.
+ */
+@Entity(tableName = "screened_messages", indices = [Index(value = ["timestamp"])])
+data class ScreenedMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val appPackage: String,
+    val appLabel: String?,
+    val sender: String?,
+    val excerpt: String?,
+    val timestamp: Long,
+    /** Verdict (SUSPICIOUS / DANGEROUS). */
+    val verdict: String,
+    /** MessageSignal, po przecinku, od najważniejszego. */
+    val signals: String,
+    val primaryDetail: String?,
+    /** Oczyszczone linki z wiadomości, po jednym w linii. */
+    val links: String,
+)
+
+/** Reguła wiadomości: słowo kluczowe (KEYWORD) albo zaufany nadawca (TRUSTED_SENDER). */
+@Entity(tableName = "message_rules", indices = [Index(value = ["type", "value"], unique = true)])
+data class MessageRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: String,
+    val value: String,
+    val createdAt: Long,
+)
+
+@Dao
+interface ScreenedMessageDao {
+    @Query("SELECT * FROM screened_messages ORDER BY timestamp DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 500): Flow<List<ScreenedMessageEntity>>
+
+    @Insert
+    suspend fun insert(message: ScreenedMessageEntity): Long
+
+    @Insert
+    suspend fun restore(message: ScreenedMessageEntity)
+
+    @Query("SELECT COUNT(*) FROM screened_messages WHERE timestamp >= :since")
+    fun observeCountSince(since: Long): Flow<Int>
+
+    @Query("DELETE FROM screened_messages WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM screened_messages")
+    suspend fun clear()
+}
+
+@Dao
+interface MessageRuleDao {
+    @Query("SELECT * FROM message_rules ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<MessageRuleEntity>>
+
+    @Query("SELECT * FROM message_rules")
+    suspend fun getAll(): List<MessageRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(rule: MessageRuleEntity): Long
+
+    @Query("DELETE FROM message_rules WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Database(
+    entities = [
+        CallRuleEntity::class,
+        ScreenedCallEntity::class,
+        ScreenedMessageEntity::class,
+        MessageRuleEntity::class,
+    ],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class ShieldDatabase : RoomDatabase() {
     abstract fun callRules(): CallRuleDao
     abstract fun screenedCalls(): ScreenedCallDao
+    abstract fun screenedMessages(): ScreenedMessageDao
+    abstract fun messageRules(): MessageRuleDao
 
     companion object {
         fun create(context: Context): ShieldDatabase =

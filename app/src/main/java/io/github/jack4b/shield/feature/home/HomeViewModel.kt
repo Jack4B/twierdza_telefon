@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.jack4b.shield.ShieldApp
 import io.github.jack4b.shield.data.calls.CallShieldRepository
+import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.settings.SettingsRepository
 import io.github.jack4b.shield.feature.calls.startOfToday
 import io.github.jack4b.shield.feature.links.LinkShieldToggle
@@ -24,6 +25,10 @@ data class HomeUiState(
     /** Uzupełniane przez ekran (stan roli systemowej odświeżany przy powrocie). */
     val callRoleHeld: Boolean = false,
     val blockedToday: Int = 0,
+    val messageShieldEnabled: Boolean = true,
+    /** Uzupełniane przez ekran (dostęp do powiadomień). */
+    val messageAccessGranted: Boolean = false,
+    val flaggedToday: Int = 0,
 ) {
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
     val callShield: ModuleStatus
@@ -32,7 +37,12 @@ data class HomeUiState(
             callShieldEnabled -> ModuleStatus.ACTIVE
             else -> ModuleStatus.OFF
         }
-    val messageShield: ModuleStatus get() = ModuleStatus.COMING_SOON
+    val messageShield: ModuleStatus
+        get() = when {
+            !messageAccessGranted -> ModuleStatus.NEEDS_SETUP
+            messageShieldEnabled -> ModuleStatus.ACTIVE
+            else -> ModuleStatus.OFF
+        }
 
     private val modules get() = listOf(linkShield, callShield, messageShield)
     val activeCount: Int get() = modules.count { it == ModuleStatus.ACTIVE }
@@ -42,12 +52,27 @@ data class HomeUiState(
 class HomeViewModel(
     private val settings: SettingsRepository,
     calls: CallShieldRepository,
+    messages: MessageShieldRepository,
     private val linkShieldToggle: LinkShieldToggle,
 ) : ViewModel() {
 
-    val uiState: StateFlow<HomeUiState> = combine(settings.settings, calls.blockedSince(startOfToday())) { s, today ->
-        HomeUiState(linkShieldEnabled = s.linkShieldEnabled, callShieldEnabled = s.callPolicy.enabled, blockedToday = today)
+    val uiState: StateFlow<HomeUiState> = combine(
+        settings.settings,
+        calls.blockedSince(startOfToday()),
+        messages.flaggedSince(startOfToday()),
+    ) { s, blocked, flagged ->
+        HomeUiState(
+            linkShieldEnabled = s.linkShieldEnabled,
+            callShieldEnabled = s.callPolicy.enabled,
+            blockedToday = blocked,
+            messageShieldEnabled = s.messageShieldEnabled,
+            flaggedToday = flagged,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    fun setMessageShieldEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setMessageShieldEnabled(enabled) }
+    }
 
     fun setLinkShieldEnabled(enabled: Boolean) {
         viewModelScope.launch { linkShieldToggle.setEnabled(enabled) }
@@ -61,7 +86,7 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                HomeViewModel(c.settingsRepository, c.callShieldRepository, c.linkShieldToggle)
+                HomeViewModel(c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.linkShieldToggle)
             }
         }
     }

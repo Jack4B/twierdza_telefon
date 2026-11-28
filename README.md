@@ -7,7 +7,7 @@ Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko 
 ## Funkcje
 
 - **Call Shield** — blokowanie / wyciszanie spamowych połączeń
-- **Message Shield** — screening SMS i powiadomień
+- **Message Shield** — ostrzeżenia o podejrzanych SMS-ach i wiadomościach z komunikatorów (przez powiadomienia, bez uprawnień SMS)
 - **Link Shield** — analiza linków przed otwarciem
 - **Otwarte bazy** — PhoneBlock, OpenPhish, URLhaus, StevenBlack
 - **Opcjonalne API** — VirusTotal, AbuseIPDB, Google Safe Browsing (własny klucz)
@@ -23,7 +23,7 @@ Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko 
 
 ## Status
 
-**v0.2.** Działa: **Link Shield** (offline, „Udostępnij” / „Otwórz za pomocą” / zaznaczenie tekstu, czyszczenie trackerów, opcjonalny VirusTotal) oraz **Call Shield** (filtrowanie połączeń: reguły numerów i prefiksów, wyjątki dla kontaktów i powtórnych połączeń, STIR/SHAKEN, historia z „Odblokuj”). W przygotowaniu: Message Shield, feedy, PhoneBlock.
+**v0.3.** Działa: **Link Shield** (offline, „Udostępnij” / „Otwórz za pomocą” / zaznaczenie tekstu, czyszczenie trackerów, opcjonalny VirusTotal), **Call Shield** (filtrowanie połączeń: reguły numerów i prefiksów, wyjątki, STIR/SHAKEN, historia z „Odblokuj”) oraz **Message Shield** (ostrzeżenia o oszustwach w SMS-ach i komunikatorach, analiza na telefonie, słowa kluczowe, zaufani nadawcy). W przygotowaniu: feedy OpenPhish/URLhaus, import CSV, PhoneBlock.
 
 ## Budowanie
 

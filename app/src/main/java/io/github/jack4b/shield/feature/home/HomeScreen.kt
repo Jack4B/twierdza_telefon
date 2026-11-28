@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.feature.calls.rememberCallShieldAccess
+import io.github.jack4b.shield.feature.messages.rememberMessageAccess
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.SectionHeader
 import io.github.jack4b.shield.ui.components.StatusBadge
@@ -61,12 +62,18 @@ import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
 @Composable
-fun HomeScreen(onCheckLink: (String) -> Unit, onOpenCallShield: () -> Unit, onOpenHistory: () -> Unit) {
+fun HomeScreen(
+    onCheckLink: (String) -> Unit,
+    onOpenCallShield: () -> Unit,
+    onOpenMessageShield: () -> Unit,
+    onOpenHistory: () -> Unit,
+) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val access = rememberCallShieldAccess(onRoleGranted = { viewModel.setCallShieldEnabled(true) })
+    val messageAccess = rememberMessageAccess()
     HomeContent(
-        state = state.copy(callRoleHeld = access.roleHeld),
+        state = state.copy(callRoleHeld = access.roleHeld, messageAccessGranted = messageAccess.granted),
         onCheckLink = onCheckLink,
         onLinkShieldToggle = viewModel::setLinkShieldEnabled,
         onCallShieldToggle = { enabled ->
@@ -74,6 +81,11 @@ fun HomeScreen(onCheckLink: (String) -> Unit, onOpenCallShield: () -> Unit, onOp
         },
         onSetupCallShield = access.requestRole,
         onOpenCallShield = onOpenCallShield,
+        onMessageShieldToggle = { enabled ->
+            if (enabled && !messageAccess.granted) messageAccess.openSettings() else viewModel.setMessageShieldEnabled(enabled)
+        },
+        onSetupMessageShield = messageAccess.openSettings,
+        onOpenMessageShield = onOpenMessageShield,
         onOpenHistory = onOpenHistory,
     )
 }
@@ -86,6 +98,9 @@ fun HomeContent(
     onCallShieldToggle: (Boolean) -> Unit = {},
     onSetupCallShield: () -> Unit = {},
     onOpenCallShield: () -> Unit = {},
+    onMessageShieldToggle: (Boolean) -> Unit = {},
+    onSetupMessageShield: () -> Unit = {},
+    onOpenMessageShield: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
 ) {
     TopLevelScaffold(title = "Tarcza") { padding ->
@@ -125,8 +140,15 @@ fun HomeContent(
                 ModuleCard(
                     icon = Icons.Rounded.Sms,
                     title = "Wiadomości",
-                    description = "Ostrzeżenia o podejrzanych SMS-ach i linkach w powiadomieniach.",
+                    description = if (state.messageShield == ModuleStatus.NEEDS_SETUP) {
+                        "Ostrzeżenia o oszustwach w SMS-ach i komunikatorach. Wymaga dostępu do powiadomień."
+                    } else {
+                        "Analiza SMS-ów i komunikatorów na telefonie: linki, prośby o BLIK, dopłaty."
+                    },
                     status = state.messageShield,
+                    onToggle = onMessageShieldToggle,
+                    onSetup = onSetupMessageShield,
+                    onClick = onOpenMessageShield,
                 )
             }
             item { HowToTip() }
@@ -158,9 +180,13 @@ private fun StatusHero(state: HomeUiState, onEnable: () -> Unit, onOpenHistory: 
                     "Aktywne moduły: ${state.activeCount} z ${state.availableCount} dostępnych · działa offline",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (state.blockedToday > 0) {
+                val today = listOfNotNull(
+                    state.blockedToday.takeIf { it > 0 }?.let { "$it ${callsWord(it)}" },
+                    state.flaggedToday.takeIf { it > 0 }?.let { "$it ${messagesWord(it)}" },
+                )
+                if (today.isNotEmpty()) {
                     TextButton(onClick = onOpenHistory, contentPadding = PaddingValues(0.dp)) {
-                        Text("Dziś zatrzymano: ${state.blockedToday} ${callsWord(state.blockedToday)} →", color = color.content)
+                        Text("Dziś zatrzymano: ${today.joinToString(", ")} →", color = color.content)
                     }
                 }
                 if (!active) {
@@ -259,11 +285,15 @@ private fun ModuleCard(
     }
 }
 
-private fun callsWord(n: Int): String = when {
-    n == 1 -> "połączenie"
-    n % 10 in 2..4 && n % 100 !in 12..14 -> "połączenia"
-    else -> "połączeń"
+private fun plural(n: Int, one: String, few: String, many: String): String = when {
+    n == 1 -> one
+    n % 10 in 2..4 && n % 100 !in 12..14 -> few
+    else -> many
 }
+
+private fun callsWord(n: Int) = plural(n, "połączenie", "połączenia", "połączeń")
+
+private fun messagesWord(n: Int) = plural(n, "wiadomość", "wiadomości", "wiadomości")
 
 @Composable
 private fun HowToTip() {

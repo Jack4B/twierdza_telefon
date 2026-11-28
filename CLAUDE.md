@@ -70,8 +70,8 @@
 | 3. Link Shield (offline) + miejsce na VirusTotal | ✅ silnik + ekran + arkusz „Otwórz za pomocą / Udostępnij / zaznacz tekst” |
 | 6. Ustawienia → Serwisy zewnętrzne | ✅ częściowo: katalog 7 serwisów, klucze (EncryptedSharedPreferences), zgoda; działa tylko VirusTotal |
 | 2. Call Shield | ✅ CallScreeningService, reguły numer/prefiks (Room), wyjątki, STIR/SHAKEN, powiadomienie z „Odblokuj”, Historia połączeń, ekran Reguł |
-| 4. Message Shield | 🔜 następny krok |
-| 5. Historia + Room + feedy | 🔄 Room + historia połączeń gotowe; brak: historia linków/SMS, feedy OpenPhish/URLhaus, import CSV |
+| 4. Message Shield | ✅ NotificationListenerService (SMS + komunikatory), heurystyki PL, ostrzeżenia z akcjami, tester w aplikacji, słowa kluczowe, zaufani nadawcy |
+| 5. Historia + Room + feedy | 🔄 Room v2 (migracja testowana), wspólna historia połączeń i wiadomości z filtrami; brak: historia linków, feedy OpenPhish/URLhaus, import CSV — **następny krok** |
 | 7. Testy i dopracowanie UX | 🔄 ciągle: testy silnika + zrzuty ekranów |
 
 ## Architektura
@@ -82,13 +82,16 @@
                LinkExtractor, Confusables (homografy), KnownLists, DomainReputation
   engine/call  PhoneNumbers (E.164 bez libphonenumber), CallRule/RuleList/RuleKind,
                CallScreeningEngine (CallPolicy + IncomingCall → CallDecision), NumberReputation
+  engine/message MessageAnalyzer (sygnały + punkty, wzorce PL po normalizacji bez diakrytyków)
 :app           Android (Compose, M3)
   data/        settings (DataStore, w tym CallPolicy), secrets (ApiKeyStore → EncryptedSharedPreferences),
                services (ExternalService – katalog, VirusTotalClient),
-               db (Room: call_rules, screened_calls; schematy w app/schemas), calls (CallShieldRepository)
+               db (Room v2: call_rules, screened_calls, screened_messages, message_rules; schematy w app/schemas),
+               calls (CallShieldRepository), messages (MessageShieldRepository)
   ui/          theme (tokeny), components, navigation (type-safe routes, dolny pasek)
   feature/     home, links (+ LinkInterceptActivity), calls (ShieldCallScreeningService, CallNotifier,
-               CallActionReceiver, CallShieldScreen, rola/uprawnienia), history, rules, settings
+               CallActionReceiver, CallShieldScreen, rola/uprawnienia), messages (ShieldNotificationListener,
+               MessageNotifier, MessageActionReceiver, MessageShieldScreen z testerem), history, rules, settings
   ShieldApp.kt AppContainer — ręczne DI
 ```
 
@@ -112,6 +115,13 @@
 - **„Odblokuj”** = usuń jawną blokadę numeru + dodaj do zaufanych (działa też przy blokadzie prefiksem); zawsze z „Cofnij”.
 - Uprawnienia proszone w momencie potrzeby: rola filtra połączeń przy włączaniu modułu, powiadomienia zaraz po roli (Android 13+), kontakty dopiero przy włączaniu wyjątku „Kontakty”.
 - Normalizacja numerów krajowych wg kodu kraju sieci/SIM (`TelephonyManager`), domyślnie +48.
+- **Message Shield przez powiadomienia, nie uprawnienia SMS**: bez bycia domyślną aplikacją SMS nie da się blokować wiadomości, więc Tarcza **ostrzega** (osobne powiadomienie), niczego nie usuwa. Działa też dla Signal/WhatsApp/Telegram itd. Bez uprawnień READ/RECEIVE_SMS.
+- **Werdykt wiadomości = punkty sygnałów**: ≥8 i silny sygnał (groźny link, prośba o BLIK/PIN, słowo użytkownika) → niebezpieczna; ≥3 → podejrzana. Same słowa bez silnego sygnału = najwyżej „podejrzana”. „Paczka” to tylko wzmacniacz (1 pkt).
+- Prośba o kod rozpoznawana tylko z czasownikiem żądania i bez „nie” przed nim („Nie przekazuj nikomu kodu” ≠ oszustwo).
+- **Zapisywane są tylko oznaczone wiadomości**; fragment treści (400 znaków) można wyłączyć — zostaje nadawca, powody i oczyszczone linki.
+- Zakres domyślny: aplikacje SMS + popularne komunikatory (+ domyślna aplikacja SMS wykryta w systemie); opcjonalnie wszystkie aplikacje.
+- Fałszywy alarm wiadomości: „To nie oszustwo” (z powiadomienia lub Historii) → nadawca do zaufanych.
+- Schematy Room są w assetach **tylko wariantu debug** (testy migracji w Robolectric); release ich nie zawiera.
 - „Otwórz link” omija Tarczę (domyślna przeglądarka albo chooser z `EXTRA_EXCLUDE_COMPONENTS`) — brak pętli.
 - Schowek: sprawdzamy tylko opis zawartości; treść czytamy dopiero po tapnięciu (Android 12+ pokazuje komunikat przy odczycie).
 
@@ -124,6 +134,9 @@
 - Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi. **Call Shield wymaga sprawdzenia na prawdziwym telefonie** (rola, odrzucanie/wyciszanie, powiadomienie, „Odblokuj” z powiadomienia).
 - Call Shield: brak importu/eksportu reguł CSV (MVP w koncepcji), brak integracji PhoneBlock (`NumberReputation.NONE`).
 - `PhoneNumbers.format` grupuje cyfry w przybliżeniu (dokładnie tylko dla PL).
+- Message Shield do sprawdzenia na telefonie: wyodrębnianie treści z powiadomień różnych aplikacji (MessagingStyle vs zwykłe), deduplikacja, Android 13+ „ustawienia z ograniczeniami” dla instalacji spoza sklepu.
+- Heurystyki wiadomości są tylko po polsku; brak lokalnego AI (TFLite) z koncepcji v1.5.
+- Nazwy aplikacji (`MessageApps.label`) mogą być niedostępne przez widoczność pakietów (Android 11+) — wtedy wyświetlany jest tylko nadawca.
 
 ## Pamięć
 
@@ -132,4 +145,4 @@
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
-*Ostatnia aktualizacja: 28 listopada 2026 (etap 2: Call Shield)*
+*Ostatnia aktualizacja: 28 listopada 2026 (etap 4: Message Shield)*

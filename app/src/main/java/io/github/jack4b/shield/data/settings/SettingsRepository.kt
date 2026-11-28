@@ -16,6 +16,15 @@ import kotlinx.coroutines.flow.map
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
+/** Z których aplikacji Message Shield czyta powiadomienia. */
+enum class MessageScope {
+    /** Aplikacje SMS i popularne komunikatory (domyślnie). */
+    MESSAGING,
+
+    /** Wszystkie aplikacje (np. poczta, sklepy). */
+    ALL,
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val dynamicColor: Boolean = false,
@@ -25,6 +34,10 @@ data class AppSettings(
     val callPolicy: CallPolicy = CallPolicy(),
     /** Powiadomienie po zatrzymaniu połączenia (z akcją "Odblokuj"). */
     val callNotifications: Boolean = true,
+    val messageShieldEnabled: Boolean = true,
+    val messageScope: MessageScope = MessageScope.MESSAGING,
+    /** Zapisywać fragment treści oznaczonych wiadomości w historii. */
+    val storeMessageText: Boolean = true,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -42,6 +55,9 @@ class SettingsRepository(context: Context) {
             serviceConsent = p[SERVICE_CONSENT].orEmpty().mapNotNull { ExternalService.fromId(it) }.toSet(),
             callPolicy = callPolicyOf(p),
             callNotifications = p[CALL_NOTIFICATIONS] ?: true,
+            messageShieldEnabled = p[MESSAGE_ENABLED] ?: true,
+            messageScope = p[MESSAGE_SCOPE]?.let { runCatching { MessageScope.valueOf(it) }.getOrNull() } ?: MessageScope.MESSAGING,
+            storeMessageText = p[MESSAGE_STORE_TEXT] ?: true,
         )
     }
 
@@ -57,6 +73,12 @@ class SettingsRepository(context: Context) {
     }
 
     suspend fun setCallNotifications(enabled: Boolean) = store.edit { it[CALL_NOTIFICATIONS] = enabled }
+
+    suspend fun setMessageShieldEnabled(enabled: Boolean) = store.edit { it[MESSAGE_ENABLED] = enabled }
+
+    suspend fun setMessageScope(scope: MessageScope) = store.edit { it[MESSAGE_SCOPE] = scope.name }
+
+    suspend fun setStoreMessageText(enabled: Boolean) = store.edit { it[MESSAGE_STORE_TEXT] = enabled }
 
     suspend fun setThemeMode(mode: ThemeMode) = store.edit { it[THEME_MODE] = mode.name }
 
@@ -90,5 +112,8 @@ class SettingsRepository(context: Context) {
         val CALL_BLOCK_HIDDEN = booleanPreferencesKey("call_block_hidden")
         val CALL_SILENCE_UNVERIFIED = booleanPreferencesKey("call_silence_unverified")
         val CALL_NOTIFICATIONS = booleanPreferencesKey("call_notifications")
+        val MESSAGE_ENABLED = booleanPreferencesKey("message_enabled")
+        val MESSAGE_SCOPE = stringPreferencesKey("message_scope")
+        val MESSAGE_STORE_TEXT = booleanPreferencesKey("message_store_text")
     }
 }

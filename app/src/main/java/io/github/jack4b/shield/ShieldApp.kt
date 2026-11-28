@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import io.github.jack4b.shield.data.calls.CallShieldRepository
 import io.github.jack4b.shield.data.db.ShieldDatabase
+import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
 import io.github.jack4b.shield.data.secrets.EncryptedApiKeyStore
 import io.github.jack4b.shield.data.services.VirusTotalClient
@@ -11,9 +12,11 @@ import io.github.jack4b.shield.data.settings.SettingsRepository
 import io.github.jack4b.shield.engine.call.CallScreeningEngine
 import io.github.jack4b.shield.engine.link.DomainReputation
 import io.github.jack4b.shield.engine.link.LinkAnalyzer
+import io.github.jack4b.shield.engine.message.MessageAnalyzer
 import io.github.jack4b.shield.feature.calls.CallNotifier
 import io.github.jack4b.shield.feature.calls.CountryCodeProvider
 import io.github.jack4b.shield.feature.links.LinkShieldToggle
+import io.github.jack4b.shield.feature.messages.MessageNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -40,6 +43,13 @@ class AppContainer(context: Context) {
     val callScreeningEngine = CallScreeningEngine()
     val countryCodeProvider = CountryCodeProvider(context.applicationContext)
     val callNotifier = CallNotifier(context.applicationContext)
+
+    // Message Shield
+    val messageShieldRepository: MessageShieldRepository by lazy {
+        MessageShieldRepository(database.screenedMessages(), database.messageRules())
+    }
+    val messageAnalyzer = MessageAnalyzer(linkAnalyzer)
+    val messageNotifier = MessageNotifier(context.applicationContext)
 }
 
 class ShieldApp : Application() {
