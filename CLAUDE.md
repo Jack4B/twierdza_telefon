@@ -151,6 +151,7 @@
 - `PhoneNumbers.format` grupuje cyfry w przybliżeniu (dokładnie tylko dla PL).
 - Message Shield do sprawdzenia na telefonie: wyodrębnianie treści z powiadomień różnych aplikacji (MessagingStyle vs zwykłe), deduplikacja, Android 13+ „ustawienia z ograniczeniami” dla instalacji spoza sklepu.
 - Android 15+ ukrywa treść powiadomień z kodami jednorazowymi przed NotificationListenerami bez uprawnienia systemowego — Tarcza takich SMS-ów nie widzi (świadome ograniczenie systemu).
+- **Play Protect — rozszerzona ochrona przed oszustwami (potwierdzone na Realme GT7T / Android 16, 28.11.2026)**: APK z pliku/przeglądarki/komunikatora deklarujący `NotificationListenerService` jest **blokowany bez opcji instalacji**. Testy: ADB albo chwilowe wyłączenie skanowania Play Protect. **Dystrybucja musi iść przez F-Droid / Obtainium** (instalator sklepu nie jest blokowany) — nie przez „pobierz APK ze strony”. Ewentualny wariant „lite” bez Message Shield instalowałby się z pliku.
 - APK preview podpisany kluczem debug kontenera — kolejna sesja = inny klucz → aktualizacja wymaga odinstalowania. Docelowo: stały klucz testowy jako sekret środowiska albo podpis release.
 - Heurystyki wiadomości są tylko po polsku; brak lokalnego AI (TFLite) z koncepcji v1.5.
 - Nazwy aplikacji (`MessageApps.label`) mogą być niedostępne przez widoczność pakietów (Android 11+) — wtedy wyświetlany jest tylko nadawca.

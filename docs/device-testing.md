@@ -10,8 +10,15 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 1. Pobierz `tarcza-0.4.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
-3. Play Protect może ostrzec („aplikacja nieznana”) → **Więcej szczegółów → Zainstaluj mimo to**.
-   Możesz też wybrać „Skanuj aplikację” — Tarcza nie ma reklam ani śledzenia.
+3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
+   *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
+   dostęp do powiadomień, są blokowane bez opcji „zainstaluj mimo to”. Obejścia:
+   - **A (na telefonie):** Sklep Play → awatar → **Play Protect** → ⚙ → wyłącz *Skanuj aplikacje za pomocą
+     Play Protect* → zainstaluj APK → **od razu włącz skanowanie z powrotem** (przy ewentualnym ostrzeżeniu
+     wybierz „Zachowaj”).
+   - **B (komputer):** Opcje programisty → Debugowanie USB → `adb install tarcza-0.4.0-preview.apk`
+     (instalacja przez ADB nie podlega tej blokadzie).
+   - Docelowo: instalacja przez **F-Droid / Obtainium** (instalator sklepu nie jest blokowany).
 
 ## 2. Odblokuj „ustawienia z ograniczeniami” (zrób to od razu)
 
