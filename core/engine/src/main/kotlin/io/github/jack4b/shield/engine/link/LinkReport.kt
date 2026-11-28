@@ -54,6 +54,9 @@ enum class FindingCode {
 
     /** Usunięto parametry śledzące. */
     TRACKERS_REMOVED,
+
+    /** Link był przekierowaniem (np. google.com/url?q=) — oceniany jest prawdziwy cel. */
+    REDIRECT_UNWRAPPED,
 }
 
 data class LinkFinding(
@@ -72,10 +75,13 @@ data class LinkReport(
     val registrableDomain: String,
     val findings: List<LinkFinding>,
     val verdict: Verdict,
+    /** Hosty przekierowań, przez które prowadził link (rozpakowane offline). */
+    val via: List<String> = emptyList(),
 ) {
     val originalUrl: String get() = url.toUrlString()
 
     /** Najważniejsze znalezisko (do jednozdaniowego "dlaczego"). */
     val primaryFinding: LinkFinding?
-        get() = findings.filter { it.code != FindingCode.TRACKERS_REMOVED }.maxByOrNull { it.severity }
+        get() = findings.filter { it.code != FindingCode.TRACKERS_REMOVED && it.code != FindingCode.REDIRECT_UNWRAPPED }
+            .maxByOrNull { it.severity }
 }

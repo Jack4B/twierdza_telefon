@@ -35,6 +35,16 @@ object FeedEntries {
         "framer.app", "carrd.co", "start.page", "wordpress.com", "tumblr.com", "appspot.com", "onrender.com",
     )
 
+    private val DOMAIN = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+
+    /** Domena (lub IP) z listy domen → blokada całego hosta. `null` dla śmieci i platform. */
+    fun fromDomain(raw: String): FeedEntry? {
+        val host = raw.trim().trimEnd('.').lowercase().removePrefix("*.").removePrefix("www.")
+        if (host.isEmpty() || host in PLATFORM_DOMAINS || host in SHARED_HOSTS) return null
+        if (!DOMAIN.matches(host)) return null
+        return FeedEntry(host, null)
+    }
+
     /** Zamienia URL z feedu na wpis indeksu. `null` dla śmieci i hostów zbyt ogólnych. */
     fun fromUrl(raw: String): FeedEntry? {
         val url = ParsedUrl.parse(raw.trim()) ?: return null
@@ -51,6 +61,26 @@ object FeedEntries {
     }
 }
 
+/** Reguła dopasowania wspólna dla indeksu w pamięci i wyszukiwania w bazie. */
+object FeedMatcher {
+
+    /** Hosty do sprawdzenia dla [host]: on sam i domeny nadrzędne (bez `www.`). */
+    fun candidates(host: String): List<String> = hostCandidates(host.lowercase().removePrefix("www.")).toList()
+
+    /**
+     * Czy wpis ([entryHost], [entryPath]) pasuje do adresu ([host], [path]).
+     * Wpis bez ścieżki → host i subdomeny. Wpis ze ścieżką → tylko dokładnie ten host i ścieżki od tego prefiksu
+     * (na granicy segmentu).
+     */
+    fun matches(entryHost: String, entryPath: String?, host: String, path: String): Boolean {
+        val h = host.lowercase().removePrefix("www.")
+        if (entryPath == null) return h == entryHost || h.endsWith(".$entryHost")
+        if (h != entryHost) return false
+        val p = path.lowercase()
+        return p == entryPath || p.startsWith(entryPath) && (entryPath.endsWith('/') || p[entryPath.length] in "/?#")
+    }
+}
+
 /**
  * Indeks feedów w pamięci (HashMap host → wpisy). Kilkadziesiąt tysięcy wpisów = kilka MB,
  * wyszukiwanie O(liczba poziomów domeny) — offline i natychmiast.
@@ -61,22 +91,14 @@ class FeedIndex private constructor(
 ) : DomainReputation {
 
     override fun lookup(host: String, path: String): ReputationHit? {
-        val lowerPath = path.lowercase()
-        for (candidate in hostCandidates(host.lowercase().removePrefix("www."))) {
+        for (candidate in FeedMatcher.candidates(host)) {
             val entries = byHost[candidate] ?: continue
             for ((prefix, source) in entries) {
-                if (prefix == null) return ReputationHit.Blocked(source)
-                // Prefiks ścieżki tylko dla dokładnie tego hosta (nie subdomen) i na granicy segmentu.
-                if (candidate == host.lowercase().removePrefix("www.") && matchesPath(lowerPath, prefix)) {
-                    return ReputationHit.Blocked(source)
-                }
+                if (FeedMatcher.matches(candidate, prefix, host, path)) return ReputationHit.Blocked(source)
             }
         }
         return null
     }
-
-    private fun matchesPath(path: String, prefix: String): Boolean =
-        path == prefix || path.startsWith(prefix) && (prefix.endsWith('/') || path[prefix.length] in "/?#")
 
     class Builder {
         private val map = HashMap<String, MutableList<Pair<String?, String>>>()

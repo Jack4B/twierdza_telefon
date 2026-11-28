@@ -1,72 +1,100 @@
 package io.github.jack4b.shield.engine.feed
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+
 /** Formaty obsługiwanych feedów. */
 enum class FeedFormat {
     /** Jeden URL w linii, `#` = komentarz (OpenPhish, listy tekstowe). */
     PLAIN_URLS,
+
+    /** Jedna domena w linii (CERT Polska — Lista ostrzeżeń). */
+    PLAIN_DOMAINS,
 
     /** CSV URLhaus: linie `#` to komentarze, URL w jednym z pól w cudzysłowie. */
     URLHAUS_CSV,
 
     /** JSON z API URLhaus (`/v1/urls/recent/`): `{"urls":[{"url":"…"}, …]}`. */
     URLHAUS_JSON,
+
+    /** JSON z API ThreatFox (`get_iocs`): `{"data":[{"ioc":"…","ioc_type":"url|domain|ip:port", …}]}`. */
+    THREATFOX_JSON,
 }
 
 object FeedParser {
 
     private val QUOTED_URL = Regex("\"(https?://[^\"]+)\"")
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    /** Pole `"url": "…"` (dokładnie ten klucz — nie `urlhaus_reference`). Bez biblioteki JSON, silnik jest czystym JVM. */
-    private val JSON_URL = Regex("\"url\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+    /** Zwraca wpisy indeksu (bez duplikatów). Wpisy niepoprawne są pomijane. */
+    fun parse(format: FeedFormat, text: String): List<FeedEntry> = when (format) {
+        FeedFormat.URLHAUS_JSON -> objects(text, "urls")
+            .mapNotNull { it.string("url") }
+            .mapNotNull { FeedEntries.fromUrl(it) }
+            .distinct()
+            .toList()
 
-    /** Zwraca wpisy indeksu (bez duplikatów). Linie niepoprawne są pomijane. */
-    fun parse(format: FeedFormat, text: String): List<FeedEntry> {
-        if (format == FeedFormat.URLHAUS_JSON) {
-            return JSON_URL.findAll(text)
-                .map { unescapeJson(it.groupValues[1]) }
-                .mapNotNull { FeedEntries.fromUrl(it) }
-                .distinct()
-                .toList()
-        }
-        val urls = text.lineSequence()
+        FeedFormat.THREATFOX_JSON -> objects(text, "data")
+            .mapNotNull(::threatFoxEntry)
+            .distinct()
+            .toList()
+
+        else -> text.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
             .mapNotNull { line ->
                 when (format) {
-                    FeedFormat.PLAIN_URLS -> line.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
-                    FeedFormat.URLHAUS_CSV -> QUOTED_URL.find(line)?.groupValues?.get(1)
-                        ?: line.split(',').firstOrNull { it.startsWith("http") }
-                    FeedFormat.URLHAUS_JSON -> null // obsłużone wyżej
+                    FeedFormat.PLAIN_URLS ->
+                        line.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                            ?.let { FeedEntries.fromUrl(it) }
+                    FeedFormat.PLAIN_DOMAINS -> FeedEntries.fromDomain(line)
+                    FeedFormat.URLHAUS_CSV -> (QUOTED_URL.find(line)?.groupValues?.get(1) ?: line.split(',').firstOrNull { it.startsWith("http") })
+                        ?.let { FeedEntries.fromUrl(it) }
+                    else -> null
                 }
             }
-        return urls.mapNotNull { FeedEntries.fromUrl(it) }.distinct().toList()
+            .distinct()
+            .toList()
     }
 
-    /** `\/` → `/`, `\uXXXX` → znak; reszta escape'ów dosłownie. */
-    internal fun unescapeJson(value: String): String {
-        if ('\\' !in value) return value
-        val sb = StringBuilder(value.length)
-        var i = 0
-        while (i < value.length) {
-            val c = value[i]
-            if (c == '\\' && i + 1 < value.length) {
-                val n = value[i + 1]
-                when (n) {
-                    'u' -> if (i + 5 < value.length) {
-                        value.substring(i + 2, i + 6).toIntOrNull(16)?.let { sb.append(it.toChar()) }
-                        i += 6
-                        continue
-                    }
-                    'n' -> sb.append('\n')
-                    't' -> sb.append('\t')
-                    else -> sb.append(n)
+    /**
+     * ThreatFox: URL → jak zwykle; domena → cały host; `ip:port` → cały adres IP.
+     * Strony przejęte (`is_compromised`), czyli prawdziwe serwisy, które ktoś zhakował, blokujemy tylko
+     * na poziomie konkretnego adresu — nigdy całej domeny.
+     */
+    private fun threatFoxEntry(o: JsonObject): FeedEntry? {
+        val ioc = o.string("ioc") ?: return null
+        val compromised = (o["is_compromised"] as? JsonPrimitive)?.booleanOrNull == true
+        return when (o.string("ioc_type")) {
+            "url" -> FeedEntries.fromUrl(ioc)?.let { entry ->
+                if (compromised && entry.path == null) {
+                    val path = io.github.jack4b.shield.engine.link.ParsedUrl.parse(ioc)?.path?.trimEnd('/')
+                    if (path.isNullOrEmpty()) null else entry.copy(path = path.lowercase())
+                } else {
+                    entry
                 }
-                i += 2
-            } else {
-                sb.append(c)
-                i++
             }
+            "domain" -> if (compromised) null else FeedEntries.fromDomain(ioc)
+            "ip:port" -> FeedEntries.fromDomain(ioc.substringBeforeLast(':'))
+            else -> null // hashe plików nas nie dotyczą
         }
-        return sb.toString()
     }
+
+    private fun objects(text: String, arrayKey: String): Sequence<JsonObject> {
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return emptySequence()
+        val array = root[arrayKey] as? JsonArray ?: return emptySequence()
+        return array.asSequence().mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+    }
+
+    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    /** Zachowane dla zgodności testów: `\/` → `/`, `\uXXXX` → znak. */
+    internal fun unescapeJson(value: String): String =
+        runCatching { (json.parseToJsonElement("\"$value\"") as JsonPrimitive).content }.getOrDefault(value)
 }

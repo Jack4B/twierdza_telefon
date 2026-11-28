@@ -16,6 +16,8 @@ kotlin {
 }
 
 dependencies {
+    // Parsowanie odpowiedzi API feedów (czysty Kotlin, bez Androida).
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
 }

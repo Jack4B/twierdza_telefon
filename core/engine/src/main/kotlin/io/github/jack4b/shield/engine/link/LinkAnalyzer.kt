@@ -9,8 +9,21 @@ class LinkAnalyzer(
 ) {
 
     /** Analizuje pojedynczy URL. Zwraca `null`, jeśli tekst nie wygląda na link. */
-    fun analyze(input: String): LinkReport? {
+    fun analyze(input: String): LinkReport? = analyze(input, depth = 0)
+
+    private fun analyze(input: String, depth: Int): LinkReport? {
         val url = ParsedUrl.parse(input) ?: return null
+
+        // Przekierowanie z celem w parametrze → oceniamy prawdziwy cel (offline, maks. 3 poziomy).
+        if (depth < MAX_UNWRAP_DEPTH) {
+            RedirectUnwrapper.unwrap(url)?.let { target ->
+                val inner = analyze(target, depth + 1)
+                if (inner != null) {
+                    val findings = inner.findings + LinkFinding(FindingCode.REDIRECT_UNWRAPPED, Severity.INFO, url.unicodeHost)
+                    return inner.copy(input = input, findings = findings, via = listOf(url.unicodeHost) + inner.via)
+                }
+            }
+        }
         val findings = mutableListOf<LinkFinding>()
 
         if (url.scheme in ParsedUrl.OPAQUE_SCHEMES) {
@@ -116,6 +129,8 @@ class LinkAnalyzer(
     }
 
     companion object {
+        private const val MAX_UNWRAP_DEPTH = 3
+
         private fun weight(severity: Severity) = when (severity) {
             Severity.INFO -> 0
             Severity.LOW -> 1
