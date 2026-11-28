@@ -54,12 +54,13 @@ import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
 @Composable
-fun SettingsScreen(onOpenService: (ExternalService) -> Unit) {
+fun SettingsScreen(onOpenService: (ExternalService) -> Unit, onOpenCallShield: () -> Unit) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     SettingsContent(
         state = state,
         onOpenService = onOpenService,
+        onOpenCallShield = onOpenCallShield,
         onThemeMode = viewModel::setThemeMode,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
@@ -70,6 +71,7 @@ fun SettingsScreen(onOpenService: (ExternalService) -> Unit) {
 fun SettingsContent(
     state: SettingsUiState,
     onOpenService: (ExternalService) -> Unit,
+    onOpenCallShield: () -> Unit = {},
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
@@ -92,7 +94,12 @@ fun SettingsContent(
                         modifier = Modifier.clickable { onLinkShield(!settings.linkShieldEnabled) },
                     )
                     Divider()
-                    ComingSoonRow(Icons.Rounded.Call, "Połączenia", "Filtrowanie połączeń — etap 2")
+                    ListRow(
+                        title = "Połączenia",
+                        subtitle = "Filtrowanie, wyjątki, akcja dla spamu, powiadomienia",
+                        leading = { IconBubble(Icons.Rounded.Call, size = 40) },
+                        modifier = Modifier.clickable(onClick = onOpenCallShield),
+                    )
                     Divider()
                     ComingSoonRow(Icons.Rounded.Sms, "Wiadomości", "Screening SMS — etap 4")
                 }

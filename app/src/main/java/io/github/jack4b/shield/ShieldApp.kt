@@ -2,12 +2,17 @@ package io.github.jack4b.shield
 
 import android.app.Application
 import android.content.Context
+import io.github.jack4b.shield.data.calls.CallShieldRepository
+import io.github.jack4b.shield.data.db.ShieldDatabase
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
 import io.github.jack4b.shield.data.secrets.EncryptedApiKeyStore
 import io.github.jack4b.shield.data.services.VirusTotalClient
 import io.github.jack4b.shield.data.settings.SettingsRepository
+import io.github.jack4b.shield.engine.call.CallScreeningEngine
 import io.github.jack4b.shield.engine.link.DomainReputation
 import io.github.jack4b.shield.engine.link.LinkAnalyzer
+import io.github.jack4b.shield.feature.calls.CallNotifier
+import io.github.jack4b.shield.feature.calls.CountryCodeProvider
 import io.github.jack4b.shield.feature.links.LinkShieldToggle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +29,17 @@ class AppContainer(context: Context) {
     // Etap 5: reputacja z Room (reguły użytkownika + feedy OpenPhish/URLhaus).
     val domainReputation: DomainReputation = DomainReputation.NONE
     val linkAnalyzer = LinkAnalyzer(domainReputation)
+
+    // Call Shield
+    val database: ShieldDatabase by lazy { ShieldDatabase.create(context) }
+    val callShieldRepository: CallShieldRepository by lazy {
+        CallShieldRepository(database.callRules(), database.screenedCalls())
+    }
+
+    // Etap PhoneBlock: NumberReputation z lokalnej kopii bazy.
+    val callScreeningEngine = CallScreeningEngine()
+    val countryCodeProvider = CountryCodeProvider(context.applicationContext)
+    val callNotifier = CallNotifier(context.applicationContext)
 }
 
 class ShieldApp : Application() {

@@ -21,7 +21,23 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.jack4b.shield.data.calls.ScreenedCall
 import io.github.jack4b.shield.data.services.ExternalService
+import io.github.jack4b.shield.engine.call.CallRule
+import io.github.jack4b.shield.engine.call.Decision
+import io.github.jack4b.shield.engine.call.DecisionReason
+import io.github.jack4b.shield.engine.call.RuleKind
+import io.github.jack4b.shield.engine.call.RuleList
+import io.github.jack4b.shield.feature.calls.CallAccessState
+import io.github.jack4b.shield.feature.calls.CallShieldActions
+import io.github.jack4b.shield.feature.calls.CallShieldContent
+import io.github.jack4b.shield.feature.calls.CallShieldUiState
+import io.github.jack4b.shield.feature.history.HistoryContent
+import io.github.jack4b.shield.feature.history.HistoryItem
+import io.github.jack4b.shield.feature.history.HistoryUiState
+import io.github.jack4b.shield.feature.rules.AddRuleForm
+import io.github.jack4b.shield.feature.rules.RulesContent
+import io.github.jack4b.shield.feature.rules.RulesUiState
 import io.github.jack4b.shield.data.services.VirusTotalResult
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.data.settings.ThemeMode
@@ -157,6 +173,84 @@ class ScreenshotTest {
                 actions = ServiceDetailActions(),
                 onBack = {},
             )
+        }
+    }
+
+    @Test
+    fun home_call_shield_active() = capture("09_home_calls_active") {
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.HOME) {
+                HomeContent(HomeUiState(callRoleHeld = true, blockedToday = 3), {}, {})
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1300dp-xxhdpi")
+    fun call_shield_settings() = capture("10_call_shield_settings") {
+        ShieldTheme(ThemeMode.DARK) {
+            CallShieldContent(
+                state = CallShieldUiState(ruleCount = 4, blockedToday = 3),
+                access = CallAccessState(roleHeld = true, contactsGranted = true, notificationsGranted = true),
+                actions = CallShieldActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun call_shield_setup() = capture("11_call_shield_setup") {
+        ShieldTheme(ThemeMode.DARK) {
+            CallShieldContent(CallShieldUiState(), CallAccessState(roleHeld = false), CallShieldActions(), onBack = {})
+        }
+    }
+
+    @Test
+    fun history() = capture("12_history") {
+        val now = System.currentTimeMillis()
+        fun call(id: Long, number: String?, decision: Decision, reason: DecisionReason, ago: Long, kind: RuleKind? = null, value: String? = null) =
+            ScreenedCall(id, number, now - ago, decision, reason, kind, value, null)
+        val items = listOf(
+            HistoryItem(call(1, "+48221112233", Decision.REJECT, DecisionReason.BLOCK_RULE, 120_000, RuleKind.NUMBER, "+48221112233"), trusted = false, blockedExplicitly = true),
+            HistoryItem(call(2, "+48801555666", Decision.REJECT, DecisionReason.BLOCK_RULE, 3_600_000, RuleKind.PREFIX, "+48801"), trusted = false, blockedExplicitly = false),
+            HistoryItem(call(3, "+447700900123", Decision.SILENCE, DecisionReason.VERIFICATION_FAILED, 7_200_000), trusted = false, blockedExplicitly = false),
+            HistoryItem(call(4, null, Decision.REJECT, DecisionReason.HIDDEN_NUMBER, 90_000_000), trusted = false, blockedExplicitly = false),
+            HistoryItem(call(5, "+48600123456", Decision.SILENCE, DecisionReason.VERIFICATION_FAILED, 100_000_000), trusted = true, blockedExplicitly = false),
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.HISTORY) { HistoryContent(HistoryUiState(loaded = true, items = items)) }
+        }
+    }
+
+    @Test
+    fun rules() = capture("13_rules") {
+        val rules = RulesUiState(
+            loaded = true,
+            blocked = listOf(
+                CallRule(1, RuleList.BLOCK, RuleKind.PREFIX, "+48801"),
+                CallRule(2, RuleList.BLOCK, RuleKind.PREFIX, "+4470"),
+                CallRule(3, RuleList.BLOCK, RuleKind.NUMBER, "+48221112233"),
+            ),
+            allowed = listOf(CallRule(4, RuleList.ALLOW, RuleKind.NUMBER, "+48801000000")),
+        )
+        ShieldTheme(ThemeMode.DARK) { WithBottomBar(TopLevelDestination.RULES) { RulesContent(rules) } }
+    }
+
+    @Test
+    fun add_rule_form() = capture("14_add_rule") {
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                AddRuleForm(
+                    list = RuleList.BLOCK,
+                    kind = RuleKind.PREFIX,
+                    input = "+44 70",
+                    normalized = "+4470",
+                    onList = {},
+                    onKind = {},
+                    onInput = {},
+                    onSubmit = {},
+                )
+            }
         }
     }
 

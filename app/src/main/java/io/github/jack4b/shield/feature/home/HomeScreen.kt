@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +27,8 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.jack4b.shield.feature.calls.rememberCallShieldAccess
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.SectionHeader
 import io.github.jack4b.shield.ui.components.StatusBadge
@@ -57,10 +61,21 @@ import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
 @Composable
-fun HomeScreen(onCheckLink: (String) -> Unit) {
+fun HomeScreen(onCheckLink: (String) -> Unit, onOpenCallShield: () -> Unit, onOpenHistory: () -> Unit) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    HomeContent(state, onCheckLink, viewModel::setLinkShieldEnabled)
+    val access = rememberCallShieldAccess(onRoleGranted = { viewModel.setCallShieldEnabled(true) })
+    HomeContent(
+        state = state.copy(callRoleHeld = access.roleHeld),
+        onCheckLink = onCheckLink,
+        onLinkShieldToggle = viewModel::setLinkShieldEnabled,
+        onCallShieldToggle = { enabled ->
+            if (enabled && !access.roleHeld) access.requestRole() else viewModel.setCallShieldEnabled(enabled)
+        },
+        onSetupCallShield = access.requestRole,
+        onOpenCallShield = onOpenCallShield,
+        onOpenHistory = onOpenHistory,
+    )
 }
 
 @Composable
@@ -68,6 +83,10 @@ fun HomeContent(
     state: HomeUiState,
     onCheckLink: (String) -> Unit,
     onLinkShieldToggle: (Boolean) -> Unit,
+    onCallShieldToggle: (Boolean) -> Unit = {},
+    onSetupCallShield: () -> Unit = {},
+    onOpenCallShield: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) {
     TopLevelScaffold(title = "Tarcza") { padding ->
         LazyColumn(
@@ -75,7 +94,7 @@ fun HomeContent(
             verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            item { StatusHero(state, onEnable = { onLinkShieldToggle(true) }) }
+            item { StatusHero(state, onEnable = { onLinkShieldToggle(true) }, onOpenHistory = onOpenHistory) }
             item { QuickLinkCheck(onCheckLink) }
             item { SectionHeader("Moduły ochrony") }
             item {
@@ -91,8 +110,15 @@ fun HomeContent(
                 ModuleCard(
                     icon = Icons.Rounded.Call,
                     title = "Połączenia",
-                    description = "Blokowanie i wyciszanie spamu przed pierwszym dzwonkiem.",
+                    description = if (state.callShield == ModuleStatus.NEEDS_SETUP) {
+                        "Blokowanie spamu przed pierwszym dzwonkiem. Wymaga jednej zgody systemu."
+                    } else {
+                        "Reguły, wyjątki dla kontaktów i powtórnych połączeń."
+                    },
                     status = state.callShield,
+                    onToggle = onCallShieldToggle,
+                    onSetup = onSetupCallShield,
+                    onClick = onOpenCallShield,
                 )
             }
             item {
@@ -109,7 +135,7 @@ fun HomeContent(
 }
 
 @Composable
-private fun StatusHero(state: HomeUiState, onEnable: () -> Unit) {
+private fun StatusHero(state: HomeUiState, onEnable: () -> Unit, onOpenHistory: () -> Unit) {
     val active = state.activeCount > 0
     val color = if (active) ShieldTheme.status.safe else ShieldTheme.status.suspicious
     Card(
@@ -132,6 +158,11 @@ private fun StatusHero(state: HomeUiState, onEnable: () -> Unit) {
                     "Aktywne moduły: ${state.activeCount} z ${state.availableCount} dostępnych · działa offline",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (state.blockedToday > 0) {
+                    TextButton(onClick = onOpenHistory, contentPadding = PaddingValues(0.dp)) {
+                        Text("Dziś zatrzymano: ${state.blockedToday} ${callsWord(state.blockedToday)} →", color = color.content)
+                    }
+                }
                 if (!active) {
                     Button(onClick = onEnable, modifier = Modifier.padding(top = Spacing.s)) { Text("Włącz ochronę linków") }
                 }
@@ -191,17 +222,20 @@ private fun ModuleCard(
     description: String,
     status: ModuleStatus,
     onToggle: ((Boolean) -> Unit)? = null,
+    onSetup: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val s = ShieldTheme.status
     val badge = when (status) {
         ModuleStatus.ACTIVE -> StatusVisual("Aktywny", Icons.Rounded.Shield, s.safe)
         ModuleStatus.OFF -> StatusVisual("Wyłączony", Icons.Rounded.GppMaybe, s.suspicious)
+        ModuleStatus.NEEDS_SETUP -> StatusVisual("Nieaktywny", Icons.Rounded.GppMaybe, s.suspicious)
         ModuleStatus.COMING_SOON -> StatusVisual("Wkrótce", Icons.Rounded.TipsAndUpdates, s.unknown)
     }
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -216,11 +250,19 @@ private fun ModuleCard(
                 }
                 Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (onToggle != null && status != ModuleStatus.COMING_SOON) {
-                Switch(checked = status == ModuleStatus.ACTIVE, onCheckedChange = onToggle)
+            when {
+                status == ModuleStatus.NEEDS_SETUP && onSetup != null -> FilledTonalButton(onClick = onSetup) { Text("Włącz") }
+                onToggle != null && status != ModuleStatus.COMING_SOON ->
+                    Switch(checked = status == ModuleStatus.ACTIVE, onCheckedChange = onToggle)
             }
         }
     }
+}
+
+private fun callsWord(n: Int): String = when {
+    n == 1 -> "połączenie"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "połączenia"
+    else -> "połączeń"
 }
 
 @Composable

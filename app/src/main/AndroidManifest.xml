@@ -5,6 +5,11 @@
     <!-- Tylko do opcjonalnych serwisów zewnętrznych (np. VirusTotal) i pobierania feedów — zawsze na żądanie. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Opcjonalne: reguła "zawsze przepuszczaj kontakty". Proszone dopiero przy włączaniu tej reguły. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Opcjonalne: powiadomienie o zatrzymanym połączeniu z akcją "Odblokuj". -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Widoczność przeglądarek: żeby "Otwórz link" mogło ominąć samą Tarczę. -->
     <queries>
         <intent>
@@ -64,5 +69,19 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Call Shield: Android przekazuje połączenia przychodzące aplikacji z rolą "Filtrowanie połączeń". -->
+        <service
+            android:name=".feature.calls.ShieldCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".feature.calls.CallActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

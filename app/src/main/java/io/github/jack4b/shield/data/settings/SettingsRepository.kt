@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.jack4b.shield.data.services.ExternalService
+import io.github.jack4b.shield.engine.call.BlockAction
+import io.github.jack4b.shield.engine.call.CallPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -20,6 +22,9 @@ data class AppSettings(
     val linkShieldEnabled: Boolean = true,
     /** Serwisy, na których zapytania użytkownik wyraził zgodę. */
     val serviceConsent: Set<ExternalService> = emptySet(),
+    val callPolicy: CallPolicy = CallPolicy(),
+    /** Powiadomienie po zatrzymaniu połączenia (z akcją "Odblokuj"). */
+    val callNotifications: Boolean = true,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -35,8 +40,23 @@ class SettingsRepository(context: Context) {
             dynamicColor = p[DYNAMIC_COLOR] ?: false,
             linkShieldEnabled = p[LINK_SHIELD] ?: true,
             serviceConsent = p[SERVICE_CONSENT].orEmpty().mapNotNull { ExternalService.fromId(it) }.toSet(),
+            callPolicy = callPolicyOf(p),
+            callNotifications = p[CALL_NOTIFICATIONS] ?: true,
         )
     }
+
+    suspend fun updateCallPolicy(transform: (CallPolicy) -> CallPolicy) = store.edit { p ->
+        val current = callPolicyOf(p)
+        val next = transform(current)
+        p[CALL_ENABLED] = next.enabled
+        p[CALL_ACTION] = next.blockAction.name
+        p[CALL_ALLOW_CONTACTS] = next.allowContacts
+        p[CALL_ALLOW_REPEATED] = next.allowRepeated
+        p[CALL_BLOCK_HIDDEN] = next.blockHidden
+        p[CALL_SILENCE_UNVERIFIED] = next.silenceFailedVerification
+    }
+
+    suspend fun setCallNotifications(enabled: Boolean) = store.edit { it[CALL_NOTIFICATIONS] = enabled }
 
     suspend fun setThemeMode(mode: ThemeMode) = store.edit { it[THEME_MODE] = mode.name }
 
@@ -49,10 +69,26 @@ class SettingsRepository(context: Context) {
         p[SERVICE_CONSENT] = if (granted) current + service.id else current - service.id
     }
 
+    private fun callPolicyOf(p: Preferences) = CallPolicy(
+        enabled = p[CALL_ENABLED] ?: true,
+        blockAction = p[CALL_ACTION]?.let { runCatching { BlockAction.valueOf(it) }.getOrNull() } ?: BlockAction.REJECT,
+        allowContacts = p[CALL_ALLOW_CONTACTS] ?: true,
+        allowRepeated = p[CALL_ALLOW_REPEATED] ?: true,
+        blockHidden = p[CALL_BLOCK_HIDDEN] ?: false,
+        silenceFailedVerification = p[CALL_SILENCE_UNVERIFIED] ?: true,
+    )
+
     private companion object {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val LINK_SHIELD = booleanPreferencesKey("link_shield_enabled")
         val SERVICE_CONSENT = stringSetPreferencesKey("service_consent")
+        val CALL_ENABLED = booleanPreferencesKey("call_enabled")
+        val CALL_ACTION = stringPreferencesKey("call_block_action")
+        val CALL_ALLOW_CONTACTS = booleanPreferencesKey("call_allow_contacts")
+        val CALL_ALLOW_REPEATED = booleanPreferencesKey("call_allow_repeated")
+        val CALL_BLOCK_HIDDEN = booleanPreferencesKey("call_block_hidden")
+        val CALL_SILENCE_UNVERIFIED = booleanPreferencesKey("call_silence_unverified")
+        val CALL_NOTIFICATIONS = booleanPreferencesKey("call_notifications")
     }
 }

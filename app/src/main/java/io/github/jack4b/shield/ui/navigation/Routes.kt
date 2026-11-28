@@ -26,6 +26,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class ServiceRoute(val serviceId: String)
 
+@Serializable data object CallShieldRoute
+
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(
     val route: Any,

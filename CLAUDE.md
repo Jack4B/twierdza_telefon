@@ -69,9 +69,9 @@
 | 1. Design system + podstawowy UI | ✅ `docs/design-system.md`, `docs/ux-flows.md`, motyw + komponenty w kodzie |
 | 3. Link Shield (offline) + miejsce na VirusTotal | ✅ silnik + ekran + arkusz „Otwórz za pomocą / Udostępnij / zaznacz tekst” |
 | 6. Ustawienia → Serwisy zewnętrzne | ✅ częściowo: katalog 7 serwisów, klucze (EncryptedSharedPreferences), zgoda; działa tylko VirusTotal |
-| 2. Call Shield | 🔜 następny krok |
-| 4. Message Shield | 🔜 |
-| 5. Historia + Room + feedy | 🔜 (Historia/Reguły to na razie puste stany) |
+| 2. Call Shield | ✅ CallScreeningService, reguły numer/prefiks (Room), wyjątki, STIR/SHAKEN, powiadomienie z „Odblokuj”, Historia połączeń, ekran Reguł |
+| 4. Message Shield | 🔜 następny krok |
+| 5. Historia + Room + feedy | 🔄 Room + historia połączeń gotowe; brak: historia linków/SMS, feedy OpenPhish/URLhaus, import CSV |
 | 7. Testy i dopracowanie UX | 🔄 ciągle: testy silnika + zrzuty ekranów |
 
 ## Architektura
@@ -80,11 +80,15 @@
 :core:engine   czysty Kotlin/JVM — logika bez Androida, testy JVM
   engine/link  ParsedUrl (parser odporny na IDN), Domains, LinkAnalyzer, UrlCleaner,
                LinkExtractor, Confusables (homografy), KnownLists, DomainReputation
+  engine/call  PhoneNumbers (E.164 bez libphonenumber), CallRule/RuleList/RuleKind,
+               CallScreeningEngine (CallPolicy + IncomingCall → CallDecision), NumberReputation
 :app           Android (Compose, M3)
-  data/        settings (DataStore), secrets (ApiKeyStore → EncryptedSharedPreferences),
-               services (ExternalService – katalog, VirusTotalClient)
+  data/        settings (DataStore, w tym CallPolicy), secrets (ApiKeyStore → EncryptedSharedPreferences),
+               services (ExternalService – katalog, VirusTotalClient),
+               db (Room: call_rules, screened_calls; schematy w app/schemas), calls (CallShieldRepository)
   ui/          theme (tokeny), components, navigation (type-safe routes, dolny pasek)
-  feature/     home, links (+ LinkInterceptActivity), history, rules, settings
+  feature/     home, links (+ LinkInterceptActivity), calls (ShieldCallScreeningService, CallNotifier,
+               CallActionReceiver, CallShieldScreen, rola/uprawnienia), history, rules, settings
   ShieldApp.kt AppContainer — ręczne DI
 ```
 
@@ -101,6 +105,13 @@
 - **Brak backupu** (`allowBackup=false` + `data_extraction_rules` wykluczają wszystko).
 - **Wyłączenie Link Shield** wyłącza komponent `LinkInterceptActivity` → Tarcza znika z „Otwórz za pomocą”/„Udostępnij”.
 - **Licencja GPL-3.0-or-later**: copyleft chroni użytkowników przed zamkniętymi forkami (np. z telemetrią); zgodna z kodem MIT (SpamBlocker) i danymi LGPL-3.0 (ClearURLs); standard w F-Droid.
+- **Kolejność decyzji Call Shield**: zaufane > kontakty > blokady (numer przed prefiksem, dłuższy prefiks wygrywa) > ukryte > powtórne połączenie (5 min) > reputacja > STIR/SHAKEN. Heurystyki (STIR/SHAKEN) tylko **wyciszają**, nigdy nie odrzucają.
+- **Fail-open**: błąd lub przekroczenie 3 s w `CallScreeningService` → połączenie przechodzi.
+- Domyślna akcja dla blokad: **Odrzuć** (zmienialna na Wycisz). Odrzucone połączenia zostają w systemowym rejestrze połączeń (`setSkipCallLog(false)`).
+- **Historia zapisuje tylko zatrzymane połączenia** (przepuszczonych nie) — minimalizacja danych. Licznik „powtórnych prób” liczy się z tej historii.
+- **„Odblokuj”** = usuń jawną blokadę numeru + dodaj do zaufanych (działa też przy blokadzie prefiksem); zawsze z „Cofnij”.
+- Uprawnienia proszone w momencie potrzeby: rola filtra połączeń przy włączaniu modułu, powiadomienia zaraz po roli (Android 13+), kontakty dopiero przy włączaniu wyjątku „Kontakty”.
+- Normalizacja numerów krajowych wg kodu kraju sieci/SIM (`TelephonyManager`), domyślnie +48.
 - „Otwórz link” omija Tarczę (domyślna przeglądarka albo chooser z `EXTRA_EXCLUDE_COMPONENTS`) — brak pętli.
 - Schowek: sprawdzamy tylko opis zawartości; treść czytamy dopiero po tapnięciu (Android 12+ pokazuje komunikat przy odczycie).
 
@@ -110,7 +121,9 @@
 - `EncryptedSharedPreferences` jest deprecated w security-crypto 1.1.0 — działa; za interfejsem `ApiKeyStore`, można podmienić na Keystore + DataStore.
 - `registrableDomain` to przybliżenie bez pełnej Public Suffix List.
 - Do weryfikacji przed implementacją: czy API PhoneBlock przyjmuje zapytania hashowane i czy wymaga tokenu; aktualne zasady dostępu do feedów URLhaus/PhishTank.
-- Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi.
+- Brak testów na urządzeniu (brak emulatora w środowisku CI/cloud) — UI weryfikowane zrzutami Roborazzi. **Call Shield wymaga sprawdzenia na prawdziwym telefonie** (rola, odrzucanie/wyciszanie, powiadomienie, „Odblokuj” z powiadomienia).
+- Call Shield: brak importu/eksportu reguł CSV (MVP w koncepcji), brak integracji PhoneBlock (`NumberReputation.NONE`).
+- `PhoneNumbers.format` grupuje cyfry w przybliżeniu (dokładnie tylko dla PL).
 
 ## Pamięć
 
@@ -119,4 +132,4 @@
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---
-*Ostatnia aktualizacja: 28 listopada 2026*
+*Ostatnia aktualizacja: 28 listopada 2026 (etap 2: Call Shield)*

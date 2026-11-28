@@ -10,12 +10,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.data.settings.AppSettings
+import io.github.jack4b.shield.ui.navigation.HistoryRoute
+import io.github.jack4b.shield.ui.navigation.ServiceRoute
 import io.github.jack4b.shield.ui.navigation.ShieldNavHost
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 
 class MainActivity : ComponentActivity() {
 
-    private var pendingServiceId by mutableStateOf<String?>(null)
+    private var pendingRoute by mutableStateOf<Any?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -27,8 +29,8 @@ class MainActivity : ComponentActivity() {
             val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings())
             ShieldTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
                 ShieldNavHost(
-                    pendingServiceId = pendingServiceId,
-                    onPendingServiceHandled = { pendingServiceId = null },
+                    pendingRoute = pendingRoute,
+                    onPendingRouteHandled = { pendingRoute = null },
                 )
             }
         }
@@ -40,10 +42,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        intent?.getStringExtra(EXTRA_OPEN_SERVICE)?.let { pendingServiceId = it }
+        intent?.getStringExtra(EXTRA_OPEN_SERVICE)?.let { pendingRoute = ServiceRoute(it) }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_HISTORY, false) == true) pendingRoute = HistoryRoute
     }
 
     companion object {
         const val EXTRA_OPEN_SERVICE = "io.github.jack4b.shield.OPEN_SERVICE"
+        const val EXTRA_OPEN_HISTORY = "io.github.jack4b.shield.OPEN_HISTORY"
     }
 }

@@ -27,20 +27,21 @@ Ustawienia → **Serwisy zewnętrzne** → VirusTotal → **Wklej** → **Zapisz
 - Ekran mówi wprost, **co** zostanie wysłane (adres linku bez trackerów) i **dokąd** (virustotal.com).
 - Bez klucza przycisk przy linku brzmi „Dodaj VirusTotal” i prowadzi prosto do tego ekranu (1 tap).
 
-## F4. Włączenie Call Shield 🔜 (etap 2)
+## F4. Włączenie Call Shield ✅
 
-Pulpit → karta **Połączenia** → „Włącz” → systemowe okno roli *Filtrowanie połączeń* (`RoleManager.ROLE_CALL_SCREENING`) → powrót z potwierdzeniem na karcie.
+Pulpit → karta **Połączenia** → „Włącz” → systemowe okno roli *Filtrowanie połączeń* (`RoleManager.ROLE_CALL_SCREENING`) → powrót z potwierdzeniem na karcie → (Android 13+) od razu prośba o powiadomienia.
 Brak dodatkowych ekranów; uprawnienie do kontaktów (dla reguły „zawsze przepuszczaj kontakty”) proszone dopiero przy włączaniu tej reguły.
 
-## F5. Zablokowane połączenie → fałszywy alarm 🔜 (etap 2/5)
+## F5. Zablokowane połączenie → fałszywy alarm ✅
 
 - Powiadomienie: „Zablokowano +48 22 … (Lista spam)” z akcjami **Odblokuj** i **To spam**.
-- Historia: swipe w prawo = **Odblokuj** (dodaje do zaufanych), swipe w lewo = **Zgłoś / Zablokuj**; zawsze Snackbar **Cofnij**.
+- Historia: przycisk **Odblokuj** przy każdym wpisie (dodaje do zaufanych), menu ⋮ → **Blokuj na stałe** / **Usuń z historii**; zawsze Snackbar **Cofnij**. (Gesty swipe — do rozważenia w etapie 7.)
+- Powtórne połączenie z tego samego numeru w ciągu 5 min przechodzi (o ile numer nie jest jawnie zablokowany).
 
-## F6. Dodanie reguły 🔜 (etap 2/5)
+## F6. Dodanie reguły ✅ (połączenia)
 
-- Z Historii: długie przytrzymanie → „Blokuj numer / prefiks / domenę” (pole wypełnione).
-- Z zakładki Reguły: FAB → typ (numer, prefiks, słowo, domena) → wartość → Zapisz. Walidacja w czasie rzeczywistym, podgląd „pasuje do: …”.
+- Z Historii: menu ⋮ → „Blokuj na stałe” (1 tap + Cofnij).
+- Z zakładki Reguły: FAB → Blokuj/Zaufaj → Numer/Prefiks → wartość → Zapisz. Podgląd na żywo: „Zablokuje wszystkie numery: +44 70…”. Usunięcie reguły z Cofnij. (Słowa i domeny — etapy 4/5.)
 
 ## F7. Wiadomości 🔜 (etap 4)
 

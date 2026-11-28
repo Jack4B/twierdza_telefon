@@ -23,7 +23,7 @@ Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko 
 
 ## Status
 
-**v0.1 (etap 1 + Link Shield offline).** Działa: sprawdzanie linków offline („Udostępnij”, „Otwórz za pomocą”, zaznaczenie tekstu), czyszczenie trackerów, opcjonalny VirusTotal z własnym kluczem. W przygotowaniu: Call Shield, Message Shield, historia, feedy.
+**v0.2.** Działa: **Link Shield** (offline, „Udostępnij” / „Otwórz za pomocą” / zaznaczenie tekstu, czyszczenie trackerów, opcjonalny VirusTotal) oraz **Call Shield** (filtrowanie połączeń: reguły numerów i prefiksów, wyjątki dla kontaktów i powtórnych połączeń, STIR/SHAKEN, historia z „Odblokuj”). W przygotowaniu: Message Shield, feedy, PhoneBlock.
 
 ## Budowanie
 

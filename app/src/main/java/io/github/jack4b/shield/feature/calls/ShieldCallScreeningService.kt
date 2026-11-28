@@ -1,0 +1,110 @@
+package io.github.jack4b.shield.feature.calls
+
+import android.os.Build
+import android.telecom.Call
+import android.telecom.CallScreeningService
+import android.telecom.Connection
+import android.telecom.TelecomManager
+import android.util.Log
+import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.engine.call.CallDecision
+import io.github.jack4b.shield.engine.call.Decision
+import io.github.jack4b.shield.engine.call.DecisionReason
+import io.github.jack4b.shield.engine.call.IncomingCall
+import io.github.jack4b.shield.engine.call.PhoneNumbers
+import io.github.jack4b.shield.engine.call.Verification
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+
+/**
+ * Call Shield. Android wywołuje tę usługę przed pierwszym dzwonkiem (rola "Filtrowanie połączeń").
+ * Cała decyzja zapada na urządzeniu; odpowiedź musi przyjść w ciągu kilku sekund — przy błędzie
+ * lub przekroczeniu czasu połączenie zawsze PRZECHODZI (lepiej przepuścić spam niż zgubić ważny telefon).
+ */
+class ShieldCallScreeningService : CallScreeningService() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onScreenCall(details: Call.Details) {
+        if (details.callDirection != Call.Details.DIRECTION_INCOMING) {
+            respondToCall(details, CallResponse.Builder().build())
+            return
+        }
+        scope.launch {
+            val (number, decision) = try {
+                withTimeout(SCREENING_TIMEOUT_MS) { screen(details) }
+            } catch (e: Exception) {
+                Log.w(TAG, "Screening nieudany — przepuszczam połączenie", e)
+                null to CallDecision(Decision.ALLOW, DecisionReason.NO_MATCH)
+            }
+            respondToCall(details, decision.toResponse())
+            if (decision.isBlocked) record(number, decision)
+        }
+    }
+
+    private suspend fun screen(details: Call.Details): Pair<String?, CallDecision> {
+        val container = applicationContext.appContainer
+        val settings = container.settingsRepository.settings.first()
+        val policy = settings.callPolicy
+
+        val raw = details.handle?.schemeSpecificPart
+        val hidden = raw.isNullOrBlank() || details.handlePresentation != TelecomManager.PRESENTATION_ALLOWED
+        val number = if (hidden) null else PhoneNumbers.normalize(raw, container.countryCodeProvider.current())
+
+        val call = IncomingCall(
+            number = number,
+            isContact = !hidden && policy.allowContacts && Contacts.isContact(this, raw.orEmpty()),
+            verification = verificationOf(details),
+            recentAttempts = number?.let { container.callShieldRepository.recentAttempts(it, policy.repeatedWindowMinutes) } ?: 0,
+        )
+        val rules = container.callShieldRepository.currentRules()
+        return number to container.callScreeningEngine.evaluate(call, rules, policy)
+    }
+
+    private fun record(number: String?, decision: CallDecision) {
+        val container = applicationContext.appContainer
+        // Zapis po odpowiedzi — w zakresie aplikacji, bo usługa może zostać zaraz odpięta.
+        container.applicationScope.launch {
+            val id = container.callShieldRepository.record(number, decision)
+            if (container.settingsRepository.settings.first().callNotifications) {
+                container.callNotifier.notifyScreened(id, number, decision)
+            }
+        }
+    }
+
+    private fun verificationOf(details: Call.Details): Verification {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return Verification.NOT_VERIFIED
+        return when (details.callerNumberVerificationStatus) {
+            Connection.VERIFICATION_STATUS_PASSED -> Verification.PASSED
+            Connection.VERIFICATION_STATUS_FAILED -> Verification.FAILED
+            else -> Verification.NOT_VERIFIED
+        }
+    }
+
+    private fun CallDecision.toResponse(): CallResponse = when (decision) {
+        Decision.ALLOW -> CallResponse.Builder().build()
+        Decision.SILENCE -> CallResponse.Builder().setSilenceCall(true).build()
+        Decision.REJECT -> CallResponse.Builder()
+            .setDisallowCall(true)
+            .setRejectCall(true)
+            .setSkipNotification(true)
+            // Zostawiamy wpis w systemowym rejestrze połączeń — nic nie znika bez śladu.
+            .setSkipCallLog(false)
+            .build()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val TAG = "CallShield"
+        const val SCREENING_TIMEOUT_MS = 3_000L
+    }
+}

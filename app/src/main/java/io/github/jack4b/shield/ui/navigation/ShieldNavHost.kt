@@ -22,6 +22,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import io.github.jack4b.shield.data.services.ExternalService
+import io.github.jack4b.shield.feature.calls.CallShieldScreen
 import io.github.jack4b.shield.feature.history.HistoryScreen
 import io.github.jack4b.shield.feature.home.HomeScreen
 import io.github.jack4b.shield.feature.links.LinkCheckScreen
@@ -31,8 +32,8 @@ import io.github.jack4b.shield.feature.settings.SettingsScreen
 
 @Composable
 fun ShieldNavHost(
-    pendingServiceId: String?,
-    onPendingServiceHandled: () -> Unit,
+    pendingRoute: Any?,
+    onPendingRouteHandled: () -> Unit,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -40,12 +41,14 @@ fun ShieldNavHost(
     val showBottomBar = destination == null ||
         TopLevelDestination.entries.any { top -> destination.hasRoute(top.route::class) }
 
-    // Wejście z zewnątrz (np. arkusz linku → "Dodaj VirusTotal").
-    LaunchedEffect(pendingServiceId) {
-        if (pendingServiceId != null) {
-            navController.navigate(ServiceRoute(pendingServiceId)) { launchSingleTop = true }
-            onPendingServiceHandled()
+    // Wejście z zewnątrz (arkusz linku → "Dodaj VirusTotal", powiadomienie → Historia).
+    LaunchedEffect(pendingRoute) {
+        when (pendingRoute) {
+            null -> return@LaunchedEffect
+            HistoryRoute -> navController.navigateToTopLevel(TopLevelDestination.HISTORY)
+            else -> navController.navigate(pendingRoute) { launchSingleTop = true }
         }
+        onPendingRouteHandled()
     }
 
     Scaffold(
@@ -72,12 +75,26 @@ fun ShieldNavHost(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             composable<HomeRoute> {
-                HomeScreen(onCheckLink = { navController.navigate(LinkCheckRoute(it)) })
+                HomeScreen(
+                    onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
+                    onOpenCallShield = { navController.navigate(CallShieldRoute) },
+                    onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
+                )
             }
             composable<HistoryRoute> { HistoryScreen() }
             composable<RulesRoute> { RulesScreen() }
             composable<SettingsRoute> {
-                SettingsScreen(onOpenService = { navController.navigate(ServiceRoute(it.id)) })
+                SettingsScreen(
+                    onOpenService = { navController.navigate(ServiceRoute(it.id)) },
+                    onOpenCallShield = { navController.navigate(CallShieldRoute) },
+                )
+            }
+            composable<CallShieldRoute> {
+                CallShieldScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenRules = { navController.navigateToTopLevel(TopLevelDestination.RULES) },
+                    onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
+                )
             }
             composable<LinkCheckRoute> { entry ->
                 LinkCheckScreen(
