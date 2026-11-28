@@ -1,0 +1,90 @@
+package io.github.jack4b.shield.engine.link
+
+/**
+ * Wbudowane, małe listy heurystyczne. Duże bazy (OpenPhish, URLhaus, StevenBlack)
+ * trafiają do lokalnej bazy jako feedy — patrz [DomainReputation].
+ */
+internal object KnownLists {
+
+    val SHORTENERS = setOf(
+        "bit.ly", "bitly.com", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly",
+        "cutt.ly", "shorturl.at", "rb.gy", "t.ly", "tiny.cc", "s.id", "v.gd", "qr.ae", "lnkd.in", "trib.al",
+        "shorturl.com", "short.io", "bl.ink", "clck.ru", "u.to", "x.co", "urlz.fr", "y2u.be", "surl.li",
+        "tiny.pl", "skr.pl", "linkd.pl",
+    )
+
+    /** TLD nieproporcjonalnie często nadużywane (raporty Spamhaus / Interisle). */
+    val SUSPICIOUS_TLDS = setOf(
+        "zip", "mov", "top", "xyz", "click", "icu", "cfd", "sbs", "rest", "cyou", "lol", "quest", "monster",
+        "buzz", "tk", "ml", "ga", "cf", "gq", "work", "support", "live", "shop", "online", "site", "fun",
+        "bond", "pics", "beauty", "hair", "mom", "autos", "boats", "yachts", "makeup", "skin", "today",
+    )
+
+    /** Rozszerzenia, których nie powinno się pobierać z linków w SMS/wiadomościach. */
+    val EXECUTABLE_EXTENSIONS = setOf("apk", "xapk", "apks", "exe", "scr", "msi", "bat", "cmd", "jar", "vbs", "ps1", "dex")
+
+    /**
+     * Marki często podrabiane w Polsce: słowo kluczowe → oficjalne domeny rejestrowalne.
+     * Host zawierający słowo kluczowe, który NIE jest (sub)domeną żadnej z oficjalnych → podszywanie.
+     */
+    val BRANDS: Map<String, Set<String>> = mapOf(
+        "inpost" to setOf("inpost.pl", "inpost.eu", "inpost.co.uk", "inpost.it", "inpost.es", "inpost.fr"),
+        "allegro" to setOf("allegro.pl", "allegrolokalnie.pl", "allegro.cz", "allegro.sk", "allegro.hu", "allegro.tech"),
+        "olx" to setOf("olx.pl", "olx.ua", "olx.ro", "olx.pt", "olx.bg", "olx.kz", "olxgroup.com"),
+        "vinted" to setOf("vinted.pl", "vinted.com", "vinted.fr", "vinted.de", "vinted.co.uk"),
+        "pkobp" to setOf("pkobp.pl", "pko.pl", "ipko.pl"),
+        "ipko" to setOf("ipko.pl", "pkobp.pl"),
+        "mbank" to setOf("mbank.pl", "mbank.cz", "mbank.sk"),
+        "santander" to setOf("santander.pl", "santander.com", "santanderconsumer.pl"),
+        "pekao" to setOf("pekao.com.pl", "pekao24.pl", "pekaobh.pl"),
+        "millennium" to setOf("bankmillennium.pl"),
+        "aliorbank" to setOf("aliorbank.pl"),
+        "ingbank" to setOf("ing.pl", "ing.com"),
+        "revolut" to setOf("revolut.com", "revolut.me"),
+        "blik" to setOf("blik.com"),
+        "pocztapolska" to setOf("poczta-polska.pl", "pocztapolska.pl", "envelo.pl"),
+        "dpd" to setOf("dpd.com", "dpd.pl", "dpdgroup.com"),
+        "dhl" to setOf("dhl.com", "dhl.pl", "dhl.de", "dhlparcel.pl"),
+        "orlen" to setOf("orlen.pl", "orlenpaczka.pl"),
+        "mobywatel" to setOf("gov.pl", "mobywatel.gov.pl"),
+        "epuap" to setOf("gov.pl", "epuap.gov.pl"),
+        "podatki" to setOf("gov.pl", "podatki.gov.pl"),
+        "pge" to setOf("pge.pl", "gkpge.pl", "pge-obrot.pl"),
+        "tauron" to setOf("tauron.pl"),
+        "netflix" to setOf("netflix.com"),
+        "paypal" to setOf("paypal.com", "paypal.me", "paypalobjects.com"),
+        "apple" to setOf("apple.com", "icloud.com", "apple.news"),
+        "icloud" to setOf("icloud.com", "apple.com"),
+        "microsoft" to setOf("microsoft.com", "live.com", "office.com", "microsoftonline.com", "azure.com"),
+        "facebook" to setOf("facebook.com", "fb.com", "fb.me", "facebookmail.com"),
+        "instagram" to setOf("instagram.com"),
+        "whatsapp" to setOf("whatsapp.com", "whatsapp.net", "wa.me"),
+        "google" to setOf(
+            "google.com", "google.pl", "googleusercontent.com", "googleapis.com", "googlevideo.com",
+            "googlesyndication.com", "googletagmanager.com", "googleadservices.com", "goo.gl", "g.co", "withgoogle.com",
+        ),
+        "amazon" to setOf("amazon.com", "amazon.pl", "amazon.de", "amazon.co.uk", "amazonaws.com", "amzn.to"),
+        "binance" to setOf("binance.com"),
+    )
+
+    /**
+     * Parametry śledzące usuwane z URL (własna lista inspirowana regułami ClearURLs).
+     * Wpisy kończące się `*` to prefiksy.
+     */
+    val TRACKING_PARAMS = listOf(
+        "utm_*", "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "mc_cid", "mc_eid",
+        "yclid", "ysclid", "igshid", "igsh", "_ga", "_gl", "_hsenc", "_hsmi", "__hssc", "__hstc", "__hsfp",
+        "hsctatracking", "mkt_tok", "oly_anon_id", "oly_enc_id", "rb_clickid", "s_cid", "vero_conv",
+        "vero_id", "wickedid", "twclid", "ttclid", "li_fat_id", "epik", "pk_*", "piwik_*", "mtm_*",
+        "matomo_*", "ref_src", "ref_url", "spm", "scm", "si", "feature", "trk", "trkCampaign", "sc_campaign",
+        "zanpid", "cmpid", "ncid", "srsltid",
+    )
+
+    /** `si` i `feature` to trackery tylko w kontekście tych serwisów (gdzie indziej mogą być znaczące). */
+    val HOST_SCOPED_PARAMS: Map<String, Set<String>> = mapOf(
+        "si" to setOf("youtube.com", "youtu.be", "spotify.com"),
+        "feature" to setOf("youtube.com", "youtu.be"),
+        "spm" to setOf("aliexpress.com", "taobao.com", "alibaba.com"),
+        "scm" to setOf("aliexpress.com", "taobao.com", "alibaba.com"),
+    )
+}
