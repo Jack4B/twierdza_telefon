@@ -86,12 +86,12 @@ object FilterCatalog {
 }
 
 /** Serwer DNS, do którego Tarcza przekazuje dozwolone zapytania. */
-enum class DnsUpstream(val label: String, val description: String, val servers: List<String>) {
+enum class DnsUpstream(val label: String, val description: String, val servers: List<String>, val doh: String? = null) {
     SYSTEM("Sieć (operator / Wi-Fi)", "Ten sam DNS co bez Tarczy", emptyList()),
-    QUAD9("Quad9", "Szwajcaria, dodatkowo blokuje malware", listOf("9.9.9.9", "149.112.112.112")),
-    CLOUDFLARE("Cloudflare", "Szybki, bez filtrowania", listOf("1.1.1.1", "1.0.0.1")),
-    ADGUARD("AdGuard DNS (bez filtrowania)", "Cypr, bez filtrowania", listOf("94.140.14.140", "94.140.14.141")),
-    GOOGLE("Google", "Bez filtrowania", listOf("8.8.8.8", "8.8.4.4")),
+    QUAD9("Quad9", "Szwajcaria, dodatkowo blokuje malware", listOf("9.9.9.9", "149.112.112.112"), "https://dns.quad9.net/dns-query"),
+    CLOUDFLARE("Cloudflare", "Szybki, bez filtrowania", listOf("1.1.1.1", "1.0.0.1"), "https://cloudflare-dns.com/dns-query"),
+    ADGUARD("AdGuard DNS (bez filtrowania)", "Cypr, bez filtrowania", listOf("94.140.14.140", "94.140.14.141"), "https://unfiltered.adguard-dns.com/dns-query"),
+    GOOGLE("Google", "Bez filtrowania", listOf("8.8.8.8", "8.8.4.4"), "https://dns.google/dns-query"),
 }
 
 data class AdblockSettings(
@@ -126,6 +126,8 @@ data class AdblockSettings(
     val notificationStats: Boolean = true,
     /** Pamięć podręczna odpowiedzi DNS (s); 0 = wyłączona. */
     val cacheSeconds: Int = 60,
+    /** Szyfrowany DNS (DNS przez HTTPS) do wybranego serwera — operator nie widzi zapytań. */
+    val encryptedDns: Boolean = true,
     /** Raport aplikacji (które aplikacje łączą się z reklamami/trackerami) — tylko na telefonie, 7 dni. */
     val statsEnabled: Boolean = true,
     val family: FamilySettings = FamilySettings(),

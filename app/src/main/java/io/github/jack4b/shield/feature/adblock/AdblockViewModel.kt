@@ -98,6 +98,7 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
     fun setAutoRefresh(v: Boolean) = launch { repo.setAutoRefresh(v) }
     fun setNotificationStats(v: Boolean) = launch { repo.setNotificationStats(v) }
     fun setCacheSeconds(v: Int) = launch { repo.setCacheSeconds(v) }
+    fun setEncryptedDns(v: Boolean) = launch { repo.setEncryptedDns(v) }
     fun addDomain(domain: String, block: Boolean) = launch {
         val ok = repo.addUserDomain(domain, block)
         message(if (ok) null else "To nie wygląda na domenę (np. reklamy.example.pl)")

@@ -122,6 +122,7 @@ data class AdblockActions(
     val onAutoRefresh: (Boolean) -> Unit = {},
     val onNotificationStats: (Boolean) -> Unit = {},
     val onCacheSeconds: (Int) -> Unit = {},
+    val onEncryptedDns: (Boolean) -> Unit = {},
     val onOpenNetworkSettings: () -> Unit = {},
     val onOpenVpnSettings: () -> Unit = {},
 )
@@ -190,6 +191,7 @@ fun AdblockScreen(
             onAutoRefresh = vm::setAutoRefresh,
             onNotificationStats = vm::setNotificationStats,
             onCacheSeconds = vm::setCacheSeconds,
+            onEncryptedDns = vm::setEncryptedDns,
             onOpenNetworkSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } },
             onOpenVpnSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) } },
         ),
@@ -382,6 +384,17 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                             }
                         }
                     }
+                    SwitchRow(
+                        title = "Szyfrowany DNS (przez HTTPS)",
+                        subtitle = if (settings.upstream.doh == null) {
+                            "Wybierz serwer inny niż „Sieć”, żeby szyfrować zapytania"
+                        } else {
+                            "Operator i Wi-Fi nie widzą, o jakie strony pyta telefon. Przy błędzie — zwykły DNS."
+                        },
+                        checked = settings.encryptedDns && settings.upstream.doh != null,
+                        onCheckedChange = actions.onEncryptedDns,
+                        enabled = settings.upstream.doh != null,
+                    )
                     SwitchRow(
                         title = "Blokuj „bezpieczny DNS” przeglądarek",
                         subtitle = "Chrome, Firefox, Edge potrafią same szyfrować DNS i omijać filtr. Tarcza blokuje ich serwery DoH — przeglądarka wraca do zwykłego DNS",

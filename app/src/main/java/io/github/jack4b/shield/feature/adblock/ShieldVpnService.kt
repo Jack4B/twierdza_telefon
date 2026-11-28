@@ -303,6 +303,37 @@ class ShieldVpnService : VpnService() {
     }
 
     private fun forward(payload: ByteArray): ByteArray? {
+        // DNS przez HTTPS (RFC 8484), jeśli wybrano serwer z DoH; przy błędzie — zwykły UDP.
+        val s = settings
+        val doh = s.upstream.doh
+        if (s.encryptedDns && doh != null && System.currentTimeMillis() > dohBackoffUntil) {
+            dohQuery(doh, payload)?.let { return it }
+            // DoH nie działa (sieć firmowa, portal Wi-Fi) — przez 5 min od razu zwykły DNS, bez czekania na limit czasu.
+            dohBackoffUntil = System.currentTimeMillis() + 5 * 60_000
+        }
+        return udpForward(payload)
+    }
+
+    @Volatile private var dohBackoffUntil = 0L
+
+    private fun dohQuery(url: String, payload: ByteArray): ByteArray? = runCatching {
+        val c = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 4_000
+            c.readTimeout = 4_000
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/dns-message")
+            c.setRequestProperty("Accept", "application/dns-message")
+            c.outputStream.use { it.write(payload) }
+            if (c.responseCode != 200) return@runCatching null
+            c.inputStream.use { it.readBytes() }.takeIf { it.size >= 12 }
+        } finally {
+            c.disconnect()
+        }
+    }.getOrNull()
+
+    private fun udpForward(payload: ByteArray): ByteArray? {
         for (server in upstreams.ifEmpty { FALLBACK }) {
             try {
                 DatagramSocket().use { socket ->
