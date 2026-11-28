@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.adblock
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -107,6 +109,7 @@ fun AdblockScheduleContent(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
+                modifier = Modifier.semantics { contentDescription = "Dodaj regułę harmonogramu" },
                 onClick = { editing = newRule("Nowa reguła", setOf(ContentCategory.SOCIAL), ScheduleRule.WEEKDAYS, 9 * 60, 17 * 60) },
                 icon = { Icon(Icons.Rounded.Add, null) },
                 text = { Text("Dodaj regułę") },

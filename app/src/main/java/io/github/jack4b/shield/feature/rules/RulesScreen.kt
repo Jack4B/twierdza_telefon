@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.rules
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -228,7 +230,7 @@ fun RulesContent(
             onClick = { adding = true },
             icon = { Icon(Icons.Rounded.Add, null) },
             text = { Text("Dodaj regułę") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.screen),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.screen).semantics { contentDescription = "Dodaj regułę" },
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
     }

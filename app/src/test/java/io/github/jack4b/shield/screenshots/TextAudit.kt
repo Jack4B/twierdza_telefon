@@ -39,7 +39,23 @@ object TextAudit {
                 if (r.lineCount > 0 && r.isLineEllipsized(r.lineCount - 1) && text.length <= SHORT_LABEL) issues += Issue(screen, "TRUNCATED", text)
             }
         }
+        issues += unlabeled(screen, compose)
         return issues.distinct()
+    }
+
+    /** Dostępność: element klikalny bez tekstu i bez opisu — TalkBack przeczyta tylko „przycisk”. */
+    private fun unlabeled(screen: String, compose: ComposeContentTestRule): List<Issue> {
+        val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick), useUnmergedTree = false)
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
+        return nodes.mapNotNull { n ->
+            val c = n.config
+            val text = c.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString { it.text }.orEmpty()
+            val desc = c.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.joinToString().orEmpty()
+            val editable = c.contains(androidx.compose.ui.semantics.SemanticsProperties.EditableText)
+            val toggle = c.contains(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState)
+            // Przełącznik/pole bez własnego tekstu bywa opisany przez sąsiedni tekst w wierszu — te sprawdzamy osobno w wierszach.
+            if (text.isBlank() && desc.isBlank() && !editable && !toggle) Issue(screen, "NO_LABEL", "klikalny element bez etykiety (${n.boundsInRoot})") else null
+        }
     }
 
     /** URL, skrót, numer pakietu… — jedno „słowo” bez spacji, którego nie da się sensownie zawinąć. */
