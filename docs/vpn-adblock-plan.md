@@ -113,3 +113,11 @@ Warto dać obie drogi.
 | E6 | Strojenie na Realme GT7T / Android 16: Always-on, bateria, IPv6 | Tydzień codziennego używania bez „nie działa aplikacja X” |
 
 Szacunek: E1–E3 to główna praca. Moduł działa sensownie po E3, a dopracowanie dają E4–E6.
+
+## Postęp wdrożenia
+
+- [x] E1 silnik `:core:engine/dns` — `IpUdpPacket`, `DnsQuery` (odpowiedzi 0.0.0.0/::/NODATA/NXDOMAIN), `DomainSet` (skróty FNV-1a, sufiksy), `DnsFilter` (własne zezwól > własne blokuj > wyjątki list > listy), `FilterListParser` (hosts, domeny, `||domena^`, `@@`). Na prawdziwych listach: HaGeZi Pro 238 602 domen w 0,3 s, wyszukiwanie ~0,4 µs; MajkiIT adservers 42 531; MajkiIT adblock.txt: 297 reguł DNS, 5 583 pominiętych (kosmetyczne).
+- [ ] E2 `ShieldVpnService` (tylko DNS), upstream UDP, cache, wstrzymanie, wyłączone aplikacje, powiadomienie
+- [ ] E3 listy (MajkiIT, HaGeZi, AdGuard) + bazy bezpieczeństwa Tarczy
+- [ ] E4 ekran modułu, aplikacje, własne domeny, dziennik, serwer DNS, Prywatny DNS
+- [ ] E5 kafelek QS, Test działania, Centrum kontroli

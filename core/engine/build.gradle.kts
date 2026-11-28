@@ -28,5 +28,6 @@ tasks.withType<Test>().configureEach {
     environment("URLHAUS_SAMPLE", System.getenv("URLHAUS_SAMPLE") ?: "")
     environment("KADHOSTS_SAMPLE", System.getenv("KADHOSTS_SAMPLE") ?: "")
     environment("HAGEZI_SAMPLE", System.getenv("HAGEZI_SAMPLE") ?: "")
+    environment("ADBLOCK_SAMPLE", System.getenv("ADBLOCK_SAMPLE") ?: "")
     testLogging { showStandardStreams = true }
 }
