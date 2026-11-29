@@ -212,7 +212,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.adblock_tile_label)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_back)) } },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

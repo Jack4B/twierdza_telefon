@@ -44,4 +44,14 @@ object Contacts {
                 ?.use { it.count > 0 } == true
         }.getOrDefault(false)
     }
+
+    /** Nazwa kontaktu dla numeru (lokalnie) albo `null`. */
+    fun name(context: Context, rawNumber: String): String? {
+        if (!hasPermission(context) || rawNumber.isBlank()) return null
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(rawNumber))
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull()
+    }
 }

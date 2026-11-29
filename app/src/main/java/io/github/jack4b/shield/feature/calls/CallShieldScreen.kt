@@ -86,10 +86,11 @@ data class CallShieldActions(
     val onNotifications: (Boolean) -> Unit = {},
     val onOpenRules: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
+    val onOpenManager: () -> Unit = {},
 )
 
 @Composable
-fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit) {
+fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, onOpenManager: () -> Unit = {}) {
     val viewModel: CallShieldViewModel = viewModel(factory = CallShieldViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val access = rememberCallShieldAccess(
@@ -127,6 +128,7 @@ fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory:
             },
             onOpenRules = onOpenRules,
             onOpenHistory = onOpenHistory,
+            onOpenManager = onOpenManager,
         ),
     )
 }
@@ -144,7 +146,7 @@ fun CallShieldContent(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.onb_feat_calls)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
             )
         },
     ) { padding ->
@@ -154,6 +156,16 @@ fun CallShieldContent(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item { StatusCard(state, access, actions) }
+            item {
+                GroupCard {
+                    io.github.jack4b.shield.ui.components.ListRow(
+                        title = stringResource(R.string.cs_manager),
+                        subtitle = stringResource(R.string.cs_manager_text),
+                        leading = { io.github.jack4b.shield.ui.components.IconBubble(Icons.Rounded.History, size = 44) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenManager),
+                    )
+                }
+            }
 
             if (access.roleHeld) {
                 item { SectionHeader(stringResource(R.string.calls_1)) }

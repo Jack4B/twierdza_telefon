@@ -92,6 +92,15 @@ fun ShieldNavHost(
                     onScanQr = { navController.navigate(QrRoute) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
+                    onOpenRules = { navController.navigate(CallManagerRoute(focusInput = true)) },
+                )
+            }
+            composable<CallManagerRoute> { entry ->
+                io.github.jack4b.shield.feature.calls.CallManagerScreen(
+                    focusInput = entry.toRoute<CallManagerRoute>().focusInput,
+                    onBack = { navController.popBackStack() },
+                    onOpenCallShield = { navController.navigate(CallShieldRoute) },
+                    onOpenPhoneBlock = { navController.navigate(ServiceRoute(ExternalService.PHONEBLOCK.id)) },
                 )
             }
             composable<HistoryRoute> {
@@ -175,6 +184,7 @@ fun ShieldNavHost(
             composable<CallShieldRoute> {
                 CallShieldScreen(
                     onBack = { navController.popBackStack() },
+                    onOpenManager = { navController.navigate(CallManagerRoute()) },
                     onOpenRules = { navController.navigateToTopLevel(TopLevelDestination.RULES) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                 )

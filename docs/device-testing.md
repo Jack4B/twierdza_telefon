@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.22.1-preview
+# Test na telefonie — Tarcza 0.23.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.22.1-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.23.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -218,6 +218,15 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Telefon po polsku: wszystko jak dotąd po polsku (także powiadomienia, kafelek, widżet).
 - [ ] Ustawienia systemu → Języki → angielski: aplikacja „Shield” po angielsku, powiadomienia blokera i Testu działania też.
 - [ ] Na angielskim: Sieć, Historia i ekran serwisu (np. VirusTotal → kroki klucza) bez polskich wstawek.
+
+### Nowe w 0.23 — Menedżer połączeń
+
+- [ ] Pulpit → „Zablokuj numer” otwiera Menedżer połączeń z polem numeru i klawiaturą.
+- [ ] Wpisz numer → widać, co zrobi Tarcza (odrzuci/wyciszy/przepuści i dlaczego); Zablokuj numer → Snackbar z „Cofnij”; numer pojawia się w Regułach.
+- [ ] „Zezwól na dostęp do rejestru połączeń” → lista numerów z 30 dni, z etykietami (Spam, Zablokowany, Zaufany, Wangiri…); filtry działają.
+- [ ] Tapnięcie numeru → Zablokuj / Odblokuj / Zaufaj / Zgłoś spam / Zadzwoń (otwiera dialer z numerem) / Kopiuj / Szukaj w sieci.
+- [ ] Odmowa dostępu do rejestru (dwa razy) → przycisk otwiera ustawienia aplikacji.
+- [ ] Call Shield → „Menedżer połączeń” na górze ekranu.
 
 ### Nowe w 0.22 — Pulpit i edytor list
 

@@ -114,7 +114,7 @@ fun LinkShieldContent(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.onb_feat_links)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_back)) } },
             )
         },
     ) { padding ->

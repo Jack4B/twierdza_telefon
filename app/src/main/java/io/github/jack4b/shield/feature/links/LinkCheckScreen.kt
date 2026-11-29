@@ -77,7 +77,7 @@ fun LinkCheckScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.hist_15)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_back)) }
                 },
             )
         },

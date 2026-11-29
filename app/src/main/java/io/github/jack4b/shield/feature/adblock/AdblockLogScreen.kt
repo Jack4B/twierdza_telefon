@@ -168,7 +168,7 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.log_8)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_back)) } },
                 actions = { if (state.log.isNotEmpty()) IconButton(onClick = actions.onClear) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.net_5)) } },
             )
         },

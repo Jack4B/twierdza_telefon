@@ -30,10 +30,10 @@ data class StatusVisual(val label: String, val icon: ImageVector, val color: Sta
 fun Verdict.visual(): StatusVisual {
     val s = ShieldTheme.status
     return when (this) {
-        Verdict.SAFE -> StatusVisual("Bezpieczny", Icons.Rounded.VerifiedUser, s.safe)
-        Verdict.SUSPICIOUS -> StatusVisual("Podejrzany", Icons.Rounded.GppMaybe, s.suspicious)
-        Verdict.DANGEROUS -> StatusVisual("Niebezpieczny", Icons.Rounded.GppBad, s.danger)
-        Verdict.UNKNOWN -> StatusVisual("Nieznany", Icons.AutoMirrored.Rounded.HelpOutline, s.unknown)
+        Verdict.SAFE -> StatusVisual(androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.verdict_safe), Icons.Rounded.VerifiedUser, s.safe)
+        Verdict.SUSPICIOUS -> StatusVisual(androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.verdict_suspicious), Icons.Rounded.GppMaybe, s.suspicious)
+        Verdict.DANGEROUS -> StatusVisual(androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.verdict_dangerous), Icons.Rounded.GppBad, s.danger)
+        Verdict.UNKNOWN -> StatusVisual(androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.verdict_unknown), Icons.AutoMirrored.Rounded.HelpOutline, s.unknown)
     }
 }
 

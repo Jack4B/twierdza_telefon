@@ -139,7 +139,7 @@ fun DiagnosticsContent(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.home_selftest)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_back)) } },
                 actions = { IconButton(onClick = onRunAll, enabled = !state.running) { Icon(Icons.Rounded.Refresh, stringResource(R.string.dg_2)) } },
             )
         },

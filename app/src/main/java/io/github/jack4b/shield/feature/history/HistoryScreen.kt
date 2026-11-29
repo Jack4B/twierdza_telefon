@@ -237,7 +237,7 @@ fun HistoryContent(
                     actions.onClearAll()
                 }) { Text(stringResource(R.string.hist_8)) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Anuluj") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -505,7 +505,7 @@ internal fun formatTime(
 
 /** Wybór kategorii i jasna informacja, co zostanie wysłane. */
 @Composable
-private fun ReportDialog(number: String, onDismiss: () -> Unit, onReport: (SpamCategory) -> Unit) {
+internal fun ReportDialog(number: String, onDismiss: () -> Unit, onReport: (SpamCategory) -> Unit) {
     var selected by remember { mutableStateOf(SpamCategory.FRAUD) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -531,7 +531,7 @@ private fun ReportDialog(number: String, onDismiss: () -> Unit, onReport: (SpamC
             }
         },
         confirmButton = { TextButton(onClick = { onReport(selected) }) { Text(stringResource(R.string.hist_19)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

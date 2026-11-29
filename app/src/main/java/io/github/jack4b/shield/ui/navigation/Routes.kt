@@ -23,6 +23,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object HistoryRoute
 
 @Serializable data object RulesRoute
+@Serializable data class CallManagerRoute(val focusInput: Boolean = false)
 
 @Serializable data object SettingsRoute
 

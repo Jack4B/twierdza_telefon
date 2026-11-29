@@ -14,6 +14,8 @@
 
     <!-- Opcjonalne: reguła "zawsze przepuszczaj kontakty". Proszone dopiero przy włączaniu tej reguły. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Menedżer połączeń: rejestr czytany lokalnie, na żądanie (nic nie jest wysyłane). -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <!-- Opcjonalne: powiadomienie o zatrzymanym połączeniu z akcją "Odblokuj". -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Skaner: lista zainstalowanych aplikacji (jak Hypatia) — APK są haszowane lokalnie, nic nie jest wysyłane. -->

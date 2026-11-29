@@ -1154,6 +1154,62 @@ open class ScreenshotTest {
         ) { padding -> Column(Modifier.padding(padding)) { content() } }
     }
 
+    private fun managerCallers(): List<io.github.jack4b.shield.feature.calls.Caller> {
+        val now = System.currentTimeMillis()
+        val engine = io.github.jack4b.shield.engine.call.CallScreeningEngine { n ->
+            when (n) {
+                "+48222333444" -> io.github.jack4b.shield.engine.call.ReputationVerdict("PhoneBlock", spam = true, votes = 12)
+                "+48500600700" -> io.github.jack4b.shield.engine.call.ReputationVerdict("PhoneBlock", spam = false, votes = 2)
+                else -> null
+            }
+        }
+        val rules = listOf(
+            io.github.jack4b.shield.engine.call.CallRule(1, io.github.jack4b.shield.engine.call.RuleList.BLOCK, io.github.jack4b.shield.engine.call.RuleKind.NUMBER, "+48801234567"),
+            io.github.jack4b.shield.engine.call.CallRule(2, io.github.jack4b.shield.engine.call.RuleList.ALLOW, io.github.jack4b.shield.engine.call.RuleKind.NUMBER, "+48600100200"),
+        )
+        fun c(raw: String?, name: String?, ago: Long, type: io.github.jack4b.shield.data.calls.LogType) =
+            io.github.jack4b.shield.data.calls.LoggedCall(raw, name, now - ago * 60_000, type)
+        val log = listOf(
+            c("222 333 444", null, 12, io.github.jack4b.shield.data.calls.LogType.MISSED), c("222333444", null, 200, io.github.jack4b.shield.data.calls.LogType.MISSED),
+            c("+48 600 100 200", null, 45, io.github.jack4b.shield.data.calls.LogType.INCOMING),
+            c("+2250712345678", null, 90, io.github.jack4b.shield.data.calls.LogType.REJECTED),
+            c("500 600 700", null, 130, io.github.jack4b.shield.data.calls.LogType.INCOMING),
+            c("601 222 333", "Mama", 180, io.github.jack4b.shield.data.calls.LogType.OUTGOING), c("601222333", "Mama", 1500, io.github.jack4b.shield.data.calls.LogType.INCOMING), c("601222333", "Mama", 2900, io.github.jack4b.shield.data.calls.LogType.MISSED),
+            c("801 234 567", null, 1600, io.github.jack4b.shield.data.calls.LogType.BLOCKED),
+            c(null, null, 3000, io.github.jack4b.shield.data.calls.LogType.MISSED),
+        )
+        return io.github.jack4b.shield.feature.calls.CallManagerLogic.build(
+            log, "48", rules, io.github.jack4b.shield.engine.call.CallPolicy(), engine,
+            io.github.jack4b.shield.engine.call.NumberReputation { n -> if (n == "+48500600700") io.github.jack4b.shield.engine.call.ReputationVerdict("PhoneBlock", false, 2) else null },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "+h3400dp")
+    fun call_manager() = capture("56_call_manager") {
+        val callers = managerCallers()
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.calls.CallManagerContent(
+                state = io.github.jack4b.shield.feature.calls.CallManagerUiState(permission = true, loaded = true, callers = callers),
+                shieldActive = true,
+                actions = io.github.jack4b.shield.feature.calls.CallManagerActions(onCheck = { callers.first() }),
+                initialInput = "222 333 444",
+                initialExpanded = "+48222333444",
+            )
+        }
+    }
+
+    @Test
+    fun call_manager_no_permission() = capture("57_call_manager_permission") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.calls.CallManagerContent(
+                state = io.github.jack4b.shield.feature.calls.CallManagerUiState(permission = false),
+                shieldActive = false,
+                actions = io.github.jack4b.shield.feature.calls.CallManagerActions(),
+            )
+        }
+    }
+
     /** Imitacja arkusza "Otwórz za pomocą" nad inną aplikacją. */
     @Composable
     private fun Sheet(content: @Composable () -> Unit) {
