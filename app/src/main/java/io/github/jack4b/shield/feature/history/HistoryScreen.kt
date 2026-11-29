@@ -544,7 +544,7 @@ fun AdsHistorySection(ads: AdsHistory, actions: HistoryActions) {
     val top = data.entries.filter { it.key != io.github.jack4b.shield.data.adblock.AppStatsCollector.OTHER }.sortedByDescending { it.value }.take(25)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(false to stringResource(R.string.period_today), true to "7 dni").forEachIndexed { i, (w, label) ->
+            listOf(false to stringResource(R.string.period_today), true to stringResource(R.string.period_7days)).forEachIndexed { i, (w, label) ->
                 SegmentedButton(
                     selected = week == w, onClick = { week = w },
                     shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),

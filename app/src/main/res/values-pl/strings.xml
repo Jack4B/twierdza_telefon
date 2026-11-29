@@ -58,9 +58,6 @@
     <string name="home_boost_text">Pobierz listę CERT Polska — 130 tys. polskich stron wyłudzających dane, sprawdzanych offline. Bez klucza.</string>
     <string name="home_howto_title">Najszybciej: prosto z SMS-a</string>
     <string name="home_howto_text">Przytrzymaj link → Udostępnij → Tarcza. Albo zaznacz tekst → „Sprawdź w Tarczy”. Wynik pojawi się od razu, bez wychodzenia z wiadomości.</string>
-    <string name="cc_protected">Jesteś chroniony</string>
-    <string name="cc_partial">Ochrona częściowa</string>
-    <string name="cc_off">Ochrona wyłączona</string>
     <string name="cc_all_on">Wszystkie moduły działają</string>
     <string name="module_links">Linki</string>
     <string name="module_calls">Filtr połączeń</string>
@@ -68,13 +65,11 @@
     <string name="module_scanner">Skaner</string>
     <string name="module_adblock">Bloker reklam</string>
     <string name="cc_enable_links">Włącz ochronę linków</string>
-    <string name="cc_ring_desc">Aktywne moduły: %1$d%%</string>
     <string name="status_active">Aktywny</string>
     <string name="status_off">Wyłączony</string>
     <string name="num_millions">%1$s mln</string>
     <string name="num_thousands">%1$d tys.</string>
     <string name="period_today">Dziś</string>
-    <string name="period_7days">7 dni</string>
     <string name="area_links">Linki</string>
     <string name="area_calls">Połączenia</string>
     <string name="area_ip">Adresy IP</string>
@@ -1314,11 +1309,6 @@
     <string name="lists_more_actions">Więcej akcji: %1$s</string>
     <string name="lists_custom">Twoja lista</string>
     <string name="cc_fix">Dokończ konfigurację</string>
-    <string name="qa_pause">Wstrzymaj na 1 godz.</string>
-    <string name="qa_resume">Wznów bloker</string>
-    <string name="qa_enable_blocker">Włącz bloker reklam</string>
-    <string name="qa_scan">Skanuj aplikacje</string>
-    <string name="qa_block_number">Zablokuj numer</string>
     <string name="mod_title">Moduły</string>
     <string name="mod_links_db">%1$s stron w bazie</string>
     <string name="mod_links_heur">Tylko heurystyki — pobierz bazy oszustw</string>
@@ -1334,8 +1324,6 @@
     <string name="recent_all">Wszystko</string>
     <string name="mod_off">Wyłączony — dotknij, by włączyć</string>
     <string name="cc_missing">Do włączenia: %1$s</string>
-    <string name="stats_today_title">Zatrzymane dziś</string>
-    <string name="stats_week_title">Zatrzymane w 7 dni</string>
     <string name="stats_cell_ads">Reklamy</string>
     <string name="action_clear">Wyczyść</string>
     <string name="cm_title">Połączenia</string>
@@ -1427,12 +1415,6 @@
     <string name="nt_unknown">Nietypowy numer</string>
     <string name="qa_title">Szybkie akcje</string>
     <string name="qa_qr">Skanuj kod QR</string>
-    <string name="qa_qr_sub">Link z aparatu lub zdjęcia</string>
-    <string name="qa_blocker_sub">Reklamy i trackery w całym telefonie</string>
-    <string name="qa_block_number_sub">Sprawdź, kto dzwonił</string>
-    <string name="qa_history_sub">Zatrzymane dziś: %1$d</string>
-    <string name="qa_selftest_ok">Sprawdź, czy wszystko działa</string>
-    <string name="qa_selftest_fix">Dokończ konfigurację</string>
     <string name="cm_prefix_short">Jako prefiks</string>
     <string name="action_save">Zapisz</string>
     <string name="dns_custom">Własny serwer (DoH)</string>
@@ -1533,4 +1515,5 @@
     <string name="qa_short_block">Zablokuj numer</string>
     <string name="qa_short_scan">Skanuj aplikacje</string>
     <string name="qa_short_test">Test działania</string>
+    <string name="period_7days">7 dni</string>
 </resources>

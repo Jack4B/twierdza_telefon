@@ -107,7 +107,7 @@ internal fun DomainsTab(data: NetworkData, actions: NetworkActions) {
     ) {
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to stringResource(R.string.period_today), true to "7 dni").forEachIndexed { i, (w, label) ->
+                listOf(false to stringResource(R.string.period_today), true to stringResource(R.string.period_7days)).forEachIndexed { i, (w, label) ->
                     SegmentedButton(selected = weekMode == w, onClick = { weekMode = w }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
                 }
             }

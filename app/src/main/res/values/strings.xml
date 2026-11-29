@@ -58,9 +58,6 @@
     <string name="home_boost_text">Download the CERT Polska list — 130k Polish phishing sites, checked offline. No key needed.</string>
     <string name="home_howto_title">Quickest: straight from a text</string>
     <string name="home_howto_text">Long-press a link → Share → Shield. Or select text → “Check with Shield”. The result appears right away, without leaving the message.</string>
-    <string name="cc_protected">You’re protected</string>
-    <string name="cc_partial">Partial protection</string>
-    <string name="cc_off">Protection off</string>
     <string name="cc_all_on">All modules are on</string>
     <string name="module_links">Links</string>
     <string name="module_calls">Call filter</string>
@@ -68,13 +65,11 @@
     <string name="module_scanner">Scanner</string>
     <string name="module_adblock">Ad blocker</string>
     <string name="cc_enable_links">Turn on link protection</string>
-    <string name="cc_ring_desc">Active modules: %1$d%%</string>
     <string name="status_active">Active</string>
     <string name="status_off">Off</string>
     <string name="num_millions">%1$sM</string>
     <string name="num_thousands">%1$dk</string>
     <string name="period_today">Today</string>
-    <string name="period_7days">7 days</string>
     <string name="area_links">Links</string>
     <string name="area_calls">Calls</string>
     <string name="area_ip">IP addresses</string>
@@ -1294,11 +1289,6 @@
     <string name="lists_more_actions">More actions: %1$s</string>
     <string name="lists_custom">Your list</string>
     <string name="cc_fix">Finish setup</string>
-    <string name="qa_pause">Pause for 1 hour</string>
-    <string name="qa_resume">Resume blocker</string>
-    <string name="qa_enable_blocker">Turn on ad blocker</string>
-    <string name="qa_scan">Scan apps</string>
-    <string name="qa_block_number">Block a number</string>
     <string name="mod_title">Modules</string>
     <string name="mod_links_db">%1$s sites in database</string>
     <string name="mod_links_heur">Heuristics only — download scam databases</string>
@@ -1314,8 +1304,6 @@
     <string name="recent_all">See all</string>
     <string name="mod_off">Off — tap to turn on</string>
     <string name="cc_missing">To turn on: %1$s</string>
-    <string name="stats_today_title">Stopped today</string>
-    <string name="stats_week_title">Stopped in 7 days</string>
     <string name="stats_cell_ads">Ads</string>
     <string name="action_clear">Clear</string>
     <string name="cm_title">Calls</string>
@@ -1405,12 +1393,6 @@
     <string name="nt_unknown">Unusual number</string>
     <string name="qa_title">Quick actions</string>
     <string name="qa_qr">Scan QR code</string>
-    <string name="qa_qr_sub">Link from camera or photo</string>
-    <string name="qa_blocker_sub">Ads and trackers in every app</string>
-    <string name="qa_block_number_sub">Check who called</string>
-    <string name="qa_history_sub">Stopped today: %1$d</string>
-    <string name="qa_selftest_ok">Check that everything works</string>
-    <string name="qa_selftest_fix">Finish setup</string>
     <string name="cm_prefix_short">As prefix</string>
     <string name="action_save">Save</string>
     <string name="dns_custom">Custom server (DoH)</string>
@@ -1509,4 +1491,5 @@
     <string name="qa_short_block">Block number</string>
     <string name="qa_short_scan">Scan apps</string>
     <string name="qa_short_test">Self-test</string>
+    <string name="period_7days">7 days</string>
 </resources>
