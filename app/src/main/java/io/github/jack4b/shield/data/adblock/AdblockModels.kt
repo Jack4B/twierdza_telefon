@@ -94,6 +94,8 @@ enum class DnsUpstream(@androidx.annotation.StringRes val label: Int, @androidx.
     CLOUDFLARE(R.string.dns_cloudflare, R.string.dns_cloudflare_text, listOf("1.1.1.1", "1.0.0.1"), "https://cloudflare-dns.com/dns-query"),
     ADGUARD(R.string.dns_adguard, R.string.dns_adguard_text, listOf("94.140.14.140", "94.140.14.141"), "https://unfiltered.adguard-dns.com/dns-query"),
     GOOGLE(R.string.dns_google, R.string.dns_google_text, listOf("8.8.8.8", "8.8.4.4"), "https://dns.google/dns-query"),
+    /** Własny serwer DoH (np. NextDNS, własny AdGuard Home); zapasowo DNS sieci. */
+    CUSTOM(R.string.dns_custom, R.string.dns_custom_text, emptyList()),
 }
 
 data class AdblockSettings(
@@ -112,7 +114,10 @@ data class AdblockSettings(
     val hiddenLists: Set<String> = emptySet(),
     /** Blokuj też domeny z baz bezpieczeństwa Tarczy (CERT, KAD, HaGeZi TIF…) — dla wszystkich aplikacji. */
     val securityFeeds: Boolean = true,
-    val upstream: DnsUpstream = DnsUpstream.SYSTEM,
+    /** Od 0.26 domyślnie Quad9 z DoH (szyfrowane, bez filtrowania po stronie serwera, z ochroną przed malware). */
+    val upstream: DnsUpstream = DnsUpstream.QUAD9,
+    /** Adres własnego serwera DoH (dla [DnsUpstream.CUSTOM]). */
+    val customDoh: String = "",
     /** Odpowiedź dla zablokowanych: NXDOMAIN zamiast 0.0.0.0. */
     val nxdomain: Boolean = false,
     /** Dziennik zapytań (tylko w pamięci, ostatnie 300). */
@@ -139,6 +144,9 @@ data class AdblockSettings(
     /** Aplikacje bez internetu: każde ich zapytanie DNS dostaje „domena nie istnieje”. */
     val blockedApps: Set<String> = emptySet(),
 ) {
+    /** Adres DoH do użycia albo null (DNS bez szyfrowania). */
+    val dohUrl: String?
+        get() = if (!encryptedDns) null else if (upstream == DnsUpstream.CUSTOM) customDoh.trim().takeIf(DohClient::isValidUrl) else upstream.doh
     /** Zablokowane teraz (tymczasowe odblokowanie zdejmuje blokadę na czas odliczania). */
     fun effectiveBlockedApps(now: Long = System.currentTimeMillis()): Set<String> =
         blockedApps - tempExcluded.filterValues { it > now }.keys

@@ -44,7 +44,11 @@ class AppContainer(context: Context) {
     val database: ShieldDatabase by lazy { ShieldDatabase.create(context) }
     val feedRepository: FeedRepository by lazy { FeedRepository(database.feeds(), database.numberReputation(), database.malwareHashes()) }
     val linkHistoryRepository: LinkHistoryRepository by lazy { LinkHistoryRepository(database.checkedLinks()) }
-    private val domainReputation = DomainReputation { host, path -> feedRepository.reputation.lookup(host, path) }
+    private val userDomains = io.github.jack4b.shield.data.links.UserDomainReputation(settingsRepository)
+    // Najpierw reguły użytkownika (ufaj / blokuj domenę), potem bazy.
+    private val domainReputation = DomainReputation { host, path ->
+        userDomains.lookup(host, path) ?: feedRepository.reputation.lookup(host, path)
+    }
     val linkAnalyzer = LinkAnalyzer(domainReputation)
 
     // Skaner plików i aplikacji (skróty SHA-256 z MalwareBazaar/ThreatFox)

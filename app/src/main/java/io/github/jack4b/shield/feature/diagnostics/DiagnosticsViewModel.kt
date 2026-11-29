@@ -87,6 +87,7 @@ enum class CheckId(val group: CheckGroup, @androidx.annotation.StringRes val tit
     SCAN_NEW_APPS(CheckGroup.SCANNER, R.string.chk_scan_new_apps),
     ADBLOCK_VPN(CheckGroup.ADBLOCK, R.string.chk_adblock_vpn),
     ADBLOCK_FILTER(CheckGroup.ADBLOCK, R.string.chk_adblock_filter),
+    ADBLOCK_DOH(CheckGroup.ADBLOCK, R.string.chk_adblock_doh),
     ADBLOCK_PRIVATE_DNS(CheckGroup.ADBLOCK, R.string.chk_adblock_private_dns),
 }
 
@@ -156,6 +157,7 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
         if (!on) {
             set(CheckId.ADBLOCK_FILTER, CheckResult(CheckState.INFO, app.getString(R.string.dgv_5)))
             set(CheckId.ADBLOCK_PRIVATE_DNS, CheckResult(CheckState.INFO, app.getString(R.string.dgv_6)))
+            set(CheckId.ADBLOCK_DOH, CheckResult(CheckState.INFO, app.getString(R.string.dgv_6)))
             return
         }
         val filter = c.adblockRepository.filter
@@ -167,6 +169,21 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
                 probe.verdict == io.github.jack4b.shield.engine.dns.DnsVerdict.BLOCK ->
                     CheckResult(CheckState.OK, app.getString(R.string.dgv_filter_ok, fmt(filter.blockedCount)))
                 else -> CheckResult(CheckState.WARN, app.getString(R.string.dgv_filter_warn, fmt(filter.blockedCount), probe.reason.ifBlank { app.getString(R.string.dgv_not_on_lists) }), Fix.OPEN_ADBLOCK)
+            },
+        )
+        val doh = settings.dohUrl
+        set(
+            CheckId.ADBLOCK_DOH,
+            if (doh == null) {
+                CheckResult(CheckState.WARN, app.getString(R.string.dgv_doh_off), Fix.OPEN_ADBLOCK)
+            } else {
+                val host = runCatching { java.net.URL(doh).host }.getOrDefault(doh)
+                val ms = withContext(Dispatchers.IO) { io.github.jack4b.shield.data.adblock.DohClient.probe(doh) }
+                if (ms != null) {
+                    CheckResult(CheckState.OK, app.getString(R.string.dgv_doh_ok, host, ms))
+                } else {
+                    CheckResult(CheckState.FAIL, app.getString(R.string.dgv_doh_fail, host), Fix.OPEN_ADBLOCK)
+                }
             },
         )
         set(

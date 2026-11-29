@@ -38,6 +38,9 @@ data class AppSettings(
     val callNotifications: Boolean = true,
     /** „Kto dzwoni” — powiadomienie z identyfikacją nieznanego numeru w trakcie połączenia. */
     val callerId: Boolean = true,
+    /** Link Shield: domeny zaufane i zablokowane przez użytkownika (host ASCII bez „www.”, obejmują subdomeny). */
+    val trustedDomains: Set<String> = emptySet(),
+    val blockedDomains: Set<String> = emptySet(),
     val messageShieldEnabled: Boolean = true,
     val messageScope: MessageScope = MessageScope.MESSAGING,
     /** Zapisywać fragment treści oznaczonych wiadomości w historii. */
@@ -74,6 +77,8 @@ class SettingsRepository(context: Context) {
             callPolicy = callPolicyOf(p),
             callNotifications = p[CALL_NOTIFICATIONS] ?: true,
             callerId = p[CALLER_ID] ?: true,
+            trustedDomains = p[TRUSTED_DOMAINS] ?: emptySet(),
+            blockedDomains = p[BLOCKED_DOMAINS] ?: emptySet(),
             messageShieldEnabled = p[MESSAGE_ENABLED] ?: true,
             messageScope = p[MESSAGE_SCOPE]?.let { runCatching { MessageScope.valueOf(it) }.getOrNull() } ?: MessageScope.MESSAGING,
             storeMessageText = p[MESSAGE_STORE_TEXT] ?: true,
@@ -106,6 +111,19 @@ class SettingsRepository(context: Context) {
     suspend fun setCallNotifications(enabled: Boolean) = store.edit { it[CALL_NOTIFICATIONS] = enabled }
 
     suspend fun setCallerId(enabled: Boolean) = store.edit { it[CALLER_ID] = enabled }
+
+    /** Ufaj albo blokuj domenę — domena trafia tylko na jedną z list. */
+    suspend fun setDomainRule(domain: String, trusted: Boolean) = store.edit {
+        val add = if (trusted) TRUSTED_DOMAINS else BLOCKED_DOMAINS
+        val remove = if (trusted) BLOCKED_DOMAINS else TRUSTED_DOMAINS
+        it[add] = (it[add] ?: emptySet()) + domain
+        it[remove] = (it[remove] ?: emptySet()) - domain
+    }
+
+    suspend fun removeDomainRule(domain: String) = store.edit {
+        it[TRUSTED_DOMAINS] = (it[TRUSTED_DOMAINS] ?: emptySet()) - domain
+        it[BLOCKED_DOMAINS] = (it[BLOCKED_DOMAINS] ?: emptySet()) - domain
+    }
 
     suspend fun setMessageShieldEnabled(enabled: Boolean) = store.edit { it[MESSAGE_ENABLED] = enabled }
 
@@ -170,6 +188,8 @@ class SettingsRepository(context: Context) {
         val CALL_SILENCE_UNVERIFIED = booleanPreferencesKey("call_silence_unverified")
         val CALL_NOTIFICATIONS = booleanPreferencesKey("call_notifications")
         val CALLER_ID = booleanPreferencesKey("caller_id")
+        val TRUSTED_DOMAINS = stringSetPreferencesKey("link_trusted_domains")
+        val BLOCKED_DOMAINS = stringSetPreferencesKey("link_blocked_domains")
         val CALL_PACKS = stringSetPreferencesKey("call_prefix_packs")
         val CALL_PACK_ACTION = stringPreferencesKey("call_pack_action")
         val CALL_SILENCE_FOREIGN = booleanPreferencesKey("call_silence_foreign")

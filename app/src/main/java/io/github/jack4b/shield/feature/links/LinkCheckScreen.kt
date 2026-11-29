@@ -65,6 +65,7 @@ fun LinkCheckScreen(
         onCopy = { UrlOpener.copy(context, it) },
         onCheckOnline = viewModel::checkOnline,
         onUnshorten = viewModel::unshorten,
+        onDomainRule = viewModel::setDomainRule,
         onConfigureServices = onConfigureServices,
     )
     val submit = {

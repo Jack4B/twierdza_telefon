@@ -51,7 +51,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                 if (parts.size < 3) null else FilterList(parts[0], parts[1], "Twoja lista", parts[2], "—", ListCategory.CUSTOM, custom = true)
             }.sortedBy { it.displayName.lowercase() },
             securityFeeds = p[SECURITY] ?: true,
-            upstream = p[UPSTREAM]?.let { runCatching { DnsUpstream.valueOf(it) }.getOrNull() } ?: DnsUpstream.SYSTEM,
+            upstream = p[UPSTREAM]?.let { runCatching { DnsUpstream.valueOf(it) }.getOrNull() } ?: DnsUpstream.QUAD9,
+            customDoh = p[CUSTOM_DOH] ?: "",
             nxdomain = p[NXDOMAIN] ?: false,
             logEnabled = p[LOG] ?: false,
             tempExcluded = p[TEMP_EXCLUDED].orEmpty().mapNotNull { e ->
@@ -233,6 +234,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
 
     suspend fun setSecurityFeeds(v: Boolean) = store.edit { it[SECURITY] = v }
     suspend fun setUpstream(v: DnsUpstream) = store.edit { it[UPSTREAM] = v.name }
+    suspend fun setCustomDoh(url: String) = store.edit { it[CUSTOM_DOH] = url.trim() }
     suspend fun setNxdomain(v: Boolean) = store.edit { it[NXDOMAIN] = v }
     suspend fun setLogEnabled(v: Boolean) = store.edit { it[LOG] = v }
 
@@ -357,6 +359,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val LISTS = stringSetPreferencesKey("lists")
         private val SECURITY = booleanPreferencesKey("security_feeds")
         private val UPSTREAM = stringPreferencesKey("upstream")
+        private val CUSTOM_DOH = stringPreferencesKey("custom_doh")
         private val NXDOMAIN = booleanPreferencesKey("nxdomain")
         private val LOG = booleanPreferencesKey("log")
         private val TEMP_EXCLUDED = stringSetPreferencesKey("temp_excluded")

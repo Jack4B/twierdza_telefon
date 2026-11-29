@@ -19,6 +19,7 @@ import io.github.jack4b.shield.R
 import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.adblock.AdblockSettings
 import io.github.jack4b.shield.data.adblock.DnsUpstream
+import io.github.jack4b.shield.data.adblock.DohClient
 import io.github.jack4b.shield.data.adblock.QueryLogEntry
 import io.github.jack4b.shield.data.adblock.VpnStatus
 import io.github.jack4b.shield.engine.dns.DnsQuery
@@ -323,9 +324,9 @@ class ShieldVpnService : VpnService() {
     private fun forward(payload: ByteArray): ByteArray? {
         // DNS przez HTTPS (RFC 8484), jeśli wybrano serwer z DoH; przy błędzie — zwykły UDP.
         val s = settings
-        val doh = s.upstream.doh
-        if (s.encryptedDns && doh != null && System.currentTimeMillis() > dohBackoffUntil) {
-            dohQuery(doh, payload)?.let { return it }
+        val doh = s.dohUrl
+        if (doh != null && System.currentTimeMillis() > dohBackoffUntil) {
+            DohClient.query(doh, payload)?.let { return it }
             // DoH nie działa (sieć firmowa, portal Wi-Fi) — przez 5 min od razu zwykły DNS, bez czekania na limit czasu.
             dohBackoffUntil = System.currentTimeMillis() + 5 * 60_000
         }
@@ -333,23 +334,6 @@ class ShieldVpnService : VpnService() {
     }
 
     @Volatile private var dohBackoffUntil = 0L
-
-    private fun dohQuery(url: String, payload: ByteArray): ByteArray? = runCatching {
-        val c = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
-        try {
-            c.requestMethod = "POST"
-            c.connectTimeout = 4_000
-            c.readTimeout = 4_000
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/dns-message")
-            c.setRequestProperty("Accept", "application/dns-message")
-            c.outputStream.use { it.write(payload) }
-            if (c.responseCode != 200) return@runCatching null
-            c.inputStream.use { it.readBytes() }.takeIf { it.size >= 12 }
-        } finally {
-            c.disconnect()
-        }
-    }.getOrNull()
 
     private fun udpForward(payload: ByteArray): ByteArray? {
         for (server in upstreams.ifEmpty { FALLBACK }) {
@@ -427,7 +411,7 @@ class ShieldVpnService : VpnService() {
     }
 
     private fun resolveUpstreams(choice: DnsUpstream, system: List<InetAddress>): List<InetAddress> {
-        val chosen = if (choice == DnsUpstream.SYSTEM) system else choice.servers.map(InetAddress::getByName)
+        val chosen = if (choice.servers.isEmpty()) system else choice.servers.map(InetAddress::getByName)
         // Najpierw IPv4 (pewniejsze w sieciach komórkowych), potem reszta, na końcu awaryjnie Quad9.
         return (chosen.sortedBy { if (it is Inet4Address) 0 else 1 } + FALLBACK).distinct()
     }

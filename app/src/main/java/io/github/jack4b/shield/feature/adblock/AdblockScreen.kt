@@ -118,6 +118,7 @@ data class AdblockActions(
     val onLog: (Boolean) -> Unit = {},
     val onClearLog: () -> Unit = {},
     val onUpstream: (DnsUpstream) -> Unit = {},
+    val onCustomDoh: (String) -> Unit = {},
     val onNxdomain: (Boolean) -> Unit = {},
     val onBlockBrowserDoh: (Boolean) -> Unit = {},
     val onIpv6: (Boolean) -> Unit = {},
@@ -185,6 +186,7 @@ fun AdblockScreen(
             onLog = vm::setLog,
             onClearLog = vm::clearLog,
             onUpstream = vm::setUpstream,
+            onCustomDoh = vm::setCustomDoh,
             onNxdomain = vm::setNxdomain,
             onBlockBrowserDoh = vm::setBlockBrowserDoh,
             onIpv6 = vm::setIpv6,
@@ -364,17 +366,18 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                                 }
                             }
                         }
+                        if (settings.upstream == DnsUpstream.CUSTOM) CustomDohField(settings.customDoh, actions.onCustomDoh)
                     }
                     SwitchRow(
                         title = stringResource(R.string.ab_35),
-                        subtitle = if (settings.upstream.doh == null) {
+                        subtitle = if (settings.upstream.doh == null && settings.upstream != DnsUpstream.CUSTOM) {
                             stringResource(R.string.ab_36)
                         } else {
                             stringResource(R.string.ab_37)
                         },
-                        checked = settings.encryptedDns && settings.upstream.doh != null,
+                        checked = settings.encryptedDns && (settings.upstream.doh != null || settings.upstream == DnsUpstream.CUSTOM),
                         onCheckedChange = actions.onEncryptedDns,
-                        enabled = settings.upstream.doh != null,
+                        enabled = settings.upstream.doh != null || settings.upstream == DnsUpstream.CUSTOM,
                     )
                     SwitchRow(
                         title = stringResource(R.string.ab_38),
@@ -523,3 +526,26 @@ private fun DomainEditor(blocked: Set<String>, allowed: Set<String>, actions: Ad
 
 @Suppress("unused")
 private val unusedIcons = listOf(Icons.Rounded.GppMaybe)
+
+/** Adres własnego serwera DoH — zapis po „Zapisz”, z walidacją (https, host, bez parametrów zapytania). */
+@Composable
+private fun CustomDohField(saved: String, onSave: (String) -> Unit) {
+    var text by androidx.compose.runtime.saveable.rememberSaveable(saved) { androidx.compose.runtime.mutableStateOf(saved) }
+    val valid = io.github.jack4b.shield.data.adblock.DohClient.isValidUrl(text)
+    Column(Modifier.padding(top = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        androidx.compose.material3.OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text(stringResource(R.string.dns_custom_label)) },
+            placeholder = { Text("https://dns.example/dns-query") },
+            singleLine = true,
+            isError = text.isNotBlank() && !valid,
+            supportingText = { Text(stringResource(if (text.isNotBlank() && !valid) R.string.dns_custom_invalid else R.string.dns_custom_hint)) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        androidx.compose.material3.FilledTonalButton(onClick = { onSave(text) }, enabled = valid && text.trim() != saved) {
+            Text(stringResource(R.string.action_save))
+        }
+    }
+}

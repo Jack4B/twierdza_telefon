@@ -70,7 +70,7 @@ class LinkCheckViewModel(
     private val analyzer: LinkAnalyzer,
     private val linkHistory: LinkHistoryRepository,
     private val apiKeyStore: ApiKeyStore,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     private val virusTotal: VirusTotalClient,
     private val safeBrowsing: SafeBrowsingClient = SafeBrowsingClient(),
     private val abuseIpDb: AbuseIpDbClient = AbuseIpDbClient(),
@@ -123,6 +123,14 @@ class LinkCheckViewModel(
             online.value = emptyMap()
             unshorten.value = emptyMap()
             result.forEach { linkHistory.recordIfFlagged(it, origin) }
+        }
+    }
+
+    /** Ufaj / blokuj domenę (reguła użytkownika) i od razu oceń link jeszcze raz. */
+    fun setDomainRule(domain: String, trusted: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setDomainRule(domain, trusted)
+            analyze()
         }
     }
 

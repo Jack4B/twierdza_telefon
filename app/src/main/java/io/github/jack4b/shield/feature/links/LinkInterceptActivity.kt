@@ -78,6 +78,7 @@ class LinkInterceptActivity : ComponentActivity() {
                 onCopy = { UrlOpener.copy(this, it) },
                 onCheckOnline = viewModel::checkOnline,
                 onUnshorten = viewModel::unshorten,
+                onDomainRule = viewModel::setDomainRule,
                 onConfigureServices = {
                     startActivity(
                         Intent(this, MainActivity::class.java)

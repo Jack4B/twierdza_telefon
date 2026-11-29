@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.AltRoute
@@ -79,6 +81,8 @@ data class LinkActions(
     val onCheckOnline: (LinkReport) -> Unit = {},
     val onUnshorten: (LinkReport) -> Unit = {},
     val onConfigureServices: () -> Unit = {},
+    /** Reguła domeny (Link Shield): domena, true = ufaj, false = blokuj. null = brak akcji (np. podgląd). */
+    val onDomainRule: ((String, Boolean) -> Unit)? = null,
 )
 
 @Composable
@@ -164,7 +168,7 @@ fun LinkReportCard(
             ) {
                 OnlineButton(report, online, onlineServices, actions, Modifier.weight(1f))
                 OutlinedButton(onClick = { actions.onCopy(report.cleanedUrl) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Rounded.ContentCopy, "Kopiuj", Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), Modifier.size(18.dp))
                 }
                 MoreMenu(report, actions, onOpenAnyway = { confirmOpen = true })
             }
@@ -293,6 +297,31 @@ private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () 
                         actions.onOpen(report.originalUrl)
                     },
                 )
+            }
+            val host = report.url.hostKey
+            val domain = if (io.github.jack4b.shield.engine.link.Domains.isIpAddress(host)) host else io.github.jack4b.shield.engine.link.Domains.registrableDomain(host)
+            actions.onDomainRule?.takeIf { domain.isNotBlank() && report.url.scheme in setOf("http", "https") }?.let { onRule ->
+                val userRule = report.findings.firstOrNull { it.code == FindingCode.ALLOWLISTED || it.code == FindingCode.BLOCKLISTED }
+                if (userRule?.code != FindingCode.ALLOWLISTED) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.ld_trust_domain, domain)) },
+                        leadingIcon = { Icon(Icons.Rounded.VerifiedUser, null) },
+                        onClick = {
+                            open = false
+                            onRule(domain, true)
+                        },
+                    )
+                }
+                if (userRule?.code != FindingCode.BLOCKLISTED) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.ld_block_domain, domain)) },
+                        leadingIcon = { Icon(Icons.Rounded.Block, null) },
+                        onClick = {
+                            open = false
+                            onRule(domain, false)
+                        },
+                    )
+                }
             }
         }
     }

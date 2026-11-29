@@ -541,10 +541,17 @@ open class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "+h2600dp")
     fun link_shield_settings() = capture("30_link_settings") {
         ShieldTheme(ThemeMode.DARK) {
             io.github.jack4b.shield.feature.links.LinkShieldContent(
-                settings = io.github.jack4b.shield.data.settings.AppSettings(autoOpenSafeLinks = true),
+                settings = io.github.jack4b.shield.data.settings.AppSettings(
+                    autoOpenSafeLinks = true,
+                    trustedDomains = setOf("mojbank-online.pl"),
+                    blockedDomains = setOf("inpost-doplata.top", "promocje-sklep-tanio.shop"),
+                ),
+                addDomainOpen = true,
+                inlineDialogs = true,
                 isDefaultBrowser = true,
                 browsers = listOf(
                     io.github.jack4b.shield.feature.links.BrowserApp("org.mozilla.firefox", "Firefox", null),
@@ -613,6 +620,7 @@ open class ScreenshotTest {
                 state = io.github.jack4b.shield.feature.adblock.AdblockUiState(
                     settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
                         enabled = true, logEnabled = true,
+                        upstream = io.github.jack4b.shield.data.adblock.DnsUpstream.CUSTOM, customDoh = "https://dns.nextdns.io/abc123",
                         userBlocked = setOf("tiktok.com"), userAllowed = setOf("pagead2.googlesyndication.com"),
                         excludedApps = setOf("pl.mbank"),
                         customLists = listOf(

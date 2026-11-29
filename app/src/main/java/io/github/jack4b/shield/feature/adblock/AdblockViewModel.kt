@@ -128,6 +128,7 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
     fun removeCustomList(list: FilterList) = launch { repo.removeCustomList(list) }
     fun setSecurity(v: Boolean) = launch { repo.setSecurityFeeds(v) }
     fun setUpstream(v: DnsUpstream) = launch { repo.setUpstream(v) }
+    fun setCustomDoh(url: String) = launch { repo.setCustomDoh(url) }
     fun setNxdomain(v: Boolean) = launch { repo.setNxdomain(v) }
     fun setLog(v: Boolean) = launch {
         repo.setLogEnabled(v)

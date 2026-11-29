@@ -28,6 +28,20 @@ object Domains {
     private fun isNumericHost(host: String): Boolean =
         host.matches(Regex("^(0x[0-9a-f]+|\\d{8,10})$"))
 
+    /**
+     * Domena z reguły użytkownika: przyjmuje „example.com”, „https://www.example.com/x”, „*.example.com”, IDN.
+     * Zwraca host ASCII bez „www.” albo null, gdy to nie domena ani adres IP.
+     */
+    fun normalizeUserDomain(input: String): String? {
+        val text = input.trim().removePrefix("*.").trim('.')
+        if (text.isEmpty() || text.any { it.isWhitespace() }) return null
+        val withScheme = if ("://" in text) text else "https://$text"
+        val host = ParsedUrl.parse(withScheme)?.hostKey?.lowercase()?.trimEnd('.') ?: return null
+        if (isIpAddress(host)) return host
+        if ('.' !in host || host.startsWith('.') || host.contains("..")) return null
+        return host.removePrefix("www.").takeIf { '.' in it } ?: host
+    }
+
     fun registrableDomain(host: String): String {
         if (isIpAddress(host)) return host
         val labels = host.split('.').filter { it.isNotEmpty() }
