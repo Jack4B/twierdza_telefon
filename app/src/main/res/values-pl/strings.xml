@@ -51,8 +51,7 @@
     <string name="onb_tip_home_text">Stan ochrony, statystyki i szybkie sprawdzanie linków</string>
     <string name="onb_run_selftest">Uruchom Test działania</string>
     <string name="home_selftest">Test działania</string>
-    <string name="home_selftest_text">Sprawdź jednym tapnięciem, czy każdy moduł działa na tym telefonie</string>
-    <string name="home_link_hint">Wklej link lub treść SMS-a</string>
+    <string name="home_link_hint">Wklej link lub SMS</string>
     <string name="action_check">Sprawdź</string>
     <string name="home_check_clipboard">Sprawdź ze schowka</string>
     <string name="home_check_qr">Sprawdź kod QR</string>
@@ -63,10 +62,7 @@
     <string name="cc_protected">Jesteś chroniony</string>
     <string name="cc_partial">Ochrona częściowa</string>
     <string name="cc_off">Ochrona wyłączona</string>
-    <string name="cc_modules_active">%1$d z %2$d modułów aktywnych · działa offline</string>
-    <string name="cc_stat_sites">groźnych stron w bazie</string>
-    <string name="cc_stat_signatures">sygnatur malware</string>
-    <string name="cc_stat_today">zatrzymanych dziś</string>
+    <string name="cc_all_on">Wszystkie moduły działają</string>
     <string name="module_links">Linki</string>
     <string name="module_calls">Połączenia</string>
     <string name="module_sms">SMS</string>
@@ -79,25 +75,8 @@
     <string name="status_coming">Wkrótce</string>
     <string name="num_millions">%1$s mln</string>
     <string name="num_thousands">%1$d tys.</string>
-    <string name="stats_title">Statystyki ochrony</string>
     <string name="period_today">Dziś</string>
     <string name="period_7days">7 dni</string>
-    <string name="stats_ads">reklam i trackerów</string>
-    <string name="stats_calls">połączeń</string>
-    <string name="stats_messages">podejrzanych wiadomości</string>
-    <string name="stats_links">groźnych linków</string>
-    <plurals name="stats_today_total">
-        <item quantity="one">Dziś Tarcza zatrzymała %1$s zagrożenie lub reklamę</item>
-        <item quantity="few">Dziś Tarcza zatrzymała %1$s zagrożenia i reklamy</item>
-        <item quantity="many">Dziś Tarcza zatrzymała %1$s zagrożeń i reklam</item>
-        <item quantity="other">Dziś Tarcza zatrzymała %1$s zagrożenia i reklamy</item>
-    </plurals>
-    <plurals name="stats_week_total">
-        <item quantity="one">W tym tygodniu Tarcza zatrzymała %1$s zagrożenie lub reklamę</item>
-        <item quantity="few">W tym tygodniu Tarcza zatrzymała %1$s zagrożenia i reklamy</item>
-        <item quantity="many">W tym tygodniu Tarcza zatrzymała %1$s zagrożeń i reklam</item>
-        <item quantity="other">W tym tygodniu Tarcza zatrzymała %1$s zagrożenia i reklamy</item>
-    </plurals>
     <string name="area_links">Linki</string>
     <string name="area_calls">Połączenia</string>
     <string name="area_ip">Adresy IP</string>
@@ -1354,8 +1333,6 @@
     <string name="lists_more_actions">Więcej akcji: %1$s</string>
     <string name="lists_custom">Twoja lista</string>
     <string name="cc_fix">Dokończ konfigurację</string>
-    <string name="qa_title">Szybkie akcje</string>
-    <string name="qa_qr">Skanuj kod QR</string>
     <string name="qa_pause">Wstrzymaj na 1 godz.</string>
     <string name="qa_resume">Wznów bloker</string>
     <string name="qa_enable_blocker">Włącz bloker reklam</string>
@@ -1375,4 +1352,8 @@
     <string name="recent_title">Ostatnio zatrzymane</string>
     <string name="recent_all">Wszystko</string>
     <string name="mod_off">Wyłączony — dotknij, by włączyć</string>
+    <string name="cc_missing">Do włączenia: %1$s</string>
+    <string name="stats_today_title">Zatrzymane dziś</string>
+    <string name="stats_week_title">Zatrzymane w 7 dni</string>
+    <string name="stats_cell_ads">Reklamy</string>
 </resources>

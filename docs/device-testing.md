@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.22.0-preview
+# Test na telefonie — Tarcza 0.22.1-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.22.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.22.1-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -221,7 +221,7 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 
 ### Nowe w 0.22 — Pulpit i edytor list
 
-- [ ] Pulpit: karta stanu, szybkie akcje (QR, wstrzymaj/wznów bloker, skan, zablokuj numer), przełączniki modułów działają bez wchodzenia w ekrany.
+- [ ] Pulpit (0.22.1): pasek stanu mieści się w jednym wierszu i mówi, czego brakuje (tapnięcie → Test działania); w polu linku ikony schowka i QR (bez osobnego przycisku); chipy akcji (wstrzymaj/wznów bloker, skan, zablokuj numer, Test działania); „Zatrzymane dziś / 7 dni” w układzie 2×2; przełączniki modułów działają bez wchodzenia w ekrany.
 - [ ] „Ostatnio zatrzymane” pokazuje 3 najnowsze zdarzenia; „Wszystko” → Historia.
 - [ ] Bloker reklam → Listy filtrów: sprawdź domenę (np. doubleclick.net), włącz/wyłącz, rozwiń kartę → Odśwież / Usuń pobrane dane / Ukryj; ukryta lista wraca z sekcji „Ukryte listy”.
 - [ ] Własna lista: Dodaj listę → Edytuj (nazwa/adres) → Usuń.

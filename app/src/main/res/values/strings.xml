@@ -51,8 +51,7 @@
     <string name="onb_tip_home_text">Protection status, stats and quick link checks</string>
     <string name="onb_run_selftest">Run self-test</string>
     <string name="home_selftest">Self-test</string>
-    <string name="home_selftest_text">Check with one tap that every module works on this phone</string>
-    <string name="home_link_hint">Paste a link or text message</string>
+    <string name="home_link_hint">Paste a link or SMS</string>
     <string name="action_check">Check</string>
     <string name="home_check_clipboard">Check from clipboard</string>
     <string name="home_check_qr">Check QR code</string>
@@ -63,10 +62,7 @@
     <string name="cc_protected">You’re protected</string>
     <string name="cc_partial">Partial protection</string>
     <string name="cc_off">Protection off</string>
-    <string name="cc_modules_active">%1$d of %2$d modules active · works offline</string>
-    <string name="cc_stat_sites">dangerous sites in database</string>
-    <string name="cc_stat_signatures">malware signatures</string>
-    <string name="cc_stat_today">stopped today</string>
+    <string name="cc_all_on">All modules are on</string>
     <string name="module_links">Links</string>
     <string name="module_calls">Calls</string>
     <string name="module_sms">Texts</string>
@@ -79,21 +75,8 @@
     <string name="status_coming">Coming soon</string>
     <string name="num_millions">%1$sM</string>
     <string name="num_thousands">%1$dk</string>
-    <string name="stats_title">Protection stats</string>
     <string name="period_today">Today</string>
     <string name="period_7days">7 days</string>
-    <string name="stats_ads">ads and trackers</string>
-    <string name="stats_calls">calls</string>
-    <string name="stats_messages">suspicious messages</string>
-    <string name="stats_links">dangerous links</string>
-    <plurals name="stats_today_total">
-        <item quantity="one">Today Shield stopped %1$s threat or ad</item>
-        <item quantity="other">Today Shield stopped %1$s threats and ads</item>
-    </plurals>
-    <plurals name="stats_week_total">
-        <item quantity="one">This week Shield stopped %1$s threat or ad</item>
-        <item quantity="other">This week Shield stopped %1$s threats and ads</item>
-    </plurals>
     <string name="area_links">Links</string>
     <string name="area_calls">Calls</string>
     <string name="area_ip">IP addresses</string>
@@ -1330,8 +1313,6 @@
     <string name="lists_more_actions">More actions: %1$s</string>
     <string name="lists_custom">Your list</string>
     <string name="cc_fix">Finish setup</string>
-    <string name="qa_title">Quick actions</string>
-    <string name="qa_qr">Scan QR code</string>
     <string name="qa_pause">Pause for 1 hour</string>
     <string name="qa_resume">Resume blocker</string>
     <string name="qa_enable_blocker">Turn on ad blocker</string>
@@ -1351,4 +1332,8 @@
     <string name="recent_title">Recently stopped</string>
     <string name="recent_all">See all</string>
     <string name="mod_off">Off — tap to turn on</string>
+    <string name="cc_missing">To turn on: %1$s</string>
+    <string name="stats_today_title">Stopped today</string>
+    <string name="stats_week_title">Stopped in 7 days</string>
+    <string name="stats_cell_ads">Ads</string>
 </resources>

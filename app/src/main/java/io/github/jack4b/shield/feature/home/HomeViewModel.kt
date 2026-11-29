@@ -67,6 +67,15 @@ data class HomeUiState(
 
     val scanner: ModuleStatus get() = if (signatures > 0) ModuleStatus.ACTIVE else ModuleStatus.NEEDS_SETUP
 
+    /** Nazwy modułów, które nie działają (pasek stanu: „Do włączenia: …”). */
+    val missingModules: List<Int>
+        get() = listOf(
+            linkShield to io.github.jack4b.shield.R.string.module_links,
+            callShield to io.github.jack4b.shield.R.string.module_calls,
+            messageShield to io.github.jack4b.shield.R.string.module_messages,
+            scanner to io.github.jack4b.shield.R.string.module_scanner,
+        ).filter { it.first != ModuleStatus.ACTIVE }.map { it.second }
+
     private val modules get() = listOf(linkShield, callShield, messageShield, scanner)
     val activeCount: Int get() = modules.count { it == ModuleStatus.ACTIVE }
     val availableCount: Int get() = modules.count { it != ModuleStatus.COMING_SOON }

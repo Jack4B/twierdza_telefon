@@ -839,7 +839,19 @@ open class ScreenshotTest {
             ),
         )
         ShieldTheme(ThemeMode.DARK) {
-            WithBottomBar(TopLevelDestination.HOME) { HomeContent(state, {}, {}, animate = false) }
+            WithBottomBar(TopLevelDestination.HOME) {
+                HomeContent(
+                    state, {}, {}, animate = false,
+                    stats = {
+                        io.github.jack4b.shield.feature.home.HomeStatsCard(
+                            io.github.jack4b.shield.feature.home.HomeStats(
+                                today = io.github.jack4b.shield.feature.home.StatSet(1_284, 2, 1, 3),
+                                week = io.github.jack4b.shield.feature.home.StatSet(8_912, 9, 4, 11),
+                            ),
+                        )
+                    },
+                )
+            }
         }
     }
 

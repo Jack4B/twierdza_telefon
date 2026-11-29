@@ -2,13 +2,13 @@ package io.github.jack4b.shield.feature.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -20,7 +20,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -28,13 +28,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.R
 import io.github.jack4b.shield.feature.calls.CallTexts
@@ -44,7 +42,6 @@ import io.github.jack4b.shield.feature.messages.MessageTexts
 import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.breakableHost
-import io.github.jack4b.shield.ui.components.fits
 import io.github.jack4b.shield.ui.components.res
 import io.github.jack4b.shield.ui.components.segmentBackground
 import io.github.jack4b.shield.ui.theme.ShieldTheme
@@ -69,43 +66,46 @@ data class HomeActions(
     val onSetupMessages: () -> Unit = {},
 )
 
-/** Szybkie akcje: 4 kafelki (ikona nad etykietą) — w jednym wierszu, a na wąskim ekranie / dużej czcionce 2×2. */
+/**
+ * Szybkie akcje (0.22.1): rząd przycisków-chipów zawijany do kolejnej linii (nic nie jest ukryte, mało miejsca).
+ * Bloker zmienia się zależnie od stanu: wstrzymaj / wznów / włącz. Kod QR jest w polu sprawdzania linku.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun QuickActions(state: HomeUiState, actions: HomeActions) {
+fun QuickActions(state: HomeUiState, actions: HomeActions, onSelfTest: () -> Unit = {}) {
     val adblock: Triple<ImageVector, Int, () -> Unit> = when {
         state.adblockOn && state.adblockPaused -> Triple(Icons.Rounded.PlayCircle, R.string.qa_resume, actions.onResumeAdblock)
         state.adblockOn && !state.adblockLocked -> Triple(Icons.Rounded.PauseCircle, R.string.qa_pause, actions.onPauseAdblock)
         state.adblockOn -> Triple(Icons.Rounded.PauseCircle, R.string.qa_pause, actions.onOpenAdblock)
         else -> Triple(Icons.Rounded.Block, R.string.qa_enable_blocker, actions.onOpenAdblock)
     }
-    val tiles: List<Triple<ImageVector, Int, () -> Unit>> = listOf(
-        Triple(Icons.Rounded.QrCodeScanner, R.string.qa_qr, actions.onScanQr),
+    val chips: List<Triple<ImageVector, Int, () -> Unit>> = listOf(
         adblock,
         Triple(Icons.Rounded.BugReport, R.string.qa_scan, actions.onOpenScanner),
         Triple(Icons.Rounded.PhoneDisabled, R.string.qa_block_number, actions.onOpenRules),
+        Triple(Icons.Rounded.TaskAlt, R.string.home_selftest, onSelfTest),
     )
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val perRow = if (fits(maxWidth, 360.dp)) 4 else 2
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            tiles.chunked(perRow).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.height(IntrinsicSize.Max)) {
-                    row.forEach { (icon, label, onClick) -> QuickTile(icon, stringResource(label), onClick, Modifier.weight(1f).fillMaxHeight()) }
-                }
-            }
-        }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        chips.forEachIndexed { i, (icon, label, onClick) -> ActionChip(icon, stringResource(label), onClick, primary = i == 0) }
     }
 }
 
 @Composable
-private fun QuickTile(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.heightIn(min = 96.dp)) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-            modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.m),
+private fun ActionChip(icon: ImageVector, label: String, onClick: () -> Unit, primary: Boolean) {
+    val container = if (primary) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val content = if (primary) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+    Surface(onClick = onClick, shape = CircleShape, color = container, contentColor = content, modifier = Modifier.heightIn(min = 44.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.padding(start = Spacing.m, end = Spacing.l, top = Spacing.s, bottom = Spacing.s),
         ) {
-            IconBubble(icon, container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer, size = 40)
-            Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            Icon(icon, null, Modifier.size(20.dp), tint = if (primary) content else MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

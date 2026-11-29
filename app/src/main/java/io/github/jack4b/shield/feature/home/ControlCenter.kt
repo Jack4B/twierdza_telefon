@@ -12,21 +12,18 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.R
-import io.github.jack4b.shield.ui.components.fits
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 import io.github.jack4b.shield.ui.theme.StatusColor
@@ -60,8 +56,9 @@ data class ControlCenterActions(
 )
 
 /**
- * Karta stanu na Pulpicie (0.22): zwarta — pierścień obok tytułu, pod spodem trzy liczby w jednym wierszu.
- * Kolor statusu tylko w pierścieniu i delikatnym gradiencie; przy niepełnej ochronie przycisk „Dokończ konfigurację”.
+ * Pasek stanu na Pulpicie (0.22.1): jeden zwarty wiersz — mały pierścień, tytuł i to, czego brakuje.
+ * Tapnięcie: przy niepełnej ochronie → Test działania (naprawa), przy wyłączonej → włącz ochronę linków.
+ * Liczby baz są w wierszach modułów, liczby blokad w „Dziś” — tu tylko stan.
  */
 @Composable
 fun ControlCenter(state: HomeUiState, actions: ControlCenterActions, animate: Boolean = true) {
@@ -73,99 +70,59 @@ fun ControlCenter(state: HomeUiState, actions: ControlCenterActions, animate: Bo
         active -> s.suspicious
         else -> s.danger
     }
+    val missing = state.missingModules.map { stringResource(it) }
+    val subtitle = when {
+        full -> stringResource(R.string.cc_all_on)
+        else -> stringResource(R.string.cc_missing, missing.joinToString(", "))
+    }
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = surface, modifier = Modifier.fillMaxWidth()) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(Spacing.l),
+    Surface(
+        onClick = if (active) actions.onFix else actions.onEnable,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
             modifier = Modifier
-                .background(Brush.linearGradient(listOf(color.container.copy(alpha = 0.6f), surface)))
-                .padding(Spacing.xl),
+                .background(Brush.horizontalGradient(listOf(color.container.copy(alpha = 0.55f), surface)))
+                .padding(horizontal = Spacing.l, vertical = Spacing.m),
         ) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val side = fits(maxWidth, 280.dp)
-                val ring: @Composable () -> Unit = {
-                    ShieldRing(
-                        color = color,
-                        progress = if (state.availableCount == 0) 0f else state.activeCount / state.availableCount.toFloat(),
-                        icon = when {
-                            full -> Icons.Rounded.VerifiedUser
-                            active -> Icons.Rounded.GppMaybe
-                            else -> Icons.Rounded.GppBad
+            ShieldRing(
+                color = color,
+                progress = if (state.availableCount == 0) 0f else state.activeCount / state.availableCount.toFloat(),
+                icon = when {
+                    full -> Icons.Rounded.VerifiedUser
+                    active -> Icons.Rounded.GppMaybe
+                    else -> Icons.Rounded.GppBad
+                },
+                pulse = animate && full,
+                size = 52.dp,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(
+                        when {
+                            full -> R.string.cc_protected
+                            active -> R.string.cc_partial
+                            else -> R.string.cc_off
                         },
-                        pulse = animate && full,
-                        size = 96.dp,
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!full) {
+                    Text(
+                        stringResource(if (active) R.string.cc_fix else R.string.cc_enable_links),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                val texts: @Composable (Modifier) -> Unit = { m ->
-                    Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            stringResource(
-                                when {
-                                    full -> R.string.cc_protected
-                                    active -> R.string.cc_partial
-                                    else -> R.string.cc_off
-                                },
-                            ),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            stringResource(R.string.cc_modules_active, state.activeCount, state.availableCount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (side) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
-                        ring()
-                        texts(Modifier.weight(1f))
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                        ring()
-                        texts(Modifier.fillMaxWidth())
-                    }
-                }
             }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val inRow = fits(maxWidth, 300.dp)
-                val today = state.blockedToday + state.flaggedToday
-                val numbers: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> MiniStat(compact(state.feedEntries), stringResource(R.string.cc_stat_sites), null, m) },
-                    { m -> MiniStat(compact(state.signatures), stringResource(R.string.cc_stat_signatures), null, m) },
-                    { m -> MiniStat(today.toString(), stringResource(R.string.cc_stat_today), if (today > 0) s.danger else null, m) },
-                )
-                if (inRow) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) { numbers.forEach { it(Modifier.weight(1f)) } }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { numbers.forEach { it(Modifier.fillMaxWidth()) } }
-                }
-            }
-            when {
-                !active -> Button(onClick = actions.onEnable, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.cc_enable_links))
-                }
-                !full -> FilledTonalButton(onClick = actions.onFix, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.cc_fix))
-                }
-            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-@Composable
-private fun MiniStat(value: String, label: String, highlight: StatusColor?, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = highlight?.content ?: MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            softWrap = false,
-        )
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
