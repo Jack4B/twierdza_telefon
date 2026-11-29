@@ -22,6 +22,7 @@ import java.time.ZoneId
 data class CallShieldUiState(
     val policy: CallPolicy = CallPolicy(),
     val notifications: Boolean = true,
+    val callerId: Boolean = true,
     val ruleCount: Int = 0,
     val blockedToday: Int = 0,
 )
@@ -36,7 +37,7 @@ class CallShieldViewModel(
         repository.rules,
         repository.blockedSince(startOfToday()),
     ) { s, rules, today ->
-        CallShieldUiState(s.callPolicy, s.callNotifications, rules.size, today)
+        CallShieldUiState(s.callPolicy, s.callNotifications, s.callerId, rules.size, today)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallShieldUiState())
 
     fun setEnabled(enabled: Boolean) = update { it.copy(enabled = enabled) }
@@ -49,6 +50,10 @@ class CallShieldViewModel(
     fun setPackAction(action: BlockAction) = update { it.copy(packAction = action) }
     fun setSilenceForeign(enabled: Boolean) = update { it.copy(silenceForeign = enabled) }
     fun setContactsOnly(enabled: Boolean) = update { it.copy(contactsOnly = enabled, allowContacts = it.allowContacts || enabled) }
+    fun setCallerId(enabled: Boolean) {
+        viewModelScope.launch { settings.setCallerId(enabled) }
+    }
+
     fun setNotifications(enabled: Boolean) {
         viewModelScope.launch { settings.setCallNotifications(enabled) }
     }

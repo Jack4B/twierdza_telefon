@@ -85,6 +85,15 @@ class CallManagerLogicTest {
     }
 
     @Test
+    fun `identyfikacja numeru offline i etykieta 70x`() {
+        val list = build(listOf(call("708123456", 3), call("221234567", 2), call("+4930123456", 1))).associateBy { it.number }
+        assertEquals(io.github.jack4b.shield.engine.call.NumberInfo.Kind.PREMIUM, list["+48708123456"]!!.info!!.kind)
+        assertEquals(CallerTag.PREMIUM, list["+48708123456"]!!.tag)
+        assertEquals("Warszawa", list["+48221234567"]!!.info!!.region)
+        assertEquals("de", list["+4930123456"]!!.info!!.countryIso)
+    }
+
+    @Test
     fun `filtry`() {
         val list = build(
             listOf(

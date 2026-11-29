@@ -52,6 +52,7 @@ fun ShieldNavHost(
             HistoryRoute -> navController.navigateToTopLevel(TopLevelDestination.HISTORY)
             SettingsRoute -> navController.navigateToTopLevel(TopLevelDestination.SETTINGS)
             is NetworkRoute -> navController.navigateToTopLevel(TopLevelDestination.NETWORK, pendingRoute)
+            is CallManagerRoute -> navController.navigateToTopLevel(TopLevelDestination.CALLS, pendingRoute)
             else -> navController.navigate(pendingRoute) { launchSingleTop = true }
         }
         onPendingRouteHandled()
@@ -92,13 +93,15 @@ fun ShieldNavHost(
                     onScanQr = { navController.navigate(QrRoute) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
-                    onOpenRules = { navController.navigate(CallManagerRoute(focusInput = true)) },
+                    onOpenRules = { navController.navigateToTopLevel(TopLevelDestination.CALLS, CallManagerRoute(focusInput = true)) },
                 )
             }
             composable<CallManagerRoute> { entry ->
+                val route = entry.toRoute<CallManagerRoute>()
                 io.github.jack4b.shield.feature.calls.CallManagerScreen(
-                    focusInput = entry.toRoute<CallManagerRoute>().focusInput,
-                    onBack = { navController.popBackStack() },
+                    focusInput = route.focusInput,
+                    number = route.number,
+                    onOpenRules = { navController.navigate(RulesRoute) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenPhoneBlock = { navController.navigate(ServiceRoute(ExternalService.PHONEBLOCK.id)) },
                 )
@@ -110,7 +113,7 @@ fun ShieldNavHost(
                     onOpenAdblock = { navController.navigateToTopLevel(TopLevelDestination.NETWORK) },
                 )
             }
-            composable<RulesRoute> { RulesScreen() }
+            composable<RulesRoute> { RulesScreen(onBack = { navController.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
@@ -177,15 +180,15 @@ fun ShieldNavHost(
             composable<MessageShieldRoute> {
                 MessageShieldScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenRules = { navController.navigateToTopLevel(TopLevelDestination.RULES) },
+                    onOpenRules = { navController.navigate(RulesRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                 )
             }
             composable<CallShieldRoute> {
                 CallShieldScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenManager = { navController.navigate(CallManagerRoute()) },
-                    onOpenRules = { navController.navigateToTopLevel(TopLevelDestination.RULES) },
+                    onOpenManager = { navController.navigateToTopLevel(TopLevelDestination.CALLS) },
+                    onOpenRules = { navController.navigate(RulesRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                 )
             }

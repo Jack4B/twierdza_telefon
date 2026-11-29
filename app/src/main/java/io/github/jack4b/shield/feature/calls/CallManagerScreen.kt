@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.History
@@ -108,7 +109,9 @@ import io.github.jack4b.shield.ui.theme.StatusColor
 
 /** Akcje Menedżera połączeń — osobno od ViewModelu, żeby testy zrzutów mogły rysować ekran ze stanem testowym. */
 data class CallManagerActions(
-    val onBack: () -> Unit = {},
+    /** null = ekran z dolnego paska (bez strzałki wstecz). */
+    val onBack: (() -> Unit)? = null,
+    val onOpenRules: () -> Unit = {},
     val onCheck: suspend (String) -> Caller? = { null },
     val onBlock: (String) -> Unit = {},
     val onBlockPrefix: (String) -> Unit = {},
@@ -124,7 +127,7 @@ data class CallManagerActions(
 )
 
 @Composable
-fun CallManagerScreen(focusInput: Boolean, onBack: () -> Unit, onOpenCallShield: () -> Unit, onOpenPhoneBlock: () -> Unit) {
+fun CallManagerScreen(focusInput: Boolean, number: String?, onOpenRules: () -> Unit, onOpenCallShield: () -> Unit, onOpenPhoneBlock: () -> Unit) {
     val vm: CallManagerViewModel = viewModel(factory = CallManagerViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -180,8 +183,9 @@ fun CallManagerScreen(focusInput: Boolean, onBack: () -> Unit, onOpenCallShield:
         shieldActive = state.shieldEnabled && access.roleHeld,
         focusInput = focusInput,
         snackbar = snackbar,
+        initialInput = number.orEmpty(),
         actions = CallManagerActions(
-            onBack = onBack,
+            onOpenRules = onOpenRules,
             onCheck = vm::check,
             onBlock = vm::block,
             onBlockPrefix = vm::blockPrefix,
@@ -238,10 +242,16 @@ fun CallManagerContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.cm_title)) },
-                navigationIcon = { IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
+                title = { Text(stringResource(R.string.cm_title), style = MaterialTheme.typography.headlineSmall) },
+                navigationIcon = {
+                    actions.onBack?.let { back -> IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } }
+                },
+                actions = {
+                    IconButton(onClick = actions.onOpenRules) { Icon(Icons.Rounded.FilterAlt, stringResource(R.string.nav_rules)) }
+                },
             )
         },
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
@@ -308,7 +318,7 @@ private const val CallLogReaderDays = io.github.jack4b.shield.data.calls.CallLog
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NumberCheck(actions: CallManagerActions, focus: Boolean, initial: String, onReport: (String) -> Unit) {
-    var text by rememberSaveable { mutableStateOf(initial) }
+    var text by rememberSaveable(initial) { mutableStateOf(initial) }
     var result by remember { mutableStateOf<Caller?>(null) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(text) {
@@ -378,6 +388,10 @@ private fun Verdict(c: Caller) {
             Text(c.name ?: CallTexts.number(res(), c.number), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM))
             c.tag?.let { StatusBadge(visual.copy(label = stringResource(it.label))) }
         }
+        val sub = listOfNotNull(if (c.name != null) c.number?.let(PhoneNumbers::format) else null, c.info?.let { CallTexts.info(res(), it) }).joinToString(" · ")
+        if (sub.isNotEmpty()) {
+            Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Text(
             stringResource(
                 when (c.decision.decision) {
@@ -444,8 +458,10 @@ private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, a
                 IconBubble(visual.icon, container = visual.color.container, content = visual.color.onContainer, size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM))
-                    if (caller.name != null && caller.number != null) {
-                        Text(PhoneNumbers.format(caller.number), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val infoText = caller.info?.let { CallTexts.info(res(), it) }
+                    val sub = listOfNotNull(if (caller.name != null) caller.number?.let(PhoneNumbers::format) else null, infoText).joinToString(" · ")
+                    if (sub.isNotEmpty()) {
+                        Text(sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs), itemVerticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {

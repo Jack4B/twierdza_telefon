@@ -43,7 +43,7 @@ class ShieldCallScreeningService : CallScreeningService() {
                 null to CallDecision(Decision.ALLOW, DecisionReason.NO_MATCH)
             }
             respondToCall(details, decision.toResponse())
-            if (decision.isBlocked) record(number, decision)
+            if (decision.isBlocked) record(number, decision) else if (number != null) identify(number, decision)
         }
     }
 
@@ -76,6 +76,19 @@ class ShieldCallScreeningService : CallScreeningService() {
             if (container.settingsRepository.settings.first().callNotifications) {
                 container.callNotifier.notifyScreened(id, number, decision)
             }
+        }
+    }
+
+    /** „Kto dzwoni” dla nieznanych numerów, które przeszły (nie kontakt, nie zaufany). Lokalnie, bez sieci. */
+    private fun identify(number: String, decision: CallDecision) {
+        if (decision.reason != DecisionReason.NO_MATCH && decision.reason != DecisionReason.REPEATED_CALL) return
+        val container = applicationContext.appContainer
+        container.applicationScope.launch(Dispatchers.IO) {
+            if (!container.settingsRepository.settings.first().callerId) return@launch
+            val home = container.countryCodeProvider.current()
+            val info = io.github.jack4b.shield.engine.call.PhoneNumberInfo.describe(number, home)
+            val reputation = runCatching { container.feedRepository.numberReputation.lookup(number) }.getOrNull()
+            container.callNotifier.notifyCallerId(number, info, reputation)
         }
     }
 

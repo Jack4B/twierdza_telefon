@@ -1398,4 +1398,31 @@
         <item quantity="one">%1$d report in %2$s</item>
         <item quantity="other">%1$d reports in %2$s</item>
     </plurals>
+    <string name="nav_calls">Calls</string>
+    <string name="sc_check_number">Check number</string>
+    <string name="sc_check_number_long">Check or block a number</string>
+    <string name="sc_calls_long">Recent calls</string>
+    <string name="sc_qr">Scan QR</string>
+    <string name="sc_qr_long">Scan a QR code</string>
+    <string name="cid_setting">Show who is calling</string>
+    <string name="cid_setting_text">On a call from an unknown number: number type, city or country and PhoneBlock reports — with Block / Trust actions. All on the phone, no internet.</string>
+    <string name="cid_title">Calling: %1$s</string>
+    <string name="cid_title_warn">⚠ Calling: %1$s</string>
+    <string name="cid_details">Details</string>
+    <string name="ch_caller_id">Who is calling</string>
+    <string name="ch_caller_id_desc">Identifies unknown numbers during a call</string>
+    <string name="cm_tag_premium">Premium 70x</string>
+    <string name="nt_mobile">Mobile</string>
+    <string name="nt_landline">Landline</string>
+    <string name="nt_landline_region">Landline · %1$s</string>
+    <string name="nt_voip">Internet phone (VoIP, +48 39)</string>
+    <string name="nt_toll_free">Toll-free line (800)</string>
+    <string name="nt_shared_cost">Shared-cost line (801/804)</string>
+    <string name="nt_premium">Premium rate (70x) — don\'t call back</string>
+    <string name="nt_short">Short or service number</string>
+    <string name="nt_domestic">Domestic</string>
+    <string name="nt_foreign">Foreign · %1$s (+%2$s)</string>
+    <string name="nt_unknown_country">unknown country</string>
+    <string name="nt_satellite">Satellite or international network (+%1$s) — common in wangiri</string>
+    <string name="nt_unknown">Unusual number</string>
 </resources>

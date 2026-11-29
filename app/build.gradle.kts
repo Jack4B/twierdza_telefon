@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.23.0"
+        versionCode = 29
+        versionName = "0.24.0"
     }
 
     buildTypes {

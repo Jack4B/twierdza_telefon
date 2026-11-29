@@ -300,7 +300,7 @@ open class ScreenshotTest {
             allowed = listOf(CallRule(4, RuleList.ALLOW, RuleKind.NUMBER, "+48801000000")),
             keywords = listOf(MessageRule(5, MessageRuleType.KEYWORD, "fotowoltaika", 0)),
         )
-        ShieldTheme(ThemeMode.DARK) { WithBottomBar(TopLevelDestination.RULES) { RulesContent(rules) } }
+        ShieldTheme(ThemeMode.DARK) { RulesContent(rules, onBack = {}) }
     }
 
     @Test
@@ -1176,6 +1176,8 @@ open class ScreenshotTest {
             c("500 600 700", null, 130, io.github.jack4b.shield.data.calls.LogType.INCOMING),
             c("601 222 333", "Mama", 180, io.github.jack4b.shield.data.calls.LogType.OUTGOING), c("601222333", "Mama", 1500, io.github.jack4b.shield.data.calls.LogType.INCOMING), c("601222333", "Mama", 2900, io.github.jack4b.shield.data.calls.LogType.MISSED),
             c("801 234 567", null, 1600, io.github.jack4b.shield.data.calls.LogType.BLOCKED),
+            c("708 123 456", null, 1700, io.github.jack4b.shield.data.calls.LogType.MISSED),
+            c("12 345 67 89", null, 1800, io.github.jack4b.shield.data.calls.LogType.INCOMING),
             c(null, null, 3000, io.github.jack4b.shield.data.calls.LogType.MISSED),
         )
         return io.github.jack4b.shield.feature.calls.CallManagerLogic.build(
@@ -1189,6 +1191,7 @@ open class ScreenshotTest {
     fun call_manager() = capture("56_call_manager") {
         val callers = managerCallers()
         ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.CALLS) {
             io.github.jack4b.shield.feature.calls.CallManagerContent(
                 state = io.github.jack4b.shield.feature.calls.CallManagerUiState(permission = true, loaded = true, callers = callers),
                 shieldActive = true,
@@ -1196,6 +1199,7 @@ open class ScreenshotTest {
                 initialInput = "222 333 444",
                 initialExpanded = "+48222333444",
             )
+            }
         }
     }
 

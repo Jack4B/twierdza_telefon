@@ -10,7 +10,9 @@ import io.github.jack4b.shield.engine.call.CallRule
 import io.github.jack4b.shield.engine.call.CallScreeningEngine
 import io.github.jack4b.shield.engine.call.DecisionReason
 import io.github.jack4b.shield.engine.call.IncomingCall
+import io.github.jack4b.shield.engine.call.NumberInfo
 import io.github.jack4b.shield.engine.call.NumberReputation
+import io.github.jack4b.shield.engine.call.PhoneNumberInfo
 import io.github.jack4b.shield.engine.call.PhoneNumbers
 import io.github.jack4b.shield.engine.call.PrefixPack
 import io.github.jack4b.shield.engine.call.ReputationVerdict
@@ -31,6 +33,8 @@ data class Caller(
     val decision: CallDecision,
     /** Zgłoszenia w lokalnej kopii PhoneBlock (także poniżej progu spamu). */
     val reputation: ReputationVerdict? = null,
+    /** Rodzaj numeru i region/kraj — offline, z planu numeracji. */
+    val info: NumberInfo? = null,
 ) {
     val key: String get() = number ?: HIDDEN_KEY
     val tag: CallerTag? get() = CallManagerLogic.tag(this)
@@ -49,6 +53,7 @@ enum class CallerTag(@StringRes val label: Int, val tone: Tone) {
     BLOCKED_PREFIX(R.string.cm_tag_blocked_prefix, Tone.DANGER),
     SPAM(R.string.cm_tag_spam, Tone.DANGER),
     REPORTED(R.string.cm_tag_reported, Tone.WARN),
+    PREMIUM(R.string.cm_tag_premium, Tone.WARN),
     WANGIRI(R.string.cm_tag_wangiri, Tone.WARN),
     VOIP(R.string.cm_tag_voip, Tone.WARN),
     FOREIGN(R.string.cm_tag_foreign, Tone.WARN),
@@ -108,7 +113,7 @@ object CallManagerLogic {
             policy.copy(enabled = true),
         )
         val rep = decision.reputation ?: number?.let { runCatching { reputation.lookup(it) }.getOrNull() }
-        return Caller(number, name, 0, LogType.OTHER, 0, 0, decision, rep)
+        return Caller(number, name, 0, LogType.OTHER, 0, 0, decision, rep, number?.let { PhoneNumberInfo.describe(it, homeCountryCode) })
     }
 
     fun tag(c: Caller): CallerTag? {
@@ -125,6 +130,7 @@ object CallManagerLogic {
             else -> when {
                 c.number == null -> CallerTag.HIDDEN
                 (c.reputation?.votes ?: 0) > 0 -> CallerTag.REPORTED
+                c.info?.kind == NumberInfo.Kind.PREMIUM -> CallerTag.PREMIUM
                 c.name == null -> CallerTag.UNKNOWN
                 else -> null
             }

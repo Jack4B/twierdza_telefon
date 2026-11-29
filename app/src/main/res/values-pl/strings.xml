@@ -1420,4 +1420,31 @@
         <item quantity="many">%1$d zgłoszeń w %2$s</item>
         <item quantity="other">%1$d zgłoszenia w %2$s</item>
     </plurals>
+    <string name="nav_calls">Połączenia</string>
+    <string name="sc_check_number">Sprawdź numer</string>
+    <string name="sc_check_number_long">Sprawdź lub zablokuj numer</string>
+    <string name="sc_calls_long">Ostatnie połączenia</string>
+    <string name="sc_qr">Skanuj QR</string>
+    <string name="sc_qr_long">Skanuj kod QR</string>
+    <string name="cid_setting">Pokaż, kto dzwoni</string>
+    <string name="cid_setting_text">Przy połączeniu z nieznanego numeru: rodzaj numeru, miasto lub kraj i zgłoszenia PhoneBlock — z akcjami Zablokuj / Zaufaj. Wszystko na telefonie, bez internetu.</string>
+    <string name="cid_title">Dzwoni: %1$s</string>
+    <string name="cid_title_warn">⚠ Dzwoni: %1$s</string>
+    <string name="cid_details">Szczegóły</string>
+    <string name="ch_caller_id">Kto dzwoni</string>
+    <string name="ch_caller_id_desc">Identyfikacja nieznanych numerów w trakcie połączenia</string>
+    <string name="cm_tag_premium">Płatny 70x</string>
+    <string name="nt_mobile">Komórkowy</string>
+    <string name="nt_landline">Stacjonarny</string>
+    <string name="nt_landline_region">Stacjonarny · %1$s</string>
+    <string name="nt_voip">Internetowy (VoIP, +48 39)</string>
+    <string name="nt_toll_free">Infolinia bezpłatna (800)</string>
+    <string name="nt_shared_cost">Infolinia (801/804)</string>
+    <string name="nt_premium">Podwyższona opłata (70x) — nie oddzwaniaj</string>
+    <string name="nt_short">Numer skrócony lub usługowy</string>
+    <string name="nt_domestic">Krajowy</string>
+    <string name="nt_foreign">Zagraniczny · %1$s (+%2$s)</string>
+    <string name="nt_unknown_country">nieznany kraj</string>
+    <string name="nt_satellite">Sieć satelitarna lub międzynarodowa (+%1$s) — częste wangiri</string>
+    <string name="nt_unknown">Nietypowy numer</string>
 </resources>

@@ -1,6 +1,8 @@
 package io.github.jack4b.shield.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Insights
@@ -23,7 +25,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object HistoryRoute
 
 @Serializable data object RulesRoute
-@Serializable data class CallManagerRoute(val focusInput: Boolean = false)
+@Serializable data class CallManagerRoute(val focusInput: Boolean = false, val number: String? = null)
 
 @Serializable data object SettingsRoute
 
@@ -69,7 +71,7 @@ enum class TopLevelDestination(
 ) {
     HOME(HomeRoute, R.string.nav_home, Icons.Outlined.Shield, Icons.Rounded.Shield),
     HISTORY(HistoryRoute, R.string.nav_history, Icons.Outlined.History, Icons.Rounded.History),
+    CALLS(CallManagerRoute(), R.string.nav_calls, Icons.Outlined.Call, Icons.Rounded.Call),
     NETWORK(NetworkRoute(), R.string.nav_network, Icons.Outlined.Insights, Icons.Rounded.Insights),
-    RULES(RulesRoute, R.string.nav_rules, Icons.Outlined.FilterAlt, Icons.Rounded.FilterAlt),
     SETTINGS(SettingsRoute, R.string.nav_settings, Icons.Outlined.Settings, Icons.Rounded.Settings),
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.FilterAlt
@@ -84,6 +85,7 @@ data class CallShieldActions(
     val onSilenceForeign: (Boolean) -> Unit = {},
     val onContactsOnly: (Boolean) -> Unit = {},
     val onNotifications: (Boolean) -> Unit = {},
+    val onCallerId: (Boolean) -> Unit = {},
     val onOpenRules: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
     val onOpenManager: () -> Unit = {},
@@ -124,6 +126,10 @@ fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory:
             },
             onNotifications = { enabled ->
                 viewModel.setNotifications(enabled)
+                if (enabled && !access.notificationsGranted) access.requestNotifications()
+            },
+            onCallerId = { enabled ->
+                viewModel.setCallerId(enabled)
                 if (enabled && !access.notificationsGranted) access.requestNotifications()
             },
             onOpenRules = onOpenRules,
@@ -315,6 +321,14 @@ fun CallShieldContent(
                             checked = state.notifications && access.notificationsGranted,
                             onCheckedChange = actions.onNotifications,
                             icon = Icons.Rounded.Notifications,
+                        )
+                        GroupDivider()
+                        SwitchRow(
+                            title = stringResource(R.string.cid_setting),
+                            subtitle = stringResource(R.string.cid_setting_text),
+                            checked = state.callerId && access.notificationsGranted,
+                            onCheckedChange = actions.onCallerId,
+                            icon = Icons.Rounded.PhoneInTalk,
                         )
                     }
                 }

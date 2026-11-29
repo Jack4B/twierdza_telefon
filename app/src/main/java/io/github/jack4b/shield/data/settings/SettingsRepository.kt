@@ -36,6 +36,8 @@ data class AppSettings(
     val callPolicy: CallPolicy = CallPolicy(),
     /** Powiadomienie po zatrzymaniu połączenia (z akcją "Odblokuj"). */
     val callNotifications: Boolean = true,
+    /** „Kto dzwoni” — powiadomienie z identyfikacją nieznanego numeru w trakcie połączenia. */
+    val callerId: Boolean = true,
     val messageShieldEnabled: Boolean = true,
     val messageScope: MessageScope = MessageScope.MESSAGING,
     /** Zapisywać fragment treści oznaczonych wiadomości w historii. */
@@ -71,6 +73,7 @@ class SettingsRepository(context: Context) {
             serviceConsent = p[SERVICE_CONSENT].orEmpty().mapNotNull { ExternalService.fromId(it) }.toSet(),
             callPolicy = callPolicyOf(p),
             callNotifications = p[CALL_NOTIFICATIONS] ?: true,
+            callerId = p[CALLER_ID] ?: true,
             messageShieldEnabled = p[MESSAGE_ENABLED] ?: true,
             messageScope = p[MESSAGE_SCOPE]?.let { runCatching { MessageScope.valueOf(it) }.getOrNull() } ?: MessageScope.MESSAGING,
             storeMessageText = p[MESSAGE_STORE_TEXT] ?: true,
@@ -101,6 +104,8 @@ class SettingsRepository(context: Context) {
     }
 
     suspend fun setCallNotifications(enabled: Boolean) = store.edit { it[CALL_NOTIFICATIONS] = enabled }
+
+    suspend fun setCallerId(enabled: Boolean) = store.edit { it[CALLER_ID] = enabled }
 
     suspend fun setMessageShieldEnabled(enabled: Boolean) = store.edit { it[MESSAGE_ENABLED] = enabled }
 
@@ -164,6 +169,7 @@ class SettingsRepository(context: Context) {
         val CALL_BLOCK_HIDDEN = booleanPreferencesKey("call_block_hidden")
         val CALL_SILENCE_UNVERIFIED = booleanPreferencesKey("call_silence_unverified")
         val CALL_NOTIFICATIONS = booleanPreferencesKey("call_notifications")
+        val CALLER_ID = booleanPreferencesKey("caller_id")
         val CALL_PACKS = stringSetPreferencesKey("call_prefix_packs")
         val CALL_PACK_ACTION = stringPreferencesKey("call_pack_action")
         val CALL_SILENCE_FOREIGN = booleanPreferencesKey("call_silence_foreign")

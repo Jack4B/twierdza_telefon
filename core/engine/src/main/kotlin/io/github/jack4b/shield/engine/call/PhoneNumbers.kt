@@ -63,8 +63,7 @@ object PhoneNumbers {
     fun format(normalized: String): String {
         if (!normalized.startsWith("+")) return normalized
         val digits = normalized.drop(1)
-        val cc = COUNTRY_CODES.values.toSet().filter { digits.startsWith(it) }.maxByOrNull { it.length }
-            ?: return normalized
+        val cc = CallingCodes.match(digits) ?: return normalized
         val national = digits.drop(cc.length)
         val groups = when {
             cc == "48" && national.length == 9 -> national.chunked(3)

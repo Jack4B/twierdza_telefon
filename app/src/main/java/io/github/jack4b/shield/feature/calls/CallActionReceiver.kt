@@ -14,18 +14,22 @@ import kotlinx.coroutines.withContext
 class CallActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ACTION_UNBLOCK) return
+        if (intent.action != ACTION_UNBLOCK && intent.action != ACTION_BLOCK) return
         val number = intent.getStringExtra(EXTRA_NUMBER) ?: return
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
         val container = context.appContainer
         val pending = goAsync()
         container.applicationScope.launch {
             try {
-                container.callShieldRepository.unblock(number)
-                if (notificationId >= 0) container.callNotifier.cancel(notificationId)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "${PhoneNumbers.format(number)} dodany do zaufanych", Toast.LENGTH_SHORT).show()
+                val text = if (intent.action == ACTION_BLOCK) {
+                    container.callShieldRepository.blockNumber(number)
+                    context.getString(io.github.jack4b.shield.R.string.cm_blocked, PhoneNumbers.format(number))
+                } else {
+                    container.callShieldRepository.unblock(number)
+                    context.getString(io.github.jack4b.shield.R.string.cm_trusted, PhoneNumbers.format(number))
                 }
+                if (notificationId >= 0) container.callNotifier.cancel(notificationId)
+                withContext(Dispatchers.Main) { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
             } finally {
                 pending.finish()
             }
@@ -34,6 +38,7 @@ class CallActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_UNBLOCK = "io.github.jack4b.shield.action.UNBLOCK_NUMBER"
+        const val ACTION_BLOCK = "io.github.jack4b.shield.action.BLOCK_NUMBER"
         const val EXTRA_NUMBER = "number"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
     }

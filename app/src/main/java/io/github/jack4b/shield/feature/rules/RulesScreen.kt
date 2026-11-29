@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -85,7 +86,7 @@ import io.github.jack4b.shield.engine.feed.RuleRecordType
 import java.time.LocalDate
 
 @Composable
-fun RulesScreen() {
+fun RulesScreen(onBack: (() -> Unit)? = null) {
     val viewModel: RulesViewModel = viewModel(factory = RulesViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -133,6 +134,7 @@ fun RulesScreen() {
         onDeleteMessageRule = viewModel::delete,
         onExport = { exportLauncher.launch("tarcza-reguly-${LocalDate.now()}.csv") },
         onImport = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/octet-stream")) },
+        onBack = onBack,
     )
 
     pendingImport?.let { preview ->
@@ -178,13 +180,16 @@ fun RulesContent(
     onDeleteMessageRule: (MessageRule) -> Unit = {},
     onExport: () -> Unit = {},
     onImport: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize()) {
+    // Bez dolnego paska (ekran otwarty z Połączeń) — odstęp od paska nawigacji systemu.
+    Box(Modifier.fillMaxSize().then(if (onBack != null) Modifier.navigationBarsPadding() else Modifier)) {
         TopLevelScaffold(
             title = stringResource(R.string.nav_rules),
+            onBack = onBack,
             actions = {
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }

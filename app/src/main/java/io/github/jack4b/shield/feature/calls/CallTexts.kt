@@ -44,6 +44,28 @@ object CallTexts {
 
     fun reason(r: Resources, call: ScreenedCall): String = reason(r, call.reason, call.ruleKind, call.ruleValue, call.reputationSource)
 
+    /** „Komórkowy”, „Stacjonarny · Warszawa”, „Zagraniczny · Wybrzeże Kości Słoniowej (+225)”… — identyfikacja offline. */
+    fun info(r: Resources, info: io.github.jack4b.shield.engine.call.NumberInfo): String {
+        return when (info.kind) {
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.MOBILE -> r.getString(R.string.nt_mobile)
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.LANDLINE -> info.region?.let { r.getString(R.string.nt_landline_region, it) } ?: r.getString(R.string.nt_landline)
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.VOIP -> r.getString(R.string.nt_voip)
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.TOLL_FREE -> r.getString(R.string.nt_toll_free)
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.SHARED_COST -> r.getString(R.string.nt_shared_cost)
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.PREMIUM -> r.getString(R.string.nt_premium)
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.SHORT -> r.getString(R.string.nt_short)
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.DOMESTIC -> r.getString(R.string.nt_domestic)
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.FOREIGN -> r.getString(
+                R.string.nt_foreign,
+                info.countryIso?.let { java.util.Locale("", it.uppercase()).getDisplayCountry(r.configuration.locales[0]) }?.takeIf { it.isNotBlank() }
+                    ?: r.getString(R.string.nt_unknown_country),
+                info.countryCode.orEmpty(),
+            )
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.SATELLITE -> r.getString(R.string.nt_satellite, info.countryCode.orEmpty())
+            io.github.jack4b.shield.engine.call.NumberInfo.Kind.UNKNOWN -> r.getString(R.string.nt_unknown)
+        }
+    }
+
     fun prefix(value: String): String = (if (value.startsWith("+")) PhoneNumbers.format(value) else value) + "…"
 
     fun listLabel(r: Resources, list: RuleList, kind: RuleKind): String = r.getString(
