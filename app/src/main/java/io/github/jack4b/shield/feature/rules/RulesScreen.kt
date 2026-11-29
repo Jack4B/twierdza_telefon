@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.rules
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -86,25 +88,26 @@ fun RulesScreen() {
     val viewModel: RulesViewModel = viewModel(factory = RulesViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is RulesEvent.Added -> snackbar.showSnackbar("Dodano: ${event.description}")
-                RulesEvent.Duplicate -> snackbar.showSnackbar("Taka reguła już istnieje")
+                is RulesEvent.Added -> snackbar.showSnackbar(context.getString(R.string.rules_added, event.description))
+                RulesEvent.Duplicate -> snackbar.showSnackbar(context.getString(R.string.rules_duplicate))
                 is RulesEvent.Deleted -> {
-                    val r = snackbar.showSnackbar("Usunięto regułę", actionLabel = "Cofnij")
+                    val r = snackbar.showSnackbar(context.getString(R.string.rules_deleted), actionLabel = context.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.rule)
                 }
                 is RulesEvent.DeletedMessageRule -> {
-                    val r = snackbar.showSnackbar("Usunięto regułę", actionLabel = "Cofnij")
+                    val r = snackbar.showSnackbar(context.getString(R.string.rules_deleted), actionLabel = context.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.rule)
                 }
-                is RulesEvent.Exported -> snackbar.showSnackbar("Zapisano ${event.count} reguł do pliku")
+                is RulesEvent.Exported -> snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.rules_exported, event.count, event.count))
                 is RulesEvent.Imported -> snackbar.showSnackbar(
-                    "Dodano ${event.added}" +
-                        (if (event.existing > 0) ", już było ${event.existing}" else "") +
-                        (if (event.invalid > 0) ", pominięto ${event.invalid}" else ""),
+                    context.getString(R.string.rules_imported_added, event.added) +
+                        (if (event.existing > 0) context.getString(R.string.rules_imported_existing, event.existing) else "") +
+                        (if (event.invalid > 0) context.getString(R.string.rules_imported_invalid, event.invalid) else ""),
                 )
                 is RulesEvent.FileError -> snackbar.showSnackbar(event.message)
             }
@@ -138,26 +141,26 @@ fun RulesScreen() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     listOf(
-                        RuleRecordType.NUMBER to "Numery",
-                        RuleRecordType.PREFIX to "Prefiksy",
-                        RuleRecordType.KEYWORD to "Słowa kluczowe",
-                        RuleRecordType.TRUSTED_SENDER to "Zaufani nadawcy",
+                        RuleRecordType.NUMBER to stringResource(R.string.rules_1),
+                        RuleRecordType.PREFIX to stringResource(R.string.rules_2),
+                        RuleRecordType.KEYWORD to stringResource(R.string.rules_3),
+                        RuleRecordType.TRUSTED_SENDER to stringResource(R.string.rules_4),
                     ).forEach { (type, label) ->
                         val n = preview.count(type)
-                        if (n > 0) Text("$label: $n")
+                        if (n > 0) Text(stringResource(R.string.count_label, label, n))
                     }
                     if (preview.skippedLines.isNotEmpty()) {
                         Text(
-                            "Pominięte linie (nieczytelne): ${preview.skippedLines.take(5).joinToString()}" +
+                            stringResource(R.string.rules_skipped_lines, preview.skippedLines.take(5).joinToString()) +
                                 if (preview.skippedLines.size > 5) "…" else "",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text("Istniejące reguły zostaną zachowane, duplikaty pominięte.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.rules_5), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = viewModel::confirmImport) { Text("Importuj") } },
-            dismissButton = { TextButton(onClick = viewModel::cancelImport) { Text("Anuluj") } },
+            confirmButton = { TextButton(onClick = viewModel::confirmImport) { Text(stringResource(R.string.rules_6)) } },
+            dismissButton = { TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -179,13 +182,13 @@ fun RulesContent(
 
     Box(Modifier.fillMaxSize()) {
         TopLevelScaffold(
-            title = "Reguły",
+            title = stringResource(R.string.nav_rules),
             actions = {
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Importuj z pliku CSV") },
+                            text = { Text(stringResource(R.string.rules_8)) },
                             leadingIcon = { Icon(Icons.Rounded.FileOpen, null) },
                             onClick = {
                                 menu = false
@@ -193,7 +196,7 @@ fun RulesContent(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Eksportuj do pliku CSV") },
+                            text = { Text(stringResource(R.string.rules_9)) },
                             leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) },
                             enabled = !state.isEmpty,
                             onClick = {
@@ -205,6 +208,10 @@ fun RulesContent(
                 }
             },
         ) { padding ->
+            val blockedTitle = stringResource(R.string.rules_blocked)
+            val allowedTitle = stringResource(R.string.rules_13)
+            val keywordsTitle = stringResource(R.string.rules_14)
+            val sendersTitle = stringResource(R.string.rules_15)
             LazyColumn(
                 contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -214,23 +221,24 @@ fun RulesContent(
                     item {
                         EmptyState(
                             icon = Icons.Rounded.FilterAlt,
-                            title = "Brak własnych reguł",
-                            message = "Dodaj numer, prefiks (np. +44 70 albo 801) lub słowo, które oznacza spam w SMS-ach. " +
-                                "Najszybciej: „Odblokuj”, „Blokuj” lub „To nie oszustwo” prosto z Historii.",
+                            title = stringResource(R.string.rules_10),
+                            message = stringResource(R.string.rules_11) +
+                                stringResource(R.string.rules_12),
                         )
                     }
                 }
-                ruleSection("Blokowane", state.blocked, onDelete)
-                ruleSection("Zaufane numery — zawsze przepuszczane", state.allowed, onDelete)
-                messageRuleSection("Słowa kluczowe w wiadomościach", state.keywords, onDeleteMessageRule)
-                messageRuleSection("Zaufani nadawcy wiadomości", state.trustedSenders, onDeleteMessageRule)
+                ruleSection(blockedTitle, state.blocked, onDelete)
+                ruleSection(allowedTitle, state.allowed, onDelete)
+                messageRuleSection(keywordsTitle, state.keywords, onDeleteMessageRule)
+                messageRuleSection(sendersTitle, state.trustedSenders, onDeleteMessageRule)
             }
         }
+        val addLabel = stringResource(R.string.rules_16)
         ExtendedFloatingActionButton(
             onClick = { adding = true },
             icon = { Icon(Icons.Rounded.Add, null) },
-            text = { Text("Dodaj regułę") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.screen).semantics { contentDescription = "Dodaj regułę" },
+            text = { Text(stringResource(R.string.rules_16)) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.screen).semantics { contentDescription = addLabel },
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
     }
@@ -280,7 +288,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.messageRuleSection(
                 val color = if (keyword) s.danger else s.safe
                 ListRow(
                     title = if (keyword) "„${rule.value}”" else rule.value,
-                    subtitle = if (keyword) "Wiadomość z tym słowem = ostrzeżenie" else "Wiadomości od tego nadawcy nie są oznaczane",
+                    subtitle = if (keyword) stringResource(R.string.rules_17) else stringResource(R.string.rules_18),
                     leading = {
                         IconBubble(
                             if (keyword) Icons.Rounded.TextFields else Icons.Rounded.VerifiedUser,
@@ -289,7 +297,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.messageRuleSection(
                             size = 40,
                         )
                     },
-                    trailing = { IconButton(onClick = { onDelete(rule) }) { Icon(Icons.Rounded.DeleteOutline, "Usuń regułę") } },
+                    trailing = { IconButton(onClick = { onDelete(rule) }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.rules_19)) } },
                 )
             }
         }
@@ -310,7 +318,7 @@ private fun RuleRow(rule: CallRule, onDelete: (CallRule) -> Unit) {
         subtitle = CallTexts.listLabel(rule.list, rule.kind),
         leading = { IconBubble(icon, container = color.container, content = color.onContainer, size = 40) },
         trailing = {
-            IconButton(onClick = { onDelete(rule) }) { Icon(Icons.Rounded.DeleteOutline, "Usuń regułę") }
+            IconButton(onClick = { onDelete(rule) }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.rules_19)) }
         },
     )
 }
@@ -364,15 +372,15 @@ fun AddRuleForm(
         verticalArrangement = Arrangement.spacedBy(Spacing.l),
         modifier = Modifier.padding(horizontal = Spacing.screen).padding(bottom = Spacing.xxl),
     ) {
-        Text("Nowa reguła", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.rules_20), style = MaterialTheme.typography.headlineSmall)
         Segmented(
-            options = listOf(RuleTarget.NUMBER to "Numer", RuleTarget.PREFIX to "Prefiks", RuleTarget.KEYWORD to "Słowo w SMS"),
+            options = listOf(RuleTarget.NUMBER to stringResource(R.string.rules_21), RuleTarget.PREFIX to stringResource(R.string.rules_22), RuleTarget.KEYWORD to stringResource(R.string.rules_23)),
             selected = kind,
             onSelect = onKind,
         )
         if (kind != RuleTarget.KEYWORD) {
             Segmented(
-                options = listOf(RuleList.BLOCK to "Blokuj", RuleList.ALLOW to "Zaufaj"),
+                options = listOf(RuleList.BLOCK to stringResource(R.string.rules_24), RuleList.ALLOW to stringResource(R.string.rules_25)),
                 selected = list,
                 onSelect = onList,
             )
@@ -383,9 +391,9 @@ fun AddRuleForm(
             label = {
                 Text(
                     when (kind) {
-                        RuleTarget.NUMBER -> "Numer telefonu"
-                        RuleTarget.PREFIX -> "Początek numeru"
-                        RuleTarget.KEYWORD -> "Słowo lub fraza"
+                        RuleTarget.NUMBER -> stringResource(R.string.rules_26)
+                        RuleTarget.PREFIX -> stringResource(R.string.rules_27)
+                        RuleTarget.KEYWORD -> stringResource(R.string.rules_28)
                     },
                 )
             },
@@ -405,14 +413,14 @@ fun AddRuleForm(
                 Text(
                     when {
                         input.isBlank() -> when (kind) {
-                            RuleTarget.PREFIX -> "Numery krajowe uzupełnimy o kod kraju. „#” na początku = dosłownie (np. #8080)."
-                            RuleTarget.KEYWORD -> "Wielkość liter i polskie znaki nie mają znaczenia."
+                            RuleTarget.PREFIX -> stringResource(R.string.rules_29)
+                            RuleTarget.KEYWORD -> stringResource(R.string.rules_30)
                             RuleTarget.NUMBER -> " "
                         }
-                        normalized == null -> if (kind == RuleTarget.KEYWORD) "Minimum 3 znaki" else "Za krótki lub niepoprawny numer"
-                        kind == RuleTarget.KEYWORD -> "Każda wiadomość z „$normalized” dostanie ostrzeżenie"
-                        kind == RuleTarget.NUMBER -> "${if (list == RuleList.BLOCK) "Zablokuje" else "Zawsze przepuści"}: ${PhoneNumbers.format(normalized)}"
-                        else -> "${if (list == RuleList.BLOCK) "Zablokuje" else "Przepuści"} wszystkie numery: ${CallTexts.prefix(normalized)}"
+                        normalized == null -> if (kind == RuleTarget.KEYWORD) stringResource(R.string.rules_min3) else stringResource(R.string.rules_31)
+                        kind == RuleTarget.KEYWORD -> stringResource(R.string.rules_preview_keyword, normalized)
+                        kind == RuleTarget.NUMBER -> stringResource(if (list == RuleList.BLOCK) R.string.rules_preview_block_number else R.string.rules_preview_allow_number, PhoneNumbers.format(normalized))
+                        else -> stringResource(if (list == RuleList.BLOCK) R.string.rules_preview_block_prefix else R.string.rules_preview_allow_prefix, CallTexts.prefix(normalized))
                     },
                 )
             },
@@ -430,9 +438,9 @@ fun AddRuleForm(
         ) {
             Text(
                 when {
-                    kind == RuleTarget.KEYWORD -> "Dodaj słowo"
-                    list == RuleList.BLOCK -> "Blokuj"
-                    else -> "Dodaj do zaufanych"
+                    kind == RuleTarget.KEYWORD -> stringResource(R.string.rules_32)
+                    list == RuleList.BLOCK -> stringResource(R.string.rules_24)
+                    else -> stringResource(R.string.rules_33)
                 },
             )
         }

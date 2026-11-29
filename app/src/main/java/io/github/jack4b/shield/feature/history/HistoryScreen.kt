@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.history
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
@@ -92,6 +94,7 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Un
     val viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val context = androidx.compose.ui.platform.LocalContext.current
     // Tryb rodzinny z PIN-em: „Zezwól tej domenie” wymaga PIN-u także tutaj.
     val adSettings by io.github.jack4b.shield.appContainerOf(androidx.compose.ui.platform.LocalContext.current).adblockRepository.settings
         .collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.adblock.AdblockSettings())
@@ -102,36 +105,36 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Un
         viewModel.events.collect { event ->
             when (event) {
                 is HistoryEvent.Unblocked -> {
-                    val r = snackbar.showSnackbar("${PhoneNumbers.format(event.number)} — zaufany, będzie przechodzić", "Cofnij")
+                    val r = snackbar.showSnackbar(context.getString(R.string.hist_trusted_number, PhoneNumbers.format(event.number)), context.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.undoUnblock(event.result)
                 }
                 is HistoryEvent.Blocked -> {
-                    val r = snackbar.showSnackbar("${PhoneNumbers.format(event.number)} — zablokowany na stałe", "Cofnij")
+                    val r = snackbar.showSnackbar(context.getString(R.string.hist_blocked_number, PhoneNumbers.format(event.number)), context.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) event.rule?.let(viewModel::undoBlock)
                 }
                 is HistoryEvent.CallDeleted -> {
-                    val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
+                    val r = snackbar.showSnackbar(context.getString(R.string.hist_deleted), context.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.call)
                 }
                 is HistoryEvent.SenderTrusted -> {
-                    val r = snackbar.showSnackbar("${event.sender} — zaufany nadawca", "Cofnij")
+                    val r = snackbar.showSnackbar(context.getString(R.string.hist_trusted_sender, event.sender), context.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) event.rule?.let(viewModel::undoTrust)
                 }
                 is HistoryEvent.MessageDeleted -> {
-                    val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
+                    val r = snackbar.showSnackbar(context.getString(R.string.hist_deleted), context.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.message)
                 }
                 is HistoryEvent.Reported -> when (event.result) {
-                    ReportResult.Sent -> snackbar.showSnackbar("${PhoneNumbers.format(event.number)} — zgłoszony do PhoneBlock. Dziękujemy!")
+                    ReportResult.Sent -> snackbar.showSnackbar(context.getString(R.string.hist_reported, PhoneNumbers.format(event.number)))
                     ReportResult.MissingKey, ReportResult.InvalidKey -> {
-                        val text = if (event.result == ReportResult.MissingKey) "Do zgłaszania potrzebny jest darmowy klucz PhoneBlock" else "PhoneBlock odrzucił klucz"
-                        val r = snackbar.showSnackbar(text, "Ustaw", duration = SnackbarDuration.Long)
+                        val text = context.getString(if (event.result == ReportResult.MissingKey) R.string.hist_pb_key_missing else R.string.hist_pb_key_invalid)
+                        val r = snackbar.showSnackbar(text, context.getString(R.string.action_set_up), duration = SnackbarDuration.Long)
                         if (r == SnackbarResult.ActionPerformed) onOpenPhoneBlock()
                     }
-                    is ReportResult.Failure -> snackbar.showSnackbar("Nie udało się zgłosić: ${event.result.message}")
+                    is ReportResult.Failure -> snackbar.showSnackbar(context.getString(R.string.hist_report_failed, event.result.message))
                 }
                 is HistoryEvent.LinkDeleted -> {
-                    val r = snackbar.showSnackbar("Usunięto wpis", "Cofnij")
+                    val r = snackbar.showSnackbar(context.getString(R.string.hist_deleted), context.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.link)
                 }
             }
@@ -184,7 +187,7 @@ fun HistoryContent(
             title = "Historia",
             actions = {
                 if (state.entries.isNotEmpty() || (state.filter == HistoryFilter.ADS && state.ads.week.isNotEmpty())) {
-                    IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, "Wyczyść historię") }
+                    IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.hist_1)) }
                 }
             },
         ) { padding ->
@@ -202,9 +205,9 @@ fun HistoryContent(
                     item {
                         EmptyState(
                             icon = Icons.Rounded.History,
-                            title = "Na razie pusto",
-                            message = "Tu pojawią się zatrzymane połączenia, podejrzane wiadomości i groźne linki. Każdy fałszywy alarm " +
-                                "cofniesz jednym dotknięciem. Historia nigdy nie opuszcza telefonu.",
+                            title = stringResource(R.string.hist_2),
+                            message = stringResource(R.string.hist_3) +
+                                stringResource(R.string.hist_4),
                         )
                     }
                 }
@@ -223,13 +226,13 @@ fun HistoryContent(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(if (state.filter == HistoryFilter.ALL) "Wyczyścić historię?" else "Wyczyścić widoczne wpisy?") },
-            text = { Text("Wpisy zostaną usunięte z telefonu. Reguły zostają bez zmian.") },
+            title = { Text(if (state.filter == HistoryFilter.ALL) stringResource(R.string.hist_5) else stringResource(R.string.hist_6)) },
+            text = { Text(stringResource(R.string.hist_7)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
                     actions.onClearAll()
-                }) { Text("Wyczyść") }
+                }) { Text(stringResource(R.string.hist_8)) }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Anuluj") } },
         )
@@ -282,11 +285,11 @@ private fun HistoryRow(
                     )
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (call.number != null) {
                             DropdownMenuItem(
-                                text = { Text("Zgłoś do PhoneBlock") },
+                                text = { Text(stringResource(R.string.hist_10)) },
                                 leadingIcon = { Icon(Icons.Rounded.Campaign, null) },
                                 onClick = {
                                     menu = false
@@ -296,7 +299,7 @@ private fun HistoryRow(
                         }
                         if (call.number != null && !item.blockedExplicitly) {
                             DropdownMenuItem(
-                                text = { Text("Blokuj na stałe") },
+                                text = { Text(stringResource(R.string.hist_11)) },
                                 leadingIcon = { Icon(Icons.Rounded.Block, null) },
                                 onClick = {
                                     menu = false
@@ -305,7 +308,7 @@ private fun HistoryRow(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Usuń z historii") },
+                            text = { Text(stringResource(R.string.hist_12)) },
                             leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
                             onClick = {
                                 menu = false
@@ -317,7 +320,7 @@ private fun HistoryRow(
             }
             // Druga linia: kiedy + najważniejsza akcja (wyrównane do tekstu, nie do ikony).
             MetaRow(
-                "${CallTexts.decision(call.decision)} · ${formatTime(call.timestamp)}",
+                "${CallTexts.decision(call.decision)} · ${timeLabel(call.timestamp)}",
                 Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
             ) {
                 when {
@@ -342,11 +345,11 @@ private fun FilterRow(state: HistoryUiState, onFilter: (HistoryFilter) -> Unit) 
         modifier = Modifier.horizontalScroll(scroll).padding(bottom = Spacing.xs),
     ) {
         listOf(
-            HistoryFilter.ALL to "Wszystko (${state.totalCount})",
-            HistoryFilter.CALLS to "Połączenia (${state.callCount})",
-            HistoryFilter.MESSAGES to "Wiadomości (${state.messageCount})",
-            HistoryFilter.LINKS to "Linki (${state.linkCount})",
-            HistoryFilter.ADS to "Reklamy (${"%,d".format(state.ads.blockedToday).replace(',', '\u00A0')})",
+            HistoryFilter.ALL to stringResource(R.string.filter_all_n, state.totalCount),
+            HistoryFilter.CALLS to stringResource(R.string.filter_calls_n, state.callCount),
+            HistoryFilter.MESSAGES to stringResource(R.string.filter_messages_n, state.messageCount),
+            HistoryFilter.LINKS to stringResource(R.string.filter_links_n, state.linkCount),
+            HistoryFilter.ADS to stringResource(R.string.filter_ads_n, "%,d".format(state.ads.blockedToday).replace(',', '\u00A0')),
         ).forEach { (filter, label) ->
             FilterChip(selected = state.filter == filter, onClick = { onFilter(filter) }, label = { Text(label, maxLines = 1) })
         }
@@ -369,7 +372,7 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 IconBubble(Icons.Rounded.Sms, container = color.container, content = color.onContainer, size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(m.sender ?: m.appLabel ?: "Nieznany nadawca", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(m.sender ?: m.appLabel ?: stringResource(R.string.hist_13), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         m.signals.firstOrNull()?.let(MessageTexts::title) ?: MessageTexts.headline(m.verdict),
                         style = MaterialTheme.typography.bodyMedium,
@@ -386,11 +389,11 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
                     }
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (m.sender != null && !item.senderTrusted) {
                             DropdownMenuItem(
-                                text = { Text("To nie oszustwo — ufaj nadawcy") },
+                                text = { Text(stringResource(R.string.hist_14)) },
                                 leadingIcon = { Icon(Icons.Rounded.VerifiedUser, null) },
                                 onClick = {
                                     menu = false
@@ -399,7 +402,7 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Usuń z historii") },
+                            text = { Text(stringResource(R.string.hist_12)) },
                             leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
                             onClick = {
                                 menu = false
@@ -410,12 +413,12 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
                 }
             }
             MetaRow(
-                listOfNotNull(m.appLabel, formatTime(m.timestamp)).joinToString(" · "),
+                listOfNotNull(m.appLabel, timeLabel(m.timestamp)).joinToString(" · "),
                 Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
             ) {
                 when {
                     item.senderTrusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
-                    m.links.isNotEmpty() -> FilledTonalButton(onClick = { actions.onCheckLink(m.links.first()) }) { Text("Sprawdź link") }
+                    m.links.isNotEmpty() -> FilledTonalButton(onClick = { actions.onCheckLink(m.links.first()) }) { Text(stringResource(R.string.hist_15)) }
                 }
             }
         }
@@ -451,10 +454,10 @@ private fun LinkRow(item: LinkItem, actions: HistoryActions) {
                     )
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Usuń z historii") },
+                            text = { Text(stringResource(R.string.hist_12)) },
                             leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
                             onClick = {
                                 menu = false
@@ -465,10 +468,10 @@ private fun LinkRow(item: LinkItem, actions: HistoryActions) {
                 }
             }
             MetaRow(
-                listOf(if (l.origin == LinkOrigin.SHARE) "Udostępniony" else "Sprawdzony w aplikacji", formatTime(l.timestamp)).joinToString(" · "),
+                listOf(if (l.origin == LinkOrigin.SHARE) stringResource(R.string.hist_16) else stringResource(R.string.hist_link_checked_in_app), timeLabel(l.timestamp)).joinToString(" · "),
                 Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
             ) {
-                FilledTonalButton(onClick = { actions.onCheckLink(l.url) }) { Text("Szczegóły") }
+                FilledTonalButton(onClick = { actions.onCheckLink(l.url) }) { Text(stringResource(R.string.hist_17)) }
             }
         }
     }
@@ -477,11 +480,21 @@ private fun LinkRow(item: LinkItem, actions: HistoryActions) {
 private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 private val DATE = DateTimeFormatter.ofPattern("d.MM")
 
-internal fun formatTime(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): String {
+@Composable
+internal fun timeLabel(epochMillis: Long): String =
+    formatTime(epochMillis, todayWord = stringResource(R.string.day_today), yesterdayWord = stringResource(R.string.day_yesterday))
+
+internal fun formatTime(
+    epochMillis: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+    today: LocalDate = LocalDate.now(zone),
+    todayWord: String = "dziś",
+    yesterdayWord: String = "wczoraj",
+): String {
     val dateTime = Instant.ofEpochMilli(epochMillis).atZone(zone)
     val day = when (dateTime.toLocalDate()) {
-        today -> "dziś"
-        today.minusDays(1) -> "wczoraj"
+        today -> todayWord
+        today.minusDays(1) -> yesterdayWord
         else -> dateTime.format(DATE)
     }
     return "$day ${dateTime.format(TIME)}"
@@ -494,7 +507,7 @@ private fun ReportDialog(number: String, onDismiss: () -> Unit, onReport: (SpamC
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Campaign, null) },
-        title = { Text("Zgłoś ${PhoneNumbers.format(number)}") },
+        title = { Text(stringResource(R.string.hist_report_title, PhoneNumbers.format(number))) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 SpamCategory.entries.forEach { category ->
@@ -507,14 +520,14 @@ private fun ReportDialog(number: String, onDismiss: () -> Unit, onReport: (SpamC
                     }
                 }
                 Text(
-                    "Do phoneblock.net trafi tylko ten numer i kategoria (z Twoim kluczem PhoneBlock). Pomagasz w ten sposób innym użytkownikom.",
+                    stringResource(R.string.hist_18),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = Spacing.s),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onReport(selected) }) { Text("Zgłoś") } },
+        confirmButton = { TextButton(onClick = { onReport(selected) }) { Text(stringResource(R.string.hist_19)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
 }
@@ -528,7 +541,7 @@ fun AdsHistorySection(ads: AdsHistory, actions: HistoryActions) {
     val top = data.entries.filter { it.key != io.github.jack4b.shield.data.adblock.AppStatsCollector.OTHER }.sortedByDescending { it.value }.take(25)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(false to "Dziś", true to "7 dni").forEachIndexed { i, (w, label) ->
+            listOf(false to stringResource(R.string.period_today), true to "7 dni").forEachIndexed { i, (w, label) ->
                 SegmentedButton(
                     selected = week == w, onClick = { week = w },
                     shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),
@@ -538,14 +551,14 @@ fun AdsHistorySection(ads: AdsHistory, actions: HistoryActions) {
         if (top.isEmpty()) {
             EmptyState(
                 icon = Icons.Rounded.History,
-                title = if (ads.adblockOn) "Jeszcze nic nie zablokowano" else "Bloker reklam jest wyłączony",
-                message = "Tu zobaczysz domeny reklam i trackerów zablokowane przez Tarczę — z liczbą blokad i szybkim „Zezwól”.",
-                actionLabel = if (ads.adblockOn) null else "Otwórz bloker reklam",
+                title = if (ads.adblockOn) stringResource(R.string.hist_20) else stringResource(R.string.hist_21),
+                message = stringResource(R.string.hist_22),
+                actionLabel = if (ads.adblockOn) null else stringResource(R.string.hist_23),
                 onAction = if (ads.adblockOn) null else actions.onOpenAdblock,
             )
         } else {
             Text(
-                "Zablokowano ${"%,d".format(data.values.sum()).replace(',', '\u00A0')} razy · ${top.size} najczęstszych domen",
+                stringResource(R.string.hist_ads_summary, "%,d".format(data.values.sum()).replace(',', '\u00A0'), top.size),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -572,14 +585,14 @@ fun AdsHistorySection(ads: AdsHistory, actions: HistoryActions) {
                             )
                         }
                         if (domain in ads.userAllowed) {
-                            Text("Dozwolona — od teraz nie jest blokowana", style = MaterialTheme.typography.labelMedium, color = s.safe.content)
+                            Text(stringResource(R.string.hist_24), style = MaterialTheme.typography.labelMedium, color = s.safe.content)
                         } else {
-                            TextButton(onClick = { actions.onAllowDomain(domain) }) { Text("Zezwól tej domenie") }
+                            TextButton(onClick = { actions.onAllowDomain(domain) }) { Text(stringResource(R.string.hist_25)) }
                         }
                     }
                 }
             }
-            TextButton(onClick = actions.onOpenAdblock) { Text("Raport i ustawienia blokera") }
+            TextButton(onClick = actions.onOpenAdblock) { Text(stringResource(R.string.hist_26)) }
         }
     }
 }
