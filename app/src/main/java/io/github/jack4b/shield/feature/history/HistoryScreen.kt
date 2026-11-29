@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -277,7 +278,7 @@ private fun HistoryRow(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         CallTexts.number(res(), call.number),
-                        style = MonoStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize),
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         maxLines = 1,
                     )
                     Text(
@@ -441,7 +442,7 @@ private fun LinkRow(item: LinkItem, actions: HistoryActions) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 IconBubble(Icons.Rounded.Link, container = visual.color.container, content = visual.color.onContainer, size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(breakableHost(l.host), style = MonoStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(breakableHost(l.host), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         l.primaryCode?.let { LinkTexts.title(LinkFinding(it, Severity.INFO, l.primaryDetail)) } ?: LinkTexts.headline(l.verdict),
                         style = MaterialTheme.typography.bodyMedium,
@@ -571,7 +572,8 @@ fun AdsHistorySection(ads: AdsHistory, actions: HistoryActions) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.s), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                             Text("${i + 1}.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(breakableHost(domain), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -588,9 +590,15 @@ fun AdsHistorySection(ads: AdsHistory, actions: HistoryActions) {
                         }
                         if (domain in ads.userAllowed) {
                             Text(stringResource(R.string.hist_24), style = MaterialTheme.typography.labelMedium, color = s.safe.content)
-                        } else {
-                            TextButton(onClick = { actions.onAllowDomain(domain) }) { Text(stringResource(R.string.hist_25)) }
                         }
+                    }
+                    if (domain in ads.userAllowed) {
+                        Icon(Icons.Rounded.CheckCircle, null, tint = s.safe.content, modifier = Modifier.padding(12.dp))
+                    } else {
+                        IconButton(onClick = { actions.onAllowDomain(domain) }) {
+                            Icon(Icons.Rounded.CheckCircle, stringResource(R.string.allow_domain_desc, domain), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     }
                 }
             }

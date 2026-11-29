@@ -45,6 +45,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             userBlocked = p[USER_BLOCKED] ?: emptySet(),
             userAllowed = p[USER_ALLOWED] ?: emptySet(),
             lists = p[LISTS] ?: FilterCatalog.defaults,
+            hiddenLists = p[HIDDEN].orEmpty(),
             customLists = p[CUSTOM].orEmpty().mapNotNull { e ->
                 val parts = e.split('\t')
                 if (parts.size < 3) null else FilterList(parts[0], parts[1], "Twoja lista", parts[2], "—", ListCategory.CUSTOM, custom = true)
@@ -171,6 +172,65 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         }
         deleteList(list)
     }
+    /** Zmiana nazwy lub adresu własnej listy (nowy adres = nowa lista, stara usuwana dopiero po udanym pobraniu). */
+    suspend fun editCustomList(list: FilterList, name: String, url: String): Result<Pair<FilterList, Int>> {
+        val clean = url.trim()
+        if (clean == list.url) {
+            val newName = name.trim().ifBlank { list.displayName }.replace('\t', ' ')
+            store.edit {
+                it[CUSTOM] = it[CUSTOM].orEmpty().map { e -> if (e.startsWith("${list.id}\t")) "${list.id}\t$newName\t${list.url}" else e }.toSet()
+            }
+            return Result.success(list.copy(displayName = newName) to (listStatus.value[list.id]?.entries ?: 0))
+        }
+        val wasOn = list.id in current().lists
+        return addCustomList(name, clean).onSuccess { (added, _) ->
+            removeCustomList(list)
+            if (!wasOn) setList(added.id, false)
+        }
+    }
+
+    /** Ukrycie wbudowanej listy: wyłączona, pobrane dane usunięte, znika z edytora (do przywrócenia). */
+    suspend fun hideList(list: FilterList) {
+        store.edit {
+            it[LISTS] = (it[LISTS] ?: FilterCatalog.defaults) - list.id
+            it[HIDDEN] = it[HIDDEN].orEmpty() + list.id
+        }
+        deleteList(list)
+    }
+
+    suspend fun unhideList(id: String) = store.edit { it[HIDDEN] = it[HIDDEN].orEmpty() - id }
+
+    /** Usunięcie pobranych danych listy (zwalnia miejsce) — lista zostaje, wyłączona. */
+    suspend fun clearListData(list: FilterList) {
+        setList(list.id, false)
+        deleteList(list)
+    }
+
+    /**
+     * Które pobrane listy zawierają domenę (lub domenę nadrzędną). Przegląd plików na żądanie —
+     * scalony filtr nie pamięta, z której listy pochodzi wpis.
+     */
+    suspend fun listsContaining(domain: String, lists: List<FilterList>): List<Pair<FilterList, String>> = withContext(Dispatchers.IO) {
+        val d = normalizeDomain(domain) ?: return@withContext emptyList()
+        val parts = d.split('.')
+        val candidates = (0 until parts.size - 1).map { parts.drop(it).joinToString(".") }.toSet()
+        lists.mapNotNull { list ->
+            val f = file(list.id)
+            if (!f.exists()) return@mapNotNull null
+            var hit: String? = null
+            f.bufferedReader().useLines { lines ->
+                for (raw in lines) {
+                    val line = raw.trim()
+                    if (line.isEmpty() || line[0] == '#' || line[0] == '!' || line.startsWith("@@")) continue
+                    val token = line.removePrefix("||").substringBefore('^').substringBefore('$')
+                        .split(' ', '\t').last { it.isNotBlank() }.lowercase().removeSuffix(".")
+                    if (token in candidates) { hit = token; break }
+                }
+            }
+            hit?.let { list to it }
+        }
+    }
+
     suspend fun setSecurityFeeds(v: Boolean) = store.edit { it[SECURITY] = v }
     suspend fun setUpstream(v: DnsUpstream) = store.edit { it[UPSTREAM] = v.name }
     suspend fun setNxdomain(v: Boolean) = store.edit { it[NXDOMAIN] = v }
@@ -204,7 +264,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         .mapNotNull { f ->
             val id = f.name.removeSuffix(".txt")
             val count = meta.getInt("$id.count", -1)
-            if (count < 0) null else id to ListStatus(count, meta.getLong("$id.updated", 0))
+            if (count < 0) null else id to ListStatus(count, meta.getLong("$id.updated", 0), f.length())
         }.toMap()
 
     private fun file(id: String) = File(dir, "$id.txt")
@@ -301,6 +361,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val LOG = booleanPreferencesKey("log")
         private val TEMP_EXCLUDED = stringSetPreferencesKey("temp_excluded")
         private val CUSTOM = stringSetPreferencesKey("custom_lists")
+        private val HIDDEN = stringSetPreferencesKey("hidden_lists")
         private val DOH = booleanPreferencesKey("block_browser_doh")
         private val IPV6 = booleanPreferencesKey("ipv6")
         private val AUTOSTART = booleanPreferencesKey("autostart")

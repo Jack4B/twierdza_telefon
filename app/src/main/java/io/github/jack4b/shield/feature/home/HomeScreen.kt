@@ -52,6 +52,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -98,6 +99,7 @@ fun HomeScreen(
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
     onScanQr: () -> Unit = {},
+    onOpenRules: () -> Unit = {},
 ) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -124,6 +126,9 @@ fun HomeScreen(
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenAdblock = onOpenAdblock,
         onScanQr = onScanQr,
+        onOpenRules = onOpenRules,
+        onPauseAdblock = viewModel::pauseAdblock,
+        onResumeAdblock = viewModel::resumeAdblock,
         stats = { HomeStatsConnected(onOpenAds = onOpenAdblock, onOpenHistory = onOpenHistory) },
     )
 }
@@ -146,9 +151,29 @@ fun HomeContent(
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
     onScanQr: () -> Unit = {},
+    onOpenRules: () -> Unit = {},
+    onPauseAdblock: () -> Unit = {},
+    onResumeAdblock: () -> Unit = {},
     animate: Boolean = true,
     stats: (@Composable () -> Unit)? = null,
 ) {
+    val home = HomeActions(
+        onScanQr = onScanQr,
+        onPauseAdblock = onPauseAdblock,
+        onResumeAdblock = onResumeAdblock,
+        onOpenAdblock = onOpenAdblock,
+        onOpenScanner = onOpenScanner,
+        onOpenRules = onOpenRules,
+        onOpenHistory = onOpenHistory,
+        onOpenLinks = onOpenLinks,
+        onOpenCalls = onOpenCallShield,
+        onOpenMessages = onOpenMessageShield,
+        onLinkToggle = onLinkShieldToggle,
+        onCallToggle = onCallShieldToggle,
+        onSetupCalls = onSetupCallShield,
+        onMessageToggle = onMessageShieldToggle,
+        onSetupMessages = onSetupMessageShield,
+    )
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = { HomeTopBar() }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.xxl),
@@ -160,21 +185,32 @@ fun HomeContent(
                     state,
                     ControlCenterActions(
                         onEnable = { onLinkShieldToggle(true) },
+                        onFix = onOpenDiagnostics,
                         onOpenHistory = onOpenHistory,
                         onOpenLinks = onOpenLinks,
-                        onOpenCalls = onOpenCallShield,
-                        onOpenMessages = onOpenMessageShield,
                         onOpenScanner = onOpenScanner,
-                        onOpenAdblock = onOpenAdblock,
                     ),
                     animate = animate,
                 )
             }
-            stats?.let { slot -> item { slot() } }
             item { QuickLinkCheck(onCheckLink, onScanQr) }
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
+            item { SectionHeader(stringResource(R.string.qa_title)) }
+            item { QuickActions(state, home) }
+            item { SectionHeader(stringResource(R.string.mod_title)) }
+            item { ModulesCard(state, home) }
+            if (state.recent.isNotEmpty()) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionHeader(stringResource(R.string.recent_title), Modifier.weight(1f))
+                        TextButton(onClick = onOpenHistory) { Text(stringResource(R.string.recent_all)) }
+                    }
+                }
+                item { RecentCard(state.recent, onOpenHistory) }
+            }
+            stats?.let { slot -> item { slot() } }
             item {
                 GroupCard {
                     ListRow(
@@ -208,11 +244,6 @@ private fun HomeTopBar() {
     )
 }
 
-/**
- * Stan ochrony. Kolor statusu tylko w ikonie i pigułkach modułów — tło karty jest neutralne,
- * dzięki czemu nic nie gryzie się z kolorami marki ani z kolorami z tapety.
- */
-@OptIn(ExperimentalLayoutApi::class)
 /** Pole w stylu paska wyszukiwania: wklej → sprawdź. Jedno dotknięcie ze schowka. */
 @Composable
 private fun QuickLinkCheck(onCheckLink: (String) -> Unit, onScanQr: () -> Unit = {}) {

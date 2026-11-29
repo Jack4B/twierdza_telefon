@@ -809,6 +809,70 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h2600dp")
+    fun home_full() = capture("55_home_full") {
+        val now = System.currentTimeMillis()
+        val state = HomeUiState(
+            callRoleHeld = true, messageAccessGranted = true, blockedToday = 2, flaggedToday = 1,
+            feedEntries = 324_512, signatures = 2_757, adblockOn = true, adblockBlockedToday = 1_310,
+            recent = listOf(
+                io.github.jack4b.shield.feature.home.RecentItem.Call(
+                    io.github.jack4b.shield.data.calls.ScreenedCall(
+                        1, "+48700100200", now - 600_000, io.github.jack4b.shield.engine.call.Decision.REJECT,
+                        io.github.jack4b.shield.engine.call.DecisionReason.BLOCK_RULE, io.github.jack4b.shield.engine.call.RuleKind.PREFIX, "+48700", null,
+                    ),
+                ),
+                io.github.jack4b.shield.feature.home.RecentItem.Message(
+                    io.github.jack4b.shield.data.messages.ScreenedMessage(
+                        2, "com.google.android.apps.messaging", "Wiadomości", "InPost", null, now - 3_600_000,
+                        io.github.jack4b.shield.engine.link.Verdict.DANGEROUS,
+                        listOf(io.github.jack4b.shield.engine.message.MessageSignal.PAYMENT_REQUEST), null, emptyList(),
+                    ),
+                ),
+                io.github.jack4b.shield.feature.home.RecentItem.Link(
+                    io.github.jack4b.shield.data.links.CheckedLink(
+                        3, "https://inpost-doplata.top/x", "inpost-doplata.top", io.github.jack4b.shield.engine.link.Verdict.DANGEROUS,
+                        io.github.jack4b.shield.engine.link.FindingCode.BLOCKLISTED, "CERT Polska", io.github.jack4b.shield.data.links.LinkOrigin.SHARE, now - 7_200_000,
+                    ),
+                ),
+            ),
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.HOME) { HomeContent(state, {}, {}, animate = false) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2600dp")
+    fun adblock_lists() = capture("54_adblock_lists") {
+        val now = System.currentTimeMillis()
+        val custom = io.github.jack4b.shield.data.adblock.FilterList(
+            "custom_1", "Moja lista z forum", "Twoja lista", "https://example.org/listy/moja-lista.txt", "—",
+            io.github.jack4b.shield.data.adblock.ListCategory.CUSTOM, custom = true,
+        )
+        val st = io.github.jack4b.shield.feature.adblock.AdblockUiState(
+            settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                customLists = listOf(custom),
+                lists = io.github.jack4b.shield.data.adblock.FilterCatalog.defaults + "custom_1",
+                hiddenLists = setOf("peter_lowe"),
+            ),
+            lists = mapOf(
+                "majkiit_ads" to io.github.jack4b.shield.data.adblock.ListStatus(42_531, now, 1_200_000),
+                "majkiit_scam" to io.github.jack4b.shield.data.adblock.ListStatus(1_445, now, 40_000),
+                "hagezi_light" to io.github.jack4b.shield.data.adblock.ListStatus(80_426, now, 2_100_000),
+                "custom_1" to io.github.jack4b.shield.data.adblock.ListStatus(12_004, now, 300_000),
+            ),
+        )
+        val check = io.github.jack4b.shield.feature.adblock.DomainCheck(
+            "ad.doubleclick.net", blocked = true,
+            lists = listOf(io.github.jack4b.shield.data.adblock.FilterCatalog.byId("hagezi_light")!! to "doubleclick.net"),
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockListsContent(state = st, check = check, actions = io.github.jack4b.shield.feature.adblock.ListsActions(), onBack = {})
+        }
+    }
+
     private fun sampleNetwork(): io.github.jack4b.shield.feature.network.NetworkData {
         val today = java.time.LocalDate.now()
         val now = System.currentTimeMillis()

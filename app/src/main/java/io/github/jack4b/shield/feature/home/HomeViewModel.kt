@@ -20,6 +20,14 @@ import kotlinx.coroutines.launch
 
 enum class ModuleStatus { ACTIVE, OFF, NEEDS_SETUP, COMING_SOON }
 
+/** Wpis „Ostatnio zatrzymane” na Pulpicie. */
+sealed interface RecentItem {
+    val timestamp: Long
+    data class Call(val call: io.github.jack4b.shield.data.calls.ScreenedCall) : RecentItem { override val timestamp get() = call.timestamp }
+    data class Message(val message: io.github.jack4b.shield.data.messages.ScreenedMessage) : RecentItem { override val timestamp get() = message.timestamp }
+    data class Link(val link: io.github.jack4b.shield.data.links.CheckedLink) : RecentItem { override val timestamp get() = link.timestamp }
+}
+
 data class HomeUiState(
     val linkShieldEnabled: Boolean = true,
     val callShieldEnabled: Boolean = true,
@@ -36,6 +44,12 @@ data class HomeUiState(
     val signatures: Int = 0,
     /** Bloker reklam (VPN) — moduł opcjonalny, nie wlicza się do „Jesteś chroniony”. */
     val adblockOn: Boolean = false,
+    val adblockPaused: Boolean = false,
+    /** Tryb rodzinny z PIN-em — wstrzymanie blokera tylko przez jego ekran. */
+    val adblockLocked: Boolean = false,
+    val adblockBlockedToday: Int = 0,
+    /** Ostatnio zatrzymane (połączenia, wiadomości, linki) — najnowsze na górze. */
+    val recent: List<RecentItem> = emptyList(),
 ) {
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
     val callShield: ModuleStatus
@@ -65,7 +79,18 @@ class HomeViewModel(
     feeds: FeedRepository,
     private val linkShieldToggle: LinkShieldToggle,
     private val adblock: io.github.jack4b.shield.data.adblock.AdblockRuntime? = null,
+    private val adblockRepo: io.github.jack4b.shield.data.adblock.AdblockRepository? = null,
+    links: io.github.jack4b.shield.data.links.LinkHistoryRepository? = null,
 ) : ViewModel() {
+
+    private val recent = combine(
+        calls.history,
+        messages.history,
+        links?.history ?: kotlinx.coroutines.flow.flowOf(emptyList()),
+    ) { c, m, l ->
+        (c.map { RecentItem.Call(it) } + m.map { RecentItem.Message(it) } + l.map { RecentItem.Link(it) })
+            .sortedByDescending { it.timestamp }.take(3)
+    }
 
     private val base = combine(
         settings.settings,
@@ -87,9 +112,24 @@ class HomeViewModel(
         )
     }
 
-    val uiState: StateFlow<HomeUiState> = (
-        adblock?.let { rt -> combine(base, rt.state) { b, v -> b.copy(adblockOn = v.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON) } } ?: base
-        ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+    private val withAdblock = if (adblock != null && adblockRepo != null) {
+        combine(base, adblock.state, adblock.today, adblockRepo.settings) { b, v, today, s ->
+            b.copy(
+                adblockOn = v.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON,
+                adblockPaused = s.isPaused(),
+                adblockLocked = s.family.locked,
+                adblockBlockedToday = today.blockedSum,
+            )
+        }
+    } else {
+        base
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(withAdblock, recent) { s, r -> s.copy(recent = r) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    fun pauseAdblock() = viewModelScope.launch { adblockRepo?.pauseFor(60) }
+    fun resumeAdblock() = viewModelScope.launch { adblockRepo?.resume() }
 
     fun setMessageShieldEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setMessageShieldEnabled(enabled) }
@@ -107,7 +147,10 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                HomeViewModel(c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.feedRepository, c.linkShieldToggle, c.adblockRuntime)
+                HomeViewModel(
+                    c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.feedRepository, c.linkShieldToggle,
+                    c.adblockRuntime, c.adblockRepository, c.linkHistoryRepository,
+                )
             }
         }
     }

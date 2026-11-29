@@ -108,6 +108,8 @@ data class AdblockSettings(
     val lists: Set<String> = FilterCatalog.defaults,
     /** Listy dodane przez użytkownika z adresu URL. */
     val customLists: List<FilterList> = emptyList(),
+    /** Wbudowane listy ukryte przez użytkownika (edytor list) — nie pokazywane i nieużywane. */
+    val hiddenLists: Set<String> = emptySet(),
     /** Blokuj też domeny z baz bezpieczeństwa Tarczy (CERT, KAD, HaGeZi TIF…) — dla wszystkich aplikacji. */
     val securityFeeds: Boolean = true,
     val upstream: DnsUpstream = DnsUpstream.SYSTEM,
@@ -156,4 +158,4 @@ data class AdblockSettings(
     fun nextTempExpiry(now: Long = System.currentTimeMillis()): Long? = tempExcluded.values.filter { it > now }.minOrNull()
 }
 
-data class ListStatus(val entries: Int, val updatedAt: Long)
+data class ListStatus(val entries: Int, val updatedAt: Long, val bytes: Long = 0)

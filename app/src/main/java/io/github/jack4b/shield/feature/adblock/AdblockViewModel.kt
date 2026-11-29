@@ -34,7 +34,49 @@ data class AdblockUiState(
     val appsToday: Map<String, io.github.jack4b.shield.data.adblock.AppStat> = emptyMap(),
 )
 
+/** Wynik „Sprawdź domenę” w edytorze list. */
+data class DomainCheck(
+    val domain: String,
+    val blocked: Boolean,
+    /** Własna reguła użytkownika, która rozstrzyga (zezwól/blokuj), jeśli jest. */
+    val userAllowed: Boolean = false,
+    val userBlocked: Boolean = false,
+    /** Listy zawierające domenę: (lista, dopasowany wpis). */
+    val lists: List<Pair<FilterList, String>> = emptyList(),
+    val running: Boolean = false,
+)
+
 class AdblockViewModel(private val repo: AdblockRepository, private val runtime: AdblockRuntime) : ViewModel() {
+    private val _domainCheck = MutableStateFlow<DomainCheck?>(null)
+    val domainCheck: StateFlow<DomainCheck?> = _domainCheck
+
+    fun checkDomain(input: String) {
+        val d = AdblockRepository.normalizeDomain(input) ?: run { message(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_not_domain)); return }
+        viewModelScope.launch {
+            _domainCheck.value = DomainCheck(d, blocked = false, running = true)
+            val s = repo.current()
+            val suffixes = d.split('.').let { p -> (0 until p.size - 1).map { p.drop(it).joinToString(".") } }
+            val allowed = suffixes.any { it in s.userAllowed }
+            val blockedByUser = suffixes.any { it in s.userBlocked }
+            val lists = repo.listsContaining(d, s.allLists.filter { it.id in s.lists })
+            // Filtr w pamięci istnieje tylko, gdy bloker działa — dlatego także listy i reguły sprawdzane wprost.
+            val verdict = !allowed && (blockedByUser || lists.isNotEmpty() || repo.filter.decide(d).verdict == io.github.jack4b.shield.engine.dns.DnsVerdict.BLOCK)
+            _domainCheck.value = DomainCheck(d, verdict, allowed, blockedByUser, lists)
+        }
+    }
+
+    fun clearDomainCheck() { _domainCheck.value = null }
+    fun refreshList(list: FilterList) = launch { downloadInternal(list) }
+    fun hideList(list: FilterList) = launch { repo.hideList(list) }
+    fun unhideList(id: String) = launch { repo.unhideList(id) }
+    fun clearListData(list: FilterList) = launch { repo.clearListData(list) }
+    fun editCustomList(list: FilterList, name: String, url: String) = launch {
+        local.update { it.copy(first = it.first + list.id) }
+        repo.editCustomList(list, name, url)
+            .onFailure { e -> message(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_add_failed, e.message ?: "")) }
+        local.update { it.copy(first = it.first - list.id) }
+    }
+
     private val local = MutableStateFlow(Pair(emptySet<String>(), null as String?))
 
     val uiState: StateFlow<AdblockUiState> = combine(

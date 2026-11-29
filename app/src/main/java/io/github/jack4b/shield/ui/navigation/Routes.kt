@@ -53,6 +53,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object QrRoute
 
+@Serializable data object AdblockListsRoute
+
 @Serializable data object AdblockFamilyRoute
 
 @Serializable data object AdblockScheduleRoute

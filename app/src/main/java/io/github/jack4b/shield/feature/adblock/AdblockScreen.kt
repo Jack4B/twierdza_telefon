@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.PauseCircle
@@ -108,6 +109,7 @@ data class AdblockActions(
     val onSecurity: (Boolean) -> Unit = {},
     /** Sekcja Sieć: aplikacje (zapora), dziennik i statystyki. */
     val onOpenNetwork: (Int) -> Unit = {},
+    val onOpenLists: () -> Unit = {},
     val onOpenFamily: () -> Unit = {},
     val onOpenSchedule: () -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
@@ -132,6 +134,7 @@ data class AdblockActions(
 fun AdblockScreen(
     onBack: () -> Unit,
     onOpenNetwork: (Int) -> Unit = {},
+    onOpenLists: () -> Unit = {},
     onOpenFamily: () -> Unit = {},
     onOpenSchedule: () -> Unit = {},
 ) {
@@ -176,6 +179,7 @@ fun AdblockScreen(
             onRefreshLists = vm::refreshLists,
             onSecurity = vm::setSecurity,
             onOpenNetwork = onOpenNetwork,
+            onOpenLists = onOpenLists,
             onAddDomain = { d, block -> if (block) vm.addDomain(d, true) else gate.guard { vm.addDomain(d, false) } },
             onRemoveDomain = { d -> gate.guard { vm.removeDomain(d) } },
             onLog = vm::setLog,
@@ -252,21 +256,16 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             }
 
             item { SectionHeader(stringResource(R.string.ab_14)) }
-            ListCategory.entries.forEach { category ->
-                val lists = settings.allLists.filter { it.category == category }
-                if (lists.isEmpty() && category != ListCategory.CUSTOM) return@forEach
-                item(key = "cat_${category.name}") {
-                    Text(stringResource(category.label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = Spacing.xs, top = Spacing.s))
-                }
-                item(key = "lists_${category.name}") {
-                    GroupCard {
-                        lists.forEach { list -> FilterListRow(list, state, actions) }
-                        if (category == ListCategory.CUSTOM) {
-                            GroupItem(Modifier.padding(Spacing.l)) {
-                                AddCustomList(busy = "custom_new" in state.downloading, onAdd = actions.onAddCustom)
-                            }
-                        }
-                    }
+            item {
+                val visible = settings.allLists.filter { it.id !in settings.hiddenLists }
+                val on = visible.filter { it.id in settings.lists }
+                GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.ab_14),
+                        subtitle = stringResource(R.string.lists_row_sub, on.size, "%,d".format(on.sumOf { state.lists[it.id]?.entries ?: 0 }).replace(',', '\u00A0')),
+                        leading = { IconBubble(Icons.Rounded.FilterList, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenLists),
+                    )
                 }
             }
             item {
@@ -278,10 +277,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         onCheckedChange = actions.onSecurity,
                         icon = Icons.Rounded.Security,
                     )
-                    GroupItem(Modifier.padding(Spacing.l)) {
-                        OutlinedButton(onClick = actions.onRefreshLists, enabled = state.downloading.isEmpty()) { Text(stringResource(R.string.ab_17)) }
-                    }
-                }
+                        }
             }
 
             item { SectionHeader(stringResource(R.string.nav_network)) }
@@ -479,60 +475,6 @@ private fun BrowserTip(onOpenUrl: (String) -> Unit) {
                 OutlinedButton(onClick = { onOpenUrl("https://addons.mozilla.org/pl/android/addon/ublock-origin/") }) { Text(stringResource(R.string.ab_62)) }
             }
         }
-    }
-}
-
-@Composable
-private fun FilterListRow(list: FilterList, state: AdblockUiState, actions: AdblockActions) {
-    val st = state.lists[list.id]
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            SwitchRow(
-                title = FilterListTexts.name(list),
-                subtitle = buildString {
-                    if (!list.custom) append(FilterListTexts.description(list)).append("\n")
-                    append(
-                        when {
-                            list.id in state.downloading -> stringResource(R.string.ab_63)
-                            st != null -> stringResource(R.string.ab_list_entries, "%,d".format(st.entries).replace(',', '\u00A0'), SimpleDateFormat("d.MM", Locale.getDefault()).format(Date(st.updatedAt))) +
-                                (if (list.custom) "" else " · ${list.license}")
-                            else -> stringResource(R.string.svc_not_downloaded) + (if (list.custom) "" else " · ${list.license}")
-                        },
-                    )
-                    if (list.custom) append("\n").append(breakableHost(list.url.substringAfter("://")))
-                },
-                checked = list.id in state.settings.lists,
-                onCheckedChange = { actions.onList(list, it) },
-            )
-        }
-        if (list.custom) IconButton(onClick = { actions.onRemoveCustom(list) }) { Icon(Icons.Rounded.Close, stringResource(R.string.remove_list_desc, list.displayName)) }
-    }
-}
-
-/** Dodanie listy z adresu: hosts, same domeny albo reguły AdGuard/uBlock (`||domena^`). */
-@Composable
-private fun AddCustomList(busy: Boolean, onAdd: (String, String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var url by rememberSaveable { mutableStateOf("") }
-    Text(stringResource(R.string.ab_64), style = MaterialTheme.typography.titleMedium)
-    OutlinedTextField(
-        value = url, onValueChange = { url = it.trim() }, singleLine = true,
-        label = { Text(stringResource(R.string.ab_65)) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    OutlinedTextField(
-        value = name, onValueChange = { name = it }, singleLine = true,
-        label = { Text(stringResource(R.string.ab_66)) },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Text(
-        stringResource(R.string.ab_67),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    FilledTonalButton(onClick = { onAdd(name, url); name = ""; url = "" }, enabled = !busy && url.startsWith("https://")) {
-        Text(if (busy) stringResource(R.string.ab_63) else stringResource(R.string.ab_68))
     }
 }
 
