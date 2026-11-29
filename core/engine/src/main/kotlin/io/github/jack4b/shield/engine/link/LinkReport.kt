@@ -80,6 +80,9 @@ data class LinkReport(
 ) {
     val originalUrl: String get() = url.toUrlString()
 
+    /** Suma punktów znalezisk (LOW 1, MEDIUM 2, HIGH 4, CRITICAL 10) — pasek ryzyka w wyniku. */
+    val score: Int get() = LinkAnalyzer.score(findings)
+
     /** Najważniejsze znalezisko (do jednozdaniowego "dlaczego"). */
     val primaryFinding: LinkFinding?
         get() = findings.filter { it.code != FindingCode.TRACKERS_REMOVED && it.code != FindingCode.REDIRECT_UNWRAPPED }

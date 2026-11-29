@@ -1,5 +1,26 @@
 package io.github.jack4b.shield.feature.calls
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import io.github.jack4b.shield.ui.components.TechLabel
+import io.github.jack4b.shield.ui.theme.MonoStyle
+import io.github.jack4b.shield.ui.theme.TechType
+
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -270,14 +291,28 @@ fun CallManagerContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.cm_title), style = MaterialTheme.typography.headlineSmall) },
+                title = {
+                    Column {
+                        Text(stringResource(R.string.cm_title), style = MaterialTheme.typography.headlineSmall)
+                        TechLabel(
+                            stringResource(if (shieldActive) R.string.cm_state_on else R.string.cm_state_off),
+                            color = if (shieldActive) MaterialTheme.colorScheme.primary else ShieldTheme.status.suspicious.content,
+                        )
+                    }
+                },
                 navigationIcon = {
                     actions.onBack?.let { back -> IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } }
                 },
                 actions = {
-                    TextButton(onClick = actions.onOpenRules) {
-                        Icon(Icons.Rounded.FilterAlt, null, Modifier.size(18.dp))
-                        Text(" " + stringResource(R.string.nav_rules))
+                    OutlinedButton(
+                        onClick = actions.onOpenRules,
+                        shape = MaterialTheme.shapes.medium,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        contentPadding = PaddingValues(horizontal = Spacing.m),
+                        modifier = Modifier.padding(end = Spacing.s),
+                    ) {
+                        Icon(Icons.Rounded.FilterAlt, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+                        Text(" " + stringResource(R.string.nav_rules), color = MaterialTheme.colorScheme.onSurface)
                     }
                 },
             )
@@ -287,7 +322,7 @@ fun CallManagerContent(
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            verticalArrangement = Arrangement.spacedBy(Spacing.tileGap),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item { NumberCheck(actions, focusInput, initialInput, onReport = { reportFor = it }) }
@@ -299,27 +334,11 @@ fun CallManagerContent(
             } else {
                 item { SectionHeader(stringResource(R.string.cm_recent, CallLogReaderDays)) }
                 item {
-                    val a = TileAccents
-                    val tiles: List<@Composable (Modifier) -> Unit> = CallerFilter.entries.map { f ->
-                        { m ->
-                            val (icon, accent) = when (f) {
-                                CallerFilter.ALL -> Icons.Rounded.Call to a.primary
-                                CallerFilter.UNKNOWN -> Icons.Rounded.PersonSearch to a.tertiary
-                                CallerFilter.MISSED -> Icons.AutoMirrored.Rounded.CallMissed to a.warn
-                                CallerFilter.BLOCKED -> Icons.Rounded.Block to a.danger
-                            }
-                            CountTile(
-                                icon = icon,
-                                count = CallManagerLogic.filter(state.callers, f).size.toString(),
-                                label = stringResource(f.label),
-                                accent = accent,
-                                selected = filter == f,
-                                onClick = { filter = f },
-                                modifier = m,
-                            )
-                        }
-                    }
-                    TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 520.dp)
+                    FilterStrip(
+                        counts = CallerFilter.entries.associateWith { CallManagerLogic.filter(state.callers, it).size },
+                        selected = filter,
+                        onSelect = { filter = it },
+                    )
                 }
                 if (state.loaded && visible.isEmpty()) {
                     item {
@@ -367,121 +386,189 @@ private fun NumberCheck(actions: CallManagerActions, focus: Boolean, initial: St
         result = if (text.isBlank()) null else actions.onCheck(text)
     }
     if (focus) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.l).animateContentSize(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Text(stringResource(R.string.cm_check_title), style = MaterialTheme.typography.titleMedium)
-            TextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text(stringResource(R.string.cm_check_hint)) },
-                leadingIcon = { Icon(Icons.Rounded.Dialpad, null) },
-                trailingIcon = {
-                    if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-                },
-                singleLine = true,
-                shape = CircleShape,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { result?.number?.let(actions.onBlock) }),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRequester(focusRequester),
-            )
-            val r = result
-            if (r?.number != null) {
-                Verdict(r)
-                MainActions(r, actions)
-                IconActions(
-                    listOf(
-                        Triple(Icons.Rounded.Block, R.string.cm_prefix_short) { actions.onBlockPrefix(text) },
-                        Triple(Icons.Rounded.Campaign, R.string.cm_report) { onReport(r.number) },
-                        Triple(Icons.Rounded.Shield, R.string.pb_check) { actions.onPhoneBlock(r.number) },
-                        Triple(Icons.Rounded.Search, R.string.cm_search) { actions.onSearchWeb(r.number) },
-                    ),
-                )
-            } else if (text.isNotBlank()) {
-                Text(stringResource(R.string.cm_check_invalid), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Text(stringResource(R.string.cm_check_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-/** Główne akcje numeru: Zablokuj / Odblokuj + Zaufaj / Usuń z zaufanych — dwa szerokie przyciski. */
-@Composable
-private fun MainActions(c: Caller, actions: CallManagerActions) {
-    val number = c.number ?: return
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val inRow = io.github.jack4b.shield.ui.components.fits(maxWidth, 300.dp)
-        val buttons: List<@Composable (Modifier) -> Unit> = listOfNotNull(
-            if (CallManagerLogic.isBlockedByNumber(c)) {
-                { m -> FilledTonalButton(onClick = { actions.onUnblock(number) }, modifier = m) { ButtonLabel(Icons.Rounded.VerifiedUser, R.string.action_unblock) } }
-            } else {
-                { m ->
-                    Button(
-                        onClick = { actions.onBlock(number) },
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                            containerColor = ShieldTheme.status.danger.container,
-                            contentColor = ShieldTheme.status.danger.onContainer,
-                        ),
-                        modifier = m,
-                    ) { ButtonLabel(Icons.Rounded.PhoneDisabled, R.string.cm_block) }
-                }
+    Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = { Text(stringResource(R.string.cm_check_title), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Rounded.Dialpad, null, tint = ShieldTheme.muted) },
+            trailingIcon = {
+                if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
             },
-            when {
-                CallManagerLogic.isTrusted(c) -> { m -> OutlinedButton(onClick = { actions.onRemoveTrust(number) }, modifier = m) { ButtonLabel(Icons.Rounded.Close, R.string.cm_untrust) } }
-                !CallManagerLogic.isBlockedByNumber(c) -> { m -> FilledTonalButton(onClick = { actions.onTrust(number) }, modifier = m) { ButtonLabel(Icons.Rounded.VerifiedUser, R.string.cm_trust) } }
-                else -> null
-            },
+            singleLine = true,
+            textStyle = MonoStyle.copy(fontSize = 16.sp),
+            shape = MaterialTheme.shapes.medium,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { result?.number?.let(actions.onBlock) }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
         )
-        if (inRow) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { buttons.forEach { it(Modifier.weight(1f).heightIn(min = 48.dp)) } }
+        val r = result
+        if (r?.number != null) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = androidx.compose.foundation.BorderStroke(1.dp, r.visual().color.content.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                    Verdict(r)
+                    NumberActions(r, actions, onReport, prefix = { actions.onBlockPrefix(text) })
+                }
+            }
+        } else if (text.isNotBlank()) {
+            Text(stringResource(R.string.cm_check_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { buttons.forEach { it(Modifier.fillMaxWidth().heightIn(min = 48.dp)) } }
+            Text(stringResource(R.string.cm_check_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** Akcje jak w aplikacji Kontakty: okrągła ikona z podpisem; 4 w wierszu, na wąskim ekranie 2. */
+/**
+ * Akcje numeru (0.33): 4 kafelki — Zablokuj / Odblokuj (w kolorze zagrożenia), Zaufaj / Usuń z zaufanych,
+ * Zgłoś spam, Więcej (Zadzwoń, Jako prefiks, PhoneBlock, Szukaj w sieci, Kopiuj — z notą, co wysyłają).
+ */
 @Composable
-private fun IconActions(items: List<Triple<ImageVector, Int, () -> Unit>>) {
+private fun NumberActions(c: Caller, actions: CallManagerActions, onReport: (String) -> Unit, prefix: (() -> Unit)? = null) {
+    val number = c.number ?: return
+    val danger = ShieldTheme.status.danger
+    val blocked = CallManagerLogic.isBlockedByNumber(c)
+    val trusted = CallManagerLogic.isTrusted(c)
+    var menu by remember { mutableStateOf(false) }
+    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+        { m ->
+            if (blocked) {
+                ActionCell(Icons.Rounded.VerifiedUser, R.string.action_unblock, m) { actions.onUnblock(number) }
+            } else {
+                ActionCell(Icons.Rounded.PhoneDisabled, R.string.cm_block, m, container = danger.container, content = danger.onContainer) { actions.onBlock(number) }
+            }
+        },
+        { m ->
+            if (trusted) {
+                ActionCell(Icons.Rounded.Close, R.string.cm_untrust, m) { actions.onRemoveTrust(number) }
+            } else {
+                ActionCell(Icons.Rounded.VerifiedUser, R.string.cm_trust, m, enabled = !blocked) { actions.onTrust(number) }
+            }
+        },
+        { m -> ActionCell(Icons.Rounded.Campaign, R.string.cm_report, m) { onReport(number) } },
+        { m ->
+            Box(m) {
+                ActionCell(Icons.Rounded.MoreHoriz, R.string.hist_9, Modifier.fillMaxSize()) { menu = true }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    val item: @Composable (ImageVector, Int, () -> Unit) -> Unit = { icon, label, onClick ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            leadingIcon = { Icon(icon, null) },
+                            onClick = {
+                                menu = false
+                                onClick()
+                            },
+                        )
+                    }
+                    item(Icons.Rounded.Call, R.string.cm_call) { actions.onCall(number) }
+                    prefix?.let { item(Icons.Rounded.Block, R.string.cm_prefix_short, it) }
+                    item(Icons.Rounded.Shield, R.string.pb_check) { actions.onPhoneBlock(number) }
+                    item(Icons.Rounded.Search, R.string.cm_search) { actions.onSearchWeb(number) }
+                    item(Icons.Rounded.ContentCopy, R.string.action_copy) { actions.onCopy(number) }
+                    Text(
+                        stringResource(R.string.cm_search_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.widthIn(max = 280.dp).padding(horizontal = Spacing.l, vertical = Spacing.s),
+                    )
+                }
+            }
+        },
+    )
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val perRow = if (io.github.jack4b.shield.ui.components.fits(maxWidth, 320.dp)) 4 else 2
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            items.chunked(perRow).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { (icon, label, onClick) ->
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable(onClick = onClick)
-                                .padding(vertical = Spacing.s),
-                        ) {
-                            IconBubble(icon, container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.primary, size = 44)
-                            Text(
-                                stringResource(label),
-                                style = MaterialTheme.typography.labelMedium,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
+        TileGrid(tiles, columns = if (io.github.jack4b.shield.ui.components.fits(maxWidth, 320.dp)) 4 else 2)
+    }
+}
+
+/** Mały kafelek akcji: ikona nad etykietą, tło `surfaceContainerHighest` (albo kolor akcji). */
+@Composable
+private fun ActionCell(
+    icon: ImageVector,
+    label: Int,
+    modifier: Modifier,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    content: Color = MaterialTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Surface(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.medium, color = container, contentColor = content, modifier = modifier) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            modifier = Modifier
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 4.dp, vertical = Spacing.s)
+                .then(if (enabled) Modifier else Modifier.alpha(0.4f)),
+        ) {
+            Icon(icon, null, Modifier.size(18.dp), tint = if (container == MaterialTheme.colorScheme.surfaceContainerHighest) MaterialTheme.colorScheme.primary else content)
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+/** Pasek filtrów: liczba (mono, w kolorze filtra) nad etykietą; wybrany na tle akcentu. Wąsko — 2×2. */
+@Composable
+private fun FilterStrip(counts: Map<CallerFilter, Int>, selected: CallerFilter, onSelect: (CallerFilter) -> Unit) {
+    val s = ShieldTheme.status
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = scheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(4.dp)) {
+            val perRow = if (io.github.jack4b.shield.ui.components.fits(maxWidth, 372.dp)) 4 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CallerFilter.entries.chunked(perRow).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+                        row.forEach { f ->
+                            val isSelected = f == selected
+                            val numberColor = when {
+                                isSelected -> scheme.primary
+                                f == CallerFilter.MISSED && (counts[f] ?: 0) > 0 -> s.suspicious.content
+                                f == CallerFilter.BLOCKED && (counts[f] ?: 0) > 0 -> s.danger.content
+                                else -> scheme.onSurface
+                            }
+                            Surface(
+                                onClick = { onSelect(f) },
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (isSelected) scheme.primaryContainer else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .semantics {
+                                        this.selected = isSelected
+                                        role = Role.Tab
+                                    },
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = Spacing.s),
+                                ) {
+                                    Text((counts[f] ?: 0).toString(), style = TechType.number.copy(fontSize = 18.sp, lineHeight = 22.sp), color = numberColor)
+                                    TechLabel(
+                                        stringResource(f.label),
+                                        color = if (isSelected) scheme.onPrimaryContainer else ShieldTheme.muted,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun ButtonLabel(icon: ImageVector, label: Int) {
-    Icon(icon, null, Modifier.size(18.dp))
-    Text(" " + stringResource(label))
 }
 
 /** „Tarcza: odrzuci / wyciszy / przepuści” + powód i zgłoszenia PhoneBlock. */
@@ -554,16 +641,28 @@ private fun LogPermissionCard(onGrant: () -> Unit) {
 private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, actions: CallManagerActions, onReport: (String) -> Unit) {
     val visual = caller.visual()
     val title = caller.name ?: CallTexts.number(res(), caller.number)
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    val tone = caller.tag?.tone
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (tone == Tone.DANGER) visual.color.container else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(Modifier.animateContentSize()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = Spacing.l, vertical = Spacing.m),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(Spacing.m),
             ) {
-                IconBubble(visual.icon, container = visual.color.container, content = visual.color.onContainer, size = 40)
+                IconBubble(visual.icon, container = visual.color.container, content = visual.color.content, size = 36)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM))
+                    Text(
+                        title,
+                        style = if (caller.name != null) MaterialTheme.typography.titleSmall else MonoStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    )
                     val infoText = caller.info?.let { CallTexts.info(res(), it) }
                     val sub = listOfNotNull(if (caller.name != null) caller.number?.let(PhoneNumbers::format) else null, infoText).joinToString(" · ")
                     if (sub.isNotEmpty()) {
@@ -574,8 +673,8 @@ private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, a
                             Icon(caller.lastType.icon(), null, Modifier.size(16.dp), tint = caller.lastType.tint())
                             Text(
                                 (if (caller.count > 1) "${caller.count}× · " else "") + timeLabel(caller.last),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = TechType.value,
+                                color = ShieldTheme.muted,
                             )
                         }
                         caller.tag?.let { StatusBadge(visual.copy(label = stringResource(it.label))) }
@@ -583,7 +682,7 @@ private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, a
                 }
             }
             if (expanded) {
-                Column(Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Column(Modifier.padding(start = Spacing.m, end = Spacing.m, bottom = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     Text(
                         stringResource(
                             when (caller.decision.decision) {
@@ -598,17 +697,7 @@ private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, a
                     )
                     val number = caller.number
                     if (number != null) {
-                        MainActions(caller, actions)
-                        IconActions(
-                            listOf(
-                                Triple(Icons.Rounded.Call, R.string.cm_call) { actions.onCall(number) },
-                                Triple(Icons.Rounded.Campaign, R.string.cm_report) { onReport(number) },
-                                Triple(Icons.Rounded.Shield, R.string.pb_check) { actions.onPhoneBlock(number) },
-                                Triple(Icons.Rounded.Search, R.string.cm_search) { actions.onSearchWeb(number) },
-                                Triple(Icons.Rounded.ContentCopy, R.string.action_copy) { actions.onCopy(number) },
-                            ),
-                        )
-                        Text(stringResource(R.string.cm_search_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        NumberActions(caller, actions, onReport)
                     } else {
                         Text(stringResource(R.string.cm_hidden_tip), style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(onClick = actions.onOpenCallShield) { Text(stringResource(R.string.cm_hidden_setting)) }

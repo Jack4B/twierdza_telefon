@@ -149,7 +149,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1100dp")
+    @Config(qualifiers = "+h1500dp")
     fun link_dangerous() = capture("03_link_dangerous") {
         ShieldTheme(ThemeMode.DARK) {
             Sheet {
@@ -163,7 +163,7 @@ open class ScreenshotTest {
                     ),
                     unshorten = null,
                     onlineServices = allOnline,
-                    actions = noActions,
+                    actions = noActions.copy(onClose = {}, onDomainRule = { _, _ -> }),
                 )
             }
         }

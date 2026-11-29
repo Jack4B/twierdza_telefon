@@ -134,13 +134,16 @@ class LinkAnalyzer(
         /** Czy domena to znany skracacz linków (rozwijanie online pyta tylko takie hosty). */
         fun isShortener(registrableDomain: String): Boolean = registrableDomain in KnownLists.SHORTENERS
 
-        private fun weight(severity: Severity) = when (severity) {
+        /** Punkty znaleziska (te same, z których liczony jest werdykt). */
+        fun weight(severity: Severity) = when (severity) {
             Severity.INFO -> 0
             Severity.LOW -> 1
             Severity.MEDIUM -> 2
             Severity.HIGH -> 4
             Severity.CRITICAL -> 10
         }
+
+        fun score(findings: List<LinkFinding>): Int = findings.sumOf { weight(it.severity) }
 
         /** Punkty: ≥ 6 → niebezpieczne, ≥ 2 → podejrzane. Zaufana domena użytkownika → bezpieczne. */
         fun verdictFor(findings: List<LinkFinding>): Verdict {
@@ -149,7 +152,7 @@ class LinkAnalyzer(
             ) {
                 return Verdict.SAFE
             }
-            val score = findings.sumOf { weight(it.severity) }
+            val score = score(findings)
             return when {
                 score >= 6 -> Verdict.DANGEROUS
                 score >= 2 -> Verdict.SUSPICIOUS

@@ -79,6 +79,7 @@ class LinkInterceptActivity : ComponentActivity() {
                 onCheckOnline = viewModel::checkOnline,
                 onUnshorten = viewModel::unshorten,
                 onDomainRule = viewModel::setDomainRule,
+                onClose = { finish() },
                 onConfigureServices = {
                     startActivity(
                         Intent(this, MainActivity::class.java)

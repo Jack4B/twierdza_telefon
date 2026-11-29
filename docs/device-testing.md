@@ -219,6 +219,13 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Ustawienia systemu → Języki → angielski: aplikacja „Shield” po angielsku, powiadomienia blokera i Testu działania też.
 - [ ] Na angielskim: Sieć, Historia i ekran serwisu (np. VirusTotal → kroki klucza) bez polskich wstawek.
 
+### Nowe w 0.33 — wynik linku, Połączenia, Zdarzenia
+- [ ] Start → wklej `http://inpost-doplata.top/pl/paczka.apk` → kafelek „Niebezpieczny link”, punkty i czerwony pasek ryzyka, sygnały z etykietami KRYT / WYS / ŚR, „Szczegóły techniczne” rozwijają się.
+- [ ] Przy groźnym linku główny przycisk „Zamknij — nie otwieraj” wraca do poprzedniego ekranu (w arkuszu „Otwórz za pomocą” zamyka arkusz); „Otwórz mimo to” pyta o potwierdzenie.
+- [ ] Kafelki akcji: Online (N) / Dodaj klucz, Blokuj domenę (przy bezpiecznym: Ufaj domenie) — wynik od razu się zmienia, Kopiuj, Więcej.
+- [ ] Połączenia: nagłówek „● filtr aktywny”, pasek 4 filtrów z liczbami; tapnięcie numeru → 4 kafelki akcji; „Więcej” → Zadzwoń, PhoneBlock, Szukaj w sieci, Kopiuj.
+- [ ] Zdarzenia: wpisy pogrupowane po dniach, godzina po lewej, kropka w kolorze; Odblokuj / Zgłoś / Sprawdź link / To nie oszustwo działają z wiersza; „Więcej” → Usuń z historii.
+
 ### Nowe w 0.32 — wygląd techniczny
 - [ ] Start: grafitowe kafelki, nagłówek „Tarcza · offline · N stron w bazach”, ikona Testu działania w prawym rogu.
 - [ ] Kafelek stanu: „● ochrona aktywna” / „▲ ochrona niepełna”, liczba N/4 i pasek segmentów; dotknięcie → Test działania.

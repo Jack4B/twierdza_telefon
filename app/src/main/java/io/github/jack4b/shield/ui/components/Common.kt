@@ -100,14 +100,14 @@ fun EmptyState(
 
 /** URL w monospace z pogrubionym hostem — łatwo wyłapać podmienione znaki. */
 @Composable
-fun UrlBlock(url: String, host: String, modifier: Modifier = Modifier) {
+fun UrlBlock(url: String, host: String, modifier: Modifier = Modifier, hostColor: Color = MaterialTheme.colorScheme.onSurface) {
     val text = buildAnnotatedString {
         val start = url.indexOf(host).takeIf { host.isNotEmpty() } ?: -1
         if (start < 0) {
             append(url)
         } else {
             append(url.substring(0, start))
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) { append(host) }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = hostColor)) { append(host) }
             append(url.substring(start + host.length))
         }
     }

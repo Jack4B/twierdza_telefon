@@ -3,6 +3,31 @@ package io.github.jack4b.shield.feature.links
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import io.github.jack4b.shield.ui.components.QuickTile
+import io.github.jack4b.shield.ui.components.TechLabel
+import io.github.jack4b.shield.ui.components.TileGrid
+import io.github.jack4b.shield.ui.components.breakableHost
+import io.github.jack4b.shield.ui.components.fits
+import io.github.jack4b.shield.ui.theme.MonoStyle
+import io.github.jack4b.shield.ui.theme.TechType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,8 +108,15 @@ data class LinkActions(
     val onConfigureServices: () -> Unit = {},
     /** Reguła domeny (Link Shield): domena, true = ufaj, false = blokuj. null = brak akcji (np. podgląd). */
     val onDomainRule: ((String, Boolean) -> Unit)? = null,
+    /** „Zamknij — nie otwieraj” przy niebezpiecznym linku (ekran: wstecz, arkusz: zamknij). null = bez przycisku. */
+    val onClose: (() -> Unit)? = null,
 )
 
+/**
+ * Wynik sprawdzenia linku (0.33, wygląd techniczny): adres z hostem w kolorze werdyktu, kafelek werdyktu
+ * z punktami i 10-segmentowym paskiem ryzyka, sygnały z etykietą ważności, zwijane szczegóły techniczne,
+ * siatka akcji i — przy niebezpiecznym linku — „Zamknij — nie otwieraj” jako główny przycisk.
+ */
 @Composable
 fun LinkReportCard(
     report: LinkReport,
@@ -98,90 +130,79 @@ fun LinkReportCard(
     var confirmOpen by rememberSaveable(report.cleanedUrl) { mutableStateOf(false) }
     val dangerous = report.verdict == Verdict.DANGEROUS
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        // Werdykt: kolor + ikona + słowo + jedno zdanie "dlaczego".
-        Surface(color = visual.color.container, contentColor = visual.color.onContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.l),
-                modifier = Modifier.padding(Spacing.xl),
-            ) {
-                Icon(visual.icon, contentDescription = null, modifier = Modifier.size(44.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(LinkTexts.headline(report.verdict), style = MaterialTheme.typography.headlineSmall)
-                    Text(LinkTexts.summary(report), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-
-        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            if (report.via.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    Icon(Icons.Rounded.AltRoute, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text(
-                        stringResource(R.string.lr_via, report.via.joinToString(" → ")),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            UrlBlock(url = report.originalUrl, host = report.url.rawHost)
-            val ascii = report.url.asciiHost
-            if (ascii != null && ascii != report.url.unicodeHost) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.tileGap)) {
+        UrlBlock(url = report.originalUrl, host = report.url.rawHost, hostColor = visual.color.content)
+        if (report.via.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Icon(Icons.Rounded.AltRoute, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Text(
-                    stringResource(R.string.lr_real_domain, ascii),
+                    stringResource(R.string.lr_via, report.via.joinToString(" → ")),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        val ascii = report.url.asciiHost
+        if (ascii != null && ascii != report.url.unicodeHost) {
+            Text(
+                stringResource(R.string.lr_real_domain, ascii),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
-            if (report.findings.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    report.findings.forEach { FindingRow(it) }
-                }
+        VerdictTile(report, visual.color)
+
+        if (report.findings.isNotEmpty()) {
+            TechLabel(stringResource(R.string.lr_signals, report.findings.size), Modifier.padding(start = Spacing.xs, top = Spacing.xs))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                report.findings.sortedByDescending { it.severity }.forEach { SignalRow(it) }
             }
+        }
 
-            if (report.isShortened) UnshortenRow(report, unshorten, actions)
+        if (report.isShortened) UnshortenRow(report, unshorten, actions)
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        TechDetails(report)
 
-            // Akcje — najważniejsza na górze, duża.
-            val trackersRemoved = report.removedParams.isNotEmpty()
-            if (!dangerous) {
+        ActionGrid(report, online, onlineServices, actions, onOpenAnyway = { confirmOpen = true })
+
+        val buttonShape = MaterialTheme.shapes.medium
+        if (dangerous) {
+            actions.onClose?.let { close ->
                 Button(
-                    onClick = { actions.onOpen(report.cleanedUrl) },
+                    onClick = close,
+                    shape = buttonShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.onSurface,
+                        contentColor = MaterialTheme.colorScheme.surface,
+                    ),
                     modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.primaryButtonHeight),
-                ) {
-                    Icon(if (trackersRemoved) Icons.Rounded.CleaningServices else Icons.AutoMirrored.Rounded.OpenInNew, null)
-                    Spacer(Modifier.width(Spacing.s))
-                    Text(if (trackersRemoved) stringResource(R.string.lr_1) else stringResource(R.string.lr_2))
-                }
+                ) { Text(stringResource(R.string.lr_close), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center) }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+            if (report.findings.none { it.code == FindingCode.DANGEROUS_SCHEME }) {
+                OutlinedButton(
+                    onClick = { confirmOpen = true },
+                    shape = buttonShape,
+                    border = BorderStroke(1.dp, ShieldTheme.status.danger.container),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.lr_3), color = ShieldTheme.status.danger.content) }
+            }
+        } else {
+            val trackersRemoved = report.removedParams.isNotEmpty()
+            Button(
+                onClick = { actions.onOpen(report.cleanedUrl) },
+                shape = buttonShape,
+                modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.primaryButtonHeight),
             ) {
-                OnlineButton(report, online, onlineServices, actions, Modifier.weight(1f))
-                OutlinedButton(onClick = { actions.onCopy(report.cleanedUrl) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), Modifier.size(18.dp))
-                }
-                MoreMenu(report, actions, onOpenAnyway = { confirmOpen = true })
+                Icon(if (trackersRemoved) Icons.Rounded.CleaningServices else Icons.AutoMirrored.Rounded.OpenInNew, null)
+                Spacer(Modifier.width(Spacing.s))
+                Text(if (trackersRemoved) stringResource(R.string.lr_1) else stringResource(R.string.lr_2))
             }
-            if (dangerous && report.findings.none { it.code == FindingCode.DANGEROUS_SCHEME }) {
-                TextButton(onClick = { confirmOpen = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text(stringResource(R.string.lr_3), color = MaterialTheme.colorScheme.error)
-                }
-            }
+        }
 
-            AnimatedVisibility(online is OnlineState.Done) {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    (online as? OnlineState.Done)?.verdicts?.forEach { OnlineVerdictView(it, actions) }
-                }
+        AnimatedVisibility(online is OnlineState.Done) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                (online as? OnlineState.Done)?.verdicts?.forEach { OnlineVerdictView(it, actions) }
             }
         }
     }
@@ -200,6 +221,232 @@ fun LinkReportCard(
             },
             dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+}
+
+/** Werdykt: etykieta, słowo w kolorze statusu, punkty i pasek 10 segmentów (1 pkt = 1 segment). */
+@Composable
+private fun VerdictTile(report: LinkReport, color: StatusColor) {
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = surface,
+        border = BorderStroke(1.dp, color.content.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .background(Brush.linearGradient(0f to color.container.copy(alpha = 0.7f), 0.7f to surface))
+                .padding(horizontal = Spacing.l, vertical = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TechLabel(stringResource(R.string.lr_verdict), color = color.content, modifier = Modifier.weight(1f))
+                TechLabel(stringResource(R.string.lr_risk))
+            }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(
+                    LinkTexts.headline(report.verdict),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = color.content,
+                    modifier = Modifier.weight(1f),
+                )
+                val muted = ShieldTheme.muted
+                Text(
+                    buildAnnotatedString {
+                        append(report.score.toString())
+                        withStyle(SpanStyle(color = muted, fontSize = 14.sp)) { append("\u00A0" + stringResource(R.string.lr_points)) }
+                    },
+                    style = TechType.number.copy(fontSize = 28.sp, lineHeight = 32.sp),
+                    color = color.content,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            RiskBar(report.score, safe = report.verdict == Verdict.SAFE)
+            Text(LinkTexts.summary(report), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** 10 segmentów (1 pkt = 1 segment): 1–5 bursztynowe, 6–10 czerwone (próg werdyktu); przy bezpiecznym — zielone. */
+@Composable
+private fun RiskBar(score: Int, safe: Boolean) {
+    val s = ShieldTheme.status
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val description = stringResource(R.string.lr_risk_desc, score.coerceAtMost(10))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = description },
+    ) {
+        for (i in 1..10) {
+            val color = when {
+                i > score -> track
+                safe -> s.safe.content
+                i < 6 -> s.suspicious.content
+                else -> s.danger.content
+            }
+            Box(Modifier.weight(1f).height(6.dp).background(color, RoundedCornerShape(2.dp)))
+        }
+    }
+}
+
+/** Sygnał: etykieta ważności (KRYT / WYS / ŚR / NIS / INFO), tytuł i jedno zdanie wyjaśnienia. */
+@Composable
+private fun SignalRow(finding: LinkFinding) {
+    val s = ShieldTheme.status
+    val scheme = MaterialTheme.colorScheme
+    val (tag, color) = when (finding.severity) {
+        Severity.CRITICAL -> R.string.sev_critical to s.danger
+        Severity.HIGH -> R.string.sev_high to s.danger
+        Severity.MEDIUM -> R.string.sev_medium to s.suspicious
+        Severity.LOW -> R.string.sev_low to s.unknown
+        Severity.INFO -> R.string.sev_info to StatusColor(scheme.primary, scheme.primaryContainer, scheme.onPrimaryContainer)
+    }
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = scheme.surfaceContainer,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Surface(shape = MaterialTheme.shapes.extraSmall, color = color.container, contentColor = color.content) {
+                Text(
+                    stringResource(tag),
+                    style = TechType.value.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(min = 40.dp).padding(horizontal = 6.dp, vertical = 3.dp),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(LinkTexts.title(finding), style = MaterialTheme.typography.titleSmall)
+                Text(LinkTexts.description(finding), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Zwijane szczegóły techniczne: host, domena, adres ASCII, protokół, usunięte trackery, przekierowania. */
+@Composable
+private fun TechDetails(report: LinkReport) {
+    var open by rememberSaveable(report.cleanedUrl) { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = scheme.surfaceContainer,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { open = !open }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 14.dp),
+            ) {
+                TechLabel(stringResource(R.string.lr_tech), Modifier.weight(1f))
+                Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = ShieldTheme.muted)
+            }
+            if (open) {
+                val rows = buildList {
+                    add(stringResource(R.string.lr_k_host) to (report.url.unicodeHost ?: report.url.rawHost))
+                    add(stringResource(R.string.lr_k_domain) to report.registrableDomain.ifBlank { "—" })
+                    report.url.asciiHost?.takeIf { it != report.url.unicodeHost }?.let { add(stringResource(R.string.lr_k_ascii) to it) }
+                    add(stringResource(R.string.lr_k_scheme) to report.url.scheme)
+                    add(stringResource(R.string.lr_k_trackers) to report.removedParams.joinToString(", ").ifEmpty { "—" })
+                    if (report.via.isNotEmpty()) add(stringResource(R.string.lr_k_via) to report.via.joinToString(" → "))
+                }
+                rows.forEach { (key, value) ->
+                    HorizontalDivider(color = scheme.outlineVariant)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(key, style = MaterialTheme.typography.bodySmall, color = ShieldTheme.muted)
+                        Text(
+                            breakableHost(value),
+                            style = MonoStyle.copy(fontSize = 13.sp),
+                            color = if (key == stringResource(R.string.lr_k_scheme) && value == "http") ShieldTheme.status.suspicious.content else scheme.onSurface,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Siatka akcji: sprawdzanie online, reguła domeny (blokuj / ufaj; inaczej Udostępnij), kopiuj, więcej.
+ * 4 w rzędzie, przy wąskim ekranie lub dużej czcionce 2.
+ */
+@Composable
+private fun ActionGrid(
+    report: LinkReport,
+    online: OnlineState?,
+    services: List<ExternalService>,
+    actions: LinkActions,
+    onOpenAnyway: () -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val host = report.url.hostKey
+    val domain = if (io.github.jack4b.shield.engine.link.Domains.isIpAddress(host)) host else io.github.jack4b.shield.engine.link.Domains.registrableDomain(host)
+    val userRule = report.findings.firstOrNull { it.code == FindingCode.ALLOWLISTED || it.code == FindingCode.BLOCKLISTED && it.detail == null }
+    val ruleAction = actions.onDomainRule?.takeIf { domain.isNotBlank() && report.url.scheme in setOf("http", "https") }
+    // Bezpieczny → „Ufaj domenie”, inaczej „Blokuj domenę”; gdy reguła już jest — Udostępnij.
+    val trust = report.verdict == Verdict.SAFE
+    val showRule = ruleAction != null && userRule?.code != (if (trust) FindingCode.ALLOWLISTED else FindingCode.BLOCKLISTED)
+    val loading = online is OnlineState.Loading
+    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+        { m ->
+            QuickTile(
+                if (services.isEmpty()) Icons.Rounded.AddLink else Icons.Rounded.Cloud,
+                when {
+                    loading -> stringResource(R.string.widget_loading)
+                    services.isEmpty() -> stringResource(R.string.lr_t_setup)
+                    else -> stringResource(R.string.lr_t_online, services.size)
+                },
+                accent,
+                { if (!loading) { if (services.isEmpty()) actions.onConfigureServices() else actions.onCheckOnline(report) } },
+                m,
+            )
+        },
+        { m ->
+            if (showRule) {
+                QuickTile(
+                    if (trust) Icons.Rounded.VerifiedUser else Icons.Rounded.Block,
+                    stringResource(if (trust) R.string.lr_t_trust else R.string.lr_t_block),
+                    accent,
+                    { ruleAction?.invoke(domain, trust) },
+                    m,
+                )
+            } else {
+                QuickTile(Icons.Rounded.Share, stringResource(R.string.lr_t_share), accent, { actions.onShare(report.cleanedUrl) }, m)
+            }
+        },
+        { m -> QuickTile(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), accent, { actions.onCopy(report.cleanedUrl) }, m) },
+        { m -> MoreTile(report, actions, onOpenAnyway, m) },
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        TileGrid(tiles, columns = if (fits(maxWidth, 330.dp)) 4 else 2)
+    }
+}
+
+@Composable
+private fun MoreTile(report: LinkReport, actions: LinkActions, onOpenAnyway: () -> Unit, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        QuickTile(Icons.Rounded.MoreHoriz, stringResource(R.string.hist_9), MaterialTheme.colorScheme.primary, { open = true }, Modifier.fillMaxSize())
+        MoreMenuItems(report, actions, onOpenAnyway, open) { open = false }
     }
 }
 
@@ -231,52 +478,15 @@ private fun UnshortenRow(report: LinkReport, state: UnshortenState?, actions: Li
 }
 
 @Composable
-private fun OnlineButton(
-    report: LinkReport,
-    state: OnlineState?,
-    services: List<ExternalService>,
-    actions: LinkActions,
-    modifier: Modifier,
-) {
-    val loading = state is OnlineState.Loading
-    OutlinedButton(
-        onClick = { if (services.isEmpty()) actions.onConfigureServices() else actions.onCheckOnline(report) },
-        enabled = !loading,
-        modifier = modifier.heightIn(min = 48.dp),
-        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-    ) {
-        when {
-            loading -> CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-            services.isEmpty() -> Icon(Icons.Rounded.AddLink, null, Modifier.size(18.dp))
-            else -> Icon(Icons.Rounded.Cloud, null, Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(Spacing.s))
-        Text(
-            when {
-                loading -> stringResource(R.string.widget_loading)
-                services.isEmpty() -> stringResource(R.string.lr_7)
-                services.size == 1 -> stringResource(R.string.lr_check_in, services.first().displayName)
-                else -> stringResource(R.string.lr_check_online_n, services.size)
-            },
-            // Dwie linie zamiast wielokropka — „Sprawdź online (2)” musi być czytelne na wąskim ekranie.
-            maxLines = 2,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+private fun MoreMenuItems(report: LinkReport, actions: LinkActions, onOpenAnyway: () -> Unit, expanded: Boolean, onDismiss: () -> Unit) {
+    run {
+        DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
             val dangerous = report.verdict == Verdict.DANGEROUS
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.lr_8)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                 onClick = {
-                    open = false
+                    onDismiss()
                     if (dangerous) onOpenAnyway() else actions.onOpenWith(report.cleanedUrl)
                 },
             )
@@ -284,7 +494,7 @@ private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () 
                 text = { Text(stringResource(R.string.lr_9)) },
                 leadingIcon = { Icon(Icons.Rounded.Share, null) },
                 onClick = {
-                    open = false
+                    onDismiss()
                     actions.onShare(report.cleanedUrl)
                 },
             )
@@ -293,7 +503,7 @@ private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () 
                     text = { Text(stringResource(R.string.lr_10)) },
                     leadingIcon = { Icon(Icons.Rounded.Link, null) },
                     onClick = {
-                        open = false
+                        onDismiss()
                         actions.onOpen(report.originalUrl)
                     },
                 )
@@ -307,7 +517,7 @@ private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () 
                         text = { Text(stringResource(R.string.ld_trust_domain, domain)) },
                         leadingIcon = { Icon(Icons.Rounded.VerifiedUser, null) },
                         onClick = {
-                            open = false
+                            onDismiss()
                             onRule(domain, true)
                         },
                     )
@@ -317,38 +527,12 @@ private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () 
                         text = { Text(stringResource(R.string.ld_block_domain, domain)) },
                         leadingIcon = { Icon(Icons.Rounded.Block, null) },
                         onClick = {
-                            open = false
+                            onDismiss()
                             onRule(domain, false)
                         },
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun FindingRow(finding: LinkFinding) {
-    val s = ShieldTheme.status
-    val (icon: ImageVector, color) = when (finding.severity) {
-        Severity.CRITICAL, Severity.HIGH -> Icons.Rounded.Error to s.danger.content
-        Severity.MEDIUM -> Icons.Rounded.Warning to s.suspicious.content
-        Severity.LOW -> Icons.Rounded.Info to s.unknown.content
-        Severity.INFO -> when (finding.code) {
-            FindingCode.TRACKERS_REMOVED -> Icons.Rounded.CleaningServices
-            FindingCode.REDIRECT_UNWRAPPED -> Icons.Rounded.AltRoute
-            else -> Icons.Rounded.Info
-        } to MaterialTheme.colorScheme.primary
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp).padding(top = 2.dp))
-        Column {
-            Text(LinkTexts.title(finding), style = MaterialTheme.typography.titleMedium)
-            Text(
-                LinkTexts.description(finding),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -362,10 +546,15 @@ private fun OnlineVerdictView(verdict: OnlineVerdict, actions: LinkActions) {
         OnlineVerdict.Level.CLEAN -> s.safe
         OnlineVerdict.Level.UNKNOWN, OnlineVerdict.Level.ERROR -> s.unknown
     }
-    Surface(color = color.container, contentColor = color.onContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Text(verdict.title, style = MaterialTheme.typography.titleMedium)
-            verdict.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, color.content.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(verdict.title, style = MaterialTheme.typography.titleSmall, color = color.content)
+            verdict.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             when {
                 verdict.reportUrl != null -> TextButton(
                     onClick = { actions.onOpen(verdict.reportUrl) },

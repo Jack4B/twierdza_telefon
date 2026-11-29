@@ -25,6 +25,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import io.github.jack4b.shield.ui.components.TechLabel
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -67,6 +75,7 @@ fun LinkCheckScreen(
         onUnshorten = viewModel::unshorten,
         onDomainRule = viewModel::setDomainRule,
         onConfigureServices = onConfigureServices,
+        onClose = onBack,
     )
     val submit = {
         keyboard?.hide()
@@ -76,7 +85,22 @@ fun LinkCheckScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.hist_15)) },
+                title = { Text(stringResource(R.string.hist_15), style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    state.reports?.takeIf { it.isNotEmpty() }?.let { reports ->
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = Color.Transparent,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.padding(end = Spacing.m),
+                        ) {
+                            TechLabel(
+                                if (reports.size == 1) stringResource(R.string.lr_detected_link) else stringResource(R.string.lr_detected_n, reports.size),
+                                Modifier.padding(horizontal = Spacing.s, vertical = 5.dp),
+                            )
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_back)) }
                 },
@@ -85,43 +109,45 @@ fun LinkCheckScreen(
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(Spacing.screen),
-            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
+            verticalArrangement = Arrangement.spacedBy(Spacing.tileGap),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
                 OutlinedTextField(
                     value = state.input,
                     onValueChange = viewModel::onInputChange,
-                    label = { Text(stringResource(R.string.lc_1)) },
+                    placeholder = { Text(stringResource(R.string.lc_1)) },
                     textStyle = MonoStyle,
                     minLines = 1,
                     maxLines = 4,
+                    shape = MaterialTheme.shapes.medium,
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
                     trailingIcon = {
-                        if (state.input.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onInputChange("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.hist_8)) }
-                        } else if (clipboard.hasText) {
-                            IconButton(onClick = {
-                                clipboard.read()?.let {
-                                    viewModel.onInputChange(it)
-                                    submit()
+                        Row {
+                            if (state.input.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.onInputChange("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.hist_8)) }
+                                IconButton(onClick = submit) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.action_check), tint = MaterialTheme.colorScheme.primary)
                                 }
-                            }) { Icon(Icons.Rounded.ContentPaste, stringResource(R.string.lc_2)) }
+                            } else if (clipboard.hasText) {
+                                IconButton(onClick = {
+                                    clipboard.read()?.let {
+                                        viewModel.onInputChange(it)
+                                        submit()
+                                    }
+                                }) { Icon(Icons.Rounded.ContentPaste, stringResource(R.string.lc_2), tint = MaterialTheme.colorScheme.primary) }
+                            }
                         }
                     },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submit() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            item {
-                Button(
-                    onClick = submit,
-                    enabled = state.input.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight),
-                ) {
-                    Icon(Icons.Rounded.Search, null)
-                    Text(stringResource(R.string.lc_3), style = MaterialTheme.typography.labelLarge)
-                }
             }
             val reports = state.reports
             if (reports != null && reports.isEmpty()) {
@@ -135,15 +161,11 @@ fun LinkCheckScreen(
             }
             if (reports != null && reports.size > 1) {
                 item {
-                    Text(
-                        pluralStringResource(R.plurals.lc_found_n, reports.size, reports.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    TechLabel(pluralStringResource(R.plurals.lc_found_n, reports.size, reports.size), Modifier.padding(start = Spacing.xs))
                 }
             }
             items(reports.orEmpty(), key = { it.cleanedUrl }) { report ->
-                LinkReportCard(report, state.onlineFor(report), state.unshortenFor(report), state.servicesFor(report), actions)
+                LinkReportCard(report, state.onlineFor(report), state.unshortenFor(report), state.servicesFor(report), actions, Modifier.padding(bottom = Spacing.l))
             }
         }
     }

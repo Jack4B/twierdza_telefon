@@ -39,7 +39,7 @@ fun Verdict.visual(): StatusVisual {
 
 @Composable
 fun StatusBadge(visual: StatusVisual, modifier: Modifier = Modifier) {
-    Surface(color = visual.color.container, contentColor = visual.color.onContainer, shape = CircleShape, modifier = modifier) {
+    Surface(color = visual.color.container, contentColor = visual.color.content, shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp), modifier = modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),

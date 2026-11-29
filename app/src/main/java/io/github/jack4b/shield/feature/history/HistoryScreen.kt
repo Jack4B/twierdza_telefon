@@ -1,5 +1,28 @@
 package io.github.jack4b.shield.feature.history
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import io.github.jack4b.shield.ui.components.TechLabel
+import io.github.jack4b.shield.ui.theme.MonoStyle
+import io.github.jack4b.shield.ui.theme.TechType
+
 import io.github.jack4b.shield.ui.components.res
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
@@ -188,6 +211,7 @@ fun HistoryContent(
     Box(Modifier.fillMaxSize()) {
         TopLevelScaffold(
             title = stringResource(R.string.nav_history),
+            subtitle = stringResource(R.string.ev_sub),
             actions = {
                 if (state.entries.isNotEmpty() || (state.filter == HistoryFilter.ADS && state.ads.week.isNotEmpty())) {
                     IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.hist_1)) }
@@ -196,7 +220,7 @@ fun HistoryContent(
         ) { padding ->
             LazyColumn(
                 contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, bottom = Spacing.xxl),
-                verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalArrangement = Arrangement.spacedBy(Spacing.tileGap),
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
                 if (state.totalCount > 0 || state.ads.today.isNotEmpty() || state.ads.week.isNotEmpty()) {
@@ -214,11 +238,16 @@ fun HistoryContent(
                         )
                     }
                 }
-                items(state.entries, key = { it.key }) { entry ->
-                    when (entry) {
-                        is HistoryItem -> HistoryRow(entry, actions.onUnblock, actions.onBlock, actions.onDeleteCall, actions.onReport)
-                        is MessageItem -> MessageRow(entry, actions)
-                        is LinkItem -> LinkRow(entry, actions)
+                // Oś czasu: nagłówek dnia przy każdej zmianie daty.
+                val zone = ZoneId.systemDefault()
+                state.entries.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() }.forEach { (day, entries) ->
+                    item(key = "day_$day") { DayHeader(day) }
+                    items(entries, key = { it.key }) { entry ->
+                        when (entry) {
+                            is HistoryItem -> HistoryRow(entry, actions.onUnblock, actions.onBlock, actions.onDeleteCall, actions.onReport)
+                            is MessageItem -> MessageRow(entry, actions)
+                            is LinkItem -> LinkRow(entry, actions)
+                        }
                     }
                 }
             }
@@ -242,6 +271,104 @@ fun HistoryContent(
     }
 }
 
+/** Nagłówek dnia osi czasu: „dziś · pt 29.11”. */
+@Composable
+private fun DayHeader(day: LocalDate) {
+    val today = LocalDate.now()
+    val name = when (day) {
+        today -> stringResource(R.string.day_today)
+        today.minusDays(1) -> stringResource(R.string.day_yesterday)
+        else -> null
+    }
+    val date = day.format(DateTimeFormatter.ofPattern("EEE d.MM", java.util.Locale.getDefault()))
+    TechLabel(
+        if (name != null) stringResource(R.string.ev_day, name, date) else date,
+        Modifier.padding(start = Spacing.xs, top = Spacing.s),
+    )
+}
+
+/**
+ * Wiersz osi czasu (0.33): godzina (mono), kropka w kolorze stanu i kafelek ze zdarzeniem —
+ * tytuł + rodzaj (tel / wiad. / link), powód w kolorze stanu, akcje w wierszu.
+ */
+@Composable
+private fun TimelineRow(
+    timestamp: Long,
+    dot: Color,
+    title: String,
+    kind: Int,
+    reason: String,
+    reasonColor: Color,
+    mono: Boolean,
+    extra: (@Composable () -> Unit)? = null,
+    buttons: @Composable () -> Unit,
+) {
+    val time = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).format(TIME)
+    val timeWidth = 44.dp * LocalDensity.current.fontScale
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        Text(time, style = TechType.value, color = ShieldTheme.muted, modifier = Modifier.width(timeWidth).padding(top = 12.dp))
+        Box(Modifier.padding(top = 14.dp).size(10.dp).background(dot, CircleShape))
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.weight(1f),
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Text(
+                        title,
+                        style = if (mono) MonoStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.weight(1f),
+                    )
+                    TechLabel(stringResource(kind), Modifier.padding(top = 2.dp))
+                }
+                Text(reason, style = MaterialTheme.typography.bodySmall, color = reasonColor)
+                extra?.invoke()
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { buttons() }
+            }
+        }
+    }
+}
+
+/** Mała akcja w wierszu zdarzenia. */
+@Composable
+private fun MiniButton(label: String, accent: Boolean = true, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.heightIn(min = 36.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** „Więcej” z menu (usuń, zablokuj na stałe…). */
+@Composable
+private fun MoreButton(items: List<Triple<ImageVector, String, () -> Unit>>) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        MiniButton(stringResource(R.string.hist_9), accent = false) { menu = true }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            items.forEach { (icon, label, onClick) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { Icon(icon, null) },
+                    onClick = {
+                        menu = false
+                        onClick()
+                    },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun HistoryRow(
     item: HistoryItem,
@@ -253,7 +380,6 @@ private fun HistoryRow(
     val s = ShieldTheme.status
     val call = item.call
     val color = if (call.decision == Decision.REJECT) s.danger else s.suspicious
-    var menu by remember { mutableStateOf(false) }
     var reportDialog by remember { mutableStateOf(false) }
     if (reportDialog && call.number != null) {
         ReportDialog(call.number, onDismiss = { reportDialog = false }) { category ->
@@ -261,100 +387,69 @@ private fun HistoryRow(
             onReport(item, category)
         }
     }
-
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
+    TimelineRow(
+        timestamp = call.timestamp,
+        dot = color.content,
+        title = CallTexts.number(res(), call.number),
+        kind = R.string.ev_kind_call,
+        reason = "${CallTexts.decision(res(), call.decision)} · ${CallTexts.reason(res(), call)}",
+        reasonColor = color.content,
+        // Numery mają twarde spacje — w kroju mono wyglądają jak podwójne; zwykły krój z cyframi tabelarycznymi.
+        mono = false,
     ) {
-        Column(Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                IconBubble(
-                    if (call.decision == Decision.REJECT) Icons.Rounded.PhoneDisabled else Icons.Rounded.NotificationsOff,
-                    container = color.container,
-                    content = color.content,
-                    size = 40,
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        CallTexts.number(res(), call.number),
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                        maxLines = 1,
-                    )
-                    Text(
-                        CallTexts.reason(res(), call),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (call.number != null) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.hist_10)) },
-                                leadingIcon = { Icon(Icons.Rounded.Campaign, null) },
-                                onClick = {
-                                    menu = false
-                                    reportDialog = true
-                                },
-                            )
-                        }
-                        if (call.number != null && !item.blockedExplicitly) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.hist_11)) },
-                                leadingIcon = { Icon(Icons.Rounded.Block, null) },
-                                onClick = {
-                                    menu = false
-                                    onBlock(item)
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.hist_12)) },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
-                            onClick = {
-                                menu = false
-                                onDelete(item)
-                            },
-                        )
-                    }
-                }
-            }
-            // Druga linia: kiedy + najważniejsza akcja (wyrównane do tekstu, nie do ikony).
-            MetaRow(
-                "${CallTexts.decision(res(), call.decision)} · ${timeLabel(call.timestamp)}",
-                Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
-            ) {
-                when {
-                    item.trusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
-                    call.number != null -> FilledTonalButton(onClick = { onUnblock(item) }) { Text(stringResource(R.string.action_unblock)) }
-                }
-            }
+        when {
+            item.trusted -> StatusBadge(StatusVisual(stringResource(R.string.cm_tag_trusted), Icons.Rounded.VerifiedUser, s.safe))
+            call.number != null -> MiniButton(stringResource(R.string.action_unblock)) { onUnblock(item) }
         }
+        if (call.number != null) MiniButton(stringResource(R.string.ev_report), accent = false) { reportDialog = true }
+        MoreButton(
+            listOfNotNull(
+                if (call.number != null && !item.blockedExplicitly) Triple(Icons.Rounded.Block, stringResource(R.string.hist_11)) { onBlock(item) } else null,
+                Triple(Icons.Rounded.DeleteOutline, stringResource(R.string.hist_12)) { onDelete(item) },
+            ),
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterRow(state: HistoryUiState, onFilter: (HistoryFilter) -> Unit) {
     val scroll = rememberScrollState()
-    // Cztery filtry nie mieszczą się na wąskim ekranie — wybrany zawsze przewijamy do widoku.
+    // Filtry nie mieszczą się na wąskim ekranie — wybrany zawsze przewijamy do widoku.
     LaunchedEffect(state.filter, scroll.maxValue) {
         scroll.animateScrollTo(if (state.filter.ordinal >= 2) scroll.maxValue else 0)
     }
     Row(
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.horizontalScroll(scroll).padding(bottom = Spacing.xs),
     ) {
         listOf(
-            HistoryFilter.ALL to stringResource(R.string.filter_all_n, state.totalCount),
-            HistoryFilter.CALLS to stringResource(R.string.filter_calls_n, state.callCount),
-            HistoryFilter.MESSAGES to stringResource(R.string.filter_messages_n, state.messageCount),
-            HistoryFilter.LINKS to stringResource(R.string.filter_links_n, state.linkCount),
-            HistoryFilter.ADS to stringResource(R.string.filter_ads_n, "%,d".format(state.ads.blockedToday).replace(',', '\u00A0')),
-        ).forEach { (filter, label) ->
-            FilterChip(selected = state.filter == filter, onClick = { onFilter(filter) }, label = { Text(label, maxLines = 1) })
+            Triple(HistoryFilter.ALL, stringResource(R.string.ev_f_all), state.totalCount.toString()),
+            Triple(HistoryFilter.CALLS, stringResource(R.string.stats_cell_calls), state.callCount.toString()),
+            Triple(HistoryFilter.MESSAGES, stringResource(R.string.module_messages), state.messageCount.toString()),
+            Triple(HistoryFilter.LINKS, stringResource(R.string.module_links), state.linkCount.toString()),
+            Triple(HistoryFilter.ADS, stringResource(R.string.stats_cell_ads), "%,d".format(state.ads.blockedToday).replace(',', '\u00A0')),
+        ).forEach { (filter, label, count) ->
+            val selected = state.filter == filter
+            val scheme = MaterialTheme.colorScheme
+            Surface(
+                onClick = { onFilter(filter) },
+                shape = MaterialTheme.shapes.small,
+                color = if (selected) scheme.primaryContainer else Color.Transparent,
+                border = BorderStroke(1.dp, if (selected) scheme.primary.copy(alpha = 0.4f) else scheme.outlineVariant),
+                modifier = Modifier.heightIn(min = 40.dp).semantics {
+                    this.selected = selected
+                    role = Role.Tab
+                },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) scheme.onPrimaryContainer else scheme.onSurface, maxLines = 1)
+                    Text(count, style = TechType.value, color = if (selected) scheme.primary else ShieldTheme.muted, maxLines = 1, softWrap = false)
+                }
+            }
         }
     }
 }
@@ -364,67 +459,35 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
     val s = ShieldTheme.status
     val m = item.message
     val color = if (m.verdict == Verdict.DANGEROUS) s.danger else s.suspicious
-    var menu by remember { mutableStateOf(false) }
-
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
+    TimelineRow(
+        timestamp = m.timestamp,
+        dot = color.content,
+        title = m.sender ?: m.appLabel ?: stringResource(R.string.hist_13),
+        kind = R.string.ev_kind_msg,
+        reason = listOfNotNull(
+            m.signals.firstOrNull()?.let { MessageTexts.title(res(), it) } ?: MessageTexts.headline(res(), m.verdict),
+            m.appLabel?.takeIf { m.sender != null },
+        ).joinToString(" · "),
+        reasonColor = color.content,
+        mono = false,
+        extra = m.excerpt?.let { excerpt ->
+            {
+                Text(
+                    "„${excerpt.replace('\n', ' ')}”",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
     ) {
-        Column(Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs)) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                IconBubble(Icons.Rounded.Sms, container = color.container, content = color.onContainer, size = 40)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(m.sender ?: m.appLabel ?: stringResource(R.string.hist_13), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        m.signals.firstOrNull()?.let { MessageTexts.title(res(), it) } ?: MessageTexts.headline(res(), m.verdict),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = color.content,
-                    )
-                    m.excerpt?.let {
-                        Text(
-                            "„${it.replace('\n', ' ')}”",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (m.sender != null && !item.senderTrusted) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.hist_14)) },
-                                leadingIcon = { Icon(Icons.Rounded.VerifiedUser, null) },
-                                onClick = {
-                                    menu = false
-                                    actions.onTrustSender(item)
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.hist_12)) },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
-                            onClick = {
-                                menu = false
-                                actions.onDeleteMessage(item)
-                            },
-                        )
-                    }
-                }
-            }
-            MetaRow(
-                listOfNotNull(m.appLabel, timeLabel(m.timestamp)).joinToString(" · "),
-                Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
-            ) {
-                when {
-                    item.senderTrusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
-                    m.links.isNotEmpty() -> FilledTonalButton(onClick = { actions.onCheckLink(m.links.first()) }) { Text(stringResource(R.string.hist_15)) }
-                }
-            }
+        if (m.links.isNotEmpty()) MiniButton(stringResource(R.string.hist_15)) { actions.onCheckLink(m.links.first()) }
+        when {
+            item.senderTrusted -> StatusBadge(StatusVisual(stringResource(R.string.cm_tag_trusted), Icons.Rounded.VerifiedUser, s.safe))
+            m.sender != null -> MiniButton(stringResource(R.string.ev_not_scam), accent = false) { actions.onTrustSender(item) }
         }
+        MoreButton(listOf(Triple(Icons.Rounded.DeleteOutline, stringResource(R.string.hist_12)) { actions.onDeleteMessage(item) }))
     }
 }
 
@@ -432,51 +495,29 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
 private fun LinkRow(item: LinkItem, actions: HistoryActions) {
     val l = item.link
     val visual = l.verdict.visual()
-    var menu by remember { mutableStateOf(false) }
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
+    TimelineRow(
+        timestamp = l.timestamp,
+        dot = visual.color.content,
+        title = breakableHost(l.host),
+        kind = R.string.ev_kind_link,
+        reason = listOf(
+            l.primaryCode?.let { LinkTexts.title(LinkFinding(it, Severity.INFO, l.primaryDetail)) } ?: LinkTexts.headline(l.verdict),
+            if (l.origin == LinkOrigin.SHARE) stringResource(R.string.hist_16) else stringResource(R.string.hist_link_checked_in_app),
+        ).joinToString(" · "),
+        reasonColor = visual.color.content,
+        mono = true,
+        extra = {
+            Text(
+                l.url,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
     ) {
-        Column(Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs)) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                IconBubble(Icons.Rounded.Link, container = visual.color.container, content = visual.color.onContainer, size = 40)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(breakableHost(l.host), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        l.primaryCode?.let { LinkTexts.title(LinkFinding(it, Severity.INFO, l.primaryDetail)) } ?: LinkTexts.headline(l.verdict),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = visual.color.content,
-                    )
-                    Text(
-                        l.url,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.hist_12)) },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
-                            onClick = {
-                                menu = false
-                                actions.onDeleteLink(item)
-                            },
-                        )
-                    }
-                }
-            }
-            MetaRow(
-                listOf(if (l.origin == LinkOrigin.SHARE) stringResource(R.string.hist_16) else stringResource(R.string.hist_link_checked_in_app), timeLabel(l.timestamp)).joinToString(" · "),
-                Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
-            ) {
-                FilledTonalButton(onClick = { actions.onCheckLink(l.url) }) { Text(stringResource(R.string.hist_17)) }
-            }
-        }
+        MiniButton(stringResource(R.string.hist_17)) { actions.onCheckLink(l.url) }
+        MoreButton(listOf(Triple(Icons.Rounded.DeleteOutline, stringResource(R.string.hist_12)) { actions.onDeleteLink(item) }))
     }
 }
 
