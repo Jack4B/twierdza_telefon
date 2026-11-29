@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.adblock
 
+import io.github.jack4b.shield.R
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
@@ -18,7 +19,7 @@ class AdblockTileService : TileService() {
         val on = applicationContext.appContainer.adblockRuntime.state.value.status == VpnStatus.ON
         qsTile?.apply {
             state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = if (on) "Włączony" else "Wyłączony"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = getString(if (on) R.string.state_enabled else R.string.status_off)
             updateTile()
         }
     }

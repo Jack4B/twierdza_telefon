@@ -33,15 +33,12 @@ import java.time.temporal.IsoFields
 data class WeekSummary(val calls: Int, val messages: Int, val links: Int, val ads: Int) {
     val total: Int get() = calls + messages + links + ads
 
-    fun text(): String = buildList {
-        if (calls > 0) add("$calls ${plural(calls, "połączenie", "połączenia", "połączeń")}")
-        if (messages > 0) add("$messages ${plural(messages, "podejrzaną wiadomość", "podejrzane wiadomości", "podejrzanych wiadomości")}")
-        if (links > 0) add("$links ${plural(links, "groźny link", "groźne linki", "groźnych linków")}")
-        if (ads > 0) add("${"%,d".format(ads).replace(',', ' ')} ${plural(ads, "reklamę", "reklamy", "reklam")} i trackerów")
-    }.joinToString(", ").ifBlank { "Spokojny tydzień — nic groźnego nie dotarło." }
-
-    private fun plural(n: Int, one: String, few: String, many: String) =
-        if (n == 1) one else if (n % 10 in 2..4 && n % 100 !in 12..14) few else many
+    fun text(r: android.content.res.Resources): String = buildList {
+        if (calls > 0) add(r.getQuantityString(R.plurals.ws_calls, calls, calls))
+        if (messages > 0) add(r.getQuantityString(R.plurals.ws_messages, messages, messages))
+        if (links > 0) add(r.getQuantityString(R.plurals.ws_links, links, links))
+        if (ads > 0) add(r.getQuantityString(R.plurals.ws_ads, ads, "%,d".format(ads).replace(',', '\u00A0')))
+    }.joinToString(", ").ifBlank { r.getString(R.string.ws_quiet) }
 }
 
 /**
@@ -88,21 +85,21 @@ object WeeklySummary {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val summary = compute(context)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Podsumowanie tygodnia", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Raz w tygodniu: co Tarcza zatrzymała."
+            NotificationChannel(CHANNEL, context.getString(R.string.ch_weekly), NotificationManager.IMPORTANCE_LOW).apply {
+                description = context.getString(R.string.ch_weekly_desc)
             },
         )
         val open = PendingIntent.getActivity(
             context, NOTIFICATION_ID, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val text = summary.text()
+        val text = summary.text(context.resources)
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(context).notify(
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_shield)
-                .setContentTitle(if (summary.total > 0) "W tym tygodniu Tarcza zatrzymała:" else "Tydzień z Tarczą")
+                .setContentTitle(context.getString(if (summary.total > 0) R.string.ws_title else R.string.ws_title_quiet))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(open)

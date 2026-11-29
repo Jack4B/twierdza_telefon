@@ -19,8 +19,8 @@ import io.github.jack4b.shield.engine.call.CallDecision
 class CallNotifier(private val context: Context) {
 
     fun ensureChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "Zatrzymane połączenia", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Informacja o odrzuconym lub wyciszonym połączeniu, z szybkim odblokowaniem."
+        val channel = NotificationChannel(CHANNEL_ID, context.getString(R.string.ch_calls), NotificationManager.IMPORTANCE_LOW).apply {
+            description = context.getString(R.string.ch_calls_desc)
             setShowBadge(true)
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -62,7 +62,7 @@ class CallNotifier(private val context: Context) {
                     .putExtra(CallActionReceiver.EXTRA_NOTIFICATION_ID, notificationId),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            builder.addAction(0, "Odblokuj", unblock)
+            builder.addAction(0, context.getString(R.string.action_unblock), unblock)
         }
         @Suppress("MissingPermission") // sprawdzone w canNotify()
         NotificationManagerCompat.from(context).notify(notificationId, builder.build())

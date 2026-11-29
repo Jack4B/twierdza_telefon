@@ -126,7 +126,7 @@ class ShieldVpnService : VpnService() {
             Log.w(TAG, "establish", e); null
         }
         if (fd == null) {
-            runtime.update { it.copy(status = VpnStatus.ERROR, error = "System nie pozwolił uruchomić VPN — włącz moduł ponownie w Tarczy.") }
+            runtime.update { it.copy(status = VpnStatus.ERROR, error = getString(R.string.vpn_err_denied)) }
             stopSelf()
             return false
         }
@@ -409,7 +409,7 @@ class ShieldVpnService : VpnService() {
     /** UID bez pakietu (usługi systemowe: resolver DNS, stos sieciowy, root). */
     private fun systemOwner(uid: Int): Owner {
         val app = uid % 100_000
-        val name = SYSTEM_UIDS[app] ?: packageManager.getNameForUid(uid)?.substringBefore(':')?.let { "Usługa systemowa ($it)" } ?: "Usługa systemowa (UID $app)"
+        val name = SYSTEM_UIDS[app] ?: packageManager.getNameForUid(uid)?.substringBefore(':')?.let { getString(R.string.vpn_sys_service, it) } ?: getString(R.string.vpn_sys_uid, app)
         return Owner("uid:$app", name, true)
     }
 
@@ -440,8 +440,8 @@ class ShieldVpnService : VpnService() {
         if (initial) {
             nm.deleteNotificationChannel(OLD_CHANNEL)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Bloker reklam — stan", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Stałe, ciche powiadomienie: czy Tarcza blokuje reklamy i ile zablokowała dziś."
+                NotificationChannel(CHANNEL, getString(R.string.ch_adblock), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = getString(R.string.ch_adblock_desc)
                     setShowBadge(false)
                 },
             )
@@ -457,7 +457,7 @@ class ShieldVpnService : VpnService() {
             s.family.enabled -> "Tarcza blokuje reklamy · tryb rodzinny"
             else -> "Tarcza blokuje reklamy"
         }
-        val text = (if (s.notificationStats) "Dziś zablokowano ${fmt(today.blockedSum)} z ${fmt(today.totalSum)} zapytań" else "Reklamy i trackery są blokowane") +
+        val text = (if (s.notificationStats) getString(R.string.vpn_text_stats, fmt(today.blockedSum), fmt(today.totalSum)) else getString(R.string.vpn_text_plain)) +
             (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · odblokowane aplikacje: $it" } ?: "")
         if (!initial && text + title == lastNotificationText) return
         lastNotificationText = text + title
@@ -478,11 +478,11 @@ class ShieldVpnService : VpnService() {
             .setContentIntent(openAppIntent(log = false))
         // Tryb rodzinny z PIN-em: z powiadomienia nie da się wstrzymać ani wyłączyć.
         if (!s.family.locked) {
-            if (paused) builder.addAction(0, "Wznów", broadcast(AdblockActionReceiver.ACTION_RESUME, 3))
-            else builder.addAction(0, "Wstrzymaj 5 min", broadcast(AdblockActionReceiver.ACTION_PAUSE, 1))
+            if (paused) builder.addAction(0, getString(R.string.action_resume), broadcast(AdblockActionReceiver.ACTION_RESUME, 3))
+            else builder.addAction(0, getString(R.string.ab_9), broadcast(AdblockActionReceiver.ACTION_PAUSE, 1))
         }
-        builder.addAction(0, "Dziennik", openAppIntent(log = true))
-        if (!s.family.locked) builder.addAction(0, "Wyłącz", broadcast(AdblockActionReceiver.ACTION_STOP, 2))
+        builder.addAction(0, getString(R.string.net_tab_log), openAppIntent(log = true))
+        if (!s.family.locked) builder.addAction(0, getString(R.string.ab_10), broadcast(AdblockActionReceiver.ACTION_STOP, 2))
         val n = builder.build()
         if (initial) {
             try {
@@ -548,7 +548,7 @@ class ShieldVpnService : VpnService() {
     /** Inny VPN przejął tunel albo użytkownik odebrał zgodę w ustawieniach systemu. */
     override fun onRevoke() {
         scope.launch { container.adblockRepository.setEnabled(false) }
-        container.adblockRuntime.update { it.copy(error = "Inny VPN przejął połączenie albo odebrano zgodę.") }
+        container.adblockRuntime.update { it.copy(error = getString(R.string.vpn_err_revoked)) }
         shutdown()
     }
 

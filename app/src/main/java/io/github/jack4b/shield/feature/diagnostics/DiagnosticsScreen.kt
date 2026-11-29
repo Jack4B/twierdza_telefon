@@ -174,7 +174,7 @@ fun DiagnosticsContent(
             }
             CheckGroup.entries.forEach { group ->
                 val checks = CheckId.entries.filter { it.group == group }
-                item(key = "h_${group.name}") { SectionHeader(group.label) }
+                item(key = "h_${group.name}") { SectionHeader(stringResource(group.label)) }
                 item(key = "g_${group.name}") {
                     GroupCard {
                         checks.forEach { id ->
@@ -210,7 +210,7 @@ private fun CheckItem(id: CheckId, result: CheckResult?, onFix: (Fix) -> Unit) {
     val s = ShieldTheme.status
     GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Text(id.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(id.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             when (result?.state) {
                 null, CheckState.RUNNING -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 CheckState.OK -> StatusBadge(StatusVisual("OK", Icons.Rounded.CheckCircle, s.safe))
@@ -224,9 +224,9 @@ private fun CheckItem(id: CheckId, result: CheckResult?, onFix: (Fix) -> Unit) {
             val fix = result.fix
             if (fix != null && result.state != CheckState.RUNNING) {
                 if (result.state == CheckState.FAIL || result.state == CheckState.WARN) {
-                    FilledTonalButton(onClick = { onFix(fix) }) { Text(fix.label) }
+                    FilledTonalButton(onClick = { onFix(fix) }) { Text(stringResource(fix.label)) }
                 } else {
-                    OutlinedButton(onClick = { onFix(fix) }) { Text(fix.label) }
+                    OutlinedButton(onClick = { onFix(fix) }) { Text(stringResource(fix.label)) }
                 }
             }
         }

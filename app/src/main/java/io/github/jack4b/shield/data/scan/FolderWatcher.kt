@@ -37,7 +37,7 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
     private val prefs = context.getSharedPreferences("folder_watch", Context.MODE_PRIVATE)
 
     val folder: Uri? get() = prefs.getString("tree", null)?.let(Uri::parse)
-    val folderName: String? get() = folder?.let { DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifBlank { "Pamięć wewnętrzna" } }
+    val folderName: String? get() = folder?.let { DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifBlank { context.getString(R.string.fw_internal) } }
     val lastCheck: Long get() = prefs.getLong("last", 0)
     val lastFound: Int get() = prefs.getInt("found", 0)
 
@@ -106,7 +106,7 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(AppWatcher.CHANNEL, "Wykryte zagrożenia", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(AppWatcher.CHANNEL, context.getString(R.string.ch_threats), NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(
             context, 31_000, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_SCANNER, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -117,8 +117,8 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
             31_000 + (target.label.hashCode() and 0xFFF),
             NotificationCompat.Builder(context, AppWatcher.CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_shield)
-                .setContentTitle(if (test) "Plik testowy Tarczy: ${target.label}" else "Złośliwy plik: ${target.label}")
-                .setContentText(if (test) "Pilnowanie folderu działa." else "Rozpoznany jako ${d.family ?: "znane malware"}. Nie otwieraj go — usuń w Skanerze.")
+                .setContentTitle(context.getString(if (test) R.string.fw_test_title else R.string.fw_title, target.label))
+                .setContentText(if (test) context.getString(R.string.fw_test_text) else context.getString(R.string.fw_text, d.family ?: context.getString(R.string.fw_known_malware)))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(open)
                 .setAutoCancel(true)

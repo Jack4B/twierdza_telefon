@@ -82,8 +82,8 @@ object SystemChecks {
         nm.createNotificationChannel(
             // Zwykła (nie „cicha”) ważność: część systemów nie przekazuje cichych powiadomień do usług nasłuchu.
             // Bez dźwięku i wibracji — znika po sekundzie.
-            NotificationChannel(SELF_TEST_CHANNEL, "Test działania", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Krótkie powiadomienie testowe — znika samo po sprawdzeniu."
+            NotificationChannel(SELF_TEST_CHANNEL, context.getString(R.string.home_selftest), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.getString(R.string.ch_selftest_desc)
                 setSound(null, null)
                 enableVibration(false)
             },

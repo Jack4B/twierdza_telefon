@@ -88,8 +88,8 @@ class AppWatcher(
     private fun notifyDetection(target: ScanTarget.App, detection: Detection) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Wykryte zagrożenia", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Złośliwa aplikacja wykryta przy instalacji lub aktualizacji."
+            NotificationChannel(CHANNEL, context.getString(R.string.ch_threats), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.ch_threats_desc)
             },
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -115,12 +115,12 @@ class AppWatcher(
             id,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_shield)
-                .setContentTitle("Złośliwa aplikacja: ${target.label}")
-                .setContentText("Rozpoznana jako znane malware$family. Odinstaluj ją.")
+                .setContentTitle(context.getString(R.string.aw_title, target.label))
+                .setContentText(context.getString(R.string.aw_text, family))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setColor(0xFFB5242F.toInt())
                 .setContentIntent(open)
-                .addAction(0, "Odinstaluj", uninstall)
+                .addAction(0, context.getString(R.string.action_uninstall), uninstall)
                 .setAutoCancel(true)
                 .build(),
         )

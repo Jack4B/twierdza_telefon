@@ -21,8 +21,8 @@ import io.github.jack4b.shield.feature.links.LinkInterceptActivity
 class MessageNotifier(private val context: Context) {
 
     private fun ensureChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "Ostrzeżenia o wiadomościach", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Podejrzane SMS-y i wiadomości z komunikatorów."
+        val channel = NotificationChannel(CHANNEL_ID, context.getString(R.string.ch_messages), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = context.getString(R.string.ch_messages_desc)
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
@@ -66,7 +66,7 @@ class MessageNotifier(private val context: Context) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             builder.addAction(
                 0,
-                "Sprawdź link",
+                context.getString(R.string.hist_15),
                 PendingIntent.getActivity(context, id, check, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
             )
         }

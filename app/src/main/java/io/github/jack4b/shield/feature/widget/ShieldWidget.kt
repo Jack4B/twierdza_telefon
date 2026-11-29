@@ -31,13 +31,13 @@ class ShieldWidget : AppWidgetProvider() {
             val blocked = c.adblockRuntime.today.value.blockedSum
             val modules = 1 + (if (CallScreeningRole.isHeld(context)) 1 else 0) + (if (NotificationAccess.isGranted(context)) 1 else 0) + (if (vpnOn) 1 else 0)
             val views = RemoteViews(context.packageName, R.layout.widget_status)
-            views.setTextViewText(R.id.widget_title, if (modules >= 3) "Tarcza: chroniony" else "Tarcza: ochrona częściowa")
+            views.setTextViewText(R.id.widget_title, context.getString(if (modules >= 3) R.string.widget_protected else R.string.widget_partial))
             views.setTextViewText(
                 R.id.widget_subtitle,
-                if (vpnOn) "Dziś zablokowano ${"%,d".format(blocked).replace(',', ' ')} · modułów: $modules z 4" else "Bloker reklam wyłączony · modułów: $modules z 4",
+                if (vpnOn) context.getString(R.string.widget_on_text, "%,d".format(blocked).replace(',', '\u00A0'), modules) else context.getString(R.string.widget_off_text, modules),
             )
             views.setInt(R.id.widget_icon, "setColorFilter", if (modules >= 3) 0xFF62D9A2.toInt() else 0xFFF2B35B.toInt())
-            views.setTextViewText(R.id.widget_button, if (vpnOn) "Bloker: wł." else "Bloker: wył.")
+            views.setTextViewText(R.id.widget_button, context.getString(if (vpnOn) R.string.widget_btn_on else R.string.widget_btn_off))
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE,
