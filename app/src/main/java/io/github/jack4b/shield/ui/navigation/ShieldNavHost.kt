@@ -68,7 +68,7 @@ fun ShieldNavHost(
                             selected = selected,
                             onClick = { navController.navigateToTopLevel(top) },
                             icon = { Icon(if (selected) top.selectedIcon else top.icon, contentDescription = null) },
-                            label = { NavLabel(top.label) },
+                            label = { NavLabel(androidx.compose.ui.res.stringResource(top.label)) },
                         )
                     }
                 }

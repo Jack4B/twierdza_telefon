@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.onboarding
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -133,7 +135,7 @@ fun OnboardingScreen(onDone: (openTest: Boolean) -> Unit, onRestore: () -> Unit)
                     for (src in listOf(FeedSource.CERT_POLSKA, FeedSource.KADHOSTS, FeedSource.HAGEZI)) {
                         when (val r = c.feedRepository.update(src, null)) {
                             is FeedUpdateResult.Success -> { ok++; c.settingsRepository.setServiceConsent(src.service, true) }
-                            else -> error = "Nie udało się pobrać: ${src.service.displayName}" + ((r as? FeedUpdateResult.Failure)?.message?.let { " ($it)" } ?: "")
+                            else -> error = context.getString(R.string.onb_download_failed, src.service.displayName) + ((r as? FeedUpdateResult.Failure)?.message?.let { " ($it)" } ?: "")
                         }
                     }
                     downloaded = ok
@@ -184,7 +186,7 @@ fun OnboardingContent(state: OnboardingState, actions: OnboardingActions) {
                         ) {}
                     }
                 }
-                if (state.step < 3) TextButton(onClick = actions.onSkip) { Text("Pomiń") }
+                if (state.step < 3) TextButton(onClick = actions.onSkip) { Text(stringResource(R.string.action_skip)) }
             }
             AnimatedContent(state.step, label = "step", modifier = Modifier.weight(1f)) { step ->
                 Column(
@@ -200,12 +202,12 @@ fun OnboardingContent(state: OnboardingState, actions: OnboardingActions) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(Spacing.screen), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                if (state.step > 0) TextButton(onClick = actions.onBack) { Text("Wstecz") }
+                if (state.step > 0) TextButton(onClick = actions.onBack) { Text(stringResource(R.string.action_back)) }
                 Box(Modifier.weight(1f))
                 if (state.step < 3) {
-                    Button(onClick = actions.onNext, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dalej") }
+                    Button(onClick = actions.onNext, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_next)) }
                 } else {
-                    Button(onClick = { actions.onFinish(false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Gotowe") }
+                    Button(onClick = { actions.onFinish(false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_done)) }
                 }
             }
         }
@@ -225,15 +227,15 @@ private fun Hero(icon: ImageVector, title: String, text: String) {
 
 @Composable
 private fun Welcome(actions: OnboardingActions) {
-    Hero(Icons.Rounded.Shield, "Witaj w Tarczy", "Ochrona przed oszustwami, spamem i reklamami. Wszystko działa na Twoim telefonie — bez konta i bez wysyłania danych.")
+    Hero(Icons.Rounded.Shield, stringResource(R.string.onb_welcome_title), stringResource(R.string.onb_welcome_text))
     GroupCard {
-        Feature(Icons.Rounded.Link, "Linki", "Sprawdza linki z SMS-ów, poczty i komunikatorów, zanim je otworzysz")
-        Feature(Icons.Rounded.Call, "Połączenia", "Zatrzymuje spam i oszustów telefonicznych")
-        Feature(Icons.Rounded.Sms, "Wiadomości", "Ostrzega przed „dopłatą do paczki”, BLIK-iem i fałszywym bankiem")
-        Feature(Icons.Rounded.Block, "Reklamy", "Blokuje reklamy i trackery w aplikacjach (opcjonalnie)")
-        Feature(Icons.Rounded.BugReport, "Skaner", "Wykrywa znane złośliwe aplikacje")
+        Feature(Icons.Rounded.Link, stringResource(R.string.onb_feat_links), stringResource(R.string.onb_feat_links_text))
+        Feature(Icons.Rounded.Call, stringResource(R.string.onb_feat_calls), stringResource(R.string.onb_feat_calls_text))
+        Feature(Icons.Rounded.Sms, stringResource(R.string.onb_feat_messages), stringResource(R.string.onb_feat_messages_text))
+        Feature(Icons.Rounded.Block, stringResource(R.string.onb_feat_ads), stringResource(R.string.onb_feat_ads_text))
+        Feature(Icons.Rounded.BugReport, stringResource(R.string.onb_feat_scanner), stringResource(R.string.onb_feat_scanner_text))
     }
-    TextButton(onClick = actions.onRestore, modifier = Modifier.fillMaxWidth()) { Text("Masz kopię z poprzedniego telefonu? Przywróć") }
+    TextButton(onClick = actions.onRestore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.onb_restore)) }
 }
 
 @Composable
@@ -251,14 +253,14 @@ private fun Feature(icon: ImageVector, title: String, text: String) {
 
 @Composable
 private fun Databases(state: OnboardingState, actions: OnboardingActions) {
-    Hero(Icons.Rounded.CloudDownload, "Bazy oszustw", "CERT Polska, KAD i HaGeZi — ponad 300 tys. stron oszustów. Pobierane raz, potem odświeżane same przez Wi-Fi. Nic o Tobie nie jest wysyłane.")
+    Hero(Icons.Rounded.CloudDownload, stringResource(R.string.onb_feeds_title), stringResource(R.string.onb_feeds_text))
     when {
         state.downloading -> {
-            Text("Pobieram… (kilka sekund)", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.onb_downloading), style = MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        state.downloaded > 0 -> Done("Pobrano ${state.downloaded} z 3 baz")
-        else -> Button(onClick = actions.onDownload, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Pobierz bazy (ok. 7 MB)") }
+        state.downloaded > 0 -> Done(stringResource(R.string.onb_downloaded, state.downloaded))
+        else -> Button(onClick = actions.onDownload, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.onb_download)) }
     }
     state.downloadError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 }
@@ -273,15 +275,15 @@ private fun Done(text: String) {
 
 @Composable
 private fun Protection(state: OnboardingState, actions: OnboardingActions) {
-    Hero(Icons.Rounded.Shield, "Włącz ochronę", "Każdy moduł prosi o jedną zgodę Androida. Możesz włączyć je teraz albo później na Pulpicie.")
+    Hero(Icons.Rounded.Shield, stringResource(R.string.onb_enable_title), stringResource(R.string.onb_enable_text))
     GroupCard {
-        if (state.callRoleAvailable) PermissionRow(Icons.Rounded.Call, "Połączenia", "Rola „Identyfikacja rozmówcy i spam”", state.callRole, actions.onCallRole)
-        PermissionRow(Icons.Rounded.Notifications, "Powiadomienia", "Ostrzeżenia i przycisk „Odblokuj”", state.notifications, actions.onNotifications)
-        PermissionRow(Icons.Rounded.Sms, "Wiadomości", "Dostęp do powiadomień — tylko do sprawdzenia SMS-ów na telefonie", state.messageAccess, actions.onMessageAccess)
-        PermissionRow(Icons.Rounded.Block, "Bloker reklam", "Lokalny VPN tylko dla DNS (opcjonalnie)", state.adblock, actions.onAdblock)
+        if (state.callRoleAvailable) PermissionRow(Icons.Rounded.Call, stringResource(R.string.onb_feat_calls), stringResource(R.string.onb_perm_calls_text), state.callRole, actions.onCallRole)
+        PermissionRow(Icons.Rounded.Notifications, stringResource(R.string.onb_perm_notifications), stringResource(R.string.onb_perm_notifications_text), state.notifications, actions.onNotifications)
+        PermissionRow(Icons.Rounded.Sms, stringResource(R.string.onb_feat_messages), stringResource(R.string.onb_perm_messages_text), state.messageAccess, actions.onMessageAccess)
+        PermissionRow(Icons.Rounded.Block, stringResource(R.string.onb_perm_adblock), stringResource(R.string.onb_perm_adblock_text), state.adblock, actions.onAdblock)
     }
     Text(
-        "Wiadomości: jeśli przełącznik jest wyszarzony, otwórz Informacje o aplikacji → ⋮ → „Zezwól na ustawienia z ograniczeniami”.",
+        stringResource(R.string.onb_restricted_hint),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -297,19 +299,19 @@ private fun PermissionRow(icon: ImageVector, title: String, text: String, grante
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (granted) Done("Włączone") else FilledTonalButton(onClick = onClick) { Text("Włącz") }
+        if (granted) Done(stringResource(R.string.state_enabled)) else FilledTonalButton(onClick = onClick) { Text(stringResource(R.string.action_enable)) }
     }
 }
 
 @Composable
 private fun Ready(state: OnboardingState, actions: OnboardingActions) {
     val count = listOf(true, state.callRole, state.messageAccess, state.adblock).count { it }
-    Hero(Icons.Rounded.CheckCircle, "Gotowe!", "Aktywnych modułów: $count. Tarcza działa w tle — nie musisz jej otwierać. „Test działania” sprawdzi, czy wszystko działa na tym telefonie.")
+    Hero(Icons.Rounded.CheckCircle, stringResource(R.string.onb_done_title), stringResource(R.string.onb_done_text, count))
     GroupCard {
-        Feature(Icons.Rounded.Link, "Najszybciej", "Przytrzymaj link w SMS-ie → Udostępnij → Tarcza")
-        Feature(Icons.Rounded.Shield, "Pulpit", "Stan ochrony, statystyki i szybkie sprawdzanie linków")
+        Feature(Icons.Rounded.Link, stringResource(R.string.onb_tip_fastest), stringResource(R.string.onb_tip_fastest_text))
+        Feature(Icons.Rounded.Shield, stringResource(R.string.onb_tip_home), stringResource(R.string.onb_tip_home_text))
     }
     androidx.compose.material3.OutlinedButton(onClick = { actions.onFinish(true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text("Uruchom Test działania")
+        Text(stringResource(R.string.onb_run_selftest))
     }
 }

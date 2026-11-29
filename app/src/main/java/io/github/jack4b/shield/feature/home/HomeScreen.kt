@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.home
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -176,8 +178,8 @@ fun HomeContent(
             item {
                 GroupCard {
                     ListRow(
-                        title = "Test działania",
-                        subtitle = "Sprawdź jednym tapnięciem, czy każdy moduł działa na tym telefonie",
+                        title = stringResource(R.string.home_selftest),
+                        subtitle = stringResource(R.string.home_selftest_text),
                         leading = { IconBubble(Icons.Rounded.TaskAlt, size = 44) },
                         modifier = Modifier.clickable(onClick = onOpenDiagnostics),
                     )
@@ -199,7 +201,7 @@ private fun HomeTopBar() {
                         Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
                     }
                 }
-                Text("Tarcza", style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -222,17 +224,17 @@ private fun QuickLinkCheck(onCheckLink: (String) -> Unit, onScanQr: () -> Unit =
         TextField(
             value = text,
             onValueChange = { text = it },
-            placeholder = { Text("Wklej link lub treść SMS-a") },
+            placeholder = { Text(stringResource(R.string.home_link_hint)) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
                 when {
                     text.isNotEmpty() -> IconButton(onClick = submit) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Sprawdź", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.action_check), tint = MaterialTheme.colorScheme.primary)
                     }
                     clipboard.hasText -> IconButton(onClick = { clipboard.read()?.let(onCheckLink) }) {
-                        Icon(Icons.Rounded.ContentPaste, "Sprawdź ze schowka")
+                        Icon(Icons.Rounded.ContentPaste, stringResource(R.string.home_check_clipboard))
                     }
-                    else -> IconButton(onClick = onScanQr) { Icon(Icons.Rounded.QrCodeScanner, "Sprawdź kod QR") }
+                    else -> IconButton(onClick = onScanQr) { Icon(Icons.Rounded.QrCodeScanner, stringResource(R.string.home_check_qr)) }
                 }
             },
             singleLine = true,
@@ -253,53 +255,10 @@ private fun QuickLinkCheck(onCheckLink: (String) -> Unit, onScanQr: () -> Unit =
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp))
-                Text("  Sprawdź ze schowka")
+                Text("  " + stringResource(R.string.home_check_clipboard))
             }
         }
     }
-}
-
-@Composable
-private fun ModuleRow(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    status: ModuleStatus,
-    onToggle: ((Boolean) -> Unit)? = null,
-    onSetup: (() -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-) {
-    val s = ShieldTheme.status
-    val (statusText, statusColor) = when (status) {
-        ModuleStatus.ACTIVE -> "Aktywny" to s.safe
-        ModuleStatus.OFF -> "Wyłączony" to s.suspicious
-        ModuleStatus.NEEDS_SETUP -> "Nieaktywny" to s.suspicious
-        ModuleStatus.COMING_SOON -> "Wkrótce" to s.unknown
-    }
-    ListRow(
-        title = title,
-        subtitle = null,
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-        leading = { IconBubble(icon, size = 44) },
-        trailing = {
-            when {
-                status == ModuleStatus.NEEDS_SETUP && onSetup != null -> FilledTonalButton(onClick = onSetup) { Text("Włącz") }
-                onToggle != null && status != ModuleStatus.COMING_SOON ->
-                    Switch(checked = status == ModuleStatus.ACTIVE, onCheckedChange = onToggle)
-            }
-        },
-        supporting = {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = statusColor.content, fontWeight = FontWeight.SemiBold)) { append(statusText) }
-                    append(" · ")
-                    append(description)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-    )
 }
 
 /** Zachęta do pobrania polskiej listy ostrzeżeń — największy zysk ochrony jednym dotknięciem. */
@@ -317,9 +276,9 @@ private fun BoostTip(onClick: () -> Unit) {
         Row(Modifier.padding(Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Download, null, Modifier.size(28.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Wzmocnij ochronę linków", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.home_boost_title), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Pobierz listę CERT Polska — 130 tys. polskich stron wyłudzających dane, sprawdzanych offline. Bez klucza.",
+                    stringResource(R.string.home_boost_text),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -327,18 +286,6 @@ private fun BoostTip(onClick: () -> Unit) {
         }
     }
 }
-
-private fun formatCount(n: Int): String = "%,d".format(n).replace(',', '\u00A0')
-
-private fun plural(n: Int, one: String, few: String, many: String): String = when {
-    n == 1 -> one
-    n % 10 in 2..4 && n % 100 !in 12..14 -> few
-    else -> many
-}
-
-private fun callsWord(n: Int) = plural(n, "połączenie", "połączenia", "połączeń")
-
-private fun messagesWord(n: Int) = plural(n, "wiadomość", "wiadomości", "wiadomości")
 
 @Composable
 private fun HowToTip() {
@@ -350,10 +297,9 @@ private fun HowToTip() {
         Row(Modifier.padding(Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Icon(Icons.Rounded.TipsAndUpdates, null, tint = MaterialTheme.colorScheme.tertiary)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text("Najszybciej: prosto z SMS-a", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.home_howto_title), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Przytrzymaj link → Udostępnij → Tarcza. Albo zaznacz tekst → „Sprawdź w Tarczy”. " +
-                        "Wynik pojawi się od razu, bez wychodzenia z wiadomości.",
+                    stringResource(R.string.home_howto_text),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

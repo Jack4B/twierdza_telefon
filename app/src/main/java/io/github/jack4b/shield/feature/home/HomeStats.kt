@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.feature.home
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -104,25 +107,25 @@ fun HomeStatsCard(stats: HomeStats, onOpenAds: () -> Unit = {}, onOpenHistory: (
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Statystyki ochrony", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.stats_title), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${if (week) "W tym tygodniu" else "Dziś"} Tarcza zatrzymała ${fmt(set.total)} ${word(set.total)}",
+                    pluralStringResource(if (week) R.plurals.stats_week_total else R.plurals.stats_today_total, set.total, fmt(set.total)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to "Dziś", true to "7 dni").forEachIndexed { i, (w, label) ->
+                listOf(false to stringResource(R.string.period_today), true to stringResource(R.string.period_7days)).forEachIndexed { i, (w, label) ->
                     SegmentedButton(selected = week == w, onClick = { week = w }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
                 }
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val twoCols = fits(maxWidth, 300.dp)
                 val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> StatTile(Icons.Rounded.Block, s.danger, fmt(set.ads), "reklam i trackerów", m, onOpenAds) },
-                    { m -> StatTile(Icons.Rounded.Call, s.suspicious, fmt(set.calls), "połączeń", m, onOpenHistory) },
-                    { m -> StatTile(Icons.Rounded.Sms, s.suspicious, fmt(set.messages), "podejrzanych wiadomości", m, onOpenHistory) },
-                    { m -> StatTile(Icons.Rounded.Link, s.danger, fmt(set.links), "groźnych linków", m, onOpenHistory) },
+                    { m -> StatTile(Icons.Rounded.Block, s.danger, fmt(set.ads), stringResource(R.string.stats_ads), m, onOpenAds) },
+                    { m -> StatTile(Icons.Rounded.Call, s.suspicious, fmt(set.calls), stringResource(R.string.stats_calls), m, onOpenHistory) },
+                    { m -> StatTile(Icons.Rounded.Sms, s.suspicious, fmt(set.messages), stringResource(R.string.stats_messages), m, onOpenHistory) },
+                    { m -> StatTile(Icons.Rounded.Link, s.danger, fmt(set.links), stringResource(R.string.stats_links), m, onOpenHistory) },
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     if (twoCols) {
@@ -151,8 +154,3 @@ private fun StatTile(icon: ImageVector, color: StatusColor, value: String, label
 
 private fun fmt(n: Int) = "%,d".format(n).replace(',', ' ')
 
-private fun word(n: Int) = when {
-    n == 1 -> "zagrożenie lub reklamę"
-    n % 10 in 2..4 && n % 100 !in 12..14 -> "zagrożenia i reklamy"
-    else -> "zagrożeń i reklam"
-}

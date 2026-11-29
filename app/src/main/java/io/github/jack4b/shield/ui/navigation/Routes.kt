@@ -11,7 +11,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.jack4b.shield.R
 import kotlinx.serialization.Serializable
 
 // Type-safe trasy Navigation Compose.
@@ -58,13 +60,13 @@ import kotlinx.serialization.Serializable
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(
     val route: Any,
-    val label: String,
+    @StringRes val label: Int,
     val icon: ImageVector,
     val selectedIcon: ImageVector,
 ) {
-    HOME(HomeRoute, "Pulpit", Icons.Outlined.Shield, Icons.Rounded.Shield),
-    HISTORY(HistoryRoute, "Historia", Icons.Outlined.History, Icons.Rounded.History),
-    NETWORK(NetworkRoute(), "Sieć", Icons.Outlined.Insights, Icons.Rounded.Insights),
-    RULES(RulesRoute, "Reguły", Icons.Outlined.FilterAlt, Icons.Rounded.FilterAlt),
-    SETTINGS(SettingsRoute, "Ustawienia", Icons.Outlined.Settings, Icons.Rounded.Settings),
+    HOME(HomeRoute, R.string.nav_home, Icons.Outlined.Shield, Icons.Rounded.Shield),
+    HISTORY(HistoryRoute, R.string.nav_history, Icons.Outlined.History, Icons.Rounded.History),
+    NETWORK(NetworkRoute(), R.string.nav_network, Icons.Outlined.Insights, Icons.Rounded.Insights),
+    RULES(RulesRoute, R.string.nav_rules, Icons.Outlined.FilterAlt, Icons.Rounded.FilterAlt),
+    SETTINGS(SettingsRoute, R.string.nav_settings, Icons.Outlined.Settings, Icons.Rounded.Settings),
 }

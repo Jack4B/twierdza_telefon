@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.ui.components.fits
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -113,61 +115,61 @@ fun SettingsContent(
     onLinkShield: (Boolean) -> Unit,
 ) {
     val settings = state.settings
-    TopLevelScaffold(title = "Ustawienia") { padding ->
+    TopLevelScaffold(title = stringResource(R.string.nav_settings)) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            item { SectionHeader("Ochrona") }
+            item { SectionHeader(stringResource(R.string.set_protection)) }
             item {
                 SettingsCard {
                     ListRow(
-                        title = "Test działania",
-                        subtitle = "Sprawdza każdy moduł na tym telefonie i prowadzi do naprawy",
+                        title = stringResource(R.string.home_selftest),
+                        subtitle = stringResource(R.string.set_selftest_text),
                         leading = { IconBubble(Icons.Rounded.TaskAlt, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenDiagnostics),
                     )
                     ListRow(
-                        title = "Linki",
-                        subtitle = "Otwórz za pomocą, Udostępnij, domyślna przeglądarka (jak URLCheck)",
+                        title = stringResource(R.string.module_links),
+                        subtitle = stringResource(R.string.set_links_text),
                         leading = { IconBubble(Icons.Rounded.Link, size = 40) },
                         trailing = { Switch(settings.linkShieldEnabled, onCheckedChange = onLinkShield) },
                         modifier = Modifier.clickable(onClick = onOpenLinks),
                     )
                     Divider()
                     ListRow(
-                        title = "Połączenia",
-                        subtitle = "Filtrowanie, wyjątki, akcja dla spamu, powiadomienia",
+                        title = stringResource(R.string.module_calls),
+                        subtitle = stringResource(R.string.set_calls_text),
                         leading = { IconBubble(Icons.Rounded.Call, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenCallShield),
                     )
                     Divider()
                     ListRow(
-                        title = "Wiadomości",
-                        subtitle = "Ostrzeżenia o oszustwach w SMS-ach i komunikatorach",
+                        title = stringResource(R.string.module_messages),
+                        subtitle = stringResource(R.string.set_messages_text),
                         leading = { IconBubble(Icons.Rounded.Sms, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenMessageShield),
                     )
                     ListRow(
-                        title = "Bloker reklam",
-                        subtitle = "Reklamy, trackery i strony oszustów w każdej aplikacji (VPN tylko dla DNS)",
+                        title = stringResource(R.string.module_adblock),
+                        subtitle = stringResource(R.string.set_adblock_text),
                         leading = { IconBubble(Icons.Rounded.Block, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenAdblock),
                     )
                     ListRow(
-                        title = "Skaner",
-                        subtitle = "Aplikacje, pliki i nowe instalacje — znane złośliwe oprogramowanie, offline",
+                        title = stringResource(R.string.module_scanner),
+                        subtitle = stringResource(R.string.set_scanner_text),
                         leading = { IconBubble(Icons.Rounded.BugReport, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenScanner),
                     )
                 }
             }
 
-            item { SectionHeader("Serwisy zewnętrzne") }
+            item { SectionHeader(stringResource(R.string.set_services)) }
             item {
                 Text(
-                    "Wszystkie opcjonalne. Bez Twojej akcji Tarcza nie wysyła niczego. Klucze API są szyfrowane i zostają na tym telefonie.",
+                    stringResource(R.string.set_services_text),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
@@ -178,9 +180,9 @@ fun SettingsContent(
                 val services = ExternalService.entries.filter { it.kind == kind }.sortedBy { !it.implemented }
                 item(key = "kind_${kind.name}") {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.padding(top = Spacing.s)) {
-                        Text(kind.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = Spacing.xs))
+                        Text(stringResource(kind.label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = Spacing.xs))
                         Text(
-                            kind.explanation,
+                            stringResource(kind.explanation),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = Spacing.xs),
@@ -217,20 +219,20 @@ fun SettingsContent(
             item {
                 SettingsCard {
                     ListRow(
-                        title = "Powiadomienia",
-                        subtitle = "Co Tarcza pokazuje: połączenia, aplikacje, bloker, podsumowanie tygodnia",
+                        title = stringResource(R.string.onb_perm_notifications),
+                        subtitle = stringResource(R.string.set_notifications_text),
                         leading = { IconBubble(Icons.Rounded.Notifications, size = 40) },
                         modifier = Modifier.clickable(onClick = onOpenNotifications),
                     )
                 }
             }
 
-            item { SectionHeader("Wygląd") }
+            item { SectionHeader(stringResource(R.string.set_appearance)) }
             item {
                 SettingsCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
-                        Text("Motyw", style = MaterialTheme.typography.titleMedium)
-                        val modes = listOf(ThemeMode.DARK to "Ciemny", ThemeMode.SYSTEM to "Systemowy", ThemeMode.LIGHT to "Jasny")
+                        Text(stringResource(R.string.set_theme), style = MaterialTheme.typography.titleMedium)
+                        val modes = listOf(ThemeMode.DARK to stringResource(R.string.theme_dark), ThemeMode.SYSTEM to stringResource(R.string.theme_system), ThemeMode.LIGHT to stringResource(R.string.theme_light))
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             modes.forEachIndexed { i, (mode, label) ->
                                 SegmentedButton(
@@ -244,8 +246,8 @@ fun SettingsContent(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         Divider()
                         ListRow(
-                            title = "Kolory z tapety",
-                            subtitle = "Material You. Kolory statusów zostają stałe.",
+                            title = stringResource(R.string.set_dynamic),
+                            subtitle = stringResource(R.string.set_dynamic_text),
                             leading = { IconBubble(Icons.Rounded.Palette, size = 40) },
                             trailing = { Switch(settings.dynamicColor, onCheckedChange = onDynamicColor) },
                             modifier = Modifier.clickable { onDynamicColor(!settings.dynamicColor) },
@@ -255,41 +257,41 @@ fun SettingsContent(
             }
 
             backup?.let { slot ->
-                item { SectionHeader("Kopia zapasowa") }
+                item { SectionHeader(stringResource(R.string.set_backup)) }
                 item { slot() }
             }
 
-            item { SectionHeader("Prywatność") }
+            item { SectionHeader(stringResource(R.string.set_privacy)) }
             item {
                 SettingsCard {
                     ListRow(
-                        title = "Zero telemetrii",
-                        subtitle = "Brak konta, reklam i analityki. Historia i reguły zostają na urządzeniu.",
+                        title = stringResource(R.string.set_no_telemetry),
+                        subtitle = stringResource(R.string.set_no_telemetry_text),
                         leading = { IconBubble(Icons.Rounded.CloudOff, size = 40) },
                         trailing = null,
                     )
                     Divider()
                     ListRow(
-                        title = "Bez kopii zapasowej w chmurze",
-                        subtitle = "Dane aplikacji są wyłączone z backupu Google i transferu między urządzeniami.",
+                        title = stringResource(R.string.set_no_cloud),
+                        subtitle = stringResource(R.string.set_no_cloud_text),
                         leading = { IconBubble(Icons.Rounded.Lock, size = 40) },
                         trailing = null,
                     )
                 }
             }
 
-            item { SectionHeader("O aplikacji") }
+            item { SectionHeader(stringResource(R.string.set_about)) }
             item {
                 SettingsCard {
                     ListRow(
-                        title = "Tarcza ${BuildConfig.VERSION_NAME}",
-                        subtitle = "Wolne oprogramowanie · licencja GPL-3.0-or-later",
+                        title = stringResource(R.string.set_version, BuildConfig.VERSION_NAME),
+                        subtitle = stringResource(R.string.set_license),
                         leading = { IconBubble(Icons.Rounded.Shield, size = 40) },
                         trailing = null,
                     )
                     Divider()
                     ListRow(
-                        title = "Kod źródłowy",
+                        title = stringResource(R.string.set_source),
                         subtitle = "github.com/jack4b/twierdza_telefon",
                         leading = { IconBubble(Icons.Rounded.Code, size = 40) },
                         trailing = null,
@@ -314,14 +316,15 @@ fun ExternalService.icon(): ImageVector = when {
     else -> Icons.Rounded.Cloud
 }
 
+@Composable
 private fun serviceSubtitle(service: ExternalService, feedEntries: Int?): String {
     val key = when (service.keyRequirement) {
-        KeyRequirement.REQUIRED -> "darmowy klucz API"
-        KeyRequirement.OPTIONAL -> "klucz opcjonalny"
-        KeyRequirement.NONE -> "bez klucza"
+        KeyRequirement.REQUIRED -> stringResource(R.string.key_required)
+        KeyRequirement.OPTIONAL -> stringResource(R.string.key_optional)
+        KeyRequirement.NONE -> stringResource(R.string.key_none)
     }
-    val size = feedEntries?.let { " · ${"%,d".format(it).replace(',', ' ')} wpisów" }.orEmpty()
-    return "${service.area.label} · $key$size"
+    val size = feedEntries?.let { stringResource(R.string.entries_count, "%,d".format(it).replace(',', ' ')) }.orEmpty()
+    return "${stringResource(service.area.label)} · $key$size"
 }
 
 /** Status serwisu — wspólny dla listy i ekranu szczegółów. */
@@ -330,11 +333,11 @@ fun serviceStatus(service: ExternalService, hasKey: Boolean, consent: Boolean, f
     val s = ShieldTheme.status
     return when {
         service.feed && service.implemented && !(service.keyRequirement == KeyRequirement.REQUIRED && !hasKey) && feedEntries == null ->
-            StatusVisual("Nie pobrano", Icons.Rounded.Download, s.unknown)
-        !service.implemented && hasKey -> StatusVisual("Klucz zapisany", Icons.Rounded.Key, s.unknown)
-        !service.implemented -> StatusVisual("Wkrótce", Icons.Rounded.TipsAndUpdates, s.unknown)
-        service.keyRequirement == KeyRequirement.REQUIRED && !hasKey -> StatusVisual("Brak klucza", Icons.Rounded.Key, s.unknown)
-        consent -> StatusVisual("Aktywny", Icons.Rounded.Cloud, s.safe)
-        else -> StatusVisual("Wyłączony", Icons.Rounded.CloudOff, s.suspicious)
+            StatusVisual(stringResource(R.string.svc_not_downloaded), Icons.Rounded.Download, s.unknown)
+        !service.implemented && hasKey -> StatusVisual(stringResource(R.string.svc_key_saved), Icons.Rounded.Key, s.unknown)
+        !service.implemented -> StatusVisual(stringResource(R.string.status_coming), Icons.Rounded.TipsAndUpdates, s.unknown)
+        service.keyRequirement == KeyRequirement.REQUIRED && !hasKey -> StatusVisual(stringResource(R.string.svc_no_key), Icons.Rounded.Key, s.unknown)
+        consent -> StatusVisual(stringResource(R.string.status_active), Icons.Rounded.Cloud, s.safe)
+        else -> StatusVisual(stringResource(R.string.status_off), Icons.Rounded.CloudOff, s.suspicious)
     }
 }

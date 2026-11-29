@@ -100,7 +100,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(application = Application::class, qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
 open class ScreenshotTest {
 
     /** Wariant zestawu (np. wąski ekran) — przedrostek nazw plików. */
@@ -1070,7 +1070,7 @@ open class ScreenshotTest {
                             selected = top == selected,
                             onClick = {},
                             icon = { Icon(if (top == selected) top.selectedIcon else top.icon, null) },
-                            label = { NavLabel(top.label) },
+                            label = { NavLabel(androidx.compose.ui.res.stringResource(top.label)) },
                         )
                     }
                 }
@@ -1091,14 +1091,21 @@ open class ScreenshotTest {
 }
 
 /** Wąski ekran (powiększony rozmiar wyświetlania, np. Realme) — te same ekrany. */
-@Config(application = Application::class, qualifiers = "w360dp-h891dp-xxhdpi")
+@Config(application = Application::class, qualifiers = "pl-rPL-w360dp-h891dp-xxhdpi")
 class NarrowScreenshotTest : ScreenshotTest() {
     override val variant = "narrow_"
 }
 
 /** Wąski ekran + czcionka 130%. */
-@Config(application = Application::class, qualifiers = "w360dp-h891dp-xxhdpi")
+@Config(application = Application::class, qualifiers = "pl-rPL-w360dp-h891dp-xxhdpi")
 class NarrowLargeFontScreenshotTest : ScreenshotTest() {
     override val variant = "narrow_large_"
+    override val fontScale = 1.3f
+}
+
+/** Angielski (domyślne zasoby), wąski ekran + czcionka 130% — najtrudniejszy przypadek dla drugiego języka. */
+@Config(application = Application::class, qualifiers = "en-rUS-w360dp-h891dp-xxhdpi")
+class EnglishScreenshotTest : ScreenshotTest() {
+    override val variant = "en_narrow_large_"
     override val fontScale = 1.3f
 }

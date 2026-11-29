@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.home
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -101,16 +103,16 @@ fun ControlCenter(state: HomeUiState, actions: ControlCenterActions, animate: Bo
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     when {
-                        full -> "Jesteś chroniony"
-                        active -> "Ochrona częściowa"
-                        else -> "Ochrona wyłączona"
+                        full -> stringResource(R.string.cc_protected)
+                        active -> stringResource(R.string.cc_partial)
+                        else -> stringResource(R.string.cc_off)
                     },
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    "${state.activeCount} z ${state.availableCount} modułów aktywnych · działa offline",
+                    stringResource(R.string.cc_modules_active, state.activeCount, state.availableCount),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -125,23 +127,23 @@ fun ControlCenter(state: HomeUiState, actions: ControlCenterActions, animate: Bo
             val modulesStacked = !modulesInRow && fits(maxWidth, 250.dp)
             val today = state.blockedToday + state.flaggedToday
             val stats: List<@Composable (Modifier) -> Unit> = listOf(
-                { m -> StatTile(compact(state.feedEntries), "groźnych stron w bazie", m, !statsInRow, onClick = actions.onOpenLinks) },
-                { m -> StatTile(compact(state.signatures), "sygnatur malware", m, !statsInRow, onClick = actions.onOpenScanner) },
+                { m -> StatTile(compact(state.feedEntries), stringResource(R.string.cc_stat_sites), m, !statsInRow, onClick = actions.onOpenLinks) },
+                { m -> StatTile(compact(state.signatures), stringResource(R.string.cc_stat_signatures), m, !statsInRow, onClick = actions.onOpenScanner) },
                 { m ->
                     StatTile(
-                        today.toString(), "zatrzymanych dziś", m, !statsInRow,
+                        today.toString(), stringResource(R.string.cc_stat_today), m, !statsInRow,
                         highlight = if (today > 0) s.danger else null, onClick = actions.onOpenHistory,
                     )
                 },
             )
             val modules: List<@Composable (Modifier) -> Unit> = listOf(
-                { m -> ModuleTile("Linki", Icons.Rounded.Link, state.linkShield, m, modulesStacked, actions.onOpenLinks) },
-                { m -> ModuleTile("Połączenia", Icons.Rounded.Call, state.callShield, m, modulesStacked, actions.onOpenCalls) },
-                { m -> ModuleTile("SMS", Icons.Rounded.Sms, state.messageShield, m, modulesStacked, actions.onOpenMessages) },
-                { m -> ModuleTile("Skaner", Icons.Rounded.BugReport, state.scanner, m, modulesStacked, actions.onOpenScanner) },
+                { m -> ModuleTile(stringResource(R.string.module_links), Icons.Rounded.Link, state.linkShield, m, modulesStacked, actions.onOpenLinks) },
+                { m -> ModuleTile(stringResource(R.string.module_calls), Icons.Rounded.Call, state.callShield, m, modulesStacked, actions.onOpenCalls) },
+                { m -> ModuleTile(stringResource(R.string.module_sms), Icons.Rounded.Sms, state.messageShield, m, modulesStacked, actions.onOpenMessages) },
+                { m -> ModuleTile(stringResource(R.string.module_scanner), Icons.Rounded.BugReport, state.scanner, m, modulesStacked, actions.onOpenScanner) },
                 { m ->
                     ModuleTile(
-                        "Bloker reklam", Icons.Rounded.Block,
+                        stringResource(R.string.module_adblock), Icons.Rounded.Block,
                         if (state.adblockOn) ModuleStatus.ACTIVE else ModuleStatus.OFF, m, modulesStacked, actions.onOpenAdblock,
                     )
                 },
@@ -169,7 +171,7 @@ fun ControlCenter(state: HomeUiState, actions: ControlCenterActions, animate: Bo
             }
 
             if (!active) {
-                Button(onClick = actions.onEnable, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Włącz ochronę linków") }
+                Button(onClick = actions.onEnable, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.cc_enable_links)) }
             }
         }
     }
@@ -186,9 +188,10 @@ private fun ShieldRing(color: StatusColor, progress: Float, icon: ImageVector, p
         0.35f
     }
     val track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val ringDesc = stringResource(R.string.cc_ring_desc, (progress * 100).toInt())
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(148.dp).semantics { contentDescription = "Aktywne moduły: ${(progress * 100).toInt()}%" },
+        modifier = Modifier.size(148.dp).semantics { contentDescription = ringDesc },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 8.dp.toPx()
@@ -263,10 +266,10 @@ private fun StatTile(
 private fun ModuleTile(label: String, icon: ImageVector, status: ModuleStatus, modifier: Modifier, stacked: Boolean, onClick: () -> Unit) {
     val s = ShieldTheme.status
     val (color, text) = when (status) {
-        ModuleStatus.ACTIVE -> s.safe to "Aktywny"
-        ModuleStatus.OFF -> s.suspicious to "Wyłączony"
-        ModuleStatus.NEEDS_SETUP -> s.suspicious to "Włącz"
-        ModuleStatus.COMING_SOON -> s.unknown to "Wkrótce"
+        ModuleStatus.ACTIVE -> s.safe to stringResource(R.string.status_active)
+        ModuleStatus.OFF -> s.suspicious to stringResource(R.string.status_off)
+        ModuleStatus.NEEDS_SETUP -> s.suspicious to stringResource(R.string.action_enable)
+        ModuleStatus.COMING_SOON -> s.unknown to stringResource(R.string.status_coming)
     }
     Surface(
         onClick = onClick,
@@ -313,8 +316,9 @@ private fun ModuleTile(label: String, icon: ImageVector, status: ModuleStatus, m
 }
 
 /** 324 512 → „325 tys.”, 1 250 000 → „1,3 mln”. */
+@Composable
 internal fun compact(n: Int): String = when {
-    n >= 1_000_000 -> "%.1f mln".format(n / 1_000_000.0).replace('.', ',')
-    n >= 10_000 -> "${(n + 500) / 1000} tys."
+    n >= 1_000_000 -> stringResource(R.string.num_millions, "%.1f".format(n / 1_000_000.0))
+    n >= 10_000 -> stringResource(R.string.num_thousands, (n + 500) / 1000)
     else -> "%,d".format(n).replace(',', '\u00A0')
 }

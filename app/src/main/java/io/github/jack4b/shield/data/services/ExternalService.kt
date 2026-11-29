@@ -1,20 +1,17 @@
 package io.github.jack4b.shield.data.services
 
+import androidx.annotation.StringRes
+import io.github.jack4b.shield.R
+
 enum class KeyRequirement { REQUIRED, OPTIONAL, NONE }
 
-enum class ServiceArea(val label: String) { LINKS("Linki"), CALLS("Połączenia"), IP("Adresy IP"), FILES("Pliki i aplikacje") }
+enum class ServiceArea(@StringRes val label: Int) { LINKS(R.string.area_links), CALLS(R.string.area_calls), IP(R.string.area_ip), FILES(R.string.area_files) }
 
 /** Sposób działania — decyduje o tym, gdzie serwis jest pokazany i co wysyła. */
-enum class ServiceKind(val label: String, val explanation: String) {
-    FEED(
-        "Bazy offline",
-        "Pobierasz listę raz, sprawdzanie linków odbywa się na telefonie — nic o Tobie nie jest wysyłane.",
-    ),
-    ONLINE(
-        "Sprawdzanie online",
-        "Wysyła sprawdzany link do serwisu — tylko gdy dotkniesz „Sprawdź online” przy linku.",
-    ),
-    NUMBERS("Numery telefonów", "Bazy numerów spamowych."),
+enum class ServiceKind(@StringRes val label: Int, @StringRes val explanation: Int) {
+    FEED(R.string.kind_feed, R.string.kind_feed_text),
+    ONLINE(R.string.kind_online, R.string.kind_online_text),
+    NUMBERS(R.string.kind_numbers, R.string.kind_numbers_text),
 }
 
 /** Krok kreatora zdobywania klucza. */
