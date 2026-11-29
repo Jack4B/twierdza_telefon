@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.adblock
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.clickable
@@ -85,12 +87,12 @@ fun AdblockFamilyScreen(onBack: () -> Unit) {
         ),
     )
     if (askPin) {
-        PinDialog("Tryb rodzinny", "Podaj PIN, żeby zmienić ustawienia.", onDismiss = { askPin = false }) { pin ->
+        PinDialog(stringResource(R.string.ab_27), stringResource(R.string.fam_1), onDismiss = { askPin = false }) { pin ->
             Pin.verify(pin, settings.family.pin).also { if (it) { unlocked = true; askPin = false } }
         }
     }
     if (setPin) {
-        PinDialog("Ustaw PIN", "Bez PIN-u nie da się wyłączyć blokera, wstrzymać go ani zmienić trybu rodzinnego.", onDismiss = { setPin = false }, confirmLabel = "Zapisz") { pin ->
+        PinDialog("Ustaw PIN", stringResource(R.string.fam_2), onDismiss = { setPin = false }, confirmLabel = "Zapisz") { pin ->
             scope.launch { repo.setFamilyPin(pin) }
             unlocked = true
             setPin = false
@@ -113,7 +115,7 @@ fun AdblockFamilyContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Tryb rodzinny") },
+                title = { Text(stringResource(R.string.ab_27)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -127,34 +129,34 @@ fun AdblockFamilyContent(
                 StatusCard(
                     icon = Icons.Rounded.FamilyRestroom,
                     color = if (family.enabled) s.safe else s.unknown,
-                    title = if (family.enabled) "Tryb rodzinny włączony" else "Tryb rodzinny wyłączony",
+                    title = if (family.enabled) stringResource(R.string.fam_3) else stringResource(R.string.fam_4),
                     subtitle = when {
-                        family.enabled && family.pin != null -> "Chroniony PIN-em: bez niego nie da się wyłączyć blokera ani zmienić kategorii."
-                        family.enabled -> "Ustaw PIN, żeby dziecko nie mogło go wyłączyć."
-                        else -> "Blokuje wybrane kategorie stron we wszystkich aplikacjach — także gdy bloker reklam jest wstrzymany."
+                        family.enabled && family.pin != null -> stringResource(R.string.fam_5)
+                        family.enabled -> stringResource(R.string.fam_6)
+                        else -> stringResource(R.string.fam_7)
                     },
                 ) {
-                    if (locked) FilledTonalButton(onClick = actions.onUnlock) { Icon(Icons.Rounded.LockOpen, null); Text("  Odblokuj ustawienia") }
+                    if (locked) FilledTonalButton(onClick = actions.onUnlock) { Icon(Icons.Rounded.LockOpen, null); Text(stringResource(R.string.fam_8)) }
                 }
             }
             item {
                 GroupCard {
                     SwitchRow(
-                        title = "Tryb rodzinny",
-                        subtitle = "Działa razem z blokerem reklam (VPN)",
+                        title = stringResource(R.string.ab_27),
+                        subtitle = stringResource(R.string.fam_9),
                         checked = family.enabled,
                         onCheckedChange = { if (!locked) actions.onEnabled(it) else actions.onUnlock() },
                         icon = Icons.Rounded.Shield,
                     )
                 }
             }
-            item { SectionHeader("Blokuj") }
+            item { SectionHeader(stringResource(R.string.rules_24)) }
             item {
                 GroupCard {
                     ContentCategory.entries.forEach { c ->
                         SwitchRow(
                             title = c.label,
-                            subtitle = c.description + if (c in family.categories && family.enabled && c !in downloaded) "\nLista pobierze się po włączeniu blokera" else "",
+                            subtitle = c.description + if (c in family.categories && family.enabled && c !in downloaded) stringResource(R.string.fam_10) else "",
                             checked = c in family.categories,
                             onCheckedChange = { if (!locked) actions.onCategory(c, it) else actions.onUnlock() },
                         )
@@ -164,8 +166,8 @@ fun AdblockFamilyContent(
             item {
                 GroupCard {
                     SwitchRow(
-                        title = "Bezpieczne wyszukiwanie",
-                        subtitle = "Google i Bing zawsze z filtrem treści dla dorosłych, YouTube w trybie ograniczonym",
+                        title = stringResource(R.string.fam_11),
+                        subtitle = stringResource(R.string.fam_12),
                         checked = family.safeSearch,
                         onCheckedChange = { if (!locked) actions.onSafeSearch(it) else actions.onUnlock() },
                     )
@@ -175,14 +177,14 @@ fun AdblockFamilyContent(
             item {
                 GroupCard {
                     ListRow(
-                        title = if (family.pin == null) "Ustaw PIN" else "Zmień PIN",
-                        subtitle = "PIN jest zapisany tylko jako skrót — nie da się go odczytać",
+                        title = if (family.pin == null) "Ustaw PIN" else stringResource(R.string.fam_13),
+                        subtitle = stringResource(R.string.fam_14),
                         leading = { IconBubble(Icons.Rounded.Lock, size = 40) },
                         modifier = Modifier.clickable { if (!locked) actions.onSetPin() else actions.onUnlock() },
                     )
                     if (family.pin != null) {
                         GroupItem(Modifier.padding(Spacing.l)) {
-                            TextButton(onClick = { if (!locked) actions.onRemovePin() else actions.onUnlock() }) { Text("Usuń PIN") }
+                            TextButton(onClick = { if (!locked) actions.onRemovePin() else actions.onUnlock() }) { Text(stringResource(R.string.fam_15)) }
                         }
                     }
                 }
@@ -190,8 +192,8 @@ fun AdblockFamilyContent(
             item {
                 GroupCard {
                     ListRow(
-                        title = "Zabezpiecz przed wyłączeniem VPN",
-                        subtitle = "Ustawienia → VPN → Tarcza → włącz „Zawsze włączony VPN” i „Blokuj połączenia bez VPN”. Android pozwala wyłączyć VPN w ustawieniach systemu — tego żadna aplikacja nie zablokuje.",
+                        title = stringResource(R.string.fam_16),
+                        subtitle = stringResource(R.string.fam_17),
                         leading = { IconBubble(Icons.Rounded.Shield, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenVpnSettings),
                     )
@@ -199,7 +201,7 @@ fun AdblockFamilyContent(
             }
             item {
                 Text(
-                    "Listy kategorii: HaGeZi (hazard, dla dorosłych, media społecznościowe), zakupy — wbudowana lista Tarczy. Blokada działa po nazwie strony (DNS).",
+                    stringResource(R.string.fam_18),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.s),

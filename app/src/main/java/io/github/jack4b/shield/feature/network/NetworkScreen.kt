@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.network
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,7 +94,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-enum class NetworkTab(val label: String) { OVERVIEW("Przegląd"), DOMAINS("Domeny"), APPS("Aplikacje"), LOG("Dziennik") }
+enum class NetworkTab(@androidx.annotation.StringRes val label: Int) { OVERVIEW(R.string.net_tab_overview), DOMAINS(R.string.net_tab_domains), APPS(R.string.net_tab_apps), LOG(R.string.net_tab_log) }
 
 /** Dane sekcji Sieć: stan blokera (na żywo), 7 dni raportu (dziś na żywo) i lista aplikacji. */
 data class NetworkData(
@@ -219,24 +221,24 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(if (tab == NetworkTab.LOG) "Wyczyścić dziennik?" else "Wyczyścić statystyki?") },
+            title = { Text(if (tab == NetworkTab.LOG) stringResource(R.string.net_1) else stringResource(R.string.net_2)) },
             text = {
                 Text(
-                    if (tab == NetworkTab.LOG) "Zapytania z dziennika zostaną usunięte. Statystyki zostają."
-                    else "Raport aplikacji i domen z 7 dni zostanie usunięty z telefonu.",
+                    if (tab == NetworkTab.LOG) stringResource(R.string.net_3)
+                    else stringResource(R.string.net_4),
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
                     if (tab == NetworkTab.LOG) actions.log.onClear() else actions.onClearStats()
-                }) { Text("Wyczyść") }
+                }) { Text(stringResource(R.string.hist_8)) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Anuluj") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     TopLevelScaffold(
-        title = "Sieć",
+        title = stringResource(R.string.nav_network),
         actions = {
             val canClear = when (tab) {
                 NetworkTab.LOG -> data.state.log.isNotEmpty()
@@ -245,17 +247,17 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
             }
             if (canClear) {
                 IconButton(onClick = { confirmClear = true }) {
-                    Icon(Icons.Rounded.DeleteSweep, if (tab == NetworkTab.LOG) "Wyczyść dziennik" else "Wyczyść statystyki")
+                    Icon(Icons.Rounded.DeleteSweep, if (tab == NetworkTab.LOG) stringResource(R.string.net_5) else stringResource(R.string.net_6))
                 }
             }
-            IconButton(onClick = actions.onOpenBlocker) { Icon(Icons.Rounded.Tune, "Ustawienia blokera") }
+            IconButton(onClick = actions.onOpenBlocker) { Icon(Icons.Rounded.Tune, stringResource(R.string.net_7)) }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val tabs: @Composable () -> Unit = {
                     NetworkTab.entries.forEach { t ->
-                        Tab(selected = tab == t, onClick = { onTab(t) }, text = { Text(t.label, maxLines = 1, softWrap = false) })
+                        Tab(selected = tab == t, onClick = { onTab(t) }, text = { Text(stringResource(t.label), maxLines = 1, softWrap = false) })
                     }
                 }
                 // 4 zakładki: przy wąskim ekranie / dużej czcionce przewijany pasek zamiast ucinania.
@@ -291,37 +293,37 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
     ) {
         item { BlockerStatus(state, actions.onOpenBlocker) }
         item { TodayCard(state.today) }
-        item { SectionHeader("Wnioski") }
+        item { SectionHeader(stringResource(R.string.net_8)) }
         item { InsightsCard(if (allInsights) insights else insights.take(3)) }
         if (!allInsights && insights.size > 3) {
-            item { TextButton(onClick = { allInsights = true }) { Text("Pokaż wszystkie wnioski (${insights.size})") } }
+            item { TextButton(onClick = { allInsights = true }) { Text(stringResource(R.string.net_all_insights, insights.size)) } }
         }
         if (data.week.isNotEmpty()) item { WeekCard(data.week) }
-        item { SectionHeader("Top 5 domen dziś") }
+        item { SectionHeader(stringResource(R.string.net_9)) }
         if (domains.isEmpty()) {
-            item { Hint("Dziś nic jeszcze nie zablokowano.") }
+            item { Hint(stringResource(R.string.net_10)) }
         } else {
             item { DomainsCard(domains, state.settings.userAllowed, actions.onAllowDomain) }
         }
-        item { TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text("Wszystkie domeny · 7 dni · szukaj") } }
-        item { SectionHeader("Top 5 aplikacji dziś") }
+        item { TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text(stringResource(R.string.net_11)) } }
+        item { SectionHeader(stringResource(R.string.net_12)) }
         if (!state.settings.statsEnabled) {
-            item { Hint("Raport aplikacji jest wyłączony — włącz go niżej.") }
+            item { Hint(stringResource(R.string.net_13)) }
         } else if (apps.isEmpty()) {
-            item { Hint("Brak danych — raport zbiera się, gdy bloker działa.") }
+            item { Hint(stringResource(R.string.net_14)) }
         } else {
             val max = apps.first().today.coerceAtLeast(1)
             items(apps.take(5), key = { it.packageName }) { a ->
                 AppRow(a, false, max, modeOf(state.settings, a.packageName)) { actions.onOpenApp(a.packageName) }
             }
         }
-        item { TextButton(onClick = { onTab(NetworkTab.APPS) }) { Text("Wszystkie aplikacje i zapora") } }
-        item { SectionHeader("Dane analityki") }
+        item { TextButton(onClick = { onTab(NetworkTab.APPS) }) { Text(stringResource(R.string.net_15)) } }
+        item { SectionHeader(stringResource(R.string.net_16)) }
         item {
             GroupCard {
                 SwitchRow(
-                    title = "Zbieraj raport aplikacji",
-                    subtitle = "Które aplikacje łączą się z reklamami i trackerami. Tylko na telefonie, 7 dni, zapisywane są wyłącznie zablokowane domeny.",
+                    title = stringResource(R.string.net_17),
+                    subtitle = stringResource(R.string.net_18),
                     checked = state.settings.statsEnabled,
                     onCheckedChange = actions.onStats,
                 )
@@ -336,15 +338,15 @@ private fun BlockerStatus(state: AdblockUiState, onOpenBlocker: () -> Unit) {
     val paused = state.settings.isPaused()
     val on = state.vpn.status == VpnStatus.ON
     val (icon, color, title, subtitle) = when {
-        on && paused -> Quad(Icons.Rounded.PauseCircle, s.suspicious, "Bloker wstrzymany", "Statystyki nie rosną, dopóki filtr jest wstrzymany.")
+        on && paused -> Quad(Icons.Rounded.PauseCircle, s.suspicious, stringResource(R.string.net_19), stringResource(R.string.net_20))
         on -> Quad(
-            Icons.Rounded.Shield, s.safe, "Bloker działa",
-            "${NetworkInsights.fmt(state.vpn.blockedDomains)} domen na listach · dziś zablokowano ${NetworkInsights.fmt(state.today.blockedSum)}",
+            Icons.Rounded.Shield, s.safe, stringResource(R.string.net_21),
+            stringResource(R.string.net_blocker_on_text, NetworkInsights.fmt(state.vpn.blockedDomains), NetworkInsights.fmt(state.today.blockedSum)),
         )
-        else -> Quad(Icons.Rounded.ShieldMoon, s.unknown, "Bloker wyłączony", "Poniżej dane z ostatnich dni. Włącz bloker, żeby zbierać nowe.")
+        else -> Quad(Icons.Rounded.ShieldMoon, s.unknown, stringResource(R.string.net_22), stringResource(R.string.net_23))
     }
     StatusCard(icon = icon, color = color, title = title, subtitle = subtitle) {
-        FilledTonalButton(onClick = onOpenBlocker) { Text(if (on) "Ustawienia blokera" else "Włącz bloker") }
+        FilledTonalButton(onClick = onOpenBlocker) { Text(if (on) stringResource(R.string.net_7) else stringResource(R.string.net_24)) }
     }
 }
 
@@ -387,14 +389,14 @@ internal fun DomainsCard(domains: List<Pair<String, Int>>, allowed: Set<String>,
                         }
                         Bar(count / max.toFloat(), s.danger.content)
                         if (domain in allowed) {
-                            Text("Dozwolona — od teraz nie jest blokowana", style = MaterialTheme.typography.labelMedium, color = s.safe.content)
+                            Text(stringResource(R.string.hist_24), style = MaterialTheme.typography.labelMedium, color = s.safe.content)
                         }
                     }
                     if (domain in allowed) {
                         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.CheckCircle, null, tint = s.safe.content) }
                     } else {
                         IconButton(onClick = { onAllow(domain) }) {
-                            Icon(Icons.Rounded.CheckCircle, "Zezwól domenie $domain", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Rounded.CheckCircle, stringResource(R.string.allow_domain_desc, domain), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -408,12 +410,12 @@ private fun AppRow(a: AppWeek, week: Boolean, max: Int, mode: AppMode, onClick: 
     val s = ShieldTheme.status
     val value = if (week) a.total else a.today
     GroupCard {
-        GroupItem(Modifier.clickable(onClickLabel = "Szczegóły", onClick = onClick).padding(Spacing.l)) {
+        GroupItem(Modifier.clickable(onClickLabel = stringResource(R.string.hist_17), onClick = onClick).padding(Spacing.l)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Column(Modifier.weight(1f)) {
                     Text(a.label, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "${NetworkInsights.servers(a.servers)}" + if (mode != AppMode.FILTERED) " · ${mode.label.lowercase()}" else "",
+                        "${NetworkInsights.servers(a.servers)}" + if (mode != AppMode.FILTERED) " · " + stringResource(mode.label).lowercase() else "",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

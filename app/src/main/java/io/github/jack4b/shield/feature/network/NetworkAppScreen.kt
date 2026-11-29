@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.network
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -126,7 +128,7 @@ fun NetworkAppContent(
     val mode = modeOf(settings, packageName)
     val until = settings.tempExcluded[packageName]?.takeIf { it > System.currentTimeMillis() }
     val real = isRealPackage(packageName)
-    val label = if (packageName == "?") "Nieustalona aplikacja" else app?.label ?: appWeek?.label ?: packageName
+    val label = if (packageName == "?") stringResource(R.string.unknown_app) else app?.label ?: appWeek?.label ?: packageName
     val recent: List<QueryLogEntry> = state.log.filter { it.packageName == packageName }.take(30)
     Scaffold(
         topBar = {
@@ -154,76 +156,75 @@ fun NetworkAppContent(
                         if (!real) {
                             Text(
                                 if (packageName == "?") {
-                                    "Android nie podał, która aplikacja wysłała te zapytania. Od wersji 0.19 Tarcza ustala to przed odpowiedzią, " +
-                                        "więc takich wpisów będzie mało — zostają głównie dane z poprzednich dni i zapytania wysłane z pominięciem systemowego DNS."
+                                    stringResource(R.string.neta_1) +
+                                        stringResource(R.string.neta_2)
                                 } else {
-                                    "Usługa systemowa bez własnej aplikacji (np. DNS, stos sieciowy). Nie da się jej odciąć internetu — można zezwolić domenom poniżej."
+                                    stringResource(R.string.neta_3)
                                 },
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else Text(
                             when (mode) {
-                                AppMode.FILTERED -> "Filtrowana — reklamy i trackery są blokowane, reszta działa normalnie."
-                                AppMode.BYPASS -> "Bez filtra — aplikacja omija Tarczę (nic nie jest blokowane ani liczone)."
-                                AppMode.BLOCKED -> "Bez internetu — każde zapytanie aplikacji jest odrzucane."
+                                AppMode.FILTERED -> stringResource(R.string.neta_4)
+                                AppMode.BYPASS -> stringResource(R.string.neta_5)
+                                AppMode.BLOCKED -> stringResource(R.string.neta_6)
                             },
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         until?.let {
                             Text(
-                                "Tymczasowo odblokowana do ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))}",
+                                stringResource(R.string.temp_unblocked_until, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))),
                                 style = MaterialTheme.typography.labelLarge, color = s.suspicious.content,
                             )
                         }
                     }
                 }
             }
-            if (real) item { SectionHeader("Zapora") }
+            if (real) item { SectionHeader(stringResource(R.string.neta_7)) }
             if (real) item {
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             AppMode.entries.forEach { m ->
-                                FilterChip(selected = mode == m, onClick = { appActions.onMode(packageName, m) }, label = { Text(m.label) })
+                                FilterChip(selected = mode == m, onClick = { appActions.onMode(packageName, m) }, label = { Text(stringResource(m.label)) })
                             }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             when {
-                                until != null -> Button(onClick = { appActions.onUnblockFor(packageName, 0) }) { Text("Przywróć teraz") }
+                                until != null -> Button(onClick = { appActions.onUnblockFor(packageName, 0) }) { Text(stringResource(R.string.neta_8)) }
                                 mode != AppMode.BYPASS -> {
-                                    val what = if (mode == AppMode.BLOCKED) "Wpuść" else "Bez filtra"
-                                    OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 15) }) { Text("$what na 15 min") }
-                                    OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 60) }) { Text("$what na 1 godz.") }
+                                    OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 15) }) { Text(stringResource(if (mode == AppMode.BLOCKED) R.string.let_in_15 else R.string.no_filter_15)) }
+                                    OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 60) }) { Text(stringResource(if (mode == AppMode.BLOCKED) R.string.let_in_60 else R.string.no_filter_60)) }
                                 }
                             }
                         }
                     }
                 }
             }
-            item { SectionHeader("Ostatnie 7 dni") }
+            item { SectionHeader(stringResource(R.string.neta_9)) }
             item { AppWeekCard(appWeek) }
             val domains = appWeek?.domains.orEmpty().entries
                 .filter { it.key != io.github.jack4b.shield.data.adblock.AppStatsCollector.OTHER }
                 .sortedByDescending { it.value }.take(20).map { it.key to it.value }
             if (domains.isNotEmpty()) {
-                item { SectionHeader("Zablokowane serwery") }
+                item { SectionHeader(stringResource(R.string.neta_10)) }
                 item { DomainsCard(domains, settings.userAllowed, logActions.onAllow) }
             }
-            item { SectionHeader("Ostatnie zapytania") }
+            item { SectionHeader(stringResource(R.string.neta_11)) }
             if (!settings.logEnabled) {
                 item {
                     GroupCard {
                         GroupItem(Modifier.padding(Spacing.l)) {
                             Text(
-                                "Włącz dziennik, żeby zobaczyć każde zapytanie tej aplikacji (tylko w pamięci telefonu).",
+                                stringResource(R.string.neta_12),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Button(onClick = logActions.onEnableLog) { Text("Włącz dziennik") }
+                            Button(onClick = logActions.onEnableLog) { Text(stringResource(R.string.neta_13)) }
                         }
                     }
                 }
             } else if (recent.isEmpty()) {
-                item { Hint("Brak zapytań tej aplikacji w dzienniku.") }
+                item { Hint(stringResource(R.string.neta_14)) }
             } else {
                 items(recent, key = { it.id }) { LogEntryRow(it, state, logActions) }
             }
@@ -238,7 +239,7 @@ private fun AppWeekCard(a: AppWeek?) {
         Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
             if (a == null) {
                 Text(
-                    "Brak blokad tej aplikacji w raporcie — nie łączyła się z reklamami ani trackerami albo bloker nie działał.",
+                    stringResource(R.string.neta_15),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 return@Column
@@ -246,9 +247,9 @@ private fun AppWeekCard(a: AppWeek?) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val inRow = fits(maxWidth, 300.dp)
                 val numbers: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> Num(NetworkInsights.fmt(a.today), "dziś", s.danger.content, m) },
-                    { m -> Num(NetworkInsights.fmt(a.total), "w 7 dni", s.danger.content, m) },
-                    { m -> Num(NetworkInsights.fmt(a.servers), "serwerów reklam i trackerów", s.suspicious.content, m) },
+                    { m -> Num(NetworkInsights.fmt(a.today), stringResource(R.string.day_today), s.danger.content, m) },
+                    { m -> Num(NetworkInsights.fmt(a.total), stringResource(R.string.stat_in_7_days), s.danger.content, m) },
+                    { m -> Num(NetworkInsights.fmt(a.servers), stringResource(R.string.neta_16), s.suspicious.content, m) },
                 )
                 if (inRow) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) { numbers.forEach { it(Modifier.weight(1f)) } }
                 else Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { numbers.forEach { it(Modifier.fillMaxWidth()) } }
@@ -269,7 +270,7 @@ private fun AppWeekCard(a: AppWeek?) {
             Row(Modifier.fillMaxWidth()) {
                 (6 downTo 0).forEach { back ->
                     Text(
-                        listOf("pn", "wt", "śr", "cz", "pt", "so", "nd")[today.minusDays(back.toLong()).dayOfWeek.value - 1],
+                        io.github.jack4b.shield.ui.components.dayShort(today.minusDays(back.toLong()).dayOfWeek, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
                     )

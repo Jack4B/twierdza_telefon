@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.adblock
 
+import io.github.jack4b.shield.R
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -56,9 +57,8 @@ import kotlinx.coroutines.withContext
 
 data class AppEntry(val packageName: String, val label: String, val system: Boolean, val icon: ImageBitmap?)
 
-enum class AppMode(val label: String) { FILTERED("Filtrowana"), BYPASS("Bez filtra"), BLOCKED("Bez internetu") }
+enum class AppMode(@androidx.annotation.StringRes val label: Int) { FILTERED(R.string.mode_filtered), BYPASS(R.string.mode_bypass), BLOCKED(R.string.mode_blocked) }
 
-enum class AppsFilter(val label: String) { ALL("Wszystkie"), BLOCKED("Bez internetu"), BYPASS("Bez filtra") }
 
 data class AppsActions(
     val onMode: (String, AppMode) -> Unit = { _, _ -> },

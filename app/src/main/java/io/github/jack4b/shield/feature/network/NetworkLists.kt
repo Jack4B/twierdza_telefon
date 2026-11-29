@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.network
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +77,7 @@ internal fun <T> LazyListScope.paged(
     if (left > 0) {
         item(key = "more") {
             OutlinedButton(onClick = onMore, modifier = Modifier.fillMaxWidth()) {
-                Text("Pokaż kolejne ${minOf(page, left)} (zostało $left)")
+                Text(stringResource(R.string.show_more, minOf(page, left), left))
             }
         }
     }
@@ -105,7 +107,7 @@ internal fun DomainsTab(data: NetworkData, actions: NetworkActions) {
     ) {
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to "Dziś", true to "7 dni").forEachIndexed { i, (w, label) ->
+                listOf(false to stringResource(R.string.period_today), true to "7 dni").forEachIndexed { i, (w, label) ->
                     SegmentedButton(selected = weekMode == w, onClick = { weekMode = w }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
                 }
             }
@@ -114,14 +116,14 @@ internal fun DomainsTab(data: NetworkData, actions: NetworkActions) {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                label = { Text("Szukaj domeny") },
+                label = { Text(stringResource(R.string.netl_1)) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         item {
             Hint(
-                if (all.isEmpty()) "Brak zablokowanych domen w tym okresie."
-                else "${NetworkInsights.servers(all.size)} · ✓ = zezwól domenie, jeśli coś przestało działać.",
+                if (all.isEmpty()) stringResource(R.string.netl_2)
+                else stringResource(R.string.net_domains_hint, NetworkInsights.servers(all.size)),
             )
         }
         paged(filtered, shown, onMore = { shown += PAGE }, key = { it.second.first }) { _, (rank, d) ->
@@ -148,8 +150,8 @@ private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set
                 }
                 Bar(count / max.toFloat(), s.danger.content)
                 val sub = when {
-                    allowed -> "Dozwolona — od teraz nie jest blokowana"
-                    apps.isNotEmpty() -> apps.take(3).joinToString() + if (apps.size > 3) " i ${apps.size - 3} więcej" else ""
+                    allowed -> stringResource(R.string.hist_24)
+                    apps.isNotEmpty() -> apps.take(3).joinToString() + if (apps.size > 3) stringResource(R.string.and_n_more, apps.size - 3) else ""
                     else -> null
                 }
                 sub?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = if (allowed) s.safe.content else MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -157,7 +159,7 @@ private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set
             if (allowed) {
                 Icon(Icons.Rounded.CheckCircle, null, tint = s.safe.content, modifier = Modifier.padding(12.dp))
             } else {
-                IconButton(onClick = onAllow) { Icon(Icons.Rounded.CheckCircle, "Zezwól domenie $domain", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = onAllow) { Icon(Icons.Rounded.CheckCircle, stringResource(R.string.allow_domain_desc, domain), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -165,7 +167,7 @@ private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set
 
 // ---------- Aplikacje ----------
 
-enum class AppsCategory(val label: String) { TRACKERS("Z trackerami"), BLOCKED("Bez internetu"), BYPASS("Bez filtra"), ALL("Wszystkie") }
+enum class AppsCategory(@androidx.annotation.StringRes val label: Int) { TRACKERS(R.string.cat_trackers), BLOCKED(R.string.mode_blocked), BYPASS(R.string.mode_bypass), ALL(R.string.cat_all) }
 
 private data class AppLine(
     val packageName: String,
@@ -188,13 +190,14 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
     var shown by rememberSaveable(category, query, showSystem) { mutableIntStateOf(PAGE) }
 
     val installed = data.apps.orEmpty().associateBy { it.packageName }
-    val lines = remember(data.apps, weeks, liveToday) {
+    val unknownLabel = stringResource(R.string.unknown_app)
+    val lines = remember(data.apps, weeks, liveToday, unknownLabel) {
         val pkgs = installed.keys + weeks.keys
         pkgs.map { pkg ->
             val a = installed[pkg]
             val w = weeks[pkg]
             AppLine(
-                pkg, if (pkg == "?") "Nieustalona aplikacja" else a?.label ?: w?.label ?: pkg, a?.icon, a?.system ?: false,
+                pkg, if (pkg == "?") unknownLabel else a?.label ?: w?.label ?: pkg, a?.icon, a?.system ?: false,
                 liveToday[pkg]?.blocked ?: w?.today ?: 0, w?.total ?: 0,
             )
         }
@@ -223,10 +226,10 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 AppsCategory.entries.forEach { c ->
                     val n = if (c == AppsCategory.ALL) null else lines.count { inCategory(it, c) }
-                    FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.label + (n?.let { " ($it)" } ?: "")) })
+                    FilterChip(selected = category == c, onClick = { category = c }, label = { Text(if (n == null) stringResource(c.label) else stringResource(R.string.chip_count, stringResource(c.label), n)) })
                 }
                 if (category == AppsCategory.ALL) {
-                    FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text("Także systemowe") })
+                    FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text(stringResource(R.string.netl_4)) })
                 }
             }
         }
@@ -235,24 +238,24 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                label = { Text("Szukaj aplikacji") },
+                label = { Text(stringResource(R.string.netl_5)) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         item {
             Hint(
                 when (category) {
-                    AppsCategory.TRACKERS -> "Aplikacje, które łączyły się z reklamami i trackerami (7 dni). Tapnij, żeby zobaczyć szczegóły i zmienić dostęp."
-                    AppsCategory.BLOCKED -> "Każde zapytanie tych aplikacji jest odrzucane."
-                    AppsCategory.BYPASS -> "Te aplikacje omijają Tarczę (np. bank, Android Auto)."
-                    AppsCategory.ALL -> "Tapnij aplikację, żeby ustawić: filtrowana, bez filtra albo bez internetu."
+                    AppsCategory.TRACKERS -> stringResource(R.string.netl_6)
+                    AppsCategory.BLOCKED -> stringResource(R.string.netl_7)
+                    AppsCategory.BYPASS -> stringResource(R.string.netl_8)
+                    AppsCategory.ALL -> stringResource(R.string.netl_9)
                 },
             )
         }
         if (data.apps == null) {
             item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         } else if (visible.isEmpty()) {
-            item { Hint(if (category == AppsCategory.TRACKERS && weeks.isEmpty()) "Brak danych — raport zbiera się, gdy bloker działa." else "Nic nie pasuje.") }
+            item { Hint(if (category == AppsCategory.TRACKERS && weeks.isEmpty()) stringResource(R.string.net_14) else stringResource(R.string.netl_10)) }
         } else {
             val quietNow = settings.schedules.filter { it.cutsInternet && it.isActive() }
             paged(visible, shown, onMore = { shown += PAGE }, key = { it.packageName }) { _, l ->
@@ -289,12 +292,12 @@ internal fun QuietHoursCard(rules: List<io.github.jack4b.shield.data.adblock.Sch
                 content = if (active.isNotEmpty()) s.suspicious.onContainer else MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Column(Modifier.weight(1f)) {
-                Text("Ciche godziny", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.netl_11), style = MaterialTheme.typography.titleMedium)
                 Text(
                     when {
-                        active.isNotEmpty() -> "Teraz aktywne: " + active.joinToString { it.name }
-                        quiet.isNotEmpty() -> quiet.filter { it.enabled }.joinToString(" · ") { it.describe() }.ifBlank { "Wyłączone" }
-                        else -> "Odetnij aplikacjom internet o wybranych porach, np. w nocy"
+                        active.isNotEmpty() -> stringResource(R.string.netl_12) + active.joinToString { it.name }
+                        quiet.isNotEmpty() -> quiet.filter { it.enabled }.map { it.describe() }.joinToString(" · ").ifBlank { stringResource(R.string.netl_13) }
+                        else -> stringResource(R.string.netl_14)
                     },
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -319,7 +322,7 @@ private fun AppLineRow(
     val until = tempUntil?.takeIf { it > System.currentTimeMillis() }
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.clickable(onClickLabel = "Szczegóły", onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.m),
+            Modifier.clickable(onClickLabel = stringResource(R.string.hist_17), onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
@@ -327,15 +330,15 @@ private fun AppLineRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(l.label, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    if (l.week > 0 || l.today > 0) "Dziś ${NetworkInsights.fmt(l.today)} · 7 dni ${NetworkInsights.fmt(l.week)}" else "Brak blokad",
+                    if (l.week > 0 || l.today > 0) stringResource(R.string.net_app_counts, NetworkInsights.fmt(l.today), NetworkInsights.fmt(l.week)) else stringResource(R.string.netl_15),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (showBar && l.week > 0) Bar(l.week / max.toFloat(), s.danger.content)
                 when {
-                    until != null -> Pill("Odblokowana do ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(until))}", s.suspicious)
-                    mode == AppMode.BLOCKED -> Pill(mode.label, s.danger)
-                    quiet != null -> Pill("Ciche godziny", s.suspicious)
-                    mode == AppMode.BYPASS -> Pill(mode.label, s.suspicious)
+                    until != null -> Pill(stringResource(R.string.unblocked_until, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(until))), s.suspicious)
+                    mode == AppMode.BLOCKED -> Pill(stringResource(mode.label), s.danger)
+                    quiet != null -> Pill(stringResource(R.string.netl_11), s.suspicious)
+                    mode == AppMode.BYPASS -> Pill(stringResource(mode.label), s.suspicious)
                     else -> Unit
                 }
             }
@@ -344,7 +347,7 @@ private fun AppLineRow(
                 IconButton(onClick = onToggleInternet) {
                     Icon(
                         if (off) Icons.Rounded.WifiOff else Icons.Rounded.Wifi,
-                        if (off) "Przywróć internet: ${l.label}" else "Odetnij internet: ${l.label}",
+                        stringResource(if (off) R.string.restore_internet_desc else R.string.cut_internet_desc, l.label),
                         tint = if (off) s.danger.content else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

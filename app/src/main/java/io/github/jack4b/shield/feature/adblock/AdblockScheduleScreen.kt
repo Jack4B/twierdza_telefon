@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.feature.adblock
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import io.github.jack4b.shield.R
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import android.app.TimePickerDialog
@@ -62,23 +65,25 @@ import io.github.jack4b.shield.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private val DAY_LABELS = listOf("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd")
 
+@Composable
 fun ScheduleRule.describe(): String {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     fun hm(m: Int) = "%d:%02d".format(m / 60, m % 60)
     val dayText = when (days) {
-        ScheduleRule.ALL_DAYS -> "codziennie"
-        ScheduleRule.WEEKDAYS -> "pn–pt"
-        0b1100000 -> "weekend"
-        else -> DAY_LABELS.filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(", ").lowercase()
+        ScheduleRule.ALL_DAYS -> stringResource(R.string.sched_every_day)
+        ScheduleRule.WEEKDAYS -> stringResource(R.string.sched_weekdays)
+        0b1100000 -> stringResource(R.string.sched_weekend)
+        else -> (0 until 7).filter { days and (1 shl it) != 0 }.joinToString(", ") { io.github.jack4b.shield.ui.components.dayShort(java.time.DayOfWeek.of(it + 1), locale) }
     }
     val internet = when {
-        allApps -> "bez internetu: wszystkie aplikacje"
-        apps.isNotEmpty() -> "bez internetu: ${apps.size} " + if (apps.size == 1) "aplikacja" else if (apps.size % 10 in 2..4 && apps.size % 100 !in 12..14) "aplikacje" else "aplikacji"
+        allApps -> stringResource(R.string.sched_all_apps)
+        apps.isNotEmpty() -> pluralStringResource(R.plurals.sched_no_internet_apps, apps.size, apps.size)
         else -> null
     }
     val what = (categories.map { it.label } + domains + listOfNotNull(internet)).joinToString()
-    return "$dayText · ${hm(startMinute)}–${hm(endMinute)} · ${what.ifBlank { "nic nie wybrano" }}"
+    val nothing = stringResource(R.string.sched_nothing)
+    return "$dayText · ${hm(startMinute)}–${hm(endMinute)} · ${what.ifBlank { nothing }}"
 }
 
 @Composable
@@ -107,20 +112,23 @@ fun AdblockScheduleContent(
     onToggle: (ScheduleRule, Boolean) -> Unit,
 ) {
     var editing by remember { mutableStateOf<ScheduleRule?>(null) }
+    val newRuleName = stringResource(R.string.rules_20)
+    val quietName = stringResource(R.string.netl_11)
+    val addRuleDesc = stringResource(R.string.sch_2)
     val s = ShieldTheme.status
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Harmonogram") },
+                title = { Text(stringResource(R.string.sch_1)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                modifier = Modifier.semantics { contentDescription = "Dodaj regułę harmonogramu" },
-                onClick = { editing = newRule("Nowa reguła", setOf(ContentCategory.SOCIAL), ScheduleRule.WEEKDAYS, 9 * 60, 17 * 60) },
+                modifier = Modifier.semantics { contentDescription = addRuleDesc },
+                onClick = { editing = newRule(newRuleName, setOf(ContentCategory.SOCIAL), ScheduleRule.WEEKDAYS, 9 * 60, 17 * 60) },
                 icon = { Icon(Icons.Rounded.Add, null) },
-                text = { Text("Dodaj regułę") },
+                text = { Text(stringResource(R.string.rules_16)) },
             )
         },
     ) { padding ->
@@ -131,7 +139,7 @@ fun AdblockScheduleContent(
         ) {
             item {
                 Text(
-                    "Blokuj wybrane kategorie, strony albo cały internet aplikacji o określonych porach — np. media społecznościowe w pracy, ciche godziny w nocy. Działa, gdy bloker reklam jest włączony.",
+                    stringResource(R.string.sch_3),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs),
@@ -141,13 +149,13 @@ fun AdblockScheduleContent(
                 item {
                     GroupCard {
                         GroupItem(Modifier.padding(Spacing.l)) {
-                            Text("Ciche godziny", style = MaterialTheme.typography.titleMedium)
+                            Text(quietName, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "W nocy zainstalowane aplikacje nie łączą się z internetem — bez powiadomień z komunikatorów i mediów społecznościowych. " +
-                                    "Połączenia, SMS-y i aplikacje systemowe działają.",
+                                stringResource(R.string.sch_4) +
+                                    stringResource(R.string.sch_5),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            OutlinedButton(onClick = { editing = quietPreset() }, modifier = Modifier.fillMaxWidth()) { Text("Ustaw ciche godziny 22:00–7:00") }
+                            OutlinedButton(onClick = { editing = quietPreset(quietName) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sch_6)) }
                         }
                     }
                 }
@@ -156,14 +164,14 @@ fun AdblockScheduleContent(
                 item {
                     GroupCard {
                         GroupItem(Modifier.padding(Spacing.l)) {
-                            Text("Szybki start", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.sch_7), style = MaterialTheme.typography.titleMedium)
                             listOf(
-                                newRule("Praca", setOf(ContentCategory.SOCIAL), ScheduleRule.WEEKDAYS, 9 * 60, 17 * 60),
-                                newRule("Nauka", setOf(ContentCategory.SOCIAL, ContentCategory.SHOPPING), ScheduleRule.WEEKDAYS, 16 * 60, 19 * 60),
-                                newRule("Noc", setOf(ContentCategory.SOCIAL, ContentCategory.SHOPPING), ScheduleRule.ALL_DAYS, 22 * 60, 6 * 60),
+                                newRule(stringResource(R.string.sched_work), setOf(ContentCategory.SOCIAL), ScheduleRule.WEEKDAYS, 9 * 60, 17 * 60),
+                                newRule(stringResource(R.string.sched_study), setOf(ContentCategory.SOCIAL, ContentCategory.SHOPPING), ScheduleRule.WEEKDAYS, 16 * 60, 19 * 60),
+                                newRule(stringResource(R.string.sched_night), setOf(ContentCategory.SOCIAL, ContentCategory.SHOPPING), ScheduleRule.ALL_DAYS, 22 * 60, 6 * 60),
                             ).forEach { preset ->
                                 OutlinedButton(onClick = { onSave(preset) }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("${preset.name}: ${preset.describe()}")
+                                    Text(stringResource(R.string.sched_preset, preset.name, preset.describe()))
                                 }
                             }
                         }
@@ -181,9 +189,9 @@ fun AdblockScheduleContent(
                             Switch(checked = rule.enabled, onCheckedChange = { onToggle(rule, it) })
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), itemVerticalAlignment = Alignment.CenterVertically) {
-                            if (rule.isActive()) StatusBadge(StatusVisual("Teraz aktywna", Icons.Rounded.Schedule, s.suspicious))
-                            TextButton(onClick = { editing = rule }) { Text("Edytuj") }
-                            IconButton(onClick = { onDelete(rule) }) { Icon(Icons.Rounded.DeleteOutline, "Usuń ${rule.name}") }
+                            if (rule.isActive()) StatusBadge(StatusVisual(stringResource(R.string.sch_8), Icons.Rounded.Schedule, s.suspicious))
+                            TextButton(onClick = { editing = rule }) { Text(stringResource(R.string.sch_9)) }
+                            IconButton(onClick = { onDelete(rule) }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.remove_item_desc, rule.name)) }
                         }
                     }
                 }
@@ -198,7 +206,7 @@ private fun Int.dp() = androidx.compose.ui.unit.Dp(this.toFloat())
 private fun newRule(name: String, cats: Set<ContentCategory>, days: Int, start: Int, end: Int) =
     ScheduleRule(UUID.randomUUID().toString().take(8), name, cats, emptySet(), days, start, end)
 
-fun quietPreset() = ScheduleRule(UUID.randomUUID().toString().take(8), "Ciche godziny", emptySet(), emptySet(), ScheduleRule.ALL_DAYS, 22 * 60, 7 * 60, allApps = true)
+fun quietPreset(name: String) = ScheduleRule(UUID.randomUUID().toString().take(8), name, emptySet(), emptySet(), ScheduleRule.ALL_DAYS, 22 * 60, 7 * 60, allApps = true)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -207,6 +215,7 @@ private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (Sc
     var rule by remember { mutableStateOf(initial) }
     var domains by remember { mutableStateOf(initial.domains.joinToString(", ")) }
     var choosing by remember { mutableStateOf(false) }
+    val defaultName = stringResource(R.string.sched_rule)
     var picker by remember { mutableStateOf(false) }
     if (picker) {
         AppPickerDialog(selected = rule.apps, onDismiss = { picker = false }, onDone = { rule = rule.copy(apps = it); picker = false })
@@ -217,11 +226,11 @@ private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (Sc
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Reguła harmonogramu") },
+        title = { Text(stringResource(R.string.sch_10)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                OutlinedTextField(value = rule.name, onValueChange = { rule = rule.copy(name = it) }, label = { Text("Nazwa") }, singleLine = true)
-                Text("Blokuj", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(value = rule.name, onValueChange = { rule = rule.copy(name = it) }, label = { Text(stringResource(R.string.sch_11)) }, singleLine = true)
+                Text(stringResource(R.string.rules_24), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     ContentCategory.entries.forEach { c ->
                         FilterChip(
@@ -233,36 +242,38 @@ private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (Sc
                 }
                 OutlinedTextField(
                     value = domains, onValueChange = { domains = it },
-                    label = { Text("Inne strony, np. youtube.com, netflix.com") },
+                    label = { Text(stringResource(R.string.sch_12)) },
                 )
-                Text("Odetnij internet aplikacjom", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.sch_13), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    FilterChip(selected = !rule.cutsInternet && !choosing, onClick = { choosing = false; rule = rule.copy(allApps = false, apps = emptySet()) }, label = { Text("Nie") })
+                    FilterChip(selected = !rule.cutsInternet && !choosing, onClick = { choosing = false; rule = rule.copy(allApps = false, apps = emptySet()) }, label = { Text(stringResource(R.string.sch_14)) })
                     FilterChip(
                         selected = !rule.allApps && (rule.apps.isNotEmpty() || choosing),
                         onClick = { choosing = true; rule = rule.copy(allApps = false); picker = true },
-                        label = { Text(if (rule.apps.isEmpty()) "Wybranym" else "Wybranym (${rule.apps.size})") },
+                        label = { Text(if (rule.apps.isEmpty()) stringResource(R.string.sched_chosen) else stringResource(R.string.sched_chosen_n, rule.apps.size)) },
                     )
-                    FilterChip(selected = rule.allApps, onClick = { choosing = false; rule = rule.copy(allApps = true, apps = emptySet()) }, label = { Text("Wszystkim") })
+                    FilterChip(selected = rule.allApps, onClick = { choosing = false; rule = rule.copy(allApps = true, apps = emptySet()) }, label = { Text(stringResource(R.string.sch_15)) })
                 }
                 if (rule.allApps) {
                     Text(
-                        "Wszystkie zainstalowane aplikacje. Systemowe (połączenia, SMS, aktualizacje) i ustawione „Bez filtra” działają dalej.",
+                        stringResource(R.string.sch_16),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else if (rule.apps.isNotEmpty() || choosing) {
-                    TextButton(onClick = { picker = true }) { Text(if (rule.apps.isEmpty()) "Wybierz aplikacje" else "Zmień aplikacje (${rule.apps.size})") }
+                    TextButton(onClick = { picker = true }) { Text(if (rule.apps.isEmpty()) stringResource(R.string.sched_pick_apps) else stringResource(R.string.sched_change_apps, rule.apps.size)) }
                 }
-                Text("Dni", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.sch_17), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    DAY_LABELS.forEachIndexed { i, label ->
+                    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                    (0 until 7).forEach { i ->
+                        val label = io.github.jack4b.shield.ui.components.dayShort(java.time.DayOfWeek.of(i + 1), locale).replaceFirstChar { it.uppercase() }
                         val bit = 1 shl i
                         FilterChip(selected = rule.days and bit != 0, onClick = { rule = rule.copy(days = rule.days xor bit) }, label = { Text(label) })
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    OutlinedButton(onClick = { pick(rule.startMinute) { rule = rule.copy(startMinute = it) } }) { Text("Od ${hm(rule.startMinute)}") }
-                    OutlinedButton(onClick = { pick(rule.endMinute) { rule = rule.copy(endMinute = it) } }) { Text("Do ${hm(rule.endMinute)}") }
+                    OutlinedButton(onClick = { pick(rule.startMinute) { rule = rule.copy(startMinute = it) } }) { Text(stringResource(R.string.sched_from, hm(rule.startMinute))) }
+                    OutlinedButton(onClick = { pick(rule.endMinute) { rule = rule.copy(endMinute = it) } }) { Text(stringResource(R.string.sched_to, hm(rule.endMinute))) }
                 }
             }
         },
@@ -270,12 +281,12 @@ private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (Sc
             TextButton(
                 onClick = {
                     val parsed = domains.split(',', ' ', '\n').mapNotNull { AdblockRepository.normalizeDomain(it) }.toSet()
-                    onSave(rule.copy(domains = parsed, name = rule.name.ifBlank { "Reguła" }))
+                    onSave(rule.copy(domains = parsed, name = rule.name.ifBlank { defaultName }))
                 },
                 enabled = rule.days != 0 && (rule.categories.isNotEmpty() || domains.isNotBlank() || rule.cutsInternet),
-            ) { Text("Zapisz") }
+            ) { Text(stringResource(R.string.sch_19)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -290,10 +301,10 @@ fun AppPickerDialog(selected: Set<String>, onDismiss: () -> Unit, onDone: (Set<S
     var query by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aplikacje bez internetu") },
+        title = { Text(stringResource(R.string.sch_20)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true, label = { Text("Szukaj") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true, label = { Text(stringResource(R.string.sch_21)) }, modifier = Modifier.fillMaxWidth())
                 val list = apps
                 if (list == null) {
                     androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -321,8 +332,8 @@ fun AppPickerDialog(selected: Set<String>, onDismiss: () -> Unit, onDone: (Set<S
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(chosen) }) { Text("Gotowe (${chosen.size})") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+        confirmButton = { TextButton(onClick = { onDone(chosen) }) { Text(stringResource(R.string.done_n, chosen.size)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

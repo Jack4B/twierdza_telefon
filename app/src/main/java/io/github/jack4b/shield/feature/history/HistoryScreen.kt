@@ -325,7 +325,7 @@ private fun HistoryRow(
             ) {
                 when {
                     item.trusted -> StatusBadge(StatusVisual("Zaufany", Icons.Rounded.VerifiedUser, s.safe))
-                    call.number != null -> FilledTonalButton(onClick = { onUnblock(item) }) { Text("Odblokuj") }
+                    call.number != null -> FilledTonalButton(onClick = { onUnblock(item) }) { Text(stringResource(R.string.action_unblock)) }
                 }
             }
         }

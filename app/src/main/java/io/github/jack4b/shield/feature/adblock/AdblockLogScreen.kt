@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.adblock
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -72,7 +74,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class LogFilter(val label: String) { ALL("Wszystkie"), BLOCKED("Zablokowane"), ALLOWED("Dozwolone") }
+enum class LogFilter(@androidx.annotation.StringRes val label: Int) { ALL(R.string.cat_all), BLOCKED(R.string.filter_blocked), ALLOWED(R.string.filter_allowed) }
 
 data class LogActions(
     val onEnableLog: () -> Unit = {},
@@ -90,6 +92,7 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
     var byApp by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var shown by rememberSaveable(filter, byApp, query) { androidx.compose.runtime.mutableIntStateOf(50) }
+    val unknownLabel = stringResource(R.string.unknown_app)
     val entries = state.log
         .filter { when (filter) { LogFilter.ALL -> true; LogFilter.BLOCKED -> it.blocked; LogFilter.ALLOWED -> !it.blocked } }
         .filter { query.isBlank() || it.name.contains(query, true) || it.app?.contains(query, true) == true }
@@ -102,19 +105,19 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
         ) {
             if (!embedded) item { TodayCard(state.today) }
             if (!embedded && state.appsToday.isNotEmpty()) {
-                item { SectionHeader("Najczęściej blokowane dziś") }
+                item { SectionHeader(stringResource(R.string.log_1)) }
                 item { TopDomainsCard(state.appsToday, limit = 5) }
             }
             if (!state.settings.logEnabled) {
                 item {
                     GroupCard {
                         GroupItem(Modifier.padding(Spacing.l)) {
-                            Text("Szczegółowy dziennik jest wyłączony", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.log_2), style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Licznik i wykres działają zawsze. Dziennik pokaże każdą domenę i aplikację — tylko w pamięci telefonu, ostatnie 300 zapytań.",
+                                stringResource(R.string.log_3),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Button(onClick = actions.onEnableLog) { Text("Włącz dziennik") }
+                            Button(onClick = actions.onEnableLog) { Text(stringResource(R.string.neta_13)) }
                         }
                     }
                 }
@@ -124,31 +127,31 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
                     OutlinedTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        label = { Text("Szukaj domeny lub aplikacji") },
+                        label = { Text(stringResource(R.string.log_4)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 item {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         LogFilter.entries.forEach { f ->
-                            FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
+                            FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(stringResource(f.label)) })
                         }
-                        FilterChip(selected = byApp, onClick = { byApp = !byApp }, label = { Text("Grupuj po aplikacji") })
+                        FilterChip(selected = byApp, onClick = { byApp = !byApp }, label = { Text(stringResource(R.string.log_5)) })
                     }
                 }
                 if (entries.isEmpty()) {
                     item {
                         Text(
-                            if (state.log.isEmpty()) "Brak zapytań — otwórz dowolną aplikację." else "Nic nie pasuje do filtra.",
+                            if (state.log.isEmpty()) stringResource(R.string.log_6) else stringResource(R.string.log_7),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(Spacing.s),
                         )
                     }
                 } else if (byApp) {
-                    entries.groupBy { it.app ?: "Nieznana aplikacja" }
+                    entries.groupBy { it.app ?: unknownLabel }
                         .toList().sortedByDescending { (_, list) -> list.count { it.blocked } }
                         .forEach { (app, list) ->
-                            item(key = "app_$app") { SectionHeader("$app · ${list.size} (zablokowane: ${list.count { it.blocked }})") }
+                            item(key = "app_$app") { SectionHeader(stringResource(R.string.log_app_header, app, list.size, list.count { it.blocked })) }
                             items(list.take(30), key = { "a_${it.id}" }) { LogEntryRow(it, state, actions) }
                         }
                 } else {
@@ -164,9 +167,9 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
         Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Dziennik blokera") },
+                title = { Text(stringResource(R.string.log_8)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
-                actions = { if (state.log.isNotEmpty()) IconButton(onClick = actions.onClear) { Icon(Icons.Rounded.DeleteSweep, "Wyczyść dziennik") } },
+                actions = { if (state.log.isNotEmpty()) IconButton(onClick = actions.onClear) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.net_5)) } },
             )
         },
             ) { body(it) }
@@ -182,13 +185,13 @@ internal fun TodayCard(today: DayStats) {
     val percent = if (total == 0) 0 else blocked * 100 / total
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
-            Text("Dziś", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.period_today), style = MaterialTheme.typography.titleMedium)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val inRow = fits(maxWidth, 300.dp)
                 val stats: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> BigNumber(fmt(blocked), "zablokowanych", s.danger.content, m) },
-                    { m -> BigNumber(fmt(total), "zapytań", MaterialTheme.colorScheme.onSurface, m) },
-                    { m -> BigNumber("$percent%", "to reklamy i trackery", s.suspicious.content, m) },
+                    { m -> BigNumber(fmt(blocked), stringResource(R.string.stat_blocked), s.danger.content, m) },
+                    { m -> BigNumber(fmt(total), stringResource(R.string.log_9), MaterialTheme.colorScheme.onSurface, m) },
+                    { m -> BigNumber("$percent%", stringResource(R.string.stat_are_ads), s.suspicious.content, m) },
                 )
                 if (inRow) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) { stats.forEach { it(Modifier.weight(1f)) } }
@@ -198,8 +201,8 @@ internal fun TodayCard(today: DayStats) {
             }
             HourChart(today)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
-                Legend(MaterialTheme.colorScheme.outlineVariant, "zapytania")
-                Legend(s.danger.content, "zablokowane")
+                Legend(MaterialTheme.colorScheme.outlineVariant, stringResource(R.string.legend_queries))
+                Legend(s.danger.content, stringResource(R.string.entry_blocked))
             }
         }
     }
@@ -226,10 +229,11 @@ private fun HourChart(today: DayStats) {
     val totalColor = MaterialTheme.colorScheme.outlineVariant
     val blockedColor = ShieldTheme.status.danger.content
     val max = (today.total.maxOrNull() ?: 0).coerceAtLeast(1)
+    val chartDesc = stringResource(R.string.chart_day_desc, today.blockedSum, today.totalSum)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Canvas(
             Modifier.fillMaxWidth().height(96.dp).semantics {
-                contentDescription = "Wykres zapytań w ciągu dnia: zablokowano ${today.blockedSum} z ${today.totalSum}"
+                contentDescription = chartDesc
             },
         ) {
             val slot = size.width / 24f
@@ -255,14 +259,15 @@ private fun TopLists(log: List<QueryLogEntry>) {
     val blocked = log.filter { it.blocked }
     if (blocked.isEmpty()) return
     val topDomains = blocked.groupingBy { it.name }.eachCount().toList().sortedByDescending { it.second }.take(5)
-    val topApps = blocked.groupingBy { it.app ?: "Nieznana" }.eachCount().toList().sortedByDescending { it.second }.take(5)
+    val unknown = stringResource(R.string.unknown_app)
+    val topApps = blocked.groupingBy { it.app ?: unknown }.eachCount().toList().sortedByDescending { it.second }.take(5)
     GroupCard {
         GroupItem(Modifier.padding(Spacing.l)) {
-            Text("Najczęściej blokowane", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.log_10), style = MaterialTheme.typography.titleMedium)
             topDomains.forEach { (name, count) -> TopRow(breakableHost(name), count, topDomains.first().second) }
         }
         GroupItem(Modifier.padding(Spacing.l)) {
-            Text("Aplikacje z największą liczbą blokad", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.log_11), style = MaterialTheme.typography.titleMedium)
             topApps.forEach { (name, count) -> TopRow(name, count, topApps.first().second) }
         }
     }
@@ -293,23 +298,23 @@ internal fun LogEntryRow(e: QueryLogEntry, state: AdblockUiState, actions: LogAc
             Box(Modifier.size(width = 4.dp, height = 36.dp).clip(CircleShape).background(color.content))
             Column(Modifier.weight(1f).padding(start = Spacing.m), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(breakableHost(e.name), style = MaterialTheme.typography.bodyLarge)
-                MetaRow(listOfNotNull(time.format(Date(e.time)), e.app, if (e.blocked) "zablokowane" else "dozwolone").joinToString(" · "))
+                MetaRow(listOfNotNull(time.format(Date(e.time)), e.app, stringResource(if (e.blocked) R.string.entry_blocked else R.string.entry_allowed)).joinToString(" · "))
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Akcje dla ${e.name}") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.actions_for_desc, e.name)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (e.blocked && e.name !in state.settings.userAllowed) {
-                        DropdownMenuItem(text = { Text("Zezwól tej domenie") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { menu = false; actions.onAllow(e.name) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.hist_25)) }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { menu = false; actions.onAllow(e.name) })
                     }
                     if (!e.blocked && e.name !in state.settings.userBlocked) {
-                        DropdownMenuItem(text = { Text("Blokuj tę domenę") }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlock(e.name) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.log_12)) }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlock(e.name) })
                     }
                     e.packageName?.takeIf { it !in state.settings.blockedApps }?.let { pkg ->
-                        DropdownMenuItem(text = { Text("Odetnij aplikacji internet") }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlockApp(pkg) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.log_13)) }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlockApp(pkg) })
                     }
                     e.packageName?.let { pkg ->
-                        DropdownMenuItem(text = { Text("Odblokuj aplikację na 15 min") }, leadingIcon = { Icon(Icons.Rounded.LockOpen, null) }, onClick = { menu = false; actions.onUnblockApp(pkg, 15) })
-                        DropdownMenuItem(text = { Text("Odblokuj aplikację na 1 godz.") }, leadingIcon = { Icon(Icons.Rounded.LockOpen, null) }, onClick = { menu = false; actions.onUnblockApp(pkg, 60) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.log_14)) }, leadingIcon = { Icon(Icons.Rounded.LockOpen, null) }, onClick = { menu = false; actions.onUnblockApp(pkg, 15) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.log_15)) }, leadingIcon = { Icon(Icons.Rounded.LockOpen, null) }, onClick = { menu = false; actions.onUnblockApp(pkg, 60) })
                     }
                 }
             }

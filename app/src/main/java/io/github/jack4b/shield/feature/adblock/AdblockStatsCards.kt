@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.adblock
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -127,13 +129,13 @@ internal fun WeekCard(week: List<DayReport>) {
     val trackers = mergeApps(week).values.flatMap { it.domains.keys }.filter { it != AppStatsCollector.OTHER }.toSet().size
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
-            Text("Ostatnie 7 dni", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.neta_9), style = MaterialTheme.typography.titleMedium)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val inRow = fits(maxWidth, 300.dp)
                 val numbers: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> Num(fmt(blocked), "zablokowanych", s.danger.content, m) },
-                    { m -> Num(fmt(trackers), "różnych serwerów reklam i trackerów", s.suspicious.content, m) },
-                    { m -> Num(fmt(total), "zapytań", MaterialTheme.colorScheme.onSurface, m) },
+                    { m -> Num(fmt(blocked), stringResource(R.string.stat_blocked), s.danger.content, m) },
+                    { m -> Num(fmt(trackers), stringResource(R.string.stat_distinct_servers), s.suspicious.content, m) },
+                    { m -> Num(fmt(total), stringResource(R.string.log_9), MaterialTheme.colorScheme.onSurface, m) },
                 )
                 if (inRow) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) { numbers.forEach { it(Modifier.weight(1f)) } }
                 else Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { numbers.forEach { it(Modifier.fillMaxWidth()) } }
@@ -141,7 +143,8 @@ internal fun WeekCard(week: List<DayReport>) {
             val totalColor = MaterialTheme.colorScheme.outlineVariant
             val blockedColor = s.danger.content
             val max = (week.maxOfOrNull { it.total } ?: 0).coerceAtLeast(1)
-            Canvas(Modifier.fillMaxWidth().height(110.dp).semantics { contentDescription = "Wykres tygodnia: zablokowano $blocked z $total" }) {
+            val weekDesc = stringResource(R.string.chart_week_desc, blocked, total)
+            Canvas(Modifier.fillMaxWidth().height(110.dp).semantics { contentDescription = weekDesc }) {
                 val slot = size.width / 7f
                 val bar = slot * 0.55f
                 val r = CornerRadius(bar / 4, bar / 4)
@@ -156,7 +159,7 @@ internal fun WeekCard(week: List<DayReport>) {
             Row(Modifier.fillMaxWidth()) {
                 week.forEach { d ->
                     Text(
-                        listOf("pn", "wt", "śr", "cz", "pt", "so", "nd")[d.date.dayOfWeek.value - 1],
+                        io.github.jack4b.shield.ui.components.dayShort(d.date.dayOfWeek, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
                     )
