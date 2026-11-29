@@ -29,7 +29,10 @@ fun ShieldTheme(
         dark -> ShieldDarkColors
         else -> ShieldLightColors
     }
-    CompositionLocalProvider(LocalStatusColors provides if (dark) DarkStatusColors else LightStatusColors) {
+    CompositionLocalProvider(
+        LocalStatusColors provides if (dark) DarkStatusColors else LightStatusColors,
+        LocalMuted provides if (dark) DarkMuted else LightMuted,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = ShieldTypography,
@@ -43,4 +46,8 @@ fun ShieldTheme(
 object ShieldTheme {
     val status: StatusColors
         @Composable @ReadOnlyComposable get() = LocalStatusColors.current
+
+    /** Przygaszony kolor etykiet technicznych. */
+    val muted: androidx.compose.ui.graphics.Color
+        @Composable @ReadOnlyComposable get() = LocalMuted.current
 }

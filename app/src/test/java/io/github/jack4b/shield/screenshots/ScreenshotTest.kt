@@ -604,14 +604,11 @@ open class ScreenshotTest {
                     blockedToday = 2, flaggedToday = 1, feedEntries = 324_311, signatures = 2_757,
                 ),
                 {}, {}, animate = false,
-                stats = {
-                    io.github.jack4b.shield.feature.home.HomeStatsCard(
-                        io.github.jack4b.shield.feature.home.HomeStats(
+                stats = io.github.jack4b.shield.feature.home.HomeStats(
                             today = io.github.jack4b.shield.feature.home.StatSet(1_284, 2, 1, 3),
                             week = io.github.jack4b.shield.feature.home.StatSet(8_912, 9, 4, 11),
+                            days = listOf(812, 1_020, 954, 1_310, 1_105, 1_093, 1_290),
                         ),
-                    )
-                },
             )
         }
     }
@@ -855,14 +852,11 @@ open class ScreenshotTest {
             WithBottomBar(TopLevelDestination.HOME) {
                 HomeContent(
                     state, {}, {}, animate = false,
-                    stats = {
-                        io.github.jack4b.shield.feature.home.HomeStatsCard(
-                            io.github.jack4b.shield.feature.home.HomeStats(
+                    stats = io.github.jack4b.shield.feature.home.HomeStats(
                                 today = io.github.jack4b.shield.feature.home.StatSet(1_284, 2, 1, 3),
                                 week = io.github.jack4b.shield.feature.home.StatSet(8_912, 9, 4, 11),
+                                days = listOf(812, 1_020, 954, 1_310, 1_105, 1_093, 1_290),
                             ),
-                        )
-                    },
                 )
             }
         }
@@ -1152,18 +1146,7 @@ open class ScreenshotTest {
     private fun WithBottomBar(selected: TopLevelDestination, content: @Composable () -> Unit) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
-            bottomBar = {
-                NavigationBar {
-                    TopLevelDestination.entries.forEach { top ->
-                        NavigationBarItem(
-                            selected = top == selected,
-                            onClick = {},
-                            icon = { Icon(if (top == selected) top.selectedIcon else top.icon, null) },
-                            label = { NavLabel(androidx.compose.ui.res.stringResource(top.label)) },
-                        )
-                    }
-                }
-            },
+            bottomBar = { io.github.jack4b.shield.ui.navigation.ShieldBottomBar(isSelected = { it == selected }, onSelect = {}) },
         ) { padding -> Column(Modifier.padding(padding)) { content() } }
     }
 

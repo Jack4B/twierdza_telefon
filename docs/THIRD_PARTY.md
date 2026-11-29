@@ -4,6 +4,8 @@
 |----|------|----------|-------|
 | Public Suffix List | https://publicsuffix.org (github.com/publicsuffix/list) | MPL-2.0 | `core/engine/src/main/resources/io/github/jack4b/shield/engine/public_suffix_list.txt` |
 | ClearURLs Rules | https://github.com/ClearURLs/Rules | LGPL-3.0 | `core/engine/src/main/resources/io/github/jack4b/shield/engine/clearurls.json` |
+| Space Grotesk (font) | https://github.com/floriankarsten/space-grotesk (Google Fonts) | SIL OFL 1.1 | `app/src/main/res/font/space_grotesk.ttf`, licencja w `assets/licenses/` |
+| JetBrains Mono (font) | https://github.com/JetBrains/JetBrainsMono (Google Fonts) | SIL OFL 1.1 | `app/src/main/res/font/jetbrains_mono.ttf`, licencja w `assets/licenses/` |
 | ZXing core | https://github.com/zxing/zxing | Apache-2.0 | zależność Gradle |
 | AndroidX, Jetpack Compose, Material 3, Room, kotlinx | Google / JetBrains | Apache-2.0 | zależności Gradle |
 

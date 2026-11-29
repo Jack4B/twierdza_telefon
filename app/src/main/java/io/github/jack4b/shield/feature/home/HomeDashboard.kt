@@ -26,6 +26,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import io.github.jack4b.shield.ui.components.QuickTile
+import androidx.compose.material.icons.rounded.MonitorHeart
 import io.github.jack4b.shield.ui.components.fits
 import io.github.jack4b.shield.ui.components.TileGrid
 import io.github.jack4b.shield.ui.components.TileAccents
@@ -61,176 +63,63 @@ data class HomeActions(
     val onOpenScanner: () -> Unit = {},
     val onOpenRules: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
-    val onOpenLinks: () -> Unit = {},
-    val onOpenCalls: () -> Unit = {},
-    val onOpenMessages: () -> Unit = {},
-    val onLinkToggle: (Boolean) -> Unit = {},
-    val onCallToggle: (Boolean) -> Unit = {},
-    val onSetupCalls: () -> Unit = {},
-    val onMessageToggle: (Boolean) -> Unit = {},
-    val onSetupMessages: () -> Unit = {},
 )
 
 /**
- * Szybkie akcje (0.25): siatka kolorowych kafelków 2 kolumny (3 na szerokim ekranie) — każdy z krótkim
- * stanem na żywo (zablokowane dziś, sygnatury, zatrzymane). Bloker: wstrzymaj / wznów / włącz.
+ * Szybkie akcje (0.32): 4 kwadratowe kafelki w rzędzie — bloker (włącz / wstrzymaj / wznów), zablokuj numer,
+ * skanuj aplikacje, Test działania. Przy wąskim ekranie albo dużej czcionce — 2 w rzędzie.
  */
 @Composable
 fun QuickActions(state: HomeUiState, actions: HomeActions, onSelfTest: () -> Unit = {}) {
     val a = TileAccents
-    val blockerTitle = when {
-        state.adblockOn && state.adblockPaused -> R.string.qa_resume
-        state.adblockOn -> R.string.qa_pause
-        else -> R.string.qa_enable_blocker
-    }
+    val paused = state.adblockOn && state.adblockPaused
     val blockerClick = when {
-        state.adblockOn && state.adblockPaused -> actions.onResumeAdblock
+        paused -> actions.onResumeAdblock
         state.adblockOn && !state.adblockLocked -> actions.onPauseAdblock
         else -> actions.onOpenAdblock
     }
-    val stoppedToday = state.blockedToday + state.flaggedToday
     val full = state.activeCount == state.availableCount && state.availableCount > 0
     val tiles: List<@Composable (Modifier) -> Unit> = listOf(
         { m ->
-            ActionTile(
+            QuickTile(
                 icon = when {
-                    state.adblockOn && state.adblockPaused -> Icons.Rounded.PlayCircle
+                    paused -> Icons.Rounded.PlayCircle
                     state.adblockOn -> Icons.Rounded.PauseCircle
                     else -> Icons.Rounded.Block
                 },
-                title = stringResource(blockerTitle),
-                subtitle = when {
-                    state.adblockOn && state.adblockPaused -> stringResource(R.string.mod_adblock_paused)
-                    state.adblockOn -> stringResource(R.string.mod_adblock_on, compact(state.adblockBlockedToday))
-                    else -> stringResource(R.string.qa_blocker_sub)
-                },
-                accent = when {
-                    state.adblockOn && state.adblockPaused -> a.warn
-                    state.adblockOn -> a.safe
-                    else -> a.neutral
-                },
+                label = stringResource(
+                    when {
+                        paused -> R.string.qa_short_resume
+                        state.adblockOn -> R.string.qa_short_pause
+                        else -> R.string.qa_short_blocker
+                    },
+                ),
+                accent = if (paused) a.warn.content else MaterialTheme.colorScheme.primary,
                 onClick = blockerClick,
                 modifier = m,
             )
         },
-        { m -> ActionTile(Icons.Rounded.Dialpad, stringResource(R.string.qa_block_number), stringResource(R.string.qa_block_number_sub), a.primary, actions.onOpenRules, m) },
         { m ->
-            ActionTile(
-                Icons.Rounded.BugReport, stringResource(R.string.qa_scan),
-                if (state.signatures > 0) stringResource(R.string.mod_scanner_sigs, compact(state.signatures)) else stringResource(R.string.mod_scanner_setup),
-                a.tertiary, actions.onOpenScanner, m,
-            )
-        },
-        { m -> ActionTile(Icons.Rounded.QrCodeScanner, stringResource(R.string.qa_qr), stringResource(R.string.qa_qr_sub), a.secondary, actions.onScanQr, m) },
-        { m ->
-            ActionTile(
-                Icons.Rounded.History, stringResource(R.string.nav_history), stringResource(R.string.qa_history_sub, stoppedToday),
-                if (stoppedToday > 0) a.danger else a.neutral, actions.onOpenHistory, m,
+            QuickTile(
+                Icons.Rounded.PhoneDisabled, stringResource(R.string.qa_short_block),
+                MaterialTheme.colorScheme.primary, actions.onOpenRules, m,
             )
         },
         { m ->
-            ActionTile(
-                Icons.Rounded.TaskAlt, stringResource(R.string.home_selftest),
-                stringResource(if (full) R.string.qa_selftest_ok else R.string.qa_selftest_fix),
-                if (full) a.safe else a.warn, onSelfTest, m,
+            QuickTile(
+                Icons.Rounded.BugReport, stringResource(R.string.qa_short_scan),
+                MaterialTheme.colorScheme.primary, actions.onOpenScanner, m,
+            )
+        },
+        { m ->
+            QuickTile(
+                Icons.Rounded.MonitorHeart, stringResource(R.string.qa_short_test),
+                if (full) MaterialTheme.colorScheme.primary else a.warn.content, onSelfTest, m,
             )
         },
     )
-    TileGrid(tiles, columns = 2, wideColumns = 3, wideColumnsFrom = 600.dp)
-}
-
-/** Moduły z przełącznikami — włączanie bez wchodzenia w ekran modułu; wiersz prowadzi do szczegółów. */
-@Composable
-fun ModulesCard(state: HomeUiState, actions: HomeActions) {
-    GroupCard {
-        ModuleRow(
-            icon = Icons.Rounded.Link,
-            title = stringResource(R.string.module_links),
-            detail = if (state.feedEntries > 0) stringResource(R.string.mod_links_db, compact(state.feedEntries)) else stringResource(R.string.mod_links_heur),
-            status = state.linkShield,
-            onClick = actions.onOpenLinks,
-            trailing = { Switch(checked = state.linkShieldEnabled, onCheckedChange = actions.onLinkToggle) },
-        )
-        ModuleRow(
-            icon = Icons.Rounded.Call,
-            title = stringResource(R.string.module_calls),
-            detail = if (state.callShield == ModuleStatus.NEEDS_SETUP) stringResource(R.string.mod_calls_setup) else stringResource(R.string.mod_calls_today, state.blockedToday),
-            status = state.callShield,
-            onClick = actions.onOpenCalls,
-            trailing = {
-                if (state.callShield == ModuleStatus.NEEDS_SETUP) FilledTonalButton(onClick = actions.onSetupCalls) { Text(stringResource(R.string.action_enable)) }
-                else Switch(checked = state.callShieldEnabled, onCheckedChange = actions.onCallToggle)
-            },
-        )
-        ModuleRow(
-            icon = Icons.Rounded.Sms,
-            title = stringResource(R.string.module_messages),
-            detail = if (state.messageShield == ModuleStatus.NEEDS_SETUP) stringResource(R.string.mod_msgs_setup) else stringResource(R.string.mod_msgs_today, state.flaggedToday),
-            status = state.messageShield,
-            onClick = actions.onOpenMessages,
-            trailing = {
-                if (state.messageShield == ModuleStatus.NEEDS_SETUP) FilledTonalButton(onClick = actions.onSetupMessages) { Text(stringResource(R.string.action_enable)) }
-                else Switch(checked = state.messageShieldEnabled, onCheckedChange = actions.onMessageToggle)
-            },
-        )
-        ModuleRow(
-            icon = Icons.Rounded.BugReport,
-            title = stringResource(R.string.module_scanner),
-            detail = if (state.signatures > 0) stringResource(R.string.mod_scanner_sigs, compact(state.signatures)) else stringResource(R.string.mod_scanner_setup),
-            status = state.scanner,
-            onClick = actions.onOpenScanner,
-        )
-        ModuleRow(
-            icon = Icons.Rounded.Block,
-            title = stringResource(R.string.module_adblock),
-            detail = when {
-                state.adblockOn && state.adblockPaused -> stringResource(R.string.mod_adblock_paused)
-                state.adblockOn -> stringResource(R.string.mod_adblock_on, compact(state.adblockBlockedToday))
-                else -> stringResource(R.string.mod_off)
-            },
-            status = when {
-                state.adblockOn && !state.adblockPaused -> ModuleStatus.ACTIVE
-                else -> ModuleStatus.OFF
-            },
-            onClick = actions.onOpenAdblock,
-            neutralOff = true,
-        )
-    }
-}
-
-@Composable
-private fun ModuleRow(
-    icon: ImageVector,
-    title: String,
-    detail: String,
-    status: ModuleStatus,
-    onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-    neutralOff: Boolean = false,
-) {
-    val s = ShieldTheme.status
-    val color: StatusColor = when (status) {
-        ModuleStatus.ACTIVE -> s.safe
-        ModuleStatus.OFF -> if (neutralOff) s.unknown else s.suspicious
-        ModuleStatus.NEEDS_SETUP -> s.suspicious
-        ModuleStatus.COMING_SOON -> s.unknown
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-        modifier = Modifier
-            .fillMaxWidth()
-            .segmentBackground()
-            .clickable(onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = Spacing.l, vertical = Spacing.m),
-    ) {
-        IconBubble(icon, container = color.container, content = color.onContainer, size = 40)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        trailing?.invoke() ?: Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        TileGrid(tiles, columns = if (fits(maxWidth, 340.dp)) 4 else 2)
     }
 }
 

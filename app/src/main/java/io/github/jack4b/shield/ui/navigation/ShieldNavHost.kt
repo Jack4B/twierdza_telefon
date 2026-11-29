@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -62,17 +63,10 @@ fun ShieldNavHost(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    TopLevelDestination.entries.forEach { top ->
-                        val selected = destination?.hierarchy?.any { it.hasRoute(top.route::class) } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { navController.navigateToTopLevel(top) },
-                            icon = { Icon(if (selected) top.selectedIcon else top.icon, contentDescription = null) },
-                            label = { NavLabel(androidx.compose.ui.res.stringResource(top.label)) },
-                        )
-                    }
-                }
+                ShieldBottomBar(
+                    isSelected = { top -> destination?.hierarchy?.any { it.hasRoute(top.route::class) } == true },
+                    onSelect = { navController.navigateToTopLevel(it) },
+                )
             }
         },
     ) { padding ->
@@ -85,7 +79,7 @@ fun ShieldNavHost(
                 HomeScreen(
                     onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
-                    onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
+                    onOpenMessageShield = { navController.navigate(MessageShieldRoute()) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenScanner = { navController.navigate(ScanRoute) },
@@ -94,6 +88,10 @@ fun ShieldNavHost(
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                     onOpenRules = { navController.navigateToTopLevel(TopLevelDestination.CALLS, CallManagerRoute(focusInput = true)) },
+                    onCheckNumber = { navController.navigateToTopLevel(TopLevelDestination.CALLS, CallManagerRoute(number = it)) },
+                    onCheckMessage = { navController.navigate(MessageShieldRoute(testText = it)) },
+                    onOpenCallManager = { navController.navigateToTopLevel(TopLevelDestination.CALLS) },
+                    onOpenNetwork = { navController.navigateToTopLevel(TopLevelDestination.NETWORK) },
                 )
             }
             composable<CallManagerRoute> { entry ->
@@ -118,7 +116,7 @@ fun ShieldNavHost(
                 SettingsScreen(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
-                    onOpenMessageShield = { navController.navigate(MessageShieldRoute) },
+                    onOpenMessageShield = { navController.navigate(MessageShieldRoute()) },
                     onOpenScanner = { navController.navigate(ScanRoute) },
                     onOpenAdblock = { navController.navigate(AdblockRoute) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
@@ -178,8 +176,9 @@ fun ShieldNavHost(
                     onManageSignatures = { navController.navigate(ServiceRoute(ExternalService.MALWAREBAZAAR.id)) },
                 )
             }
-            composable<MessageShieldRoute> {
+            composable<MessageShieldRoute> { entry ->
                 MessageShieldScreen(
+                    testText = entry.toRoute<MessageShieldRoute>().testText,
                     onBack = { navController.popBackStack() },
                     onOpenRules = { navController.navigate(RulesRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },

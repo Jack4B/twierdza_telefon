@@ -11,97 +11,90 @@ Implementacja: `app/src/main/java/io/github/jack4b/shield/ui/theme/` oraz `ui/co
 4. **Duże cele dotyku.** Min. 48 dp, główne przyciski 56 dp, karty z paddingiem 20 dp.
 5. **Bez niespodzianek sieciowych.** Każda akcja, która wysyła dane na zewnątrz, ma ikonę chmury i jest uruchamiana wyłącznie ręcznie.
 
-## 2. Kolory (od 0.6 — redesign)
+## 2. Kolory (od 0.32 — wygląd techniczny)
 
 ### Zasady
-- **Jedna paleta z jednego koloru bazowego**: indygo `#3B5BDB`, schemat **Fidelity** z oficjalnej biblioteki
-  `@material/material-color-utilities` (HCT — ta sama matematyka co Material You). Wszystkie role M3
-  (primary…surfaceContainerHighest) są wygenerowane, nie dobierane ręcznie → pełna harmonia i kontrast.
-- **Kolor statusu tylko tam, gdzie niesie informację**: ikona, pigułka modułu, nagłówek werdyktu linku.
-  Karty stanu (Pulpit, Połączenia, Wiadomości) mają neutralne tło `surfaceContainerHigh` — dzięki temu nic
-  nie gryzie się z kolorami marki ani z kolorami z tapety (dynamic color).
-- **Statusy zharmonizowane z marką** (`Blend.harmonize`): zieleń, bursztyn, szary; **czerwień celowo bez
-  harmonizacji** (ostrzeżenie ma wyglądać jak ostrzeżenie). Kontenery statusów mają ograniczoną chromę
-  (stonowane tła), tekst/ikony pełne nasycenie.
-- Każdy status: `content` (na zwykłym tle), `container` (tło), `onContainer` (tekst na tle).
+- **Grafit + morski akcent**: tło `#0B0E12`, kafelki `#12161C` z obramowaniem 1 dp `#232A34`, akcent `#5ED6C3`.
+  Paleta dobrana ręcznie do zaakceptowanych makiet (0.6–0.31 była generowana z indygo `#3B5BDB` skryptem
+  `docs/palette-gen.mjs` — skrypt zostaje w historii, nie jest już źródłem `Color.kt`).
+- **Kontrast sprawdzony wzorem WCAG**: tekst ≥ 4,5:1 (akcent na tle 10,9:1, `onSurfaceVariant` 8,6:1,
+  etykiety `muted` 6,1:1), obramowania pól (`outline`) ≥ 3:1. Jasny wariant: te same role, akcent `#00695B`.
+- **Kolor statusu tylko tam, gdzie niesie informację**: kropka, etykieta stanu, segmenty paska, ikona.
+  Karty stanu mają neutralne tło z delikatnym gradientem kontenera statusu w rogu.
+- Statusy bez harmonizacji z akcentem (czerwień ma wyglądać jak ostrzeżenie). Każdy status: `content`, `container`, `onContainer`.
+- `ShieldTheme.muted` — przygaszony kolor etykiet technicznych (ciemny `#8B97A6`, jasny `#5E6A78`).
 
 ### Główne tokeny
 
 | Rola | Ciemny | Jasny |
 |------|--------|-------|
-| `primary` | `#B8C3FF` | `#1A40C2` |
-| `primaryContainer` | `#3B5BDB` | `#3B5BDB` |
-| `secondaryContainer` | `#394475` | `#BCC6FF` |
-| `tertiary` (akcent) | `#FFB691` | `#863700` |
-| `surface` | `#12131A` | `#FBF8FF` |
-| `surfaceContainer` | `#1E1F27` | `#EEEDF8` |
-| `surfaceContainerHigh` | `#282932` | `#E8E7F2` |
+| `primary` (akcent) | `#5ED6C3` | `#00695B` |
+| `primaryContainer` | `#17302B` | `#CDEFE8` |
+| `tertiary` | `#F2B84B` | `#845400` |
+| `surface` / tło | `#0B0E12` | `#F3F5F8` |
+| `surfaceContainer` (kafelek) | `#12161C` | `#FFFFFF` |
+| `surfaceContainerHighest` | `#1F2832` | `#E4E8EE` |
+| `outlineVariant` (obramowanie, linie) | `#232A34` | `#D4DAE2` |
+| `outline` (pola) | `#687587` | `#737E8C` |
 
 | Status | content (ciemny / jasny) | container (ciemny / jasny) |
 |--------|--------------------------|----------------------------|
-| Bezpieczne | `#61DCB0` / `#006C50` | `#1B4F3D` / `#CDF0DF` |
-| Podejrzane | `#FFB86A` / `#895200` | `#623F14` / `#FFE3CA` |
-| Niebezpieczne | `#FFB3B0` / `#B5242F` | `#842326` / `#FFE1E0` |
-| Nieznane | `#BCC6E1` / `#545E75` | `#3D475D` / `#E0E8FF` |
-
-### Generowanie palety
-`docs/palette-gen.mjs` (Node + `@material/material-color-utilities@0.3.0`) wypisuje gotowy Kotlin
-do `ui/theme/Color.kt` i `StatusColors.kt`. Zmiana marki = zmiana `SEED` i ponowne uruchomienie — bez ręcznych poprawek.
+| Bezpieczne | `#57D68D` / `#0F7A45` | `#143326` / `#D3F2E0` |
+| Podejrzane | `#F2B84B` / `#8A5600` | `#3A2D14` / `#FFE3B5` |
+| Niebezpieczne | `#FF8A8A` / `#B3261E` | `#3A1A1E` / `#FFDAD6` |
+| Nieznane | `#A9B4C2` / `#4F5B69` | `#1F2832` / `#E1E6EC` |
 
 Dynamic color (Material You) — opcjonalny przełącznik, domyślnie wyłączony; statusy zostają stałe.
 
 ## 3. Typografia
 
-Systemowy Roboto (bez dołączanych fontów — mniejszy APK, F-Droid).
+Trzy kroje: **Space Grotesk** (nagłówki: `display*`, `headline*`, `titleLarge`), **JetBrains Mono**
+(liczby, adresy, numery, etykiety techniczne) — oba SIL OFL 1.1, pliki zmiennej grubości w `res/font`
+(~320 KB), licencje w `assets/licenses/` i `docs/THIRD_PARTY.md` — oraz systemowy **Roboto** (treść).
 
-| Token | Rozmiar / waga | Użycie |
+| Token | Krój / rozmiar | Użycie |
 |-------|----------------|--------|
-| `displaySmall` | 36 sp / SemiBold | Werdykt w hero („Niebezpieczne”) |
-| `headlineSmall` | 24 sp / SemiBold | Tytuły ekranów |
-| `titleLarge` | 22 sp / Medium | Nagłówki kart |
-| `titleMedium` | 16 sp / SemiBold | Nazwy elementów listy |
-| `bodyLarge` | 16 sp | Treść (domyślnie większa niż standard) |
-| `bodyMedium` | 14 sp | Opisy pomocnicze |
-| `labelLarge` | 14 sp / SemiBold | Przyciski |
-| `labelMedium` | 12 sp / Medium | Chipy, badge |
-
-URL-e i numery: `FontFamily.Monospace` w kontenerze `surfaceContainerHigh` — łatwo wyłapać literówki i podmienione znaki.
+| `headlineSmall` | Space Grotesk 24 sp Bold | Tytuły ekranów |
+| `titleLarge` | Space Grotesk 22 sp SemiBold | Werdykt w kafelku stanu |
+| `titleMedium` / `titleSmall` | Roboto SemiBold | Nazwy kafelków i elementów |
+| `bodyLarge` / `bodyMedium` | Roboto 16 / 14 sp | Treść, opisy |
+| `TechType.label` | Mono 11 sp, wersaliki (`TechLabel`) | Nagłówki sekcji, etykiety liczników, podpisy techniczne |
+| `TechType.number` | Mono 22 sp SemiBold, `tnum` | Liczby w kafelkach |
+| `TechType.value` | Mono 12 sp, `tnum` | Krótkie wartości („Dziś: 1 284”) |
+| `MonoStyle` | Mono 14 sp | URL-e i numery telefonów |
 
 ## 4. Kształty, odstępy, elewacja
 
-- Siatka 4 dp. Tokeny: `xs 4`, `s 8`, `m 12`, `l 16`, `xl 20`, `xxl 24`, `xxxl 32`.
-- Margines ekranu: 16 dp. Odstęp między kartami: 12 dp.
-- Kształty: `small 12`, `medium 16`, `large 24`, `extraLarge 32 dp` (karty stanu, werdykt, arkusze).
-- **Listy segmentowe** (jak ustawienia Androida 16): `GroupCard` = osobne kafelki `surfaceContainer`,
-  przerwa 2 dp, zewnętrzny promień 24 dp, wewnętrzny 6 dp. Dowolna treść w grupie → `GroupItem`.
-- Nagłówki ekranów: kompaktowy `TopAppBar` (bez pustej przestrzeni dużego nagłówka); Pulpit z logo.
-- Elewacja: płasko — hierarchię budują kolory `surfaceContainer*`, nie cienie.
+- Siatka 4 dp. Tokeny: `xs 4`, `s 8`, `m 12`, `l 16`, `xl 20`, `xxl 24`, `xxxl 32`; odstęp kafelków `tileGap 10`.
+- Kształty: `extraSmall 6`, `small 10`, `medium 12`, `large 16` (kafelki), `extraLarge 20` (okna).
+- **Grupa wierszy** (`GroupCard`) = jeden kafelek z obramowaniem 1 dp; wiersze oddzielone linią 1 dp
+  (linię rysuje wiersz u swojej góry przez `segmentBackground`). Dowolna treść w grupie → `GroupItem`.
+- Elewacja: płasko — hierarchię budują obramowania i odcienie `surfaceContainer*`, nie cienie.
 
 ## 5. Komponenty
 
 | Komponent | Opis |
 |-----------|------|
-| `StatusCard` / `StatusHero` | Karta stanu: neutralne tło, status w kolorowym kole z ikoną, tytuł, opis, akcje. Na Pulpicie dodatkowo pigułki modułów i „Dziś zatrzymano”. |
-| `QuickLinkCheck` | Pole w stylu paska wyszukiwania (pigułka) z ikoną wklejania; „Sprawdź ze schowka” jednym dotknięciem. |
-| `ModuleRow` | Moduł w liście segmentowej: ikona, nazwa, kolorowe słowo statusu + opis, przełącznik lub „Włącz”. |
-| `StatusBadge` | Pastylka statusu: kolor + ikona + słowo. |
-| `VerdictHeader` | Nagłówek wyniku analizy: duży werdykt + jedno zdanie „dlaczego”. |
-| `FindingRow` | Pojedynczy powód (ikona ważności + tytuł + opis). |
-| `UrlBlock` | URL monospace, host wyróżniony pogrubieniem. |
-| `ServiceRow` | Serwis zewnętrzny: nazwa, czy wymaga klucza, stan (Wyłączony / Klucz zapisany / Aktywny), ikona chmury. |
-| `ApiKeyField` | Pole klucza: maskowanie, „Wklej”, „Pokaż”, „Usuń”; po zapisie widoczne tylko `••••1234`. |
+| `TechLabel` / `SectionHeader` | Etykieta mono w wersalikach, kolor `muted`; nagłówek sekcji wyrównany do krawędzi kafelków. |
+| `StatusCard` | Kafelek stanu modułu: ikona w zaokrąglonym kwadracie, gradient kontenera statusu. |
+| `ActionTile` | Kafelek akcji z ikoną, tytułem i krótkim stanem (mono). |
+| `CountTile` | Kafelek-filtr z liczbą; zaznaczony = kontener akcentu z obramowaniem. |
+| `CounterTile` | Licznik dnia: etykieta + kropka stanu, liczba, podpis (Start). |
+| `QuickTile` | Kwadratowa szybka akcja: ikona nad krótką etykietą (Start). |
+| `TileGrid` | Siatka kafelków o równej wysokości. |
+| `IconBubble` | Ikona w zaokrąglonym kwadracie (promień 30% boku). |
+| `UrlBlock` | URL mono, host pogrubiony, ciemniejsze tło z obramowaniem. |
+| `ShieldBottomBar` | Dolny pasek: tło ekranu, linia u góry, wybrany cel w kolorze akcentu. |
 | `EmptyState` | Ikona + tytuł + jedno zdanie + opcjonalne CTA. |
 
 ## 6. Nawigacja
 
-Dolny pasek (4 cele, zawsze widoczny na ekranach głównych):
+Dolny pasek (5 celów): **Start** (stan, jedno pole „Sprawdź link, numer lub SMS”, aktywność dnia, szybkie akcje),
+**Zdarzenia** (wszystko, co zatrzymano), **Połączenia** (menedżer połączeń), **Sieć** (bloker i analityka),
+**Ochrona** (moduły, reguły, ustawienia). Pole na Starcie rozpoznaje treść (`engine/input/QuickInput`):
+numer → Połączenia z oceną numeru, link → Link Shield, tekst → tester wiadomości.
 
-1. **Pulpit** — stan ochrony, szybkie sprawdzenie linku, moduły.
-2. **Historia** — wszystko, co zablokowano / oznaczono, z akcjami swipe.
-3. **Reguły** — listy blokad/zaufanych (numery, prefiksy, słowa, domeny).
-4. **Ustawienia** — moduły, wygląd, **Serwisy zewnętrzne**, prywatność.
-
-Ekrany szczegółów (Sprawdź link, Serwis zewnętrzny) otwierają się nad paskiem ze strzałką wstecz.
+Ekrany szczegółów otwierają się nad paskiem ze strzałką wstecz.
 Link Shield działa też **poza aplikacją**: „Otwórz za pomocą”, „Udostępnij” i menu zaznaczania tekstu otwierają arkusz z werdyktem nad bieżącą aplikacją.
 
 ## 7. Mikrocopy

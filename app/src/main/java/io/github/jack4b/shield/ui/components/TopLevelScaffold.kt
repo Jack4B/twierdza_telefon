@@ -26,6 +26,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 @Composable
 fun TopLevelScaffold(
     title: String,
+    /** Techniczny podtytuł pod nazwą ekranu (mono, wersaliki), np. „moduły · reguły · ustawienia”. */
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     /** Ekran otwarty spoza dolnego paska (np. Reguły z Połączeń) — strzałka wstecz. */
     onBack: (() -> Unit)? = null,
@@ -38,7 +40,12 @@ fun TopLevelScaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
+                title = {
+                    androidx.compose.foundation.layout.Column {
+                        Text(title, style = MaterialTheme.typography.headlineSmall)
+                        subtitle?.let { TechLabel(it) }
+                    }
+                },
                 navigationIcon = {
                     onBack?.let {
                         IconButton(onClick = it) {
@@ -50,7 +57,7 @@ fun TopLevelScaffold(
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
             )
         },

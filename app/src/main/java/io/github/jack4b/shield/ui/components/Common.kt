@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.FilledTonalButton
@@ -28,19 +27,35 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.ui.theme.MonoStyle
+import io.github.jack4b.shield.ui.theme.ShieldTheme
+import io.github.jack4b.shield.ui.theme.TechType
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import java.util.Locale
 import io.github.jack4b.shield.ui.theme.Spacing
 
+/** Nagłówek sekcji: techniczna etykieta (mono, wersaliki), wyrównana do krawędzi kafelków. */
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
+    TechLabel(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs),
+        modifier = modifier.padding(start = Spacing.xs, top = Spacing.l, bottom = Spacing.xs).semantics { heading() },
     )
 }
 
-/** Ikona w kolorowym kółku — spójny "avatar" dla modułów, serwisów i wpisów historii. */
+/** Etykieta techniczna: JetBrains Mono 11 sp, wersaliki, przygaszony kolor. */
+@Composable
+fun TechLabel(text: String, modifier: Modifier = Modifier, color: Color = ShieldTheme.muted) {
+    Text(
+        text = text.uppercase(Locale.getDefault()),
+        style = TechType.label,
+        color = color,
+        modifier = modifier,
+    )
+}
+
+/** Ikona w zaokrąglonym kwadracie — spójny "avatar" dla modułów, serwisów i wpisów historii. */
 @Composable
 fun IconBubble(
     icon: ImageVector,
@@ -48,7 +63,7 @@ fun IconBubble(
     content: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     size: Int = 44,
 ) {
-    Surface(shape = CircleShape, color = container, contentColor = content, modifier = Modifier.size(size.dp)) {
+    Surface(shape = RoundedCornerShape((size * 0.3f).dp), color = container, contentColor = content, modifier = Modifier.size(size.dp)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, modifier = Modifier.size((size * 0.5f).dp))
         }
@@ -97,8 +112,9 @@ fun UrlBlock(url: String, host: String, modifier: Modifier = Modifier) {
         }
     }
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = MaterialTheme.shapes.small,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Text(
@@ -122,17 +138,17 @@ fun ListRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .segmentBackground()
             .then(modifier)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = Spacing.l, vertical = Spacing.m),
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -23,19 +23,24 @@ data class StatusColors(
     val unknown: StatusColor,
 )
 
-// WYGENEROWANE (harmonizacja z kolorem marki) — patrz docs/design-system.md.
+// Paleta techniczna (0.32) — dobrana ręcznie do grafitu; czerwień, bursztyn i zieleń bez harmonizacji z akcentem.
 internal val DarkStatusColors = StatusColors(
-    safe = StatusColor(content = Color(0xFF61DCB0), container = Color(0xFF1B4F3D), onContainer = Color(0xFFB8EED6)),
-    suspicious = StatusColor(content = Color(0xFFFFB86A), container = Color(0xFF623F14), onContainer = Color(0xFFFFDCBC)),
-    danger = StatusColor(content = Color(0xFFFFB3B0), container = Color(0xFF842326), onContainer = Color(0xFFFFDAD8)),
-    unknown = StatusColor(content = Color(0xFFBCC6E1), container = Color(0xFF3D475D), onContainer = Color(0xFFD8E2FE)),
+    safe = StatusColor(content = Color(0xFF57D68D), container = Color(0xFF143326), onContainer = Color(0xFFBFF2D3)),
+    suspicious = StatusColor(content = Color(0xFFF2B84B), container = Color(0xFF3A2D14), onContainer = Color(0xFFFFDDA0)),
+    danger = StatusColor(content = Color(0xFFFF8A8A), container = Color(0xFF3A1A1E), onContainer = Color(0xFFFFD2D2)),
+    unknown = StatusColor(content = Color(0xFFA9B4C2), container = Color(0xFF1F2832), onContainer = Color(0xFFDCE3EB)),
 )
 
 internal val LightStatusColors = StatusColors(
-    safe = StatusColor(content = Color(0xFF006C50), container = Color(0xFFCDF0DF), onContainer = Color(0xFF002116)),
-    suspicious = StatusColor(content = Color(0xFF895200), container = Color(0xFFFFE3CA), onContainer = Color(0xFF2B1701)),
-    danger = StatusColor(content = Color(0xFFB5242F), container = Color(0xFFFFE1E0), onContainer = Color(0xFF3B080B)),
-    unknown = StatusColor(content = Color(0xFF545E75), container = Color(0xFFE0E8FF), onContainer = Color(0xFF111B2F)),
+    safe = StatusColor(content = Color(0xFF0F7A45), container = Color(0xFFD3F2E0), onContainer = Color(0xFF00210F)),
+    suspicious = StatusColor(content = Color(0xFF8A5600), container = Color(0xFFFFE3B5), onContainer = Color(0xFF2A1800)),
+    danger = StatusColor(content = Color(0xFFB3261E), container = Color(0xFFFFDAD6), onContainer = Color(0xFF410002)),
+    unknown = StatusColor(content = Color(0xFF4F5B69), container = Color(0xFFE1E6EC), onContainer = Color(0xFF12161C)),
 )
+
+/** Przygaszony tekst etykiet technicznych (mono, wersaliki) — ciemniejszy niż onSurfaceVariant, nadal ≥ 4,5:1. */
+internal val DarkMuted = Color(0xFF8B97A6)
+internal val LightMuted = Color(0xFF5E6A78)
+internal val LocalMuted = staticCompositionLocalOf { DarkMuted }
 
 internal val LocalStatusColors = staticCompositionLocalOf { DarkStatusColors }

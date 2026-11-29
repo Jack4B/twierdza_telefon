@@ -1,0 +1,1 @@
+New "technical" look: graphite bordered tiles, teal accent, Space Grotesk and JetBrains Mono fonts. New Start screen: status tile with a module bar, one "Check a link, number or SMS" field (it recognises what you paste), today's stopped count with a 7-day chart and a comparison with the average, 4 counters and quick actions. Bottom bar: Start, Events, Calls, Network, Protection.

@@ -36,12 +36,12 @@ Android 13+ blokuje dostęp do powiadomień dla aplikacji zainstalowanych z plik
 
 | Uprawnienie | Po co | Gdzie / kiedy | Wymagane? |
 |---|---|---|---|
-| **Aplikacja do filtrowania połączeń** (rola) | Call Shield — decyzja przed dzwonkiem | Pulpit → Połączenia → **Włącz** (okno systemu). Ręcznie: Ustawienia → Aplikacje → Aplikacje domyślne → *Identyfikacja rozmówcy i spam* | Dla Call Shield |
+| **Aplikacja do filtrowania połączeń** (rola) | Call Shield — decyzja przed dzwonkiem | Start → Połączenia → **Włącz** (okno systemu). Ręcznie: Ustawienia → Aplikacje → Aplikacje domyślne → *Identyfikacja rozmówcy i spam* | Dla Call Shield |
 | **Powiadomienia** | Info o zatrzymanym połączeniu (z „Odblokuj”), ostrzeżenia o SMS | Zaraz po włączeniu filtrowania połączeń | Zalecane |
-| **Dostęp do powiadomień** | Message Shield — czytanie SMS/komunikatorów (tylko na telefonie) | Pulpit → Wiadomości → **Włącz** → przełącznik przy Tarczy | Dla Message Shield |
+| **Dostęp do powiadomień** | Message Shield — czytanie SMS/komunikatorów (tylko na telefonie) | Start → Wiadomości → **Włącz** → przełącznik przy Tarczy | Dla Message Shield |
 | **Kontakty** | Wyjątek „kontakty zawsze przechodzą” | Dopiero przy włączeniu tego wyjątku (Połączenia → Kontakty) | Opcjonalne |
 | **Działanie w tle** (bez optymalizacji baterii) | Message Shield i natychmiastowy skan nowych aplikacji nie są usypiane | Test działania → Działanie w tle → **Zezwól** (okno systemu) | Zalecane na Realme/Oppo/Xiaomi |
-| **Domyślna przeglądarka** (rola) | Każdy kliknięty link najpierw do Tarczy (jak URLCheck) | Ustawienia → Linki → Domyślna przeglądarka | Opcjonalne |
+| **Domyślna przeglądarka** (rola) | Każdy kliknięty link najpierw do Tarczy (jak URLCheck) | Ochrona → Linki → Domyślna przeglądarka | Opcjonalne |
 | **Internet** | Tylko VirusTotal / pobieranie OpenPhish, URLhaus — po Twoim kliknięciu | Nie wymaga zgody | — |
 
 Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamięć.
@@ -55,7 +55,7 @@ Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamię
 ## 5. Lista kontrolna testu
 
 ### Najpierw: Test działania (0.7.0) — 1 tapnięcie
-Pulpit → **Test działania** (lub Ustawienia → Ochrona → Test działania). Tarcza sama sprawdza na tym telefonie:
+Start → **Test działania** (ikona w nagłówku, lub Ochrona → Test działania). Tarcza sama sprawdza na tym telefonie:
 
 | Moduł | Co sprawdza | Jak |
 |---|---|---|
@@ -73,13 +73,13 @@ Pulpit → **Test działania** (lub Ustawienia → Ochrona → Test działania).
 Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dole ekranu: 4 testy „w prawdziwym życiu”.
 
 ### Nowe w 0.16–0.17
-- [ ] Ustawienia → Kopia zapasowa → Zapisz → plik .json; Przywróć → podgląd → „Przywrócono”.
+- [ ] Ochrona → Kopia zapasowa → Zapisz → plik .json; Przywróć → podgląd → „Przywrócono”.
 - [ ] (Nowa instalacja) kreator: Witaj → Pobierz bazy → Włącz ochronę (każdy przycisk) → Gotowe.
 - [ ] Połączenia → Tylko kontakty → numer spoza kontaktów zatrzymany, drugi telefon w 5 min przechodzi.
 - [ ] Skaner → Audyt uprawnień: aplikacje z „WŁĄCZONE: ułatwienia dostępu” na górze; „spoza sklepu”.
 - [ ] Skaner → Pilnuj folderu Pobrane → pobierz plik testowy (Test działania → Zapisz plik testowy do Pobranych) → powiadomienie „Plik testowy Tarczy”.
-- [ ] Pulpit → ikona QR w polu wyszukiwania → zdjęcie kodu → sprawdzenie linku; Udostępnij zrzut ekranu z kodem → „Sprawdź kod QR”.
-- [ ] Ustawienia → Powiadomienia → Podsumowanie tygodnia → „Pokaż teraz”.
+- [ ] Start → ikona QR w polu wyszukiwania → zdjęcie kodu → sprawdzenie linku; Udostępnij zrzut ekranu z kodem → „Sprawdź kod QR”.
+- [ ] Ochrona → Powiadomienia → Podsumowanie tygodnia → „Pokaż teraz”.
 - [ ] Tryb rodzinny → Bezpieczne wyszukiwanie → Google: wyniki z filtrem SafeSearch; YouTube w trybie ograniczonym.
 - [ ] Bloker → Zaawansowane → serwer Quad9 + Szyfrowany DNS → strony działają (DoH).
 - [ ] Widżet: przytrzymaj ekran główny → Widżety → Tarcza → przycisk Bloker: wł./wył.
@@ -94,8 +94,8 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Tryb rodzinny z PIN-em: zmiana „Bez internetu” → „Filtrowana” prosi o PIN.
 
 ### Nowe w 0.13.0
-- [ ] Pulpit → **Statystyki ochrony**: Dziś / 7 dni — reklamy i trackery, połączenia, wiadomości, linki; dotknięcie prowadzi do Raportu / Historii.
-- [ ] Ustawienia → Serwisy zewnętrzne → **Odświeżaj bazy automatycznie** (domyślnie wł., codziennie, tylko Wi-Fi) → „Odśwież wszystko teraz” → „Ostatnio: … · baz: N”. Następnego dnia data aktualizacji baz (np. CERT) zmienia się sama.
+- [ ] Start → **Statystyki ochrony**: Dziś / 7 dni — reklamy i trackery, połączenia, wiadomości, linki; dotknięcie prowadzi do Raportu / Historii.
+- [ ] Ochrona → Serwisy zewnętrzne → **Odświeżaj bazy automatycznie** (domyślnie wł., codziennie, tylko Wi-Fi) → „Odśwież wszystko teraz” → „Ostatnio: … · baz: N”. Następnego dnia data aktualizacji baz (np. CERT) zmienia się sama.
 
 ### Nowe w 0.12.0
 - [ ] Bloker → Kontrola i raporty → **Raport aplikacji**: po kilku minutach używania aplikacje z liczbą blokad i „łączyła się z N serwerami”; dotknięcie pokazuje domeny; przełącznik Dziś / 7 dni.
@@ -113,7 +113,7 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Test działania → grupa „Bloker reklam”.
 
 ### Nowe w 0.10.0 — bloker reklam
-- [ ] Ustawienia → Ochrona → **Bloker reklam** (albo kafelek na Pulpicie) → Włącz blokowanie → zgoda systemu na VPN → pobierają się listy (MajkiIT, HaGeZi Light) → „Blokowanie działa”, licznik rośnie.
+- [ ] Ochrona → **Bloker reklam** (albo kafelek na Pulpicie) → Włącz blokowanie → zgoda systemu na VPN → pobierają się listy (MajkiIT, HaGeZi Light) → „Blokowanie działa”, licznik rośnie.
 - [ ] Otwórz onet.pl / wp.pl w przeglądarce i grę z reklamami — mniej reklam; licznik „zablokowano” rośnie.
 - [ ] Dziennik zapytań → włącz → widać domeny i aplikacje; „Zezwól” przy zablokowanej domenie działa od razu.
 - [ ] Wstrzymaj 5 min → reklamy wracają → po 5 min blokowanie samo wraca. Powiadomienie: „Wstrzymaj 5 min” / „Wyłącz”.
@@ -123,34 +123,34 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Jeśli Prywatny DNS ma wpisany serwer — ekran pokazuje ostrzeżenie.
 
 ### Nowe w 0.9.0
-- [ ] Pulpit na telefonie z powiększonym rozmiarem wyświetlania: żadne słowo nie jest złamane ani ucięte (liczby i moduły układają się niżej).
+- [ ] Start na telefonie z powiększonym rozmiarem wyświetlania: żadne słowo nie jest złamane ani ucięte (liczby i moduły układają się niżej).
 - [ ] Połączenia → **Kierunki i prefiksy**: wangiri włączone (wycisz), „Polskie numery VoIP (+48 39…)”, „Wyciszaj numery zagraniczne”, wybór Wycisz/Odrzuć.
 - [ ] Historia → zatrzymane połączenie → ⋮ → **Zgłoś do PhoneBlock** → kategoria → „Zgłoszony do PhoneBlock” (bez klucza: „Ustaw” prowadzi do PhoneBlock).
 
 ### Nowe w 0.8.0
-- [ ] Ustawienia → Serwisy zewnętrzne → **KAD — Polskie Filtry** → Pobierz teraz (~25 tys. domen) i **HaGeZi Threat Intelligence** → Pobierz teraz (~170 tys.).
-- [ ] Pulpit: liczba „groźnych stron w bazie” rośnie do ok. 325 tys.; Test działania → Bazy niebezpiecznych stron wymienia nowe bazy.
-- [ ] Pulpit: nowe Centrum kontroli — kafelki modułów i liczby są klikalne; przy dużej czcionce układ w jednej kolumnie.
+- [ ] Ochrona → Serwisy zewnętrzne → **KAD — Polskie Filtry** → Pobierz teraz (~25 tys. domen) i **HaGeZi Threat Intelligence** → Pobierz teraz (~170 tys.).
+- [ ] Start: liczba „groźnych stron w bazie” rośnie do ok. 325 tys.; Test działania → Bazy niebezpiecznych stron wymienia nowe bazy.
+- [ ] Start: nowe Centrum kontroli — kafelki modułów i liczby są klikalne; przy dużej czcionce układ w jednej kolumnie.
 
 ### Nowe w 0.7.0 (zastępuje Hypatię i URLCheck)
 - [ ] Test działania → wszystko „OK” albo „Opcja” (po naprawach).
-- [ ] Ustawienia → **Linki** → Domyślna przeglądarka → Tarcza → „Otwieraj w” → np. Chrome/Firefox → „Bezpieczne otwieraj od razu”.
+- [ ] Ochrona → **Linki** → Domyślna przeglądarka → Tarcza → „Otwieraj w” → np. Chrome/Firefox → „Bezpieczne otwieraj od razu”.
       Kliknij link w SMS/poczcie: bezpieczny otwiera się od razu w przeglądarce, podejrzany pokazuje arkusz.
 - [ ] Pliki/Pobrane → przytrzymaj plik APK → **Udostępnij → Skanuj w Tarczy** → skrót SHA-256, wynik w bazie, uprawnienia warte uwagi, VirusTotal po skrócie.
 - [ ] Dotknij pliku APK w Pobranych → wybierz **Skanuj w Tarczy** (zamiast instalatora).
 - [ ] Zainstaluj/zaktualizuj dowolną aplikację → Tarcza sprawdza ją automatycznie (powiadomienie tylko przy wykryciu). Wyłączenie: Skaner → „Sprawdzaj nowe aplikacje”.
 
 ### Link Shield (bez żadnych uprawnień)
-- [ ] Pulpit → wklej `http://inpost-doplata.top/paczka.apk` → **Niebezpieczny link** z powodami.
+- [ ] Start → wklej `http://inpost-doplata.top/paczka.apk` → **Niebezpieczny link** z powodami.
 - [ ] W dowolnej aplikacji zaznacz tekst z linkiem → menu → **Sprawdź w Tarczy** → arkusz nad aplikacją.
 - [ ] Udostępnij link z przeglądarki/SMS → **Tarcza** → arkusz; „Otwórz bez trackerów” otwiera przeglądarkę (nie Tarczę).
-- [ ] Ustawienia → Serwisy zewnętrzne → **OpenPhish → Pobierz teraz** → „Pobrano ~280 adresów”.
+- [ ] Ochrona → Serwisy zewnętrzne → **OpenPhish → Pobierz teraz** → „Pobrano ~280 adresów”.
 - [ ] URLhaus: wpisz swój Auth-Key → Pobierz teraz → ~750 adresów.
 - [ ] Sprawdź link z listy OpenPhish (np. pierwszy z https://openphish.com) → „Na liście niebezpiecznych stron (OpenPhish)”.
 - [ ] (Opcjonalnie) klucz VirusTotal → przycisk **VirusTotal** przy linku.
 
 ### Call Shield
-- [ ] Pulpit → Połączenia → **Włącz** → wybierz Tarczę → wróć: karta „Aktywny”.
+- [ ] Start → Połączenia → **Włącz** → wybierz Tarczę → wróć: karta „Aktywny”.
 - [ ] Reguły → **Dodaj regułę** → Numer → wpisz drugi telefon (np. bliskiej osoby) → Blokuj.
 - [ ] Zadzwoń z niego → połączenie odrzucone, **powiadomienie** „Odrzucone: +48 …” z przyciskiem **Odblokuj**.
 - [ ] Kliknij **Odblokuj** w powiadomieniu → Toast „dodany do zaufanych” → kolejne połączenie przechodzi.
@@ -159,14 +159,14 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Historia → wpis z „Odblokuj” / ⋮ „Blokuj na stałe” / Cofnij.
 
 ### Nowe w 0.6.0
-- [ ] Nowy wygląd: Pulpit (logo, karta stanu z pigułkami modułów), Ustawienia jako lista kafelków — w trybie ciemnym, jasnym i z „Kolorami z tapety”.
+- [ ] Nowy wygląd: Start (logo, karta stanu z pigułkami modułów), Ustawienia jako lista kafelków — w trybie ciemnym, jasnym i z „Kolorami z tapety”.
 - [ ] Skaner → Pobierz bazę sygnatur (MalwareBazaar, ten sam klucz abuse.ch) → ~2000 skrótów → **Skanuj aplikacje** → wynik i czas.
 - [ ] Skaner → **Skanuj folder…** → wybierz Pobrane.
 - [ ] PhoneBlock: konto na phoneblock.net → Ustawienia konta → klucz API → w Tarczy wklej → Testuj klucz → Pobierz teraz.
 - [ ] Uprawnienie „widoczność wszystkich aplikacji” (QUERY_ALL_PACKAGES) — Play Protect może ostrzegać mocniej; instalacja jak wcześniej.
 
 ### Nowe w 0.5.0
-- [ ] Pulpit → **Wzmocnij ochronę linków** → CERT Polska → Pobierz teraz (~127 tys. wpisów, kilka sekund).
+- [ ] Start → **Wzmocnij ochronę linków** → CERT Polska → Pobierz teraz (~127 tys. wpisów, kilka sekund).
 - [ ] ThreatFox → pokazuje, że klucz abuse.ch jest już zapisany (z URLhaus) → Testuj klucz → „Działa” → Pobierz teraz.
 - [ ] Sprawdź `https://www.google.com/url?q=http%3A%2F%2Finpost-doplata.top%2Fx` → „Przez: www.google.com”, ocena celu.
 - [ ] Sprawdź `https://bit.ly/…` (dowolny skrót) → **Rozwiń skrócony link** → karta celu z „Przez: bit.ly”.
@@ -186,7 +186,7 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 > Tarcza takich wiadomości nie zobaczy — to celowe zabezpieczenie systemu, nie błąd.
 
 ### Ogólne
-- [ ] Ustawienia → Wygląd → Jasny / Systemowy / Kolory z tapety.
+- [ ] Ochrona → Wygląd → Jasny / Systemowy / Kolory z tapety.
 - [ ] Reguły → ⋮ → Eksportuj do CSV → Importuj ten plik → „Dodano 0, już było N”.
 - [ ] Obróć telefon / zmień rozmiar czcionki (Ustawienia → Wyświetlacz) — czy coś się nie mieści?
 
@@ -209,7 +209,7 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 
 ### Nowe w 0.20 — szyfrowana kopia
 
-- [ ] Ustawienia → Zapisz kopię → „Zaszyfruj hasłem” → plik `…-szyfrowana.json`; w pliku nie widać kluczy ani ustawień (tylko zaszyfrowane dane).
+- [ ] Ochrona → Zapisz kopię → „Zaszyfruj hasłem” → plik `…-szyfrowana.json`; w pliku nie widać kluczy ani ustawień (tylko zaszyfrowane dane).
 - [ ] Przywróć z pliku → pytanie o hasło; złe hasło → „Złe hasło albo uszkodzony plik”; dobre → podgląd z „klucze API: N”.
 - [ ] Po odinstalowaniu i instalacji: przywrócenie kopii odtwarza klucze (VirusTotal, abuse.ch…) — „Testuj klucz” działa.
 
@@ -219,14 +219,22 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Ustawienia systemu → Języki → angielski: aplikacja „Shield” po angielsku, powiadomienia blokera i Testu działania też.
 - [ ] Na angielskim: Sieć, Historia i ekran serwisu (np. VirusTotal → kroki klucza) bez polskich wstawek.
 
+### Nowe w 0.32 — wygląd techniczny
+- [ ] Start: grafitowe kafelki, nagłówek „Tarcza · offline · N stron w bazach”, ikona Testu działania w prawym rogu.
+- [ ] Kafelek stanu: „● ochrona aktywna” / „▲ ochrona niepełna”, liczba N/4 i pasek segmentów; dotknięcie → Test działania.
+- [ ] Pole „Sprawdź link, numer lub SMS”: wpisz `+48 222 333 444` → zakładka Połączenia z oceną numeru; `allegro.pl` → wynik linku; wklej treść SMS-a → Wiadomości → tester z wynikiem.
+- [ ] „Zatrzymane · dziś” — liczba, porównanie ze średnią i wykres 7 dni; 4 liczniki prowadzą do Połączeń / Zdarzeń / Sieci.
+- [ ] Szybkie akcje: bloker (włącz / wstrzymaj / wznów), zablokuj numer, skan aplikacji, Test działania; przy dużej czcionce 2 w rzędzie, bez łamania słów.
+- [ ] Dolny pasek: Start, Zdarzenia, Połączenia, Sieć, Ochrona; jasny motyw (Ochrona → Wygląd) czytelny.
+
 ### Nowe w 0.31 — porządki i menu
 
-- [ ] Ustawienia i Pulpit: moduł nazywa się „Filtr połączeń”; zakładka „Połączenia” to lista połączeń; przycisk „Reguły” u góry Połączeń.
-- [ ] Ustawienia → Serwisy zewnętrzne: brak PhishTank, żadnego „Wkrótce”.
+- [ ] Ustawienia i Start: moduł nazywa się „Filtr połączeń”; zakładka „Połączenia” to lista połączeń; przycisk „Reguły” u góry Połączeń.
+- [ ] Ochrona → Serwisy zewnętrzne: brak PhishTank, żadnego „Wkrótce”.
 
 ### Nowe w 0.30 — klucze, PhoneBlock, języki
 
-- [ ] Po aktualizacji: Ustawienia → Serwisy zewnętrzne — zapisane klucze API nadal są (przeniesione do nowego magazynu), „Testuj klucz” działa.
+- [ ] Po aktualizacji: Ochrona → Serwisy zewnętrzne — zapisane klucze API nadal są (przeniesione do nowego magazynu), „Testuj klucz” działa.
 - [ ] Połączenia → numer → „PhoneBlock” (z kluczem PhoneBlock) → komunikat z liczbą zgłoszeń albo „brak zgłoszeń”.
 - [ ] Ustawienia systemu → Aplikacje → Tarcza → Język: do wyboru polski i angielski.
 - [ ] Message Shield → tester: angielski SMS „Royal Mail: pay the redelivery fee £1.99 …” z linkiem → ostrzeżenie.
@@ -252,11 +260,11 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Bloker reklam → DNS: domyślnie Quad9; Test działania → „Szyfrowany DNS (DoH)” pokazuje czas odpowiedzi (np. „dns.quad9.net odpowiada przez HTTPS w 40 ms”).
 - [ ] „Własny serwer (DoH)” + adres (np. z NextDNS) → Zapisz → Test działania sprawdza ten adres; strony nadal się otwierają.
 - [ ] Sprawdź link → ⋮ → „Blokuj domenę …” → wynik od razu „niebezpieczny”; „Ufaj domenie …” → „bezpieczny”.
-- [ ] Ustawienia → Linki → „Twoje reguły domen”: dodaj / usuń domenę; reguła działa też dla linku w SMS-ie.
+- [ ] Ochrona → Linki → „Twoje reguły domen”: dodaj / usuń domenę; reguła działa też dla linku w SMS-ie.
 
 ### Nowe w 0.25 — kafelki
 
-- [ ] Pulpit → Szybkie akcje: 6 kolorowych kafelków z bieżącym stanem; każdy prowadzi do właściwej funkcji, bloker wstrzymuje/wznawia od razu.
+- [ ] Start → Szybkie akcje: 6 kolorowych kafelków z bieżącym stanem; każdy prowadzi do właściwej funkcji, bloker wstrzymuje/wznawia od razu.
 - [ ] Połączenia: kafelki Wszystkie / Nieznane / Nieodebrane / Zatrzymywane filtrują listę; po rozwinięciu numeru — Zablokuj / Zaufaj i ikony Zadzwoń, Zgłoś spam, Kopiuj, Szukaj w sieci.
 
 ### Nowe w 0.24 — szybki dostęp i „Kto dzwoni”
@@ -269,16 +277,16 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 
 ### Nowe w 0.23 — Menedżer połączeń
 
-- [ ] Pulpit → „Zablokuj numer” otwiera Menedżer połączeń z polem numeru i klawiaturą.
+- [ ] Start → „Zablokuj numer” otwiera Menedżer połączeń z polem numeru i klawiaturą.
 - [ ] Wpisz numer → widać, co zrobi Tarcza (odrzuci/wyciszy/przepuści i dlaczego); Zablokuj numer → Snackbar z „Cofnij”; numer pojawia się w Regułach.
 - [ ] „Zezwól na dostęp do rejestru połączeń” → lista numerów z 30 dni, z etykietami (Spam, Zablokowany, Zaufany, Wangiri…); filtry działają.
 - [ ] Tapnięcie numeru → Zablokuj / Odblokuj / Zaufaj / Zgłoś spam / Zadzwoń (otwiera dialer z numerem) / Kopiuj / Szukaj w sieci.
 - [ ] Odmowa dostępu do rejestru (dwa razy) → przycisk otwiera ustawienia aplikacji.
 - [ ] Call Shield → „Menedżer połączeń” na górze ekranu.
 
-### Nowe w 0.22 — Pulpit i edytor list
+### Nowe w 0.22 — Start i edytor list
 
-- [ ] Pulpit (0.22.1): pasek stanu mieści się w jednym wierszu i mówi, czego brakuje (tapnięcie → Test działania); w polu linku ikony schowka i QR (bez osobnego przycisku); chipy akcji (wstrzymaj/wznów bloker, skan, zablokuj numer, Test działania); „Zatrzymane dziś / 7 dni” w układzie 2×2; przełączniki modułów działają bez wchodzenia w ekrany.
+- [ ] Start (0.22.1): pasek stanu mieści się w jednym wierszu i mówi, czego brakuje (tapnięcie → Test działania); w polu linku ikony schowka i QR (bez osobnego przycisku); chipy akcji (wstrzymaj/wznów bloker, skan, zablokuj numer, Test działania); „Zatrzymane dziś / 7 dni” w układzie 2×2; przełączniki modułów działają bez wchodzenia w ekrany.
 - [ ] „Ostatnio zatrzymane” pokazuje 3 najnowsze zdarzenia; „Wszystko” → Historia.
 - [ ] Bloker reklam → Listy filtrów: sprawdź domenę (np. doubleclick.net), włącz/wyłącz, rozwiń kartę → Odśwież / Usuń pobrane dane / Ukryj; ukryta lista wraca z sekcji „Ukryte listy”.
 - [ ] Własna lista: Dodaj listę → Edytuj (nazwa/adres) → Usuń.

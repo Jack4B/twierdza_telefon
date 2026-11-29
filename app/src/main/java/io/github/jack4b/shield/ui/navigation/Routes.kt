@@ -4,14 +4,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.FilterAlt
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SpaceDashboard
+import androidx.compose.material.icons.rounded.SpaceDashboard
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -35,7 +35,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object CallShieldRoute
 
-@Serializable data object MessageShieldRoute
+/** [testText] — tekst z pola „Sprawdź” na Starcie: od razu sprawdzany w testerze. */
+@Serializable data class MessageShieldRoute(val testText: String? = null)
 
 @Serializable data object ScanRoute
 
@@ -69,9 +70,9 @@ enum class TopLevelDestination(
     val icon: ImageVector,
     val selectedIcon: ImageVector,
 ) {
-    HOME(HomeRoute, R.string.nav_home, Icons.Outlined.Shield, Icons.Rounded.Shield),
-    HISTORY(HistoryRoute, R.string.nav_history, Icons.Outlined.History, Icons.Rounded.History),
+    HOME(HomeRoute, R.string.nav_home, Icons.Outlined.SpaceDashboard, Icons.Rounded.SpaceDashboard),
+    HISTORY(HistoryRoute, R.string.nav_history, Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes),
     CALLS(CallManagerRoute(), R.string.nav_calls, Icons.Outlined.Call, Icons.Rounded.Call),
-    NETWORK(NetworkRoute(), R.string.nav_network, Icons.Outlined.Insights, Icons.Rounded.Insights),
-    SETTINGS(SettingsRoute, R.string.nav_settings, Icons.Outlined.Settings, Icons.Rounded.Settings),
+    NETWORK(NetworkRoute(), R.string.nav_network, Icons.AutoMirrored.Outlined.ShowChart, Icons.AutoMirrored.Rounded.ShowChart),
+    SETTINGS(SettingsRoute, R.string.nav_settings, Icons.Outlined.Shield, Icons.Rounded.Shield),
 }

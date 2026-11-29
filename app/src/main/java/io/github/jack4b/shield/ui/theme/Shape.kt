@@ -4,20 +4,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
-// Skala kształtów M3 (2025): mocniej zaokrąglone kontenery, wyraźna hierarchia.
+// Wygląd techniczny (0.32): kafelki 16 dp, mniejsze promienie niż w M3 Expressive — „bento”, nie „pigułki”.
 internal val ShieldShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp),
 )
 
-/** Listy segmentowe (jak ustawienia Androida 16): duży promień na zewnątrz, mały między kafelkami. */
+/** Grupa wierszy = jeden kafelek z obramowaniem, wiersze oddzielone linią 1 dp. */
 object SegmentShapes {
-    val outer = 24.dp
-    val inner = 6.dp
-    val gap = 2.dp
+    val outer = 16.dp
+    val inner = 0.dp
+    val gap = 1.dp
 }
 
 /** Siatka 4 dp — tokeny odstępów. */
@@ -34,8 +34,11 @@ object Spacing {
     val screen = 16.dp
 
     /** Odstęp między sekcjami / kartami. */
-    val cardGap = 16.dp
+    val cardGap = 12.dp
 
     /** Wysokość głównego przycisku. */
-    val primaryButtonHeight = 56.dp
+    val primaryButtonHeight = 52.dp
+
+    /** Odstęp między kafelkami siatki. */
+    val tileGap = 10.dp
 }

@@ -1,6 +1,10 @@
 package io.github.jack4b.shield.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,14 +25,18 @@ import io.github.jack4b.shield.ui.theme.SegmentShapes
 internal val LocalInGroup = compositionLocalOf { false }
 
 /**
- * Lista segmentowa (styl ustawień Androida 16): każdy element to osobny kafelek,
- * 2 dp przerwy, duży promień na zewnątrz grupy, mały między kafelkami.
+ * Grupa wierszy jako jeden kafelek (wygląd techniczny 0.32): obramowanie 1 dp, wiersze oddzielone linią.
+ * Linię rysuje każdy wiersz u swojej góry — pierwsza pokrywa się z obramowaniem, więc jej nie widać.
  */
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(SegmentShapes.outer)
     Column(
-        verticalArrangement = Arrangement.spacedBy(SegmentShapes.gap),
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(SegmentShapes.outer)),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
         CompositionLocalProvider(LocalInGroup provides true) { content() }
     }
@@ -51,7 +59,11 @@ fun GroupDivider() = Unit
 @Composable
 internal fun Modifier.segmentBackground(): Modifier =
     if (LocalInGroup.current) {
-        this.clip(RoundedCornerShape(SegmentShapes.inner)).background(MaterialTheme.colorScheme.surfaceContainer)
+        val line = MaterialTheme.colorScheme.outlineVariant
+        this.drawBehind {
+            val y = 0.5.dp.toPx()
+            drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+        }
     } else {
         this
     }
@@ -69,7 +81,7 @@ fun SwitchRow(
     ListRow(
         title = title,
         subtitle = subtitle,
-        leading = icon?.let { { IconBubble(it, size = 40) } },
+        leading = icon?.let { { IconBubble(it, size = 36) } },
         trailing = { Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) },
         modifier = Modifier.clickable(enabled = enabled) { onCheckedChange(!checked) },
     )

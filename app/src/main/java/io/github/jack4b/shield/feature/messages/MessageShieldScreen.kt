@@ -85,14 +85,22 @@ data class MessageShieldActions(
 )
 
 @Composable
-fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit) {
+fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, testText: String? = null) {
     val viewModel: MessageShieldViewModel = viewModel(factory = MessageShieldViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Tekst ze Startu: wpisz do testera i sprawdź od razu (raz — nie po każdym obrocie ekranu).
+    androidx.compose.runtime.LaunchedEffect(testText) {
+        if (!testText.isNullOrBlank() && state.testInput != testText) {
+            viewModel.onTestInput(testText)
+            viewModel.runTest()
+        }
+    }
     val access = rememberMessageAccess()
     MessageShieldContent(
         state = state,
         accessGranted = access.granted,
         onBack = onBack,
+        scrollToTester = !testText.isNullOrBlank(),
         actions = MessageShieldActions(
             onGrantAccess = access.openSettings,
             onOpenAppInfo = access.openAppInfo,
@@ -114,7 +122,13 @@ fun MessageShieldContent(
     accessGranted: Boolean,
     actions: MessageShieldActions,
     onBack: () -> Unit,
+    /** Wejście z pola „Sprawdź” na Starcie — przewiń do testera z wynikiem. */
+    scrollToTester: Boolean = false,
 ) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(scrollToTester) {
+        if (scrollToTester) listState.scrollToItem(1)
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -124,6 +138,7 @@ fun MessageShieldContent(
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(Spacing.screen),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),

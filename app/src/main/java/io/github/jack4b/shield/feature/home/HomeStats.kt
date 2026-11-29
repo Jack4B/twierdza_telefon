@@ -1,52 +1,12 @@
 package io.github.jack4b.shield.feature.home
 
-import androidx.compose.ui.res.stringResource
-import io.github.jack4b.shield.R
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.jack4b.shield.ShieldApp
 import io.github.jack4b.shield.feature.calls.startOfToday
-import io.github.jack4b.shield.ui.components.fits
-import io.github.jack4b.shield.ui.theme.ShieldTheme
-import io.github.jack4b.shield.ui.theme.Spacing
-import io.github.jack4b.shield.ui.theme.StatusColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,12 +14,40 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 
 data class StatSet(val ads: Int = 0, val calls: Int = 0, val messages: Int = 0, val links: Int = 0) {
     val total: Int get() = ads + calls + messages + links
 }
 
-data class HomeStats(val today: StatSet = StatSet(), val week: StatSet = StatSet())
+/**
+ * Statystyki Startu: dziś, 7 dni i [days] — suma zatrzymanych w kolejnych dniach (najstarszy → dziś),
+ * z której rysowany jest wykres i liczone porównanie ze średnią.
+ */
+data class HomeStats(val today: StatSet = StatSet(), val week: StatSet = StatSet(), val days: List<Int> = emptyList()) {
+    /** Dziś względem średniej z poprzednich dni, w procentach; null gdy wcześniej nic nie było. */
+    fun trendPercent(): Int? {
+        val previous = days.dropLast(1)
+        if (previous.isEmpty()) return null
+        val avg = previous.average()
+        if (avg <= 0.0) return null
+        return ((today.total - avg) / avg * 100).roundToInt()
+    }
+}
+
+/** Liczba zdarzeń w każdym z [count] ostatnich dni (najstarszy → dziś). */
+internal fun perDay(timestamps: List<Long>, today: LocalDate, count: Int = 7, zone: ZoneId = ZoneId.systemDefault()): List<Int> {
+    val result = IntArray(count)
+    timestamps.forEach { ts ->
+        val back = ChronoUnit.DAYS.between(Instant.ofEpochMilli(ts).atZone(zone).toLocalDate(), today)
+        if (back in 0 until count) result[count - 1 - back.toInt()]++
+    }
+    return result.toList()
+}
 
 class HomeStatsViewModel(c: io.github.jack4b.shield.AppContainer) : ViewModel() {
     private val today = startOfToday()
@@ -67,7 +55,7 @@ class HomeStatsViewModel(c: io.github.jack4b.shield.AppContainer) : ViewModel() 
 
     // Bloker: dni poprzednie z plików statystyk + dziś na żywo.
     private val adsPastDays = flow {
-        emit(c.adblockStats.week().dropLast(1).sumOf { it.blocked })
+        emit(c.adblockStats.week().dropLast(1).map { it.blocked })
     }.flowOn(Dispatchers.IO)
 
     private val counts = combine(
@@ -76,15 +64,26 @@ class HomeStatsViewModel(c: io.github.jack4b.shield.AppContainer) : ViewModel() 
         c.linkHistoryRepository.flaggedSince(today),
     ) { cT, cW, mT, mW, lT -> listOf(cT, cW, mT, mW, lT) }
 
+    private val events = combine(
+        c.callShieldRepository.history,
+        c.messageShieldRepository.history,
+        c.linkHistoryRepository.history,
+    ) { calls, messages, links ->
+        perDay(calls.map { it.timestamp } + messages.map { it.timestamp } + links.map { it.timestamp }, LocalDate.now())
+    }
+
     val stats: StateFlow<HomeStats> = combine(
         counts,
         c.linkHistoryRepository.flaggedSince(weekStart),
         c.adblockRuntime.today,
         adsPastDays,
-    ) { n, lW, adsToday, adsPast ->
+        events,
+    ) { n, lW, adsToday, adsPast, perDay ->
+        val ads = adsPast + adsToday.blockedSum
         HomeStats(
             today = StatSet(adsToday.blockedSum, n[0], n[2], n[4]),
-            week = StatSet(adsPast + adsToday.blockedSum, n[1], n[3], lW),
+            week = StatSet(ads.sum(), n[1], n[3], lW),
+            days = perDay.mapIndexed { i, v -> v + (ads.getOrNull(i) ?: 0) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeStats())
 
@@ -94,96 +93,3 @@ class HomeStatsViewModel(c: io.github.jack4b.shield.AppContainer) : ViewModel() 
         }
     }
 }
-
-@Composable
-fun HomeStatsConnected(onOpenAds: () -> Unit, onOpenHistory: () -> Unit) {
-    val vm: HomeStatsViewModel = viewModel(factory = HomeStatsViewModel.Factory)
-    val stats by vm.stats.collectAsStateWithLifecycle()
-    HomeStatsCard(stats, onOpenAds, onOpenHistory)
-}
-
-/**
- * „Zatrzymane” na Pulpicie (0.22.1): jedna liczba łącznie + przełącznik Dziś / 7 dni w nagłówku,
- * pod spodem 4 zwarte komórki 2×2 (na szerokim ekranie w jednym wierszu). Komórka prowadzi do szczegółów.
- */
-@Composable
-fun HomeStatsCard(stats: HomeStats, onOpenAds: () -> Unit = {}, onOpenHistory: () -> Unit = {}) {
-    var week by rememberSaveable { mutableStateOf(false) }
-    val set = if (week) stats.week else stats.today
-    val s = ShieldTheme.status
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val header: @Composable (Modifier) -> Unit = { m ->
-                    Column(m) {
-                        Text(
-                            stringResource(if (week) R.string.stats_week_title else R.string.stats_today_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(fmt(set.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    }
-                }
-                val toggle: @Composable () -> Unit = {
-                    SingleChoiceSegmentedButtonRow {
-                        listOf(false to stringResource(R.string.period_today), true to stringResource(R.string.period_7days)).forEachIndexed { i, (w, label) ->
-                            SegmentedButton(
-                                selected = week == w,
-                                onClick = { week = w },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                                icon = {},
-                            ) { Text(label, maxLines = 1, softWrap = false) }
-                        }
-                    }
-                }
-                if (fits(maxWidth, 280.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                        header(Modifier.weight(1f))
-                        toggle()
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        header(Modifier)
-                        toggle()
-                    }
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val perRow = if (fits(maxWidth, 560.dp)) 4 else 2
-                val cells: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> StatCell(Icons.Rounded.Block, s.danger, fmt(set.ads), stringResource(R.string.stats_cell_ads), m, onOpenAds) },
-                    { m -> StatCell(Icons.Rounded.Call, s.suspicious, fmt(set.calls), stringResource(R.string.stats_cell_calls), m, onOpenHistory) },
-                    { m -> StatCell(Icons.Rounded.Sms, s.suspicious, fmt(set.messages), stringResource(R.string.module_messages), m, onOpenHistory) },
-                    { m -> StatCell(Icons.Rounded.Link, s.danger, fmt(set.links), stringResource(R.string.module_links), m, onOpenHistory) },
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    cells.chunked(perRow).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.height(IntrinsicSize.Max)) {
-                            row.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatCell(icon: ImageVector, color: StatusColor, value: String, label: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f), modifier = modifier) {
-        Row(
-            Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, null, Modifier.size(20.dp), tint = color.content)
-            Column {
-                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-private fun fmt(n: Int) = "%,d".format(n).replace(',', ' ')
-

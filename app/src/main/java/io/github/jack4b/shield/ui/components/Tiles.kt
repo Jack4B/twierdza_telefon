@@ -33,6 +33,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.ui.theme.ShieldTheme
+import io.github.jack4b.shield.ui.theme.Spacing
+import io.github.jack4b.shield.ui.theme.TechType
+import androidx.compose.foundation.BorderStroke
 import io.github.jack4b.shield.ui.theme.StatusColor
 
 /** Kolory akcentu kafelków poza statusami: role M3 w tym samym kształcie co [StatusColor]. */
@@ -64,23 +67,24 @@ fun ActionTile(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val surface = MaterialTheme.colorScheme.surfaceContainer
     Surface(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.large,
         color = surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.then(if (enabled) Modifier else Modifier.alpha(0.5f)),
     ) {
         androidx.compose.foundation.layout.Box(
             Modifier
-                .background(Brush.linearGradient(listOf(accent.container.copy(alpha = 0.5f), surface)))
+                .background(Brush.linearGradient(0f to accent.container.copy(alpha = 0.45f), 0.7f to surface))
                 .heightIn(min = 72.dp),
         ) {
             val texts: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    subtitle?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    subtitle?.let { Text(it, style = TechType.value, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
             val width = LocalTileWidth.current
@@ -90,12 +94,12 @@ fun ActionTile(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
-                    IconBubble(icon, container = accent.container, content = accent.onContainer, size = 40)
+                    IconBubble(icon, container = accent.container, content = accent.content, size = 36)
                     texts()
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
-                    IconBubble(icon, container = accent.container, content = accent.onContainer, size = 40)
+                    IconBubble(icon, container = accent.container, content = accent.content, size = 36)
                     texts()
                 }
             }
@@ -114,13 +118,14 @@ fun CountTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val color = if (selected) accent.container else MaterialTheme.colorScheme.surfaceContainerHigh
+    val color = if (selected) accent.container else MaterialTheme.colorScheme.surfaceContainer
     val content = if (selected) accent.onContainer else MaterialTheme.colorScheme.onSurface
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = color,
         contentColor = content,
+        border = BorderStroke(1.dp, if (selected) accent.content.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.semantics {
             this.selected = selected
             role = Role.Tab
@@ -129,7 +134,7 @@ fun CountTile(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(icon, null, Modifier.size(20.dp), tint = if (selected) content else accent.content)
-                Text(count, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(count, style = TechType.number, maxLines = 1, softWrap = false)
             }
             Text(
                 label,
@@ -154,16 +159,78 @@ fun TileGrid(
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val cols = if (maxWidth >= wideColumnsFrom) wideColumns else columns
-        val tileWidth = (maxWidth - 8.dp * (cols - 1)) / cols
+        val gap = Spacing.tileGap
+        val tileWidth = (maxWidth - gap * (cols - 1)) / cols
         CompositionLocalProvider(LocalTileWidth provides tileWidth) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                 tiles.chunked(cols).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.height(IntrinsicSize.Max)) {
                         row.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
                         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Licznik dnia (Start): techniczna etykieta z kropką stanu, duża liczba i podpis. Cały kafelek prowadzi do szczegółów.
+ */
+@Composable
+fun CounterTile(
+    label: String,
+    value: String,
+    caption: String,
+    dot: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TechLabel(label, Modifier.weight(1f))
+                androidx.compose.foundation.layout.Box(Modifier.size(8.dp).background(dot, androidx.compose.foundation.shape.CircleShape))
+            }
+            Text(value, style = TechType.number, maxLines = 1, softWrap = false)
+            Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Kwadratowa szybka akcja: ikona w kolorze akcentu nad krótką etykietą. */
+@Composable
+fun QuickTile(
+    icon: ImageVector,
+    label: String,
+    accent: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            modifier = Modifier.heightIn(min = 76.dp).padding(horizontal = 6.dp, vertical = 12.dp),
+        ) {
+            Icon(icon, null, Modifier.size(24.dp), tint = accent)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }
