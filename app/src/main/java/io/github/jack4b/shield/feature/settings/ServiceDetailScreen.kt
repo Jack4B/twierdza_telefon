@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
@@ -107,14 +109,14 @@ fun ServiceDetailScreen(service: ExternalService, onBack: () -> Unit) {
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                ServiceEvent.KeySaved -> snackbar.showSnackbar("Klucz zapisany i zaszyfrowany na tym telefonie")
+                ServiceEvent.KeySaved -> snackbar.showSnackbar(context.getString(R.string.sd_key_saved))
                 ServiceEvent.KeyRemoved -> {
-                    val result = snackbar.showSnackbar("Klucz usunięty", actionLabel = "Cofnij", duration = SnackbarDuration.Long)
+                    val result = snackbar.showSnackbar(context.getString(R.string.sd_key_removed), actionLabel = context.getString(R.string.action_undo), duration = SnackbarDuration.Long)
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove()
                 }
-                is ServiceEvent.FeedUpdated -> snackbar.showSnackbar("Pobrano ${event.entryCount} wpisów — sprawdzanie działa offline")
-                is ServiceEvent.FeedFailed -> snackbar.showSnackbar("Nie udało się pobrać: ${event.message}", duration = SnackbarDuration.Long)
-                ServiceEvent.FeedCleared -> snackbar.showSnackbar("Usunięto lokalną bazę")
+                is ServiceEvent.FeedUpdated -> snackbar.showSnackbar(context.getString(R.string.sd_feed_updated, event.entryCount))
+                is ServiceEvent.FeedFailed -> snackbar.showSnackbar(context.getString(R.string.sd_feed_failed, event.message), duration = SnackbarDuration.Long)
+                ServiceEvent.FeedCleared -> snackbar.showSnackbar(context.getString(R.string.sd_feed_cleared))
             }
         }
     }
@@ -176,11 +178,11 @@ fun ServiceDetailContent(
             service.note?.let { NoteBanner(it) }
 
             if (service.acceptsKey && !state.hasKey && service.keySteps.isNotEmpty()) {
-                SectionCard("Jak zdobyć klucz — ${service.keySteps.size} kroki") { KeyWizard(service, actions) }
+                SectionCard(stringResource(R.string.sd_key_howto, service.keySteps.size)) { KeyWizard(service, actions) }
             }
 
             if (service.acceptsKey) {
-                SectionCard("Klucz API") {
+                SectionCard(stringResource(R.string.sd_25)) {
                     if (state.editing) {
                         KeyEditor(state, actions)
                     } else {
@@ -191,7 +193,7 @@ fun ServiceDetailContent(
                         service.keyUrl?.let { url ->
                             TextButton(onClick = { actions.onOpenUrl(url) }) {
                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
-                                Text("  Skąd wziąć klucz?")
+                                Text(stringResource(R.string.sd_1))
                             }
                         }
                     }
@@ -199,7 +201,7 @@ fun ServiceDetailContent(
             }
 
             if (service.feed) {
-                SectionCard("Baza lokalna") { FeedSection(state, actions) }
+                SectionCard(stringResource(R.string.sd_2)) { FeedSection(state, actions) }
             }
 
             SectionCard("Zgoda") {
@@ -208,17 +210,17 @@ fun ServiceDetailContent(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (service.feed) "Używaj tej bazy" else "Zezwól na zapytania",
+                            if (service.feed) stringResource(R.string.sd_3) else stringResource(R.string.sd_4),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
                             when {
                                 !service.implemented ->
-                                    "Integracja w przygotowaniu." + if (service.acceptsKey) " Klucz możesz zapisać już teraz." else ""
-                                needsKey -> "Najpierw dodaj klucz API."
-                                service.feed && state.feedStatus == null -> "Najpierw pobierz bazę."
-                                service.feed -> "Linki są porównywane z pobraną listą na telefonie — bez wysyłania czegokolwiek."
-                                else -> "Nawet z włączoną zgodą zapytanie wysyłasz sam, przyciskiem przy linku."
+                                    "Integracja w przygotowaniu." + if (service.acceptsKey) stringResource(R.string.sd_5) else ""
+                                needsKey -> stringResource(R.string.sd_6)
+                                service.feed && state.feedStatus == null -> stringResource(R.string.sd_7)
+                                service.feed -> stringResource(R.string.sd_8)
+                                else -> stringResource(R.string.sd_9)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -228,16 +230,16 @@ fun ServiceDetailContent(
                 }
             }
 
-            SectionCard("Co opuszcza telefon") {
-                PrivacyRow(Icons.Rounded.Upload, "Wysyłane dane", service.dataSent)
-                PrivacyRow(Icons.Rounded.Public, "Dokąd", service.host)
+            SectionCard(stringResource(R.string.sd_10)) {
+                PrivacyRow(Icons.Rounded.Upload, stringResource(R.string.sd_11), service.dataSent)
+                PrivacyRow(Icons.Rounded.Public, stringResource(R.string.sd_12), service.host)
                 PrivacyRow(
                     Icons.Rounded.TouchApp,
                     "Kiedy",
-                    if (service.feed) "Tylko gdy dotkniesz „Pobierz teraz”. Nigdy w tle." else "Tylko po Twojej akcji. Nigdy w tle.",
+                    if (service.feed) stringResource(R.string.sd_13) else stringResource(R.string.sd_14),
                 )
                 if (service.acceptsKey) {
-                    PrivacyRow(Icons.Rounded.Lock, "Klucz", "Szyfrowany (Android Keystore), wysyłany tylko do ${service.host}.")
+                    PrivacyRow(Icons.Rounded.Lock, stringResource(R.string.sd_key), stringResource(R.string.sd_key_privacy, service.host))
                 }
             }
         }
@@ -277,7 +279,7 @@ private fun KeyWizard(service: ExternalService, actions: ServiceDetailActions) {
                 if (step.url != null) {
                     OutlinedButton(onClick = { actions.onOpenUrl(step.url) }) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                        Text("  ${step.linkLabel ?: "Otwórz"}")
+                        Text("  " + (step.linkLabel ?: stringResource(R.string.action_open)))
                     }
                 }
             }
@@ -295,11 +297,11 @@ private fun KeyTestRow(state: ServiceDetailUiState, actions: ServiceDetailAction
             } else {
                 Icon(Icons.Rounded.NetworkCheck, null, Modifier.size(16.dp))
             }
-            Text("  Testuj klucz")
+            Text(stringResource(R.string.sd_15))
         }
         when (val r = (state.keyTest as? KeyTestUi.Done)?.result) {
-            KeyTestResult.Valid -> StatusBadge(StatusVisual("Działa", Icons.Rounded.CheckCircle, s.safe))
-            KeyTestResult.Invalid -> StatusBadge(StatusVisual("Odrzucony", Icons.Rounded.Error, s.danger))
+            KeyTestResult.Valid -> StatusBadge(StatusVisual(stringResource(R.string.sd_16), Icons.Rounded.CheckCircle, s.safe))
+            KeyTestResult.Invalid -> StatusBadge(StatusVisual(stringResource(R.string.sd_17), Icons.Rounded.Error, s.danger))
             is KeyTestResult.Failed -> Text(r.message, style = MaterialTheme.typography.labelMedium, color = s.suspicious.content)
             null -> Unit
         }
@@ -312,7 +314,7 @@ private fun FeedSection(state: ServiceDetailUiState, actions: ServiceDetailActio
     val needsKey = state.service.keyRequirement == KeyRequirement.REQUIRED && !state.hasKey
     if (status == null) {
         Text(
-            "Nie pobrano. Po pobraniu linki z tej listy będą rozpoznawane natychmiast i bez internetu.",
+            stringResource(R.string.sd_18),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -321,9 +323,9 @@ private fun FeedSection(state: ServiceDetailUiState, actions: ServiceDetailActio
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Icon(Icons.Rounded.Storage, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
-                Text("${status.entryCount} wpisów", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.sd_entries, status.entryCount), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Aktualizacja: ${formatFeedAge(ageDays)}",
+                    stringResource(R.string.sd_updated, formatFeedAge(ageDays)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -331,7 +333,7 @@ private fun FeedSection(state: ServiceDetailUiState, actions: ServiceDetailActio
         }
         if (ageDays >= STALE_DAYS) {
             Text(
-                "Strony phishingowe żyją zwykle kilka dni — pobierz świeżą listę.",
+                stringResource(R.string.sd_19),
                 style = MaterialTheme.typography.bodyMedium,
                 color = ShieldTheme.status.suspicious.content,
             )
@@ -345,29 +347,30 @@ private fun FeedSection(state: ServiceDetailUiState, actions: ServiceDetailActio
         ) {
             if (state.feedUpdating) {
                 CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                Text("  Pobieram…")
+                Text(stringResource(R.string.sd_20))
             } else {
                 Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
-                Text(if (status == null) "  Pobierz teraz" else "  Odśwież")
+                Text(if (status == null) stringResource(R.string.sd_21) else stringResource(R.string.sd_22))
             }
         }
         if (status != null) {
             TextButton(onClick = actions.onClearFeed, enabled = !state.feedUpdating) {
-                Text("Usuń bazę", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.sd_23), color = MaterialTheme.colorScheme.error)
             }
         }
     }
     if (needsKey) {
-        Text("Wymaga klucza — dodaj go wyżej.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.sd_24), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 private const val STALE_DAYS = 3
 
+@Composable
 private fun formatFeedAge(days: Int): String = when (days) {
-    0 -> "dziś"
-    1 -> "wczoraj"
-    else -> "$days dni temu"
+    0 -> stringResource(R.string.day_today)
+    1 -> stringResource(R.string.day_yesterday)
+    else -> stringResource(R.string.days_ago, days)
 }
 
 @Composable
@@ -378,13 +381,13 @@ private fun KeyEditor(state: ServiceDetailUiState, actions: ServiceDetailActions
     OutlinedTextField(
         value = state.keyInput,
         onValueChange = actions.onKeyInput,
-        label = { Text("Klucz API") },
+        label = { Text(stringResource(R.string.sd_25)) },
         singleLine = true,
         textStyle = MonoStyle,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         isError = state.formatWarning,
         supportingText = when {
-            state.formatWarning -> { { Text("Nietypowy format — sprawdź, czy skopiowano cały klucz. Oczekiwano: $hint") } }
+            state.formatWarning -> { { Text(stringResource(R.string.sd_format_warning, hint.orEmpty())) } }
             hint != null -> { { Text(hint) } }
             else -> null
         },
@@ -394,7 +397,7 @@ private fun KeyEditor(state: ServiceDetailUiState, actions: ServiceDetailActions
                     IconButton(onClick = { clipboard.read()?.let(actions.onKeyInput) }) { Icon(Icons.Rounded.ContentPaste, "Wklej") }
                 }
                 IconButton(onClick = { visible = !visible }) {
-                    Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "Ukryj" else "Pokaż")
+                    Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "Ukryj" else stringResource(R.string.sd_26))
                 }
             }
         },
@@ -405,7 +408,7 @@ private fun KeyEditor(state: ServiceDetailUiState, actions: ServiceDetailActions
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
         if (state.hasKey) {
             OutlinedButton(onClick = actions.onCancelEditing, modifier = Modifier.weight(1f).height(Spacing.primaryButtonHeight)) {
-                Text("Anuluj")
+                Text(stringResource(R.string.action_cancel))
             }
         }
         Button(
@@ -414,7 +417,7 @@ private fun KeyEditor(state: ServiceDetailUiState, actions: ServiceDetailActions
             modifier = Modifier.weight(1f).height(Spacing.primaryButtonHeight),
         ) {
             Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp))
-            Text("  Zapisz zaszyfrowany")
+            Text(stringResource(R.string.sd_27))
         }
     }
 }
@@ -426,15 +429,15 @@ private fun SavedKey(masked: String, onReplace: () -> Unit, onRemove: () -> Unit
         Column(Modifier.weight(1f)) {
             Text(masked, style = MonoStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize))
             Text(
-                "Zaszyfrowany, tylko na tym telefonie",
+                stringResource(R.string.sd_28),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        OutlinedButton(onClick = onReplace) { Text("Zamień") }
-        TextButton(onClick = onRemove) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
+        OutlinedButton(onClick = onReplace) { Text(stringResource(R.string.sd_29)) }
+        TextButton(onClick = onRemove) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
     }
 }
 

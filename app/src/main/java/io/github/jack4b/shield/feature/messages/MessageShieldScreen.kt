@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.messages
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import io.github.jack4b.shield.ui.components.breakableHost
 import androidx.compose.foundation.layout.FlowRow
@@ -115,7 +117,7 @@ fun MessageShieldContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Wiadomości") },
+                title = { Text(stringResource(R.string.onb_feat_messages)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -127,7 +129,7 @@ fun MessageShieldContent(
         ) {
             item { StatusCard(state, accessGranted, actions) }
 
-            item { SectionHeader("Wypróbuj na dowolnym SMS-ie") }
+            item { SectionHeader(stringResource(R.string.msg_1)) }
             item { TesterCard(state, actions) }
 
             item { SectionHeader("Co sprawdzamy") }
@@ -136,7 +138,7 @@ fun MessageShieldContent(
                     GroupItem(Modifier.padding(Spacing.l)) {
                         // Opcje jako wiersze z przełącznikiem radiowym — na wąskim ekranie przyciski segmentowe ucinały etykiety.
                         Column(Modifier.selectableGroup()) {
-                            listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to "Wszystkie aplikacje").forEach { (scope, label) ->
+                            listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to stringResource(R.string.msg_2)).forEach { (scope, label) ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
@@ -151,8 +153,8 @@ fun MessageShieldContent(
                         }
                         Text(
                             when (state.scope) {
-                                MessageScope.MESSAGING -> "Domyślna aplikacja SMS, Signal, WhatsApp, Telegram, Messenger, Viber i inne."
-                                MessageScope.ALL -> "Także poczta, sklepy, banki. Więcej ochrony, ale i więcej ostrzeżeń."
+                                MessageScope.MESSAGING -> stringResource(R.string.msg_3)
+                                MessageScope.ALL -> stringResource(R.string.msg_4)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -161,22 +163,22 @@ fun MessageShieldContent(
                 }
             }
 
-            item { SectionHeader("Prywatność") }
+            item { SectionHeader(stringResource(R.string.set_privacy)) }
             item {
                 GroupCard {
                     ListRow(
-                        title = "Analiza tylko na telefonie",
-                        subtitle = "Treść nie jest nigdzie wysyłana. Bezpieczne wiadomości nie są zapisywane.",
+                        title = stringResource(R.string.msg_5),
+                        subtitle = stringResource(R.string.msg_6),
                         leading = { IconBubble(Icons.Rounded.CloudOff, size = 40) },
                         trailing = null,
                     )
                     GroupDivider()
                     SwitchRow(
-                        title = "Zapisuj fragment treści",
+                        title = stringResource(R.string.msg_7),
                         subtitle = if (state.storeText) {
-                            "Tylko podejrzanych wiadomości — żeby w Historii było widać, czego dotyczyło ostrzeżenie"
+                            stringResource(R.string.msg_8)
                         } else {
-                            "W Historii zostaje tylko nadawca, powody i linki"
+                            stringResource(R.string.msg_9)
                         },
                         checked = state.storeText,
                         onCheckedChange = actions.onStoreText,
@@ -186,13 +188,13 @@ fun MessageShieldContent(
             }
 
             if (accessGranted) {
-                item { SectionHeader("Niezawodność") }
+                item { SectionHeader(stringResource(R.string.msg_10)) }
                 item {
                     GroupCard {
                         ListRow(
-                            title = "Działanie w tle",
-                            subtitle = "Realme, Oppo, OnePlus i Xiaomi potrafią usypiać aplikacje. Jeśli ostrzeżenia nie przychodzą: " +
-                                "Informacje o aplikacji → Użycie baterii → zezwól na działanie w tle.",
+                            title = stringResource(R.string.msg_11),
+                            subtitle = stringResource(R.string.msg_12) +
+                                stringResource(R.string.msg_13),
                             leading = { IconBubble(Icons.Rounded.BatteryChargingFull, size = 40) },
                             modifier = Modifier.clickable(onClick = actions.onOpenAppInfo),
                         )
@@ -200,19 +202,19 @@ fun MessageShieldContent(
                 }
             }
 
-            item { SectionHeader("Na skróty") }
+            item { SectionHeader(stringResource(R.string.calls_30)) }
             item {
                 GroupCard {
                     ListRow(
-                        title = "Słowa kluczowe i zaufani nadawcy",
-                        subtitle = if (state.ruleCount == 0) "Np. „fotowoltaika”, „pożyczka”" else "Reguł: ${state.ruleCount}",
+                        title = stringResource(R.string.msg_14),
+                        subtitle = if (state.ruleCount == 0) stringResource(R.string.msg_15) else stringResource(R.string.rules_count, state.ruleCount),
                         leading = { IconBubble(Icons.Rounded.FilterAlt, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenRules),
                     )
                     GroupDivider()
                     ListRow(
-                        title = "Historia ostrzeżeń",
-                        subtitle = "Oznaczone wiadomości i powody",
+                        title = stringResource(R.string.msg_16),
+                        subtitle = stringResource(R.string.msg_17),
                         leading = { IconBubble(Icons.Rounded.History, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenHistory),
                     )
@@ -230,35 +232,35 @@ private fun StatusCard(state: MessageShieldUiState, accessGranted: Boolean, acti
         icon = if (active) Icons.Rounded.Shield else Icons.Rounded.SpeakerNotesOff,
         color = if (active) s.safe else s.suspicious,
         title = when {
-            !accessGranted -> "Ochrona wiadomości nieaktywna"
-            active -> "Ochrona wiadomości aktywna"
-            else -> "Ochrona wiadomości wstrzymana"
+            !accessGranted -> stringResource(R.string.msg_18)
+            active -> stringResource(R.string.msg_19)
+            else -> stringResource(R.string.msg_20)
         },
         subtitle = if (accessGranted) {
-            "Dziś ostrzeżeń: ${state.flaggedToday} · analiza na telefonie"
+            stringResource(R.string.msg_status_line, state.flaggedToday)
         } else {
-            "Tarcza potrzebuje dostępu do powiadomień, żeby ostrzegać o oszustwach w SMS-ach i komunikatorach. Niczego nie blokuje ani nie wysyła."
+            stringResource(R.string.msg_21)
         },
     ) {
         when {
             !accessGranted -> {
                 Button(onClick = actions.onGrantAccess, modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight)) {
-                    Text("Zezwól na dostęp do powiadomień")
+                    Text(stringResource(R.string.msg_22))
                 }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         Text(
-                            "Przełącznik jest wyszarzony? Android 13+ blokuje go dla aplikacji spoza sklepu Google: " +
-                                "Informacje o aplikacji → ⋮ → „Zezwól na ustawienia z ograniczeniami”.",
+                            stringResource(R.string.msg_23) +
+                                stringResource(R.string.msg_24),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton(onClick = actions.onOpenAppInfo) { Text("Informacje o aplikacji") }
+                        TextButton(onClick = actions.onOpenAppInfo) { Text(stringResource(R.string.msg_25)) }
                     }
                 }
             }
-            state.enabled -> OutlinedButton(onClick = { actions.onEnabled(false) }, modifier = Modifier.fillMaxWidth()) { Text("Wstrzymaj ochronę") }
-            else -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) { Text("Wznów ochronę") }
+            state.enabled -> OutlinedButton(onClick = { actions.onEnabled(false) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.msg_26)) }
+            else -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.msg_27)) }
         }
     }
 }
@@ -270,7 +272,7 @@ private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldAction
             OutlinedTextField(
                 value = state.testInput,
                 onValueChange = actions.onTestInput,
-                placeholder = { Text("Wklej treść podejrzanej wiadomości…") },
+                placeholder = { Text(stringResource(R.string.msg_28)) },
                 minLines = 3,
                 maxLines = 8,
                 modifier = Modifier.fillMaxWidth(),
@@ -281,7 +283,7 @@ private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldAction
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             ) {
                 Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
-                Text("  Sprawdź wiadomość")
+                Text(stringResource(R.string.msg_29))
             }
             state.testReport?.let { MessageReportView(it) }
         }
@@ -300,7 +302,7 @@ fun MessageReportView(report: MessageReport) {
                 Text(MessageTexts.headline(report.verdict), style = MaterialTheme.typography.titleLarge)
             }
             if (report.findings.isEmpty()) {
-                Text("Nie znaleziono typowych cech oszustwa. Mimo to nie podawaj nikomu kodów ani haseł.", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.msg_30), style = MaterialTheme.typography.bodyMedium)
             }
             report.findings.forEach { f ->
                 val strong = f.signal.points >= MessageSignal.ACCOUNT_THREAT.points
@@ -331,7 +333,7 @@ fun MessageReportView(report: MessageReport) {
                 }
             }
             if (report.verdict == Verdict.SAFE && report.links.isNotEmpty()) {
-                Text("Linki sprawdzone offline.", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.msg_31), style = MaterialTheme.typography.labelMedium)
             }
         }
     }

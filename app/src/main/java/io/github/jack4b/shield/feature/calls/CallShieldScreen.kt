@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.calls
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -141,7 +143,7 @@ fun CallShieldContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Połączenia") },
+                title = { Text(stringResource(R.string.onb_feat_calls)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -154,11 +156,11 @@ fun CallShieldContent(
             item { StatusCard(state, access, actions) }
 
             if (access.roleHeld) {
-                item { SectionHeader("Niechciane połączenia") }
+                item { SectionHeader(stringResource(R.string.calls_1)) }
                 item {
                     GroupCard {
                         GroupItem(Modifier.padding(Spacing.l)) {
-                            val options = listOf(BlockAction.REJECT to "Odrzuć", BlockAction.SILENCE to "Wycisz")
+                            val options = listOf(BlockAction.REJECT to stringResource(R.string.calls_2), BlockAction.SILENCE to stringResource(R.string.calls_3))
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 options.forEachIndexed { i, (action, label) ->
                                     SegmentedButton(
@@ -170,8 +172,8 @@ fun CallShieldContent(
                             }
                             Text(
                                 when (policy.blockAction) {
-                                    BlockAction.REJECT -> "Telefon nie zadzwoni, a połączenie zostanie rozłączone. Zostaje wpis w rejestrze połączeń."
-                                    BlockAction.SILENCE -> "Telefon nie zadzwoni, ale połączenie możesz odebrać z ekranu. Bezpieczniej na początek."
+                                    BlockAction.REJECT -> stringResource(R.string.calls_4)
+                                    BlockAction.SILENCE -> stringResource(R.string.calls_5)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -180,15 +182,15 @@ fun CallShieldContent(
                     }
                 }
 
-                item { SectionHeader("Zawsze przepuszczaj") }
+                item { SectionHeader(stringResource(R.string.calls_6)) }
                 item {
                     GroupCard {
                         SwitchRow(
-                            title = "Kontakty",
+                            title = stringResource(R.string.calls_7),
                             subtitle = if (policy.allowContacts && !access.contactsGranted) {
-                                "Wymaga dostępu do kontaktów — sprawdzane tylko lokalnie"
+                                stringResource(R.string.calls_8)
                             } else {
-                                "Osoby z Twojej książki adresowej nigdy nie są blokowane"
+                                stringResource(R.string.calls_9)
                             },
                             checked = policy.allowContacts && access.contactsGranted,
                             onCheckedChange = actions.onAllowContacts,
@@ -196,8 +198,8 @@ fun CallShieldContent(
                         )
                         GroupDivider()
                         SwitchRow(
-                            title = "Powtórne połączenie",
-                            subtitle = "Drugi telefon z tego samego numeru w ciągu ${policy.repeatedWindowMinutes} min przechodzi — ktoś naprawdę próbuje się dodzwonić",
+                            title = stringResource(R.string.calls_10),
+                            subtitle = stringResource(R.string.calls_repeat_text, policy.repeatedWindowMinutes),
                             checked = policy.allowRepeated,
                             onCheckedChange = actions.onAllowRepeated,
                             icon = Icons.Rounded.PhoneCallback,
@@ -208,11 +210,11 @@ fun CallShieldContent(
                 item {
                     GroupCard {
                         SwitchRow(
-                            title = "Tylko kontakty",
+                            title = stringResource(R.string.calls_11),
                             subtitle = if (policy.contactsOnly && !access.contactsGranted) {
-                                "Wymaga dostępu do kontaktów — bez niego zatrzymane byłyby wszystkie połączenia"
+                                stringResource(R.string.calls_12)
                             } else {
-                                "Przechodzą wyłącznie kontakty i zaufane numery. Ktoś, kto zadzwoni drugi raz w ${policy.repeatedWindowMinutes} min, też przejdzie. Dobre dla starszej osoby."
+                                stringResource(R.string.calls_contacts_only_text, policy.repeatedWindowMinutes)
                             },
                             checked = policy.contactsOnly,
                             onCheckedChange = actions.onContactsOnly,
@@ -221,20 +223,20 @@ fun CallShieldContent(
                     }
                 }
 
-                item { SectionHeader("Dodatkowo zatrzymuj") }
+                item { SectionHeader(stringResource(R.string.calls_13)) }
                 item {
                     GroupCard {
                         SwitchRow(
-                            title = "Numery ukryte",
-                            subtitle = "Połączenia bez numeru dzwoniącego",
+                            title = stringResource(R.string.calls_14),
+                            subtitle = stringResource(R.string.calls_15),
                             checked = policy.blockHidden,
                             onCheckedChange = actions.onBlockHidden,
                             icon = Icons.Rounded.VisibilityOff,
                         )
                         GroupDivider()
                         SwitchRow(
-                            title = "Podszywanie się pod numer",
-                            subtitle = "Wyciszaj, gdy sieć zgłosi nieudaną weryfikację numeru (STIR/\u2060SHAKEN, Android\u00A011+, zależy od operatora)",
+                            title = stringResource(R.string.calls_16),
+                            subtitle = stringResource(R.string.calls_17),
                             checked = policy.silenceFailedVerification,
                             onCheckedChange = actions.onSilenceUnverified,
                             icon = Icons.Rounded.GppMaybe,
@@ -242,34 +244,34 @@ fun CallShieldContent(
                     }
                 }
 
-                item { SectionHeader("Kierunki i prefiksy") }
+                item { SectionHeader(stringResource(R.string.calls_18)) }
                 item {
                     GroupCard {
                         SwitchRow(
-                            title = "Kierunki wangiri",
-                            subtitle = "Jeden sygnał i rozłączenie, żebyś oddzwonił na drogi numer: sieci satelitarne (+881, +882…) " +
-                                "i kraje znane z takich kampanii (+222, +225, +243…)",
+                            title = stringResource(R.string.calls_19),
+                            subtitle = stringResource(R.string.calls_20) +
+                                stringResource(R.string.calls_21),
                             checked = PrefixPack.WANGIRI in policy.prefixPacks,
                             onCheckedChange = { actions.onPack(PrefixPack.WANGIRI, it) },
                             icon = Icons.Rounded.PhoneMissed,
                         )
                         SwitchRow(
-                            title = "Polskie numery VoIP (+48\u00A039…)",
-                            subtitle = "Zakres używany głównie przez call center i telemarketing",
+                            title = stringResource(R.string.calls_22),
+                            subtitle = stringResource(R.string.calls_23),
                             checked = PrefixPack.PL_VOIP in policy.prefixPacks,
                             onCheckedChange = { actions.onPack(PrefixPack.PL_VOIP, it) },
                             icon = Icons.Rounded.SupportAgent,
                         )
                         SwitchRow(
-                            title = "Wyciszaj numery zagraniczne",
-                            subtitle = "Spoza kontaktów i zaufanych. Polskie numery dzwonią normalnie",
+                            title = stringResource(R.string.calls_24),
+                            subtitle = stringResource(R.string.calls_25),
                             checked = policy.silenceForeign,
                             onCheckedChange = actions.onSilenceForeign,
                             icon = Icons.Rounded.Public,
                         )
                         GroupItem(Modifier.padding(Spacing.l)) {
-                            Text("Co robić z kierunkami", style = MaterialTheme.typography.titleMedium)
-                            val options = listOf(BlockAction.SILENCE to "Wycisz", BlockAction.REJECT to "Odrzuć")
+                            Text(stringResource(R.string.calls_26), style = MaterialTheme.typography.titleMedium)
+                            val options = listOf(BlockAction.SILENCE to stringResource(R.string.calls_3), BlockAction.REJECT to stringResource(R.string.calls_2))
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 options.forEachIndexed { i, (action, label) ->
                                     SegmentedButton(
@@ -280,7 +282,7 @@ fun CallShieldContent(
                                 }
                             }
                             Text(
-                                "Kontakty, zaufane numery i powtórne połączenie w ciągu ${policy.repeatedWindowMinutes} min zawsze przechodzą.",
+                                stringResource(R.string.calls_always_pass, policy.repeatedWindowMinutes),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -288,15 +290,15 @@ fun CallShieldContent(
                     }
                 }
 
-                item { SectionHeader("Powiadomienia") }
+                item { SectionHeader(stringResource(R.string.onb_perm_notifications)) }
                 item {
                     GroupCard {
                         SwitchRow(
-                            title = "Informuj o zatrzymanym połączeniu",
+                            title = stringResource(R.string.calls_27),
                             subtitle = if (state.notifications && !access.notificationsGranted) {
-                                "Brak zgody na powiadomienia — dotknij, by zezwolić"
+                                stringResource(R.string.calls_28)
                             } else {
-                                "Ciche powiadomienie z przyciskiem „Odblokuj”"
+                                stringResource(R.string.calls_29)
                             },
                             checked = state.notifications && access.notificationsGranted,
                             onCheckedChange = actions.onNotifications,
@@ -306,19 +308,19 @@ fun CallShieldContent(
                 }
             }
 
-            item { SectionHeader("Na skróty") }
+            item { SectionHeader(stringResource(R.string.calls_30)) }
             item {
                 GroupCard {
                     ListRow(
-                        title = "Reguły",
-                        subtitle = if (state.ruleCount == 0) "Dodaj numery i prefiksy do blokowania" else "Reguł: ${state.ruleCount}",
+                        title = stringResource(R.string.nav_rules),
+                        subtitle = if (state.ruleCount == 0) stringResource(R.string.calls_31) else stringResource(R.string.rules_count, state.ruleCount),
                         leading = { IconBubble(Icons.Rounded.FilterAlt, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenRules),
                     )
                     GroupDivider()
                     ListRow(
-                        title = "Historia",
-                        subtitle = "Zatrzymane połączenia — odblokuj jednym dotknięciem",
+                        title = stringResource(R.string.nav_history),
+                        subtitle = stringResource(R.string.calls_32),
                         leading = { IconBubble(Icons.Rounded.History, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenHistory),
                     )
@@ -336,26 +338,26 @@ private fun StatusCard(state: CallShieldUiState, access: CallAccessState, action
         icon = if (active) Icons.Rounded.Shield else Icons.Rounded.PhoneLocked,
         color = if (active) s.safe else s.suspicious,
         title = when {
-            !access.roleHeld -> "Filtrowanie nieaktywne"
-            active -> "Filtrowanie aktywne"
-            else -> "Filtrowanie wstrzymane"
+            !access.roleHeld -> stringResource(R.string.calls_33)
+            active -> stringResource(R.string.calls_34)
+            else -> stringResource(R.string.calls_35)
         },
         subtitle = when {
-            !access.roleAvailable -> "Ten telefon nie obsługuje filtrowania połączeń przez aplikacje."
-            !access.roleHeld -> "Ustaw Tarczę jako aplikację do filtrowania połączeń. Twoja aplikacja Telefon zostaje bez zmian."
-            else -> "Dziś zatrzymano: ${state.blockedToday} · reguł: ${state.ruleCount} · decyzje na telefonie"
+            !access.roleAvailable -> stringResource(R.string.calls_36)
+            !access.roleHeld -> stringResource(R.string.calls_37)
+            else -> stringResource(R.string.calls_status_line, state.blockedToday, state.ruleCount)
         },
     ) {
         when {
             !access.roleHeld && access.roleAvailable -> Button(
                 onClick = actions.onRequestRole,
                 modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight),
-            ) { Text("Włącz filtrowanie połączeń") }
+            ) { Text(stringResource(R.string.calls_38)) }
             access.roleHeld && state.policy.enabled -> OutlinedButton(onClick = { actions.onEnabled(false) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Wstrzymaj filtrowanie")
+                Text(stringResource(R.string.calls_39))
             }
             access.roleHeld -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Wznów filtrowanie")
+                Text(stringResource(R.string.calls_40))
             }
         }
     }

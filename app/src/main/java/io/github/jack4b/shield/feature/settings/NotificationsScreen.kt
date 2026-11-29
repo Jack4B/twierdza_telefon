@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.clickable
@@ -82,7 +84,7 @@ fun NotificationsContent(settings: AppSettings, adblock: AdblockSettings, action
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Powiadomienia") },
+                title = { Text(stringResource(R.string.onb_perm_notifications)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -94,33 +96,33 @@ fun NotificationsContent(settings: AppSettings, adblock: AdblockSettings, action
         ) {
             item {
                 Text(
-                    "Co Tarcza może Ci pokazywać. Wszystkie powiadomienia są ciche, oprócz ostrzeżeń o oszustwach i wykrytych złośliwych aplikacjach.",
+                    stringResource(R.string.notif_1),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs),
                 )
             }
-            item { SectionHeader("Ochrona") }
+            item { SectionHeader(stringResource(R.string.set_protection)) }
             item {
                 GroupCard {
-                    SwitchRow("Zatrzymane połączenia", settings.callNotifications, actions.onCalls, "Z przyciskiem „Odblokuj”", Icons.Rounded.Call)
+                    SwitchRow(stringResource(R.string.notif_2), settings.callNotifications, actions.onCalls, "Z przyciskiem „Odblokuj”", Icons.Rounded.Call)
                     ListRow(
-                        title = "Ostrzeżenia o wiadomościach",
-                        subtitle = "Zawsze włączone, gdy działa moduł Wiadomości — to ich główne zadanie",
+                        title = stringResource(R.string.notif_3),
+                        subtitle = stringResource(R.string.notif_4),
                         leading = { IconBubble(Icons.Rounded.Sms, size = 40) },
                         trailing = null,
                     )
-                    SwitchRow("Złośliwe nowe aplikacje", settings.scanNewApps, actions.onNewApps, "Skan każdej instalacji i aktualizacji; powiadomienie tylko przy wykryciu", Icons.Rounded.BugReport)
-                    SwitchRow("Licznik blokera reklam", adblock.notificationStats, actions.onAdblockStats, "„Dziś zablokowano …” w stałym powiadomieniu blokera", Icons.Rounded.Block)
+                    SwitchRow(stringResource(R.string.notif_5), settings.scanNewApps, actions.onNewApps, stringResource(R.string.notif_6), Icons.Rounded.BugReport)
+                    SwitchRow(stringResource(R.string.notif_7), adblock.notificationStats, actions.onAdblockStats, stringResource(R.string.notif_8), Icons.Rounded.Block)
                 }
             }
-            item { SectionHeader("Podsumowania") }
+            item { SectionHeader(stringResource(R.string.notif_9)) }
             item {
                 GroupCard {
-                    SwitchRow("Podsumowanie tygodnia", settings.weeklySummary, actions.onWeekly, "W niedzielę wieczorem: co Tarcza zatrzymała przez 7 dni", Icons.Rounded.Insights)
+                    SwitchRow(stringResource(R.string.notif_10), settings.weeklySummary, actions.onWeekly, stringResource(R.string.notif_11), Icons.Rounded.Insights)
                     ListRow(
-                        title = "Pokaż teraz",
-                        subtitle = "Podgląd podsumowania z ostatnich 7 dni",
+                        title = stringResource(R.string.notif_12),
+                        subtitle = stringResource(R.string.notif_13),
                         leading = { IconBubble(Icons.Rounded.Notifications, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onPreviewWeekly),
                     )
@@ -129,8 +131,8 @@ fun NotificationsContent(settings: AppSettings, adblock: AdblockSettings, action
             item {
                 GroupCard {
                     ListRow(
-                        title = "Ustawienia systemowe",
-                        subtitle = "Dźwięki, ważność i kanały powiadomień Tarczy",
+                        title = stringResource(R.string.notif_14),
+                        subtitle = stringResource(R.string.notif_15),
                         leading = { IconBubble(Icons.Rounded.Notifications, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onSystemSettings),
                     )

@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,17 +66,17 @@ fun AutoRefreshCard(
 ) {
     GroupCard {
         SwitchRow(
-            title = "Odświeżaj bazy automatycznie",
-            subtitle = "Tylko bazy, które już pobrałeś. W tle, bez powiadomień — nic o Tobie nie jest wysyłane.",
+            title = stringResource(R.string.ar_1),
+            subtitle = stringResource(R.string.ar_2),
             checked = settings.autoRefresh,
             onCheckedChange = onEnabled,
             icon = Icons.Rounded.Sync,
         )
         if (settings.autoRefresh) {
             GroupItem(Modifier.padding(Spacing.l)) {
-                Text("Jak często", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ar_3), style = MaterialTheme.typography.titleMedium)
                 Column(Modifier.selectableGroup()) {
-                    listOf(1 to "Codziennie (zalecane — nowe oszustwa pojawiają się co dzień)", 3 to "Co 3 dni", 7 to "Co tydzień").forEach { (d, label) ->
+                    listOf(1 to stringResource(R.string.ar_4), 3 to "Co 3 dni", 7 to stringResource(R.string.ar_5)).forEach { (d, label) ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -88,8 +90,8 @@ fun AutoRefreshCard(
                 }
             }
             SwitchRow(
-                title = "Tylko przez Wi-Fi",
-                subtitle = "Bez zużywania pakietu danych",
+                title = stringResource(R.string.ar_6),
+                subtitle = stringResource(R.string.ar_7),
                 checked = settings.autoRefreshWifiOnly,
                 onCheckedChange = onWifiOnly,
                 icon = Icons.Rounded.Wifi,
@@ -98,16 +100,16 @@ fun AutoRefreshCard(
         GroupItem(Modifier.padding(Spacing.l)) {
             Text(
                 when {
-                    running -> "Odświeżam…"
-                    last == null -> "Jeszcze nie odświeżano automatycznie."
-                    else -> "Ostatnio: ${SimpleDateFormat("d.MM, HH:mm", Locale.getDefault()).format(Date(last.time))} · baz: ${last.updated}" +
-                        (if (last.entries > 0) " · ${"%,d".format(last.entries).replace(',', ' ')} wpisów" else "") +
-                        (if (last.failed.isNotEmpty()) "\nNie udało się: ${last.failed.joinToString()}" else "")
+                    running -> stringResource(R.string.ar_8)
+                    last == null -> stringResource(R.string.ar_9)
+                    else -> stringResource(R.string.ar_last, SimpleDateFormat("d.MM, HH:mm", Locale.getDefault()).format(Date(last.time)), last.updated) +
+                        (if (last.entries > 0) stringResource(R.string.entries_count, "%,d".format(last.entries).replace(',', ' ')) else "") +
+                        (if (last.failed.isNotEmpty()) stringResource(R.string.ar_failed, last.failed.joinToString()) else "")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = onRefreshNow, enabled = !running) { Text("Odśwież wszystko teraz") }
+            OutlinedButton(onClick = onRefreshNow, enabled = !running) { Text(stringResource(R.string.ar_10)) }
         }
     }
 }

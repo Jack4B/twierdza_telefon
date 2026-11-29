@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,9 +88,9 @@ fun BackupSection() {
             withContext(Dispatchers.Main) {
                 toast(
                     when {
-                        ok.isFailure -> "Nie udało się zapisać: ${ok.exceptionOrNull()?.message}"
-                        password != null -> "Zaszyfrowana kopia zapisana (z kluczami API). Zapamiętaj hasło — bez niego kopii nie da się odczytać."
-                        else -> "Kopia zapisana. Klucze API nie są w pliku."
+                        ok.isFailure -> context.getString(R.string.bk_save_failed, ok.exceptionOrNull()?.message.orEmpty())
+                        password != null -> context.getString(R.string.bk_saved_encrypted)
+                        else -> context.getString(R.string.bk_saved_plain)
                     },
                 )
             }
@@ -99,13 +101,13 @@ fun BackupSection() {
         c.applicationScope.launch {
             val result = runCatching {
                 val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)!!.use { s -> s.readBytes().also { require(it.size < 5_000_000) { "Plik jest za duży" } }.decodeToString() }
+                    context.contentResolver.openInputStream(uri)!!.use { s -> s.readBytes().also { require(it.size < 5_000_000) { context.getString(R.string.bk_too_big) } }.decodeToString() }
                 }
                 if (io.github.jack4b.shield.data.backup.BackupCrypto.isEncrypted(text)) text to null else text to c.backup.preview(text)
             }
             withContext(Dispatchers.Main) {
                 result.onSuccess { (text, p) -> if (p != null) preview = p else { passwordError = null; locked = text } }
-                    .onFailure { toast(it.message ?: "Nie udało się odczytać pliku") }
+                    .onFailure { toast(it.message ?: context.getString(R.string.bk_read_failed)) }
             }
         }
     }
@@ -134,7 +136,7 @@ fun BackupSection() {
                     withContext(Dispatchers.Main) {
                         busy = false
                         r.onSuccess { locked = null; preview = it }
-                            .onFailure { passwordError = it.message ?: "Nie udało się odszyfrować" }
+                            .onFailure { passwordError = it.message ?: context.getString(R.string.bk_decrypt_failed) }
                     }
                 }
             },
@@ -143,14 +145,14 @@ fun BackupSection() {
 
     GroupCard {
         ListRow(
-            title = "Zapisz kopię do pliku",
-            subtitle = "Reguły, ustawienia, bloker reklam, harmonogram, tryb rodzinny. Z hasłem — zaszyfrowana i z kluczami API. Bez historii.",
+            title = stringResource(R.string.bk_3),
+            subtitle = stringResource(R.string.bk_4),
             leading = { IconBubble(Icons.Rounded.SaveAlt, size = 40) },
             modifier = Modifier.clickable { exportDialog = true },
         )
         ListRow(
-            title = "Przywróć z pliku",
-            subtitle = "Np. po reinstalacji albo na nowym telefonie. Najpierw zobaczysz, co jest w kopii.",
+            title = stringResource(R.string.bk_5),
+            subtitle = stringResource(R.string.bk_6),
             leading = { IconBubble(Icons.Rounded.Restore, size = 40) },
             modifier = Modifier.clickable { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
         )
@@ -160,21 +162,21 @@ fun BackupSection() {
         AlertDialog(
             onDismissRequest = { preview = null },
             icon = { androidx.compose.material3.Icon(Icons.Rounded.Restore, null) },
-            title = { Text("Przywrócić kopię?") },
+            title = { Text(stringResource(R.string.bk_7)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     Text(
-                        "Kopia z ${SimpleDateFormat("d.MM.yyyy, HH:mm", Locale.getDefault()).format(Date(p.createdAt))} (Tarcza ${p.appVersion}).",
+                        stringResource(R.string.bk_from, SimpleDateFormat("d.MM.yyyy, HH:mm", Locale.getDefault()).format(Date(p.createdAt)), p.appVersion),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        "• reguły połączeń: ${p.callRules}\n• reguły wiadomości: ${p.messageRules}\n• ustawienia: ${p.settings + p.adblockSettings}" +
-                            (if (p.encrypted) "\n• klucze API: ${p.apiKeys}" else ""),
+                        stringResource(R.string.bk_contents, p.callRules, p.messageRules, p.settings + p.adblockSettings) +
+                            (if (p.encrypted) stringResource(R.string.bk_contents_keys, p.apiKeys) else ""),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        "Ustawienia zostaną zastąpione, reguły dopisane. Bazy i listy pobiorą się ponownie. " +
-                            if (p.apiKeys > 0) "Klucze API z kopii zastąpią zapisane na telefonie." else "Klucze API trzeba wpisać jeszcze raz.",
+                        stringResource(R.string.bk_8) +
+                            if (p.apiKeys > 0) stringResource(R.string.bk_9) else stringResource(R.string.bk_10),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -195,16 +197,16 @@ fun BackupSection() {
                             withContext(Dispatchers.Main) {
                                 toast(
                                     r.fold(
-                                        { "Przywrócono. Nowe reguły: ${it.rulesAdded}, już były: ${it.rulesExisting}" + (if (it.keysRestored > 0) ", klucze API: ${it.keysRestored}." else ".") },
-                                        { "Nie udało się: ${it.message}" },
+                                        { context.getString(R.string.bk_restored, it.rulesAdded, it.rulesExisting) + (if (it.keysRestored > 0) context.getString(R.string.bk_restored_keys, it.keysRestored) else ".") },
+                                        { context.getString(R.string.bk_restore_failed, it.message.orEmpty()) },
                                     ),
                                 )
                             }
                         }
                     }
-                }) { Text("Przywróć") }
+                }) { Text(stringResource(R.string.bk_11)) }
             },
-            dismissButton = { TextButton(onClick = { preview = null }) { Text("Anuluj") } },
+            dismissButton = { TextButton(onClick = { preview = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -222,7 +224,7 @@ fun BackupExportDialog(keyCount: Int, onDismiss: () -> Unit, onConfirm: (String?
         inline = inline,
         onDismissRequest = onDismiss,
         icon = { androidx.compose.material3.Icon(Icons.Rounded.SaveAlt, null) },
-        title = { Text("Zapisz kopię") },
+        title = { Text(stringResource(R.string.bk_12)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Row(
@@ -230,9 +232,9 @@ fun BackupExportDialog(keyCount: Int, onDismiss: () -> Unit, onConfirm: (String?
                     modifier = Modifier.fillMaxWidth().toggleable(value = encrypt, role = Role.Switch, onValueChange = { encrypt = it }),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Zaszyfruj hasłem", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.bk_13), style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (keyCount > 0) "Dołącza klucze API ($keyCount). AES-256, hasło nie jest nigdzie zapisywane." else "AES-256, hasło nie jest nigdzie zapisywane.",
+                            if (keyCount > 0) stringResource(R.string.bk_encrypt_keys, keyCount) else stringResource(R.string.bk_14),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -242,33 +244,33 @@ fun BackupExportDialog(keyCount: Int, onDismiss: () -> Unit, onConfirm: (String?
                     val transform = if (visible) VisualTransformation.None else PasswordVisualTransformation()
                     OutlinedTextField(
                         value = password, onValueChange = { password = it }, singleLine = true,
-                        label = { Text("Hasło") },
-                        supportingText = { Text(if (password.isEmpty() || tooShort) "Min. $MIN_PASSWORD znaków" else "Długość: ${password.length}") },
+                        label = { Text(stringResource(R.string.bk_15)) },
+                        supportingText = { Text(if (password.isEmpty() || tooShort) stringResource(R.string.bk_min_chars, MIN_PASSWORD) else stringResource(R.string.bk_length, password.length)) },
                         visualTransformation = transform,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         trailingIcon = {
                             IconButton(onClick = { visible = !visible }) {
-                                androidx.compose.material3.Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "Ukryj hasło" else "Pokaż hasło")
+                                androidx.compose.material3.Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) stringResource(R.string.bk_16) else stringResource(R.string.bk_17))
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = repeat, onValueChange = { repeat = it }, singleLine = true,
-                        label = { Text("Powtórz hasło") },
+                        label = { Text(stringResource(R.string.bk_18)) },
                         visualTransformation = transform,
                         isError = mismatch,
-                        supportingText = { if (mismatch) Text("Hasła się różnią") },
+                        supportingText = { if (mismatch) Text(stringResource(R.string.bk_19)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Zapamiętaj hasło — bez niego kopii nie da się odczytać, nikt jej nie odzyska.",
+                        stringResource(R.string.bk_20),
                         style = MaterialTheme.typography.bodySmall, color = ShieldTheme.status.suspicious.content,
                     )
                 } else {
                     Text(
-                        "Kopia bez hasła to zwykły plik tekstowy: reguły i ustawienia, bez kluczy API.",
+                        stringResource(R.string.bk_21),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -278,9 +280,9 @@ fun BackupExportDialog(keyCount: Int, onDismiss: () -> Unit, onConfirm: (String?
             TextButton(
                 onClick = { onConfirm(if (encrypt) password else null) },
                 enabled = !encrypt || (!tooShort && repeat == password),
-            ) { Text("Wybierz plik") }
+            ) { Text(stringResource(R.string.bk_22)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -293,20 +295,20 @@ fun BackupPasswordDialog(error: String?, busy: Boolean, onDismiss: () -> Unit, o
         inline = inline,
         onDismissRequest = onDismiss,
         icon = { androidx.compose.material3.Icon(Icons.Rounded.Lock, null) },
-        title = { Text("Kopia zaszyfrowana") },
+        title = { Text(stringResource(R.string.bk_23)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Text("Podaj hasło ustawione przy zapisie kopii.", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.bk_24), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = password, onValueChange = { password = it }, singleLine = true,
-                    label = { Text("Hasło") },
+                    label = { Text(stringResource(R.string.bk_15)) },
                     isError = error != null,
                     supportingText = { error?.let { Text(it) } },
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                     trailingIcon = {
                         IconButton(onClick = { visible = !visible }) {
-                            androidx.compose.material3.Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "Ukryj hasło" else "Pokaż hasło")
+                            androidx.compose.material3.Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) stringResource(R.string.bk_16) else stringResource(R.string.bk_17))
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -314,8 +316,8 @@ fun BackupPasswordDialog(error: String?, busy: Boolean, onDismiss: () -> Unit, o
                 if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(password) }, enabled = password.isNotEmpty() && !busy) { Text("Odszyfruj") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+        confirmButton = { TextButton(onClick = { onConfirm(password) }, enabled = password.isNotEmpty() && !busy) { Text(stringResource(R.string.bk_25)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
