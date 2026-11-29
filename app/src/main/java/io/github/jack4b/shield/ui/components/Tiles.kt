@@ -23,6 +23,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -61,9 +62,16 @@ fun ActionTile(
     accent: StatusColor,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = surface, modifier = modifier) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.large,
+        color = surface,
+        modifier = modifier.then(if (enabled) Modifier else Modifier.alpha(0.5f)),
+    ) {
         androidx.compose.foundation.layout.Box(
             Modifier
                 .background(Brush.linearGradient(listOf(accent.container.copy(alpha = 0.5f), surface)))

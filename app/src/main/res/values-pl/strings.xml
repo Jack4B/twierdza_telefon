@@ -1482,4 +1482,23 @@
     <string name="ld_trust_option">Ufaj — zawsze bezpieczna</string>
     <string name="ld_trust_domain">Ufaj domenie %1$s</string>
     <string name="ld_block_domain">Blokuj domenę %1$s</string>
+    <string name="set_t_selftest">Czy wszystko działa</string>
+    <string name="set_t_links">Bazy, przeglądarka, domeny</string>
+    <string name="set_t_calls">Filtr, prefiksy, kto dzwoni</string>
+    <string name="set_t_messages">SMS i komunikatory</string>
+    <string name="set_t_adblock">Listy, DNS, tryb rodzinny</string>
+    <string name="set_t_scanner">Aplikacje i pliki</string>
+    <string name="set_t_rules">Numery, słowa, import CSV</string>
+    <string name="set_t_notifications">Co i kiedy pokazywać</string>
+    <string name="scan_t_apps_user">Instalowane przez Ciebie</string>
+    <string name="scan_t_apps_all">Wszystkie, także systemowe</string>
+    <string name="scan_t_folder">Wybierz folder z plikami</string>
+    <string name="scan_t_watch">Pilnuj folderu</string>
+    <string name="scan_t_audit">Kto ma groźne uprawnienia</string>
+    <string name="net_t_domains">Dziś: %1$s</string>
+    <string name="net_t_apps">Z trackerami dziś: %1$d</string>
+    <string name="net_t_rules">Reguł: %1$d</string>
+    <string name="tile_off">Wyłączone</string>
+    <string name="scan_t_apps_title">Skanuj aplikacje</string>
+    <string name="scan_t_folder_title">Skanuj folder</string>
 </resources>

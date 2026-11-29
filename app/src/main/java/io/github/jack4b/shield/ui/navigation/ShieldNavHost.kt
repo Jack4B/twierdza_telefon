@@ -124,6 +124,7 @@ fun ShieldNavHost(
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                     onOpenNotifications = { navController.navigate(NotificationsRoute) },
+                    onOpenRules = { navController.navigate(RulesRoute) },
                 )
             }
             composable<DiagnosticsRoute> {

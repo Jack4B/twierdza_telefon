@@ -1460,4 +1460,23 @@
     <string name="ld_trust_option">Trust — always safe</string>
     <string name="ld_trust_domain">Trust %1$s</string>
     <string name="ld_block_domain">Block %1$s</string>
+    <string name="set_t_selftest">Is everything working</string>
+    <string name="set_t_links">Databases, browser, domains</string>
+    <string name="set_t_calls">Filter, prefixes, caller ID</string>
+    <string name="set_t_messages">SMS and messengers</string>
+    <string name="set_t_adblock">Lists, DNS, family mode</string>
+    <string name="set_t_scanner">Apps and files</string>
+    <string name="set_t_rules">Numbers, words, CSV import</string>
+    <string name="set_t_notifications">What to show and when</string>
+    <string name="scan_t_apps_user">Installed by you</string>
+    <string name="scan_t_apps_all">All, including system</string>
+    <string name="scan_t_folder">Pick a folder with files</string>
+    <string name="scan_t_watch">Watch a folder</string>
+    <string name="scan_t_audit">Who has risky permissions</string>
+    <string name="net_t_domains">Today: %1$s</string>
+    <string name="net_t_apps">With trackers today: %1$d</string>
+    <string name="net_t_rules">Rules: %1$d</string>
+    <string name="tile_off">Off</string>
+    <string name="scan_t_apps_title">Scan apps</string>
+    <string name="scan_t_folder_title">Scan a folder</string>
 </resources>

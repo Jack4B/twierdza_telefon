@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -292,6 +296,40 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         modifier = Modifier.fillMaxSize(),
     ) {
         item { BlockerStatus(state, actions.onOpenBlocker) }
+        item {
+            val t = io.github.jack4b.shield.ui.components.TileAccents
+            val domainsToday = data.week.lastOrNull()?.domains?.size ?: 0
+            val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+                { m ->
+                    io.github.jack4b.shield.ui.components.ActionTile(
+                        Icons.Rounded.Public, stringResource(R.string.net_tab_domains),
+                        stringResource(R.string.net_t_domains, NetworkInsights.fmt(domainsToday)), t.danger, { onTab(NetworkTab.DOMAINS) }, m,
+                    )
+                },
+                { m ->
+                    io.github.jack4b.shield.ui.components.ActionTile(
+                        Icons.Rounded.Apps, stringResource(R.string.net_tab_apps),
+                        stringResource(R.string.net_t_apps, apps.size), t.tertiary, { onTab(NetworkTab.APPS) }, m,
+                    )
+                },
+                { m ->
+                    io.github.jack4b.shield.ui.components.ActionTile(
+                        Icons.AutoMirrored.Rounded.ReceiptLong, stringResource(R.string.net_tab_log),
+                        stringResource(if (state.settings.logEnabled) R.string.status_active else R.string.tile_off),
+                        if (state.settings.logEnabled) t.secondary else t.neutral, { onTab(NetworkTab.LOG) }, m,
+                    )
+                },
+                { m ->
+                    val quiet = state.settings.schedules.size
+                    io.github.jack4b.shield.ui.components.ActionTile(
+                        Icons.Rounded.Bedtime, stringResource(R.string.sch_1),
+                        if (quiet > 0) stringResource(R.string.net_t_rules, quiet) else stringResource(R.string.tile_off),
+                        if (quiet > 0) t.primary else t.neutral, actions.onOpenSchedule, m,
+                    )
+                },
+            )
+            io.github.jack4b.shield.ui.components.TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
+        }
         item { TodayCard(state.today) }
         item { SectionHeader(stringResource(R.string.net_8)) }
         item { InsightsCard(if (allInsights) insights else insights.take(3)) }

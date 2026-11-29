@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BugReport
@@ -172,25 +173,56 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
             }
 
             item {
-                GroupCard {
-                    GroupItem(Modifier.padding(Spacing.l)) {
-                        Button(
-                            onClick = actions.onScanApps,
-                            enabled = state.signatures > 0 && !state.running,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.primaryButtonHeight),
-                        ) {
-                            Icon(Icons.Rounded.Apps, null)
-                            Text(stringResource(R.string.scan_6))
-                        }
-                        OutlinedButton(
-                            onClick = actions.onScanFolder,
-                            enabled = state.signatures > 0 && !state.running,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Rounded.FolderOpen, null, Modifier.size(18.dp))
-                            Text(stringResource(R.string.scan_7))
-                        }
+                val t = io.github.jack4b.shield.ui.components.TileAccents
+                val ready = state.signatures > 0 && !state.running
+                val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+                    { m ->
+                        io.github.jack4b.shield.ui.components.ActionTile(
+                            Icons.Rounded.Apps, stringResource(R.string.scan_t_apps_title),
+                            stringResource(if (state.includeSystem) R.string.scan_t_apps_all else R.string.scan_t_apps_user),
+                            t.tertiary, actions.onScanApps, m, enabled = ready,
+                        )
+                    },
+                    { m ->
+                        io.github.jack4b.shield.ui.components.ActionTile(
+                            Icons.Rounded.FolderOpen, stringResource(R.string.scan_t_folder_title), stringResource(R.string.scan_t_folder),
+                            t.secondary, actions.onScanFolder, m, enabled = ready,
+                        )
+                    },
+                    { m ->
+                        io.github.jack4b.shield.ui.components.ActionTile(
+                            Icons.Rounded.Visibility, stringResource(R.string.scan_t_watch),
+                            watch.folder ?: stringResource(R.string.tile_off),
+                            if (watch.folder != null) t.safe else t.neutral, actions.onWatchFolder, m,
+                        )
+                    },
+                    { m ->
+                        io.github.jack4b.shield.ui.components.ActionTile(
+                            Icons.Rounded.Security, stringResource(R.string.scan_15), stringResource(R.string.scan_t_audit),
+                            t.warn, actions.onOpenAudit, m,
+                        )
+                    },
+                )
+                io.github.jack4b.shield.ui.components.TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
+            }
+
+            if (watch.folder != null) {
+                item {
+                    GroupCard {
+                        ListRow(
+                            title = stringResource(R.string.scan_watched, watch.folder),
+                            subtitle = stringResource(R.string.scan_14) +
+                                (if (watch.lastCheck > 0) stringResource(R.string.scan_watch_last, java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(watch.lastCheck))) else "") +
+                                (if (watch.found > 0) stringResource(R.string.scan_watch_found, watch.found) else ""),
+                            leading = { IconBubble(Icons.Rounded.Visibility, size = 40) },
+                            trailing = { TextButton(onClick = actions.onStopWatching) { Text(stringResource(R.string.ab_10)) } },
+                        )
                     }
+                }
+            }
+
+            item {
+                GroupCard {
                     SwitchRow(
                         title = stringResource(R.string.scan_8),
                         subtitle = stringResource(R.string.scan_9),
@@ -203,30 +235,6 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                         subtitle = stringResource(R.string.scan_11),
                         checked = state.scanNewApps,
                         onCheckedChange = actions.onScanNewApps,
-                    )
-                }
-            }
-
-            item {
-                GroupCard {
-                    ListRow(
-                        title = if (watch.folder == null) stringResource(R.string.scan_12) else stringResource(R.string.scan_watched, watch.folder),
-                        subtitle = if (watch.folder == null) {
-                            stringResource(R.string.scan_13)
-                        } else {
-                            stringResource(R.string.scan_14) +
-                                (if (watch.lastCheck > 0) stringResource(R.string.scan_watch_last, java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(watch.lastCheck))) else "") +
-                                (if (watch.found > 0) stringResource(R.string.scan_watch_found, watch.found) else "")
-                        },
-                        leading = { IconBubble(Icons.Rounded.FolderOpen, size = 40) },
-                        trailing = if (watch.folder != null) ({ TextButton(onClick = actions.onStopWatching) { Text(stringResource(R.string.ab_10)) } }) else null,
-                        modifier = Modifier.clickable(onClick = actions.onWatchFolder),
-                    )
-                    ListRow(
-                        title = stringResource(R.string.scan_15),
-                        subtitle = stringResource(R.string.scan_16),
-                        leading = { IconBubble(Icons.Rounded.Security, size = 40) },
-                        modifier = Modifier.clickable(onClick = actions.onOpenAudit),
                     )
                 }
             }

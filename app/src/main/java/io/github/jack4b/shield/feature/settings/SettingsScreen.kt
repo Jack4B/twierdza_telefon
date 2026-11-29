@@ -60,6 +60,9 @@ import io.github.jack4b.shield.ui.components.GroupItem
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
+import androidx.compose.material.icons.rounded.FilterAlt
+import io.github.jack4b.shield.ui.components.TileGrid
+import io.github.jack4b.shield.ui.components.ActionTile
 import io.github.jack4b.shield.ui.components.StatusBadge
 import io.github.jack4b.shield.ui.components.StatusVisual
 import io.github.jack4b.shield.ui.components.TopLevelScaffold
@@ -76,6 +79,7 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
+    onOpenRules: () -> Unit = {},
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -89,6 +93,7 @@ fun SettingsScreen(
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenAdblock = onOpenAdblock,
         onOpenNotifications = onOpenNotifications,
+        onOpenRules = onOpenRules,
         autoRefresh = { AutoRefreshCardConnected(state.settings) },
         backup = { BackupSection() },
         onThemeMode = viewModel::setThemeMode,
@@ -108,6 +113,7 @@ fun SettingsContent(
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
+    onOpenRules: () -> Unit = {},
     autoRefresh: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
     onThemeMode: (ThemeMode) -> Unit,
@@ -123,47 +129,24 @@ fun SettingsContent(
         ) {
             item { SectionHeader(stringResource(R.string.set_protection)) }
             item {
-                SettingsCard {
-                    ListRow(
-                        title = stringResource(R.string.home_selftest),
-                        subtitle = stringResource(R.string.set_selftest_text),
-                        leading = { IconBubble(Icons.Rounded.TaskAlt, size = 40) },
-                        modifier = Modifier.clickable(onClick = onOpenDiagnostics),
-                    )
-                    ListRow(
-                        title = stringResource(R.string.module_links),
-                        subtitle = stringResource(R.string.set_links_text),
-                        leading = { IconBubble(Icons.Rounded.Link, size = 40) },
-                        trailing = { Switch(settings.linkShieldEnabled, onCheckedChange = onLinkShield) },
-                        modifier = Modifier.clickable(onClick = onOpenLinks),
-                    )
-                    Divider()
-                    ListRow(
-                        title = stringResource(R.string.module_calls),
-                        subtitle = stringResource(R.string.set_calls_text),
-                        leading = { IconBubble(Icons.Rounded.Call, size = 40) },
-                        modifier = Modifier.clickable(onClick = onOpenCallShield),
-                    )
-                    Divider()
-                    ListRow(
-                        title = stringResource(R.string.module_messages),
-                        subtitle = stringResource(R.string.set_messages_text),
-                        leading = { IconBubble(Icons.Rounded.Sms, size = 40) },
-                        modifier = Modifier.clickable(onClick = onOpenMessageShield),
-                    )
-                    ListRow(
-                        title = stringResource(R.string.module_adblock),
-                        subtitle = stringResource(R.string.set_adblock_text),
-                        leading = { IconBubble(Icons.Rounded.Block, size = 40) },
-                        modifier = Modifier.clickable(onClick = onOpenAdblock),
-                    )
-                    ListRow(
-                        title = stringResource(R.string.module_scanner),
-                        subtitle = stringResource(R.string.set_scanner_text),
-                        leading = { IconBubble(Icons.Rounded.BugReport, size = 40) },
-                        modifier = Modifier.clickable(onClick = onOpenScanner),
-                    )
-                }
+                val t = io.github.jack4b.shield.ui.components.TileAccents
+                val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+                    { m -> ActionTile(Icons.Rounded.TaskAlt, stringResource(R.string.home_selftest), stringResource(R.string.set_t_selftest), t.safe, onOpenDiagnostics, m) },
+                    { m ->
+                        ActionTile(
+                            Icons.Rounded.Link, stringResource(R.string.module_links),
+                            stringResource(if (settings.linkShieldEnabled) R.string.set_t_links else R.string.tile_off),
+                            if (settings.linkShieldEnabled) t.primary else t.neutral, onOpenLinks, m,
+                        )
+                    },
+                    { m -> ActionTile(Icons.Rounded.Call, stringResource(R.string.module_calls), stringResource(R.string.set_t_calls), t.tertiary, onOpenCallShield, m) },
+                    { m -> ActionTile(Icons.Rounded.Sms, stringResource(R.string.module_messages), stringResource(R.string.set_t_messages), t.secondary, onOpenMessageShield, m) },
+                    { m -> ActionTile(Icons.Rounded.Block, stringResource(R.string.module_adblock), stringResource(R.string.set_t_adblock), t.danger, onOpenAdblock, m) },
+                    { m -> ActionTile(Icons.Rounded.BugReport, stringResource(R.string.module_scanner), stringResource(R.string.set_t_scanner), t.warn, onOpenScanner, m) },
+                    { m -> ActionTile(Icons.Rounded.FilterAlt, stringResource(R.string.nav_rules), stringResource(R.string.set_t_rules), t.primary, onOpenRules, m) },
+                    { m -> ActionTile(Icons.Rounded.Notifications, stringResource(R.string.onb_perm_notifications), stringResource(R.string.set_t_notifications), t.secondary, onOpenNotifications, m) },
+                )
+                TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
             }
 
             item { SectionHeader(stringResource(R.string.set_services)) }
@@ -213,17 +196,6 @@ fun SettingsContent(
                         }
                     }
                   }
-                }
-            }
-
-            item {
-                SettingsCard {
-                    ListRow(
-                        title = stringResource(R.string.onb_perm_notifications),
-                        subtitle = stringResource(R.string.set_notifications_text),
-                        leading = { IconBubble(Icons.Rounded.Notifications, size = 40) },
-                        modifier = Modifier.clickable(onClick = onOpenNotifications),
-                    )
                 }
             }
 
