@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -9,6 +10,13 @@ plugins {
     alias(libs.plugins.room)
 }
 
+// Podpis wydania z pliku keystore.properties (poza repozytorium, .gitignore):
+// storeFile=/ścieżka/do/tarcza-release.jks, storePassword=…, keyAlias=…, keyPassword=…
+// Bez pliku build release jest niepodpisany — tak buduje F-Droid (podpisuje sam albo porównuje z podpisem autora).
+val releaseKeystore: Properties? = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { f ->
+    Properties().apply { f.inputStream().use { load(it) } }
+}
+
 android {
     namespace = "io.github.jack4b.shield"
     compileSdk = 36
@@ -17,12 +25,24 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 36
-        versionName = "0.30.1"
+        versionCode = 37
+        versionName = "0.31.0"
+    }
+
+    signingConfigs {
+        releaseKeystore?.let { p ->
+            create("release") {
+                storeFile = file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -31,7 +51,7 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
-        // Do testów na telefonie: kod jak w release (R8, ~4 MB), podpis kluczem debug.
+        // Do testów na telefonie: kod jak w release (R8, ~5,7 MB), podpis kluczem debug.
         // Osobny applicationId — można mieć obok wersji z F-Droid. NIE do dystrybucji.
         create("preview") {
             initWith(getByName("release"))

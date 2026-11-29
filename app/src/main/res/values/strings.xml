@@ -18,7 +18,7 @@
     <string name="onb_welcome_text">Protection against scams, spam and ads. Everything runs on your phone — no account, no data sent anywhere.</string>
     <string name="onb_feat_links">Links</string>
     <string name="onb_feat_links_text">Checks links from texts, email and messengers before you open them</string>
-    <string name="onb_feat_calls">Calls</string>
+    <string name="onb_feat_calls">Call filter</string>
     <string name="onb_feat_calls_text">Stops spam and phone scammers</string>
     <string name="onb_feat_messages">Messages</string>
     <string name="onb_feat_messages_text">Warns about fake parcel fees, payment code scams and fake banks</string>
@@ -54,7 +54,6 @@
     <string name="home_link_hint">Paste a link or SMS</string>
     <string name="action_check">Check</string>
     <string name="home_check_clipboard">Check from clipboard</string>
-    <string name="home_check_qr">Check QR code</string>
     <string name="home_boost_title">Strengthen link protection</string>
     <string name="home_boost_text">Download the CERT Polska list — 130k Polish phishing sites, checked offline. No key needed.</string>
     <string name="home_howto_title">Quickest: straight from a text</string>
@@ -64,7 +63,7 @@
     <string name="cc_off">Protection off</string>
     <string name="cc_all_on">All modules are on</string>
     <string name="module_links">Links</string>
-    <string name="module_calls">Calls</string>
+    <string name="module_calls">Call filter</string>
     <string name="module_sms">Texts</string>
     <string name="module_scanner">Scanner</string>
     <string name="module_adblock">Ad blocker</string>
@@ -72,7 +71,6 @@
     <string name="cc_ring_desc">Active modules: %1$d%%</string>
     <string name="status_active">Active</string>
     <string name="status_off">Off</string>
-    <string name="status_coming">Coming soon</string>
     <string name="num_millions">%1$sM</string>
     <string name="num_thousands">%1$dk</string>
     <string name="period_today">Today</string>
@@ -89,16 +87,9 @@
     <string name="kind_numbers_text">Spam number databases.</string>
     <string name="nav_settings">Settings</string>
     <string name="set_protection">Protection</string>
-    <string name="set_selftest_text">Checks every module on this phone and guides you to a fix</string>
-    <string name="set_links_text">Open with, Share, default browser (like URLCheck)</string>
-    <string name="set_calls_text">Filtering, exceptions, spam action, notifications</string>
     <string name="module_messages">Messages</string>
-    <string name="set_messages_text">Scam warnings in texts and messengers</string>
-    <string name="set_adblock_text">Ads, trackers and scam sites in every app (DNS-only VPN)</string>
-    <string name="set_scanner_text">Apps, files and new installs — known malware, offline</string>
     <string name="set_services">External services</string>
     <string name="set_services_text">All optional. Shield sends nothing without your action. API keys are encrypted and stay on this phone.</string>
-    <string name="set_notifications_text">What Shield shows: calls, apps, blocker, weekly summary</string>
     <string name="set_appearance">Appearance</string>
     <string name="set_theme">Theme</string>
     <string name="theme_dark">Dark</string>
@@ -121,7 +112,6 @@
     <string name="key_none">no key</string>
     <string name="entries_count">" · %1$s entries"</string>
     <string name="svc_not_downloaded">Not downloaded</string>
-    <string name="svc_key_saved">Key saved</string>
     <string name="svc_no_key">No key</string>
     <string name="nav_home">Home</string>
     <string name="nav_history">History</string>
@@ -359,7 +349,6 @@
     <string name="sd_2">Local database</string>
     <string name="sd_3">Use this database</string>
     <string name="sd_4">Allow requests</string>
-    <string name="sd_5">" You can save the key right away."</string>
     <string name="sd_6">Add an API key first.</string>
     <string name="sd_7">Download the database first.</string>
     <string name="sd_8">Links are compared with the downloaded list on your phone — nothing is sent.</string>
@@ -495,7 +484,6 @@
     <string name="ab_apps_counts">No filter: %1$d · no internet: %2$d</string>
     <string name="ab_schedule_active">" · now: %1$s"</string>
     <string name="ab_list_entries">%1$s domains · %2$s</string>
-    <string name="remove_list_desc">Remove list %1$s</string>
     <string name="remove_item_desc">Remove %1$s</string>
     <string name="ab_1">Not working</string>
     <string name="ab_2">VPN failed to start</string>
@@ -738,16 +726,12 @@
     <string name="scan_4">Download signature database</string>
     <string name="scan_5">Manage database</string>
     <string name="scan_6">"  Scan apps"</string>
-    <string name="scan_7">"  Scan folder… (e.g. Downloads)"</string>
     <string name="scan_8">System apps too</string>
     <string name="scan_9">Takes longer; apps you installed are usually enough</string>
     <string name="scan_10">Check new apps</string>
     <string name="scan_11">Every install and update — notification with “Uninstall” if it’s known malware</string>
-    <string name="scan_12">Watch the Downloads folder</string>
-    <string name="scan_13">Every new file checked automatically — without access to all storage</string>
     <string name="scan_14">New files are checked right after download</string>
     <string name="scan_15">Permission audit</string>
-    <string name="scan_16">Which apps can read the screen, texts and notifications — and which have it turned on</string>
     <string name="scan_17">"Like Hypatia: we compute the SHA-256 hash of every app and file and compare it with a local database. "</string>
     <string name="scan_18">A single file or APK: Share → Shield. Nothing leaves the phone. Detects known threats from recent days — doesn’t replace Play Protect.</string>
     <string name="scan_19">Preparing…</string>
@@ -1089,9 +1073,6 @@
     <string name="svc_abuseipdb_description">IP address reputation — for links that point to a bare IP address instead of a name.</string>
     <string name="svc_abuseipdb_datasent">The IP address from the link — only after you tap “Check online” on a link with an IP address.</string>
     <string name="svc_abuseipdb_keyhint">80 characters: digits and letters a–f</string>
-    <string name="svc_phishtank_description">Community database of verified phishing sites.</string>
-    <string name="svc_phishtank_datasent">Nothing about you — a public list is downloaded and checks run locally.</string>
-    <string name="svc_phishtank_note">PhishTank hasn’t issued new keys for a long time — CERT Polska and OpenPhish give similar data.</string>
     <string name="svc_phoneblock_description">Community spam number database (FOSS). The list comes to your phone — nothing is sent during a call.</string>
     <string name="svc_phoneblock_datasent">Only your token (in the header), when downloading the list. Callers’ numbers are NEVER sent — checks run on the phone.</string>
     <string name="svc_phoneblock_note">A list of community-reported numbers is downloaded. Calls are checked locally (from 4 votes).</string>
@@ -1337,7 +1318,7 @@
     <string name="stats_week_title">Stopped in 7 days</string>
     <string name="stats_cell_ads">Ads</string>
     <string name="action_clear">Clear</string>
-    <string name="cm_title">Call manager</string>
+    <string name="cm_title">Calls</string>
     <string name="cm_check_title">Check or block a number</string>
     <string name="cm_check_hint">Number or prefix</string>
     <string name="cm_check_text">Type a number to see what Shield will do with it: rules, contacts, PhoneBlock reports, prefix packs. A prefix (e.g. +44 70 or 800) blocks every number that starts with it.</string>
@@ -1345,8 +1326,6 @@
     <string name="cm_would_reject">Shield will reject: %1$s</string>
     <string name="cm_would_silence">Shield will silence: %1$s</string>
     <string name="cm_would_allow">Shield will let it through: %1$s</string>
-    <string name="cm_block_number">Block number</string>
-    <string name="cm_block_prefix">Block as prefix</string>
     <string name="cm_block">Block</string>
     <string name="cm_trust">Trust</string>
     <string name="cm_untrust">Remove from trusted</string>
@@ -1462,7 +1441,7 @@
     <string name="ld_block_domain">Block %1$s</string>
     <string name="set_t_selftest">Is everything working</string>
     <string name="set_t_links">Databases, browser, domains</string>
-    <string name="set_t_calls">Filter, prefixes, caller ID</string>
+    <string name="set_t_calls">Blocking, prefixes, caller ID</string>
     <string name="set_t_messages">SMS and messengers</string>
     <string name="set_t_adblock">Lists, DNS, family mode</string>
     <string name="set_t_scanner">Apps and files</string>
@@ -1493,4 +1472,12 @@
         <item quantity="one">PhoneBlock: %1$d report · %2$s</item>
         <item quantity="other">PhoneBlock: %1$d reports · %2$s</item>
     </plurals>
+    <string name="sd_consent">Consent</string>
+    <string name="msg_sender_trusted">%1$s — trusted sender</string>
+    <string name="toast_copied">Copied</string>
+    <string name="li_no_link_title">No link</string>
+    <string name="ab_pause_hour">1 hour</string>
+    <string name="err_no_key">No %1$s key</string>
+    <string name="stats_cell_calls">Calls</string>
+    <string name="chart_days_desc">Blocks over 7 days: %1$s</string>
 </resources>

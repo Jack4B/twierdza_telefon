@@ -62,6 +62,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -274,7 +275,10 @@ fun CallManagerContent(
                     actions.onBack?.let { back -> IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } }
                 },
                 actions = {
-                    IconButton(onClick = actions.onOpenRules) { Icon(Icons.Rounded.FilterAlt, stringResource(R.string.nav_rules)) }
+                    TextButton(onClick = actions.onOpenRules) {
+                        Icon(Icons.Rounded.FilterAlt, null, Modifier.size(18.dp))
+                        Text(" " + stringResource(R.string.nav_rules))
+                    }
                 },
             )
         },

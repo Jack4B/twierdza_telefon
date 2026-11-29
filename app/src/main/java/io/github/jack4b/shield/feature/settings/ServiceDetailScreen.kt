@@ -188,7 +188,7 @@ fun ServiceDetailContent(
                         KeyEditor(state, actions)
                     } else {
                         SavedKey(state.maskedKey.orEmpty(), onReplace = actions.onStartEditing, onRemove = actions.onRemove)
-                        if (service.implemented) KeyTestRow(state, actions)
+                        KeyTestRow(state, actions)
                     }
                     if (service.keySteps.isEmpty()) {
                         service.keyUrl?.let { url ->
@@ -205,9 +205,9 @@ fun ServiceDetailContent(
                 SectionCard(stringResource(R.string.sd_2)) { FeedSection(state, actions) }
             }
 
-            SectionCard("Zgoda") {
+            SectionCard(stringResource(R.string.sd_consent)) {
                 val needsKey = service.keyRequirement == KeyRequirement.REQUIRED && !state.hasKey
-                val enabled = service.implemented && !needsKey && (!service.feed || state.feedStatus != null)
+                val enabled = !needsKey && (!service.feed || state.feedStatus != null)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -216,8 +216,6 @@ fun ServiceDetailContent(
                         )
                         Text(
                             when {
-                                !service.implemented ->
-                                    "Integracja w przygotowaniu." + if (service.acceptsKey) stringResource(R.string.sd_5) else ""
                                 needsKey -> stringResource(R.string.sd_6)
                                 service.feed && state.feedStatus == null -> stringResource(R.string.sd_7)
                                 service.feed -> stringResource(R.string.sd_8)

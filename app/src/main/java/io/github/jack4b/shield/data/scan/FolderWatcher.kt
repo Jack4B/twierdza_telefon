@@ -249,7 +249,8 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
         private const val JOB_ID = 4_103
         private val TEMP_SUFFIXES = listOf(".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload")
 
-        /** Systemowe okno „Dostęp do wszystkich plików” dla Tarczy. */
+        /** Systemowe okno „Dostęp do wszystkich plików” dla Tarczy (Android 11+). */
+        @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
         fun fullAccessIntent(context: Context): Intent =
             Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", context.packageName, null))
 

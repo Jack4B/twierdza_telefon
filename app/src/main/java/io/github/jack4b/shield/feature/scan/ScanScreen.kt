@@ -142,7 +142,11 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
             onManageSignatures = onManageSignatures,
             onOpenAudit = onOpenAudit,
             onWatchFolder = { watchPicker.launch(null) },
-            onFullAccess = { runCatching { context.startActivity(io.github.jack4b.shield.data.scan.FolderWatcher.fullAccessIntent(context)) } },
+            onFullAccess = {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    runCatching { context.startActivity(io.github.jack4b.shield.data.scan.FolderWatcher.fullAccessIntent(context)) }
+                }
+            },
             onStopWatching = {
                 watcher.setFolder(null)
                 watch = WatchState()

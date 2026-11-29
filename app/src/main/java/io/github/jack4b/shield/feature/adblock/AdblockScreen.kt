@@ -241,7 +241,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         paused -> Button(onClick = actions.onResume, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ab_8)) }
                         else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                             OutlinedButton(onClick = { actions.onPause(5) }) { Text(stringResource(R.string.ab_9)) }
-                            OutlinedButton(onClick = { actions.onPause(60) }) { Text("1 godz.") }
+                            OutlinedButton(onClick = { actions.onPause(60) }) { Text(stringResource(R.string.ab_pause_hour)) }
                             TextButton(onClick = actions.onDisable) { Text(stringResource(R.string.ab_10)) }
                         }
                     }

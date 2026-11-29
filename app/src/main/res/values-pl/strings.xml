@@ -18,7 +18,7 @@
     <string name="onb_welcome_text">Ochrona przed oszustwami, spamem i reklamami. Wszystko działa na Twoim telefonie — bez konta i bez wysyłania danych.</string>
     <string name="onb_feat_links">Linki</string>
     <string name="onb_feat_links_text">Sprawdza linki z SMS-ów, poczty i komunikatorów, zanim je otworzysz</string>
-    <string name="onb_feat_calls">Połączenia</string>
+    <string name="onb_feat_calls">Filtr połączeń</string>
     <string name="onb_feat_calls_text">Zatrzymuje spam i oszustów telefonicznych</string>
     <string name="onb_feat_messages">Wiadomości</string>
     <string name="onb_feat_messages_text">Ostrzega przed „dopłatą do paczki”, BLIK-iem i fałszywym bankiem</string>
@@ -54,7 +54,6 @@
     <string name="home_link_hint">Wklej link lub SMS</string>
     <string name="action_check">Sprawdź</string>
     <string name="home_check_clipboard">Sprawdź ze schowka</string>
-    <string name="home_check_qr">Sprawdź kod QR</string>
     <string name="home_boost_title">Wzmocnij ochronę linków</string>
     <string name="home_boost_text">Pobierz listę CERT Polska — 130 tys. polskich stron wyłudzających dane, sprawdzanych offline. Bez klucza.</string>
     <string name="home_howto_title">Najszybciej: prosto z SMS-a</string>
@@ -64,7 +63,7 @@
     <string name="cc_off">Ochrona wyłączona</string>
     <string name="cc_all_on">Wszystkie moduły działają</string>
     <string name="module_links">Linki</string>
-    <string name="module_calls">Połączenia</string>
+    <string name="module_calls">Filtr połączeń</string>
     <string name="module_sms">SMS</string>
     <string name="module_scanner">Skaner</string>
     <string name="module_adblock">Bloker reklam</string>
@@ -72,7 +71,6 @@
     <string name="cc_ring_desc">Aktywne moduły: %1$d%%</string>
     <string name="status_active">Aktywny</string>
     <string name="status_off">Wyłączony</string>
-    <string name="status_coming">Wkrótce</string>
     <string name="num_millions">%1$s mln</string>
     <string name="num_thousands">%1$d tys.</string>
     <string name="period_today">Dziś</string>
@@ -89,16 +87,9 @@
     <string name="kind_numbers_text">Bazy numerów spamowych.</string>
     <string name="nav_settings">Ustawienia</string>
     <string name="set_protection">Ochrona</string>
-    <string name="set_selftest_text">Sprawdza każdy moduł na tym telefonie i prowadzi do naprawy</string>
-    <string name="set_links_text">Otwórz za pomocą, Udostępnij, domyślna przeglądarka (jak URLCheck)</string>
-    <string name="set_calls_text">Filtrowanie, wyjątki, akcja dla spamu, powiadomienia</string>
     <string name="module_messages">Wiadomości</string>
-    <string name="set_messages_text">Ostrzeżenia o oszustwach w SMS-ach i komunikatorach</string>
-    <string name="set_adblock_text">Reklamy, trackery i strony oszustów w każdej aplikacji (VPN tylko dla DNS)</string>
-    <string name="set_scanner_text">Aplikacje, pliki i nowe instalacje — znane złośliwe oprogramowanie, offline</string>
     <string name="set_services">Serwisy zewnętrzne</string>
     <string name="set_services_text">Wszystkie opcjonalne. Bez Twojej akcji Tarcza nie wysyła niczego. Klucze API są szyfrowane i zostają na tym telefonie.</string>
-    <string name="set_notifications_text">Co Tarcza pokazuje: połączenia, aplikacje, bloker, podsumowanie tygodnia</string>
     <string name="set_appearance">Wygląd</string>
     <string name="set_theme">Motyw</string>
     <string name="theme_dark">Ciemny</string>
@@ -121,7 +112,6 @@
     <string name="key_none">bez klucza</string>
     <string name="entries_count">" · %1$s wpisów"</string>
     <string name="svc_not_downloaded">Nie pobrano</string>
-    <string name="svc_key_saved">Klucz zapisany</string>
     <string name="svc_no_key">Brak klucza</string>
     <string name="nav_home">Pulpit</string>
     <string name="nav_history">Historia</string>
@@ -361,7 +351,6 @@
     <string name="sd_2">Baza lokalna</string>
     <string name="sd_3">Używaj tej bazy</string>
     <string name="sd_4">Zezwól na zapytania</string>
-    <string name="sd_5">" Klucz możesz zapisać już teraz."</string>
     <string name="sd_6">Najpierw dodaj klucz API.</string>
     <string name="sd_7">Najpierw pobierz bazę.</string>
     <string name="sd_8">Linki są porównywane z pobraną listą na telefonie — bez wysyłania czegokolwiek.</string>
@@ -497,7 +486,6 @@
     <string name="ab_apps_counts">Bez filtra: %1$d · bez internetu: %2$d</string>
     <string name="ab_schedule_active">" · teraz: %1$s"</string>
     <string name="ab_list_entries">%1$s domen · %2$s</string>
-    <string name="remove_list_desc">Usuń listę %1$s</string>
     <string name="remove_item_desc">Usuń %1$s</string>
     <string name="ab_1">Nie działa</string>
     <string name="ab_2">Błąd uruchomienia VPN</string>
@@ -744,16 +732,12 @@
     <string name="scan_4">Pobierz bazę sygnatur</string>
     <string name="scan_5">Zarządzaj bazą</string>
     <string name="scan_6">"  Skanuj aplikacje"</string>
-    <string name="scan_7">"  Skanuj folder… (np. Pobrane)"</string>
     <string name="scan_8">Także aplikacje systemowe</string>
     <string name="scan_9">Dłużej trwa; zwykle wystarczą aplikacje zainstalowane przez Ciebie</string>
     <string name="scan_10">Sprawdzaj nowe aplikacje</string>
     <string name="scan_11">Każda instalacja i aktualizacja — powiadomienie z „Odinstaluj”, gdy to znane malware</string>
-    <string name="scan_12">Pilnuj folderu Pobrane</string>
-    <string name="scan_13">Każdy nowy plik sprawdzany automatycznie — bez uprawnień do całej pamięci</string>
     <string name="scan_14">Nowe pliki są sprawdzane od razu po pobraniu</string>
     <string name="scan_15">Audyt uprawnień</string>
-    <string name="scan_16">Które aplikacje mogą czytać ekran, SMS-y i powiadomienia — i które mają to włączone</string>
     <string name="scan_17">"Jak Hypatia: liczymy skrót SHA-256 każdej aplikacji i pliku i porównujemy z lokalną bazą. "</string>
     <string name="scan_18">Pojedynczy plik lub APK: Udostępnij → Tarcza. Nic nie opuszcza telefonu. Wykrywa znane zagrożenia z ostatnich dni — nie zastępuje Play Protect.</string>
     <string name="scan_19">Przygotowuję…</string>
@@ -1103,9 +1087,6 @@
     <string name="svc_abuseipdb_description">Reputacja adresów IP — dla linków, które prowadzą na goły adres IP zamiast nazwy.</string>
     <string name="svc_abuseipdb_datasent">Adres IP z linku — wyłącznie po dotknięciu „Sprawdź online” przy linku z adresem IP.</string>
     <string name="svc_abuseipdb_keyhint">80 znaków: cyfry i litery a–f</string>
-    <string name="svc_phishtank_description">Społecznościowa baza zweryfikowanych stron phishingowych.</string>
-    <string name="svc_phishtank_datasent">Nic o Tobie — pobierana jest publiczna lista, sprawdzanie odbywa się lokalnie.</string>
-    <string name="svc_phishtank_note">PhishTank od dawna nie wydaje nowych kluczy — podobne dane dają CERT Polska i OpenPhish.</string>
     <string name="svc_phoneblock_description">Społecznościowa baza numerów spamowych (FOSS). Lista trafia na telefon — przy połączeniu nic nie jest wysyłane.</string>
     <string name="svc_phoneblock_datasent">Tylko Twój token (w nagłówku), przy pobieraniu listy. Numery dzwoniących NIGDY nie są wysyłane — sprawdzanie odbywa się na telefonie.</string>
     <string name="svc_phoneblock_note">Pobierana jest lista numerów zgłoszonych przez społeczność. Połączenie jest sprawdzane lokalnie (od 4 głosów).</string>
@@ -1357,7 +1338,7 @@
     <string name="stats_week_title">Zatrzymane w 7 dni</string>
     <string name="stats_cell_ads">Reklamy</string>
     <string name="action_clear">Wyczyść</string>
-    <string name="cm_title">Menedżer połączeń</string>
+    <string name="cm_title">Połączenia</string>
     <string name="cm_check_title">Sprawdź lub zablokuj numer</string>
     <string name="cm_check_hint">Numer lub prefiks</string>
     <string name="cm_check_text">Wpisz numer, żeby zobaczyć, co zrobi z nim Tarcza: reguły, kontakty, zgłoszenia PhoneBlock, zestawy prefiksów. Prefiks (np. +48 39 albo 800) blokuje wszystkie numery, które się od niego zaczynają.</string>
@@ -1365,8 +1346,6 @@
     <string name="cm_would_reject">Tarcza odrzuci: %1$s</string>
     <string name="cm_would_silence">Tarcza wyciszy: %1$s</string>
     <string name="cm_would_allow">Tarcza przepuści: %1$s</string>
-    <string name="cm_block_number">Zablokuj numer</string>
-    <string name="cm_block_prefix">Zablokuj jako prefiks</string>
     <string name="cm_block">Zablokuj</string>
     <string name="cm_trust">Zaufaj</string>
     <string name="cm_untrust">Usuń z zaufanych</string>
@@ -1484,7 +1463,7 @@
     <string name="ld_block_domain">Blokuj domenę %1$s</string>
     <string name="set_t_selftest">Czy wszystko działa</string>
     <string name="set_t_links">Bazy, przeglądarka, domeny</string>
-    <string name="set_t_calls">Filtr, prefiksy, kto dzwoni</string>
+    <string name="set_t_calls">Blokady, prefiksy, kto dzwoni</string>
     <string name="set_t_messages">SMS i komunikatory</string>
     <string name="set_t_adblock">Listy, DNS, tryb rodzinny</string>
     <string name="set_t_scanner">Aplikacje i pliki</string>
@@ -1517,4 +1496,12 @@
         <item quantity="many">PhoneBlock: %1$d zgłoszeń · %2$s</item>
         <item quantity="other">PhoneBlock: %1$d zgłoszenia · %2$s</item>
     </plurals>
+    <string name="sd_consent">Zgoda</string>
+    <string name="msg_sender_trusted">%1$s — zaufany nadawca</string>
+    <string name="toast_copied">Skopiowano</string>
+    <string name="li_no_link_title">Brak linku</string>
+    <string name="ab_pause_hour">1 godz.</string>
+    <string name="err_no_key">Brak klucza %1$s</string>
+    <string name="stats_cell_calls">Połączenia</string>
+    <string name="chart_days_desc">Blokady w 7 dni: %1$s</string>
 </resources>

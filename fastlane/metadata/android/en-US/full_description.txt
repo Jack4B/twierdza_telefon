@@ -1,0 +1,25 @@
+<p><b>Shield</b> protects against phishing, phone spam and scam text messages. It runs on your phone, with no account, no telemetry and no ads. It doesn't replace your Phone or SMS app — it checks calls, messages and links before they can do harm.</p>
+
+<p><b>Links</b></p>
+<ul>
+<li>Offline link analysis: brand impersonation, look-alike characters (homographs), suspicious domain endings, APK downloads, redirects.</li>
+<li>Scam databases on the phone: CERT Polska, KAD, HaGeZi, OpenPhish, URLhaus, ThreatFox.</li>
+<li>Tracker removal (full ClearURLs rules), unwrapping of redirects and short links.</li>
+<li>Your own rules: trust or block a domain. Shield can act as the default browser to check every tap.</li>
+</ul>
+
+<p><b>Calls</b></p>
+<ul>
+<li>Call filter: block numbers and prefixes, trusted numbers, contacts exception, contacts-only mode.</li>
+<li>Prefix packs (wangiri, VoIP), silencing foreign numbers, STIR/SHAKEN verification.</li>
+<li>Caller ID: number type, city or country and PhoneBlock reports — without sending the number.</li>
+<li>Call manager: recent calls with ratings and one-tap blocking.</li>
+</ul>
+
+<p><b>Messages</b> — warnings about scam texts and messenger messages (parcel fees, code requests, "Hi Mum, new number"). English and Polish. No SMS permissions — it works through notification access.</p>
+
+<p><b>Ad and tracker blocker</b> — a local DNS-only VPN (traffic is not inspected), Polish and global lists, encrypted DNS (DoH), per-app reports, cutting off an app's internet, quiet hours, family mode with a PIN.</p>
+
+<p><b>Scanner</b> — apps and files compared with hashes of known malware (MalwareBazaar, ThreatFox), watching the Downloads folder, risky-permission audit.</p>
+
+<p><b>Privacy</b>: everything runs on the phone. Online services (VirusTotal, Google Safe Browsing, AbuseIPDB) are optional, need your own key and run only when you tap. API keys are encrypted in the Android Keystore. A self-test checks every module on your phone.</p>

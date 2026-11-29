@@ -1,0 +1,1 @@
+Clean-up and F-Droid preparation: clearer menus ("Call filter" vs the "Calls" tab, a Rules button), PhishTank removed, fixed texts and accessibility. Earlier: API keys in the Android Keystore, English scam warnings, anonymous PhoneBlock lookup, encrypted DNS by default, domain rules, full ClearURLs, real-time file scanning.

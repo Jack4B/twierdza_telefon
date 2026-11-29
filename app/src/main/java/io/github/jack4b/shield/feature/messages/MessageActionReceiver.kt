@@ -24,7 +24,7 @@ class MessageActionReceiver : BroadcastReceiver() {
                 container.messageShieldRepository.addRule(MessageRuleType.TRUSTED_SENDER, sender)
                 if (notificationId >= 0) container.messageNotifier.cancel(notificationId)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "$sender — zaufany nadawca", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(io.github.jack4b.shield.R.string.msg_sender_trusted, sender), Toast.LENGTH_SHORT).show()
                 }
             } finally {
                 pending.finish()

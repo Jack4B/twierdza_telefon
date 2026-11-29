@@ -95,7 +95,7 @@ class ScanViewModel(
         viewModelScope.launch {
             val apiKey = apiKeyStore.get(ExternalService.VIRUSTOTAL)
             val verdict = if (apiKey == null) {
-                OnlineVerdict(ExternalService.VIRUSTOTAL, OnlineVerdict.Level.ERROR, "Brak klucza VirusTotal")
+                OnlineVerdict(ExternalService.VIRUSTOTAL, OnlineVerdict.Level.ERROR, io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_no_key, "VirusTotal"))
             } else {
                 virusTotal.lookupFile(apiKey, key).toVerdict()
             }

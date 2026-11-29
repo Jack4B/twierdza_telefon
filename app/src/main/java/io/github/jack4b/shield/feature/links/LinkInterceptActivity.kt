@@ -118,7 +118,7 @@ class LinkInterceptActivity : ComponentActivity() {
                         } else if (reports.isEmpty()) {
                             EmptyState(
                                 icon = Icons.Rounded.LinkOff,
-                                title = "Brak linku",
+                                title = androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.li_no_link_title),
                                 message = androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.li_no_link),
                             )
                         }

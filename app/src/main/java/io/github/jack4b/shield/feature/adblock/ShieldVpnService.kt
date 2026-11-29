@@ -120,7 +120,7 @@ class ShieldVpnService : VpnService() {
         if (settings.ipv6) runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
         // Tarcza sama nie filtruje swoich zapytań (pobieranie list), wybrane aplikacje omijają VPN.
         (settings.effectiveExcluded() + packageName).forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+        builder.setMetered(false)
         val fd = try {
             builder.establish()
         } catch (e: Exception) {
@@ -365,7 +365,6 @@ class ShieldVpnService : VpnService() {
 
     /** Aplikacja, która zapytała — do blokady aplikacji, cichych godzin, dziennika i raportu. */
     private fun ownerApp(packet: IpUdpPacket): Owner? = runCatching {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val cm = getSystemService(ConnectivityManager::class.java)
         val local = InetSocketAddress(InetAddress.getByAddress(packet.source), packet.sourcePort)
         val remote = InetSocketAddress(InetAddress.getByAddress(packet.destination), packet.destinationPort)
@@ -406,7 +405,7 @@ class ShieldVpnService : VpnService() {
             !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         } ?: return emptyList<InetAddress>() to false
         val lp = cm.getLinkProperties(network) ?: return emptyList<InetAddress>() to false
-        val strictPrivateDns = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && lp.privateDnsServerName != null
+        val strictPrivateDns = lp.privateDnsServerName != null
         return lp.dnsServers.filter { it.hostAddress != V4_DNS } to strictPrivateDns
     }
 

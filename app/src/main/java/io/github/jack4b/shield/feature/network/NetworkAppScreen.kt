@@ -257,7 +257,8 @@ private fun AppWeekCard(a: AppWeek?) {
             val color = s.danger.content
             val base = MaterialTheme.colorScheme.surfaceContainerHighest
             val max = (a.perDay.maxOrNull() ?: 0).coerceAtLeast(1)
-            Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = "Blokady w 7 dni: " + a.perDay.joinToString() }) {
+            val chartDesc = androidx.compose.ui.res.stringResource(R.string.chart_days_desc, a.perDay.joinToString())
+            Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = chartDesc }) {
                 val slot = size.width / 7f
                 val bar = slot * 0.55f
                 a.perDay.forEachIndexed { i, v ->

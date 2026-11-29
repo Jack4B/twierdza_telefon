@@ -1,0 +1,25 @@
+<p><b>Tarcza</b> chroni przed phishingiem, spamem telefonicznym i oszukańczymi SMS-ami. Działa na telefonie, bez konta, bez telemetrii i bez reklam. Nie zastępuje aplikacji Telefon ani SMS — sprawdza połączenia, wiadomości i linki, zanim zrobią szkodę.</p>
+
+<p><b>Linki</b></p>
+<ul>
+<li>Ocena linku offline: podszywanie się pod marki, adresy w innym alfabecie (homografy), podejrzane końcówki domen, pliki APK, przekierowania.</li>
+<li>Bazy oszustw na telefonie: CERT Polska, KAD, HaGeZi, OpenPhish, URLhaus, ThreatFox.</li>
+<li>Usuwanie trackerów z adresów (pełne reguły ClearURLs), rozpakowywanie przekierowań i skróconych linków.</li>
+<li>Własne reguły: ufaj albo blokuj domenę. Tarcza może być domyślną przeglądarką, żeby sprawdzać każde kliknięcie.</li>
+</ul>
+
+<p><b>Połączenia</b></p>
+<ul>
+<li>Filtr połączeń: blokady numerów i prefiksów, zaufane numery, wyjątek dla kontaktów, tryb „tylko kontakty”.</li>
+<li>Zestawy prefiksów (wangiri, VoIP), wyciszanie numerów zagranicznych, weryfikacja STIR/SHAKEN.</li>
+<li>„Kto dzwoni”: rodzaj numeru, miasto lub kraj i zgłoszenia PhoneBlock — bez wysyłania numeru.</li>
+<li>Menedżer połączeń: ostatnie połączenia z oceną i blokowanie jednym tapnięciem.</li>
+</ul>
+
+<p><b>Wiadomości</b> — ostrzeżenia o oszustwach w SMS-ach i komunikatorach (dopłata do paczki, prośba o BLIK, „mamo, to mój nowy numer”). Po polsku i po angielsku. Bez uprawnień do SMS — przez dostęp do powiadomień.</p>
+
+<p><b>Bloker reklam i trackerów</b> — lokalny VPN tylko dla DNS (ruch nie jest podsłuchiwany), polskie i światowe listy, szyfrowany DNS (DoH), raport aplikacji, odcinanie internetu aplikacjom, ciche godziny, tryb rodzinny z PIN-em.</p>
+
+<p><b>Skaner</b> — aplikacje i pliki porównywane z bazą skrótów znanego złośliwego oprogramowania (MalwareBazaar, ThreatFox), pilnowanie folderu Pobrane, audyt ryzykownych uprawnień.</p>
+
+<p><b>Prywatność</b>: wszystko działa na telefonie. Serwisy online (VirusTotal, Google Safe Browsing, AbuseIPDB) są opcjonalne, działają tylko z Twoim kluczem i tylko po tapnięciu. Klucze API są szyfrowane w Android Keystore. Test działania sprawdza każdy moduł na Twoim telefonie.</p>

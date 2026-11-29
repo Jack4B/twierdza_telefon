@@ -38,7 +38,6 @@ enum class ExternalService(
     val keyPattern: Regex? = null,
     @StringRes val keyHint: Int? = null,
     /** Czy integracja jest już zaimplementowana. */
-    val implemented: Boolean = false,
     /** Kreator: jak zdobyć klucz, krok po kroku. */
     val keySteps: List<KeyStep> = emptyList(),
     /** Serwisy z tym samym [keyId] dzielą jeden klucz (np. URLhaus i ThreatFox — konto abuse.ch). */
@@ -57,7 +56,6 @@ enum class ExternalService(
         keyRequirement = KeyRequirement.NONE,
         host = "hole.cert.pl",
         dataSent = R.string.svc_cert_polska_datasent,
-        implemented = true,
         note = R.string.svc_cert_polska_note,
     ),
     KADHOSTS(
@@ -69,7 +67,6 @@ enum class ExternalService(
         keyRequirement = KeyRequirement.NONE,
         host = "raw.githubusercontent.com",
         dataSent = R.string.svc_kadhosts_datasent,
-        implemented = true,
         note = R.string.svc_kadhosts_note,
     ),
     HAGEZI(
@@ -81,7 +78,6 @@ enum class ExternalService(
         keyRequirement = KeyRequirement.NONE,
         host = "raw.githubusercontent.com",
         dataSent = R.string.svc_hagezi_tif_datasent,
-        implemented = true,
         note = R.string.svc_hagezi_tif_note,
     ),
     OPENPHISH(
@@ -93,7 +89,6 @@ enum class ExternalService(
         keyRequirement = KeyRequirement.NONE,
         host = "openphish.com",
         dataSent = R.string.svc_openphish_datasent,
-        implemented = true,
     ),
     URLHAUS(
         id = "urlhaus",
@@ -106,7 +101,6 @@ enum class ExternalService(
         dataSent = R.string.svc_urlhaus_datasent,
         keyUrl = "https://auth.abuse.ch/",
         keyHint = R.string.svc_urlhaus_keyhint,
-        implemented = true,
         keySteps = ABUSE_CH_STEPS,
         keyId = ABUSE_CH_KEY,
     ),
@@ -121,7 +115,6 @@ enum class ExternalService(
         dataSent = R.string.svc_threatfox_datasent,
         keyUrl = "https://auth.abuse.ch/",
         keyHint = R.string.svc_threatfox_keyhint,
-        implemented = true,
         keySteps = ABUSE_CH_STEPS,
         keyId = ABUSE_CH_KEY,
         note = R.string.svc_threatfox_note,
@@ -137,7 +130,6 @@ enum class ExternalService(
         dataSent = R.string.svc_malwarebazaar_datasent,
         keyUrl = "https://auth.abuse.ch/",
         keyHint = R.string.svc_malwarebazaar_keyhint,
-        implemented = true,
         keySteps = ABUSE_CH_STEPS,
         keyId = ABUSE_CH_KEY,
         note = R.string.svc_malwarebazaar_note,
@@ -154,7 +146,6 @@ enum class ExternalService(
         keyUrl = "https://www.virustotal.com/gui/my-apikey",
         keyPattern = Regex("^[0-9a-f]{64}$"),
         keyHint = R.string.svc_virustotal_keyhint,
-        implemented = true,
         keySteps = listOf(
             KeyStep(R.string.svc_step_1, "https://www.virustotal.com/gui/join-us", R.string.svc_step_1_label),
             KeyStep(R.string.svc_step_2, "https://www.virustotal.com/gui/my-apikey", R.string.svc_step_2_label),
@@ -173,7 +164,6 @@ enum class ExternalService(
         keyUrl = "https://console.cloud.google.com/apis/credentials",
         keyPattern = Regex("^AIza[0-9A-Za-z_-]{35}$"),
         keyHint = R.string.svc_google_safe_browsing_keyhint,
-        implemented = true,
         keySteps = listOf(
             KeyStep(R.string.svc_step_4, "https://console.cloud.google.com/projectcreate", R.string.svc_step_4_label),
             KeyStep(R.string.svc_step_5, "https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com", R.string.svc_step_5_label),
@@ -193,24 +183,11 @@ enum class ExternalService(
         keyUrl = "https://www.abuseipdb.com/account/api",
         keyPattern = Regex("^[0-9a-f]{80}$"),
         keyHint = R.string.svc_abuseipdb_keyhint,
-        implemented = true,
         keySteps = listOf(
             KeyStep(R.string.svc_step_8, "https://www.abuseipdb.com/register", R.string.svc_step_8_label),
             KeyStep(R.string.svc_step_9, "https://www.abuseipdb.com/account/api", R.string.svc_step_9_label),
             KeyStep(R.string.svc_step_10),
         ),
-    ),
-    PHISHTANK(
-        id = "phishtank",
-        displayName = "PhishTank",
-        description = R.string.svc_phishtank_description,
-        area = ServiceArea.LINKS,
-        kind = ServiceKind.FEED,
-        keyRequirement = KeyRequirement.OPTIONAL,
-        host = "data.phishtank.com",
-        dataSent = R.string.svc_phishtank_datasent,
-        keyUrl = "https://phishtank.org/api_register.php",
-        note = R.string.svc_phishtank_note,
     ),
     PHONEBLOCK(
         id = "phoneblock",
@@ -223,7 +200,6 @@ enum class ExternalService(
         dataSent = R.string.svc_phoneblock_datasent,
         keyUrl = "https://phoneblock.net/phoneblock/settings",
         keyHint = R.string.svc_phoneblock_keyhint,
-        implemented = true,
         keySteps = listOf(
             KeyStep(R.string.svc_step_11, "https://phoneblock.net/phoneblock/login", R.string.svc_step_11_label),
             KeyStep(R.string.svc_step_12, "https://phoneblock.net/phoneblock/settings", R.string.svc_step_12_label),

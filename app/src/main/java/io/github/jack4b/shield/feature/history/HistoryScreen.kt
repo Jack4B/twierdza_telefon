@@ -187,7 +187,7 @@ fun HistoryContent(
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         TopLevelScaffold(
-            title = "Historia",
+            title = stringResource(R.string.nav_history),
             actions = {
                 if (state.entries.isNotEmpty() || (state.filter == HistoryFilter.ADS && state.ads.week.isNotEmpty())) {
                     IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.hist_1)) }

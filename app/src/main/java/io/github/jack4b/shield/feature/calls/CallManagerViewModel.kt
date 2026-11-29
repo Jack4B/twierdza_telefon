@@ -55,6 +55,8 @@ sealed interface CallManagerEvent {
     data object Invalid : CallManagerEvent
 }
 
+/** [context] to zawsze kontekst aplikacji (fabryka) — nie wycieka aktywność. */
+@android.annotation.SuppressLint("StaticFieldLeak")
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallManagerViewModel(
     private val c: AppContainer,

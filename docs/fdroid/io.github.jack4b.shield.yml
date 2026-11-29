@@ -1,0 +1,34 @@
+# Szkic przepisu do repozytorium fdroiddata (gitlab.com/fdroid/fdroiddata → metadata/io.github.jack4b.shield.yml).
+# Opisy, ikona i zrzuty F-Droid bierze z fastlane/metadata/android/ w tym repozytorium.
+Categories:
+  - Security
+  - Phone & SMS
+  - Connectivity
+License: GPL-3.0-or-later
+AuthorName: Jack4B
+SourceCode: https://github.com/Jack4B/twierdza_telefon
+IssueTracker: https://github.com/Jack4B/twierdza_telefon/issues
+Changelog: https://github.com/Jack4B/twierdza_telefon/commits
+
+AutoName: Shield
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: Optional online checks with VirusTotal, Google Safe Browsing and AbuseIPDB (your own API key, only when you tap) and optional database downloads from abuse.ch and PhoneBlock.
+    pl: Opcjonalne sprawdzanie online w VirusTotal, Google Safe Browsing i AbuseIPDB (Twój klucz API, tylko po tapnięciu) oraz opcjonalne pobieranie baz z abuse.ch i PhoneBlock.
+
+RepoType: git
+Repo: https://github.com/Jack4B/twierdza_telefon.git
+
+Builds:
+  - versionName: 0.31.0
+    versionCode: 37
+    commit: v0.31.0
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.31.0
+CurrentVersionCode: 37

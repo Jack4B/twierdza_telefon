@@ -40,7 +40,7 @@ Nie zastępuje dialera ani SMS — screenuje połączenia, wiadomości i linki.
 - **OpenPhish / URLhaus** — lokalne feedy
 - **AbuseIPDB** — reputacja IP (opcjonalny klucz)
 - **Google Safe Browsing** — opcjonalny klucz
-- **PhishTank** — feed / API
+- ~~PhishTank~~ — usunięty w 0.31 (serwis nie wydaje kluczy)
 
 **Zasada:** Klucze API tylko lokalnie (EncryptedSharedPreferences). Żadnych zapytań bez zgody.
 

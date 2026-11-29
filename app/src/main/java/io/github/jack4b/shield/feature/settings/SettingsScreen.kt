@@ -160,7 +160,7 @@ fun SettingsContent(
             }
             autoRefresh?.let { slot -> item(key = "auto_refresh") { slot() } }
             ServiceKind.entries.forEach { kind ->
-                val services = ExternalService.entries.filter { it.kind == kind }.sortedBy { !it.implemented }
+                val services = ExternalService.entries.filter { it.kind == kind }
                 item(key = "kind_${kind.name}") {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.padding(top = Spacing.s)) {
                         Text(stringResource(kind.label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = Spacing.xs))
@@ -304,10 +304,8 @@ private fun serviceSubtitle(service: ExternalService, feedEntries: Int?): String
 fun serviceStatus(service: ExternalService, hasKey: Boolean, consent: Boolean, feedEntries: Int? = null): StatusVisual {
     val s = ShieldTheme.status
     return when {
-        service.feed && service.implemented && !(service.keyRequirement == KeyRequirement.REQUIRED && !hasKey) && feedEntries == null ->
+        service.feed && !(service.keyRequirement == KeyRequirement.REQUIRED && !hasKey) && feedEntries == null ->
             StatusVisual(stringResource(R.string.svc_not_downloaded), Icons.Rounded.Download, s.unknown)
-        !service.implemented && hasKey -> StatusVisual(stringResource(R.string.svc_key_saved), Icons.Rounded.Key, s.unknown)
-        !service.implemented -> StatusVisual(stringResource(R.string.status_coming), Icons.Rounded.TipsAndUpdates, s.unknown)
         service.keyRequirement == KeyRequirement.REQUIRED && !hasKey -> StatusVisual(stringResource(R.string.svc_no_key), Icons.Rounded.Key, s.unknown)
         consent -> StatusVisual(stringResource(R.string.status_active), Icons.Rounded.Cloud, s.safe)
         else -> StatusVisual(stringResource(R.string.status_off), Icons.Rounded.CloudOff, s.suspicious)

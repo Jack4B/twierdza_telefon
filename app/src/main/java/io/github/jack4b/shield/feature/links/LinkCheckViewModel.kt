@@ -84,7 +84,7 @@ class LinkCheckViewModel(
 
     private val onlineServices = combine(apiKeyStore.savedKeys, settingsRepository.settings) { keys, settings ->
         ExternalService.entries.filter {
-            it.kind == ServiceKind.ONLINE && it.implemented && it in keys && it in settings.serviceConsent
+            it.kind == ServiceKind.ONLINE && it in keys && it in settings.serviceConsent
         }.toSet()
     }
 
@@ -144,7 +144,7 @@ class LinkCheckViewModel(
             val verdicts = services.map { service ->
                 async {
                     val apiKey = apiKeyStore.get(service)
-                        ?: return@async OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Brak klucza ${service.displayName}")
+                        ?: return@async OnlineVerdict(service, OnlineVerdict.Level.ERROR, io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_no_key, service.displayName))
                     when (service) {
                         ExternalService.VIRUSTOTAL -> virusTotal.lookupUrl(apiKey, report.cleanedUrl).toVerdict()
                         ExternalService.GOOGLE_SAFE_BROWSING -> safeBrowsing.check(apiKey, report.cleanedUrl)

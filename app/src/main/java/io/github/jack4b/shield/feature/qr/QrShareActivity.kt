@@ -19,7 +19,7 @@ class QrShareActivity : ComponentActivity() {
         lifecycleScope.launch {
             val text = QrDecoder.decode(this@QrShareActivity, uri)
             if (text == null) {
-                Toast.makeText(this@QrShareActivity, "Nie znaleziono kodu QR na obrazie", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@QrShareActivity, getString(io.github.jack4b.shield.R.string.qr_5), Toast.LENGTH_LONG).show()
             } else {
                 startActivity(
                     Intent(this@QrShareActivity, LinkInterceptActivity::class.java)

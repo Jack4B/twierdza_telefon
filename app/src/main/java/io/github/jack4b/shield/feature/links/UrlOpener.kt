@@ -103,7 +103,7 @@ object UrlOpener {
         clipboard.setPrimaryClip(ClipData.newPlainText("link", url))
         // Android 13+ pokazuje własne potwierdzenie.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(context, "Skopiowano", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(io.github.jack4b.shield.R.string.toast_copied), Toast.LENGTH_SHORT).show()
         }
     }
 }

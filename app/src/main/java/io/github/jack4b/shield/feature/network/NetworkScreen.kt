@@ -480,7 +480,8 @@ internal fun Bar(fraction: Float, color: Color) {
 internal fun Sparkline(values: List<Int>, color: Color, modifier: Modifier) {
     val base = MaterialTheme.colorScheme.surfaceContainerHighest
     val max = (values.maxOrNull() ?: 0).coerceAtLeast(1)
-    Canvas(modifier.semantics { contentDescription = "7 dni: " + values.joinToString() }) {
+    val chartDesc = stringResource(R.string.chart_days_desc, values.joinToString())
+    Canvas(modifier.semantics { contentDescription = chartDesc }) {
         if (values.isEmpty()) return@Canvas
         val slot = size.width / values.size
         val bar = slot * 0.6f

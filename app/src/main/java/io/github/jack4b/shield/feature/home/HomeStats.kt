@@ -152,7 +152,7 @@ fun HomeStatsCard(stats: HomeStats, onOpenAds: () -> Unit = {}, onOpenHistory: (
                 val perRow = if (fits(maxWidth, 560.dp)) 4 else 2
                 val cells: List<@Composable (Modifier) -> Unit> = listOf(
                     { m -> StatCell(Icons.Rounded.Block, s.danger, fmt(set.ads), stringResource(R.string.stats_cell_ads), m, onOpenAds) },
-                    { m -> StatCell(Icons.Rounded.Call, s.suspicious, fmt(set.calls), stringResource(R.string.module_calls), m, onOpenHistory) },
+                    { m -> StatCell(Icons.Rounded.Call, s.suspicious, fmt(set.calls), stringResource(R.string.stats_cell_calls), m, onOpenHistory) },
                     { m -> StatCell(Icons.Rounded.Sms, s.suspicious, fmt(set.messages), stringResource(R.string.module_messages), m, onOpenHistory) },
                     { m -> StatCell(Icons.Rounded.Link, s.danger, fmt(set.links), stringResource(R.string.module_links), m, onOpenHistory) },
                 )

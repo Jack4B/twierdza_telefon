@@ -1,0 +1,1 @@
+Porządki i przygotowanie do F-Droid: czytelniejsze menu („Filtr połączeń” i zakładka „Połączenia”, przycisk Reguły), usunięty PhishTank, poprawione teksty i dostępność. Wcześniej: klucze API w Android Keystore, ostrzeżenia o oszustwach po angielsku, anonimowe sprawdzanie numeru w PhoneBlock, szyfrowany DNS domyślnie, reguły domen, pełne ClearURLs, skan plików na bieżąco.
