@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.data.services
 
+import io.github.jack4b.shield.R
+import io.github.jack4b.shield.data.AppText
+
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -35,13 +38,13 @@ class SafeBrowsingClient {
         val response = try {
             Http.request(ENDPOINT, "POST", mapOf("X-Goog-Api-Key" to apiKey), body)
         } catch (e: IOException) {
-            return OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Brak połączenia z Google", e.message)
+            return OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_no_conn, "Google"), e.message)
         }
         return when (response.code) {
             200 -> parse(response.body)
-            400, 401, 403 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Klucz Google odrzucony", "Sprawdź, czy Safe Browsing API jest włączone dla tego klucza.")
-            429 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Limit zapytań Google", "Spróbuj za chwilę.")
-            else -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Błąd Google Safe Browsing", "HTTP ${response.code}")
+            400, 401, 403 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_google_key), AppText.get(R.string.oc_google_key_hint))
+            429 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_google_limit), AppText.get(R.string.oc_try_later))
+            else -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_error_of, "Google Safe Browsing"), "HTTP ${response.code}")
         }
     }
 
@@ -49,17 +52,17 @@ class SafeBrowsingClient {
         val service = ExternalService.GOOGLE_SAFE_BROWSING
         val matches = runCatching { JSONObject(body).optJSONArray("matches") }.getOrNull()
         if (matches == null || matches.length() == 0) {
-            return OnlineVerdict(service, OnlineVerdict.Level.CLEAN, "Google: brak na liście zagrożeń")
+            return OnlineVerdict(service, OnlineVerdict.Level.CLEAN, AppText.get(R.string.oc_google_clean))
         }
         val types = (0 until matches.length()).map { matches.getJSONObject(it).optString("threatType") }.toSet()
-        return OnlineVerdict(service, OnlineVerdict.Level.MALICIOUS, "Google: niebezpieczna strona", types.joinToString { threatName(it) })
+        return OnlineVerdict(service, OnlineVerdict.Level.MALICIOUS, AppText.get(R.string.oc_google_bad), types.joinToString { threatName(it) })
     }
 
     private fun threatName(type: String) = when (type) {
-        "SOCIAL_ENGINEERING" -> "phishing / oszustwo"
-        "MALWARE" -> "złośliwe oprogramowanie"
-        "UNWANTED_SOFTWARE" -> "niechciane oprogramowanie"
-        "POTENTIALLY_HARMFUL_APPLICATION" -> "szkodliwa aplikacja"
+        "SOCIAL_ENGINEERING" -> AppText.get(R.string.oc_t_phishing)
+        "MALWARE" -> AppText.get(R.string.oc_t_malware)
+        "UNWANTED_SOFTWARE" -> AppText.get(R.string.oc_t_unwanted)
+        "POTENTIALLY_HARMFUL_APPLICATION" -> AppText.get(R.string.oc_t_harmful)
         else -> type.lowercase()
     }
 
@@ -84,31 +87,31 @@ class AbuseIpDbClient {
                 headers = mapOf("Key" to apiKey, "Accept" to "application/json"),
             )
         } catch (e: IOException) {
-            return OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Brak połączenia z AbuseIPDB", e.message)
+            return OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_no_conn, "AbuseIPDB"), e.message)
         }
         return when (response.code) {
             200 -> parse(response.body, clean)
             401, 403 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Klucz AbuseIPDB odrzucony")
             429 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Dzienny limit AbuseIPDB wyczerpany")
-            else -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Błąd AbuseIPDB", "HTTP ${response.code}")
+            else -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_error_of, "AbuseIPDB"), "HTTP ${response.code}")
         }
     }
 
     internal fun parse(body: String, ip: String): OnlineVerdict {
         val service = ExternalService.ABUSEIPDB
         val data = runCatching { JSONObject(body).getJSONObject("data") }.getOrNull()
-            ?: return OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Nieoczekiwana odpowiedź AbuseIPDB")
+            ?: return OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_unexpected, "AbuseIPDB"))
         val score = data.optInt("abuseConfidenceScore")
         val reports = data.optInt("totalReports")
         val where = listOf(data.optString("countryCode"), data.optString("isp")).filter { it.isNotBlank() && it != "null" }.joinToString(" · ")
-        val detail = "Zgłoszeń: $reports" + if (where.isNotEmpty()) " · $where" else ""
+        val detail = AppText.get(R.string.oc_abuse_reports, reports) + if (where.isNotEmpty()) " · $where" else ""
         val level = when {
             score >= 50 -> OnlineVerdict.Level.MALICIOUS
             score >= 10 -> OnlineVerdict.Level.SUSPICIOUS
             reports == 0 -> OnlineVerdict.Level.UNKNOWN
             else -> OnlineVerdict.Level.CLEAN
         }
-        return OnlineVerdict(service, level, "AbuseIPDB: $score% pewności nadużyć", detail, "https://www.abuseipdb.com/check/$ip")
+        return OnlineVerdict(service, level, AppText.get(R.string.oc_abuse_title, score), detail, "https://www.abuseipdb.com/check/$ip")
     }
 }
 
@@ -123,12 +126,12 @@ fun VirusTotalResult.toVerdict(): OnlineVerdict {
                 suspicious > 0 -> OnlineVerdict.Level.SUSPICIOUS
                 else -> OnlineVerdict.Level.CLEAN
             }
-            OnlineVerdict(s, level, "VirusTotal: $flagged z $total silników ostrzega", "Złośliwe: $malicious, podejrzane: $suspicious", reportUrl)
+            OnlineVerdict(s, level, AppText.get(R.string.oc_vt_found, flagged, total), AppText.get(R.string.oc_vt_detail, malicious, suspicious), reportUrl)
         }
-        VirusTotalResult.NotFound -> OnlineVerdict(s, OnlineVerdict.Level.UNKNOWN, "VirusTotal nie zna tego linku", "Nowy link to też sygnał — zachowaj ostrożność.")
-        VirusTotalResult.InvalidKey -> OnlineVerdict(s, OnlineVerdict.Level.ERROR, "Klucz VirusTotal odrzucony")
-        VirusTotalResult.RateLimited -> OnlineVerdict(s, OnlineVerdict.Level.ERROR, "Limit VirusTotal", "Darmowy klucz: 4 zapytania na minutę.")
-        is VirusTotalResult.Failure -> OnlineVerdict(s, OnlineVerdict.Level.ERROR, "VirusTotal: błąd", message)
+        VirusTotalResult.NotFound -> OnlineVerdict(s, OnlineVerdict.Level.UNKNOWN, AppText.get(R.string.oc_vt_unknown), AppText.get(R.string.oc_vt_unknown_hint))
+        VirusTotalResult.InvalidKey -> OnlineVerdict(s, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_vt_key))
+        VirusTotalResult.RateLimited -> OnlineVerdict(s, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_vt_limit), AppText.get(R.string.oc_vt_limit_hint))
+        is VirusTotalResult.Failure -> OnlineVerdict(s, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_vt_error), message)
     }
 }
 
@@ -178,15 +181,15 @@ object KeyTester {
                 Http.request("https://api.abuseipdb.com/api/v2/check?ipAddress=127.0.0.1", headers = mapOf("Key" to key, "Accept" to "application/json")).code,
                 ok = setOf(200),
             )
-            else -> KeyTestResult.Failed("Ten serwis nie ma testu klucza")
+            else -> KeyTestResult.Failed(AppText.get(R.string.oc_no_key_test))
         }
     } catch (e: IOException) {
-        KeyTestResult.Failed(e.message ?: "Brak połączenia")
+        KeyTestResult.Failed(e.message ?: AppText.get(R.string.err_no_connection))
     }
 
     private fun classify(code: Int, ok: Set<Int>): KeyTestResult = when {
         code in ok -> KeyTestResult.Valid
         code == 401 || code == 403 -> KeyTestResult.Invalid
-        else -> KeyTestResult.Failed("Serwer odpowiedział: HTTP $code")
+        else -> KeyTestResult.Failed(AppText.get(R.string.err_http, code))
     }
 }

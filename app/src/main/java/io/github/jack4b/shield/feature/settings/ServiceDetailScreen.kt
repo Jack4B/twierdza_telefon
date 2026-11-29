@@ -105,18 +105,19 @@ fun ServiceDetailScreen(service: ExternalService, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val strings = androidx.compose.ui.platform.LocalResources.current
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                ServiceEvent.KeySaved -> snackbar.showSnackbar(context.getString(R.string.sd_key_saved))
+                ServiceEvent.KeySaved -> snackbar.showSnackbar(strings.getString(R.string.sd_key_saved))
                 ServiceEvent.KeyRemoved -> {
-                    val result = snackbar.showSnackbar(context.getString(R.string.sd_key_removed), actionLabel = context.getString(R.string.action_undo), duration = SnackbarDuration.Long)
+                    val result = snackbar.showSnackbar(strings.getString(R.string.sd_key_removed), actionLabel = strings.getString(R.string.action_undo), duration = SnackbarDuration.Long)
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove()
                 }
-                is ServiceEvent.FeedUpdated -> snackbar.showSnackbar(context.getString(R.string.sd_feed_updated, event.entryCount))
-                is ServiceEvent.FeedFailed -> snackbar.showSnackbar(context.getString(R.string.sd_feed_failed, event.message), duration = SnackbarDuration.Long)
-                ServiceEvent.FeedCleared -> snackbar.showSnackbar(context.getString(R.string.sd_feed_cleared))
+                is ServiceEvent.FeedUpdated -> snackbar.showSnackbar(strings.getString(R.string.sd_feed_updated, event.entryCount))
+                is ServiceEvent.FeedFailed -> snackbar.showSnackbar(strings.getString(R.string.sd_feed_failed, event.message), duration = SnackbarDuration.Long)
+                ServiceEvent.FeedCleared -> snackbar.showSnackbar(strings.getString(R.string.sd_feed_cleared))
             }
         }
     }

@@ -101,6 +101,7 @@ data class OnboardingActions(
 @Composable
 fun OnboardingScreen(onDone: (openTest: Boolean) -> Unit, onRestore: () -> Unit) {
     val context = LocalContext.current
+    val strings = androidx.compose.ui.platform.LocalResources.current
     val c = context.appContainer
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf(0) }
@@ -135,7 +136,7 @@ fun OnboardingScreen(onDone: (openTest: Boolean) -> Unit, onRestore: () -> Unit)
                     for (src in listOf(FeedSource.CERT_POLSKA, FeedSource.KADHOSTS, FeedSource.HAGEZI)) {
                         when (val r = c.feedRepository.update(src, null)) {
                             is FeedUpdateResult.Success -> { ok++; c.settingsRepository.setServiceConsent(src.service, true) }
-                            else -> error = context.getString(R.string.onb_download_failed, src.service.displayName) + ((r as? FeedUpdateResult.Failure)?.message?.let { " ($it)" } ?: "")
+                            else -> error = strings.getString(R.string.onb_download_failed, src.service.displayName) + ((r as? FeedUpdateResult.Failure)?.message?.let { " ($it)" } ?: "")
                         }
                     }
                     downloaded = ok

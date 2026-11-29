@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.data.feeds
 
+import io.github.jack4b.shield.R
+import io.github.jack4b.shield.data.AppText
+
 import io.github.jack4b.shield.data.db.FeedDao
 import io.github.jack4b.shield.data.db.FeedEntryEntity
 import io.github.jack4b.shield.data.db.FeedStatusEntity
@@ -167,17 +170,17 @@ class FeedRepository(
             return@withContext if (e.code == 401 || e.code == 403) {
                 FeedUpdateResult.InvalidKey
             } else {
-                FeedUpdateResult.Failure("Serwer odpowiedział: HTTP ${e.code}")
+                FeedUpdateResult.Failure(AppText.get(R.string.err_http, e.code))
             }
         } catch (e: IOException) {
-            return@withContext FeedUpdateResult.Failure(e.message ?: "Błąd sieci")
+            return@withContext FeedUpdateResult.Failure(e.message ?: AppText.get(R.string.err_network))
         }
         val text = decode(bytes)
         // API abuse.ch potrafi zwrócić 200 z błędem klucza w treści.
         if (API_KEY_ERROR.containsMatchIn(text)) return@withContext FeedUpdateResult.InvalidKey
 
         val entries = FeedParser.parse(source.format, text)
-        if (entries.isEmpty()) return@withContext FeedUpdateResult.Failure("Pobrany plik nie zawiera adresów")
+        if (entries.isEmpty()) return@withContext FeedUpdateResult.Failure(AppText.get(R.string.fr_no_entries))
         if (source == FeedSource.THREATFOX) {
             hashes?.replace(source.name, HashFeedParser.threatFox(text).map { MalwareHashEntity(it.sha256, source.name, it.family) })
         }
@@ -195,7 +198,7 @@ class FeedRepository(
      * od ostatniej wersji (`?since=`) — zgodnie z zasadami API (pełna synchronizacja najwyżej raz w miesiącu).
      */
     private suspend fun updatePhoneBlock(apiKey: String?): FeedUpdateResult {
-        val numberDao = numbers ?: return FeedUpdateResult.Failure("Brak bazy numerów")
+        val numberDao = numbers ?: return FeedUpdateResult.Failure(AppText.get(R.string.fr_no_numbers_db))
         val source = FeedSource.PHONEBLOCK
         val previous = dao.status(source.name)
         val incremental = previous?.version != null && previous.fullSyncAt != null &&
@@ -205,12 +208,12 @@ class FeedRepository(
         val text = try {
             decode(download(request))
         } catch (e: HttpStatusException) {
-            return if (e.code == 401 || e.code == 403) FeedUpdateResult.InvalidKey else FeedUpdateResult.Failure("Serwer odpowiedział: HTTP ${e.code}")
+            return if (e.code == 401 || e.code == 403) FeedUpdateResult.InvalidKey else FeedUpdateResult.Failure(AppText.get(R.string.err_http, e.code))
         } catch (e: IOException) {
-            return FeedUpdateResult.Failure(e.message ?: "Błąd sieci")
+            return FeedUpdateResult.Failure(e.message ?: AppText.get(R.string.err_network))
         }
         val feed = PhoneBlockParser.parse(text)
-        if (feed.version == null) return FeedUpdateResult.Failure("Nieoczekiwana odpowiedź PhoneBlock")
+        if (feed.version == null) return FeedUpdateResult.Failure(AppText.get(R.string.fr_pb_unexpected))
 
         val toEntity = { e: NumberEntry -> NumberReputationEntity(e.number, source.name, e.votes, e.rating) }
         if (incremental) {
@@ -236,7 +239,7 @@ class FeedRepository(
 
     /** MalwareBazaar: pełna podmiana listy skrótów. */
     private suspend fun updateHashes(source: FeedSource, apiKey: String?): FeedUpdateResult {
-        val hashDao = hashes ?: return FeedUpdateResult.Failure("Brak bazy skrótów")
+        val hashDao = hashes ?: return FeedUpdateResult.Failure(AppText.get(R.string.fr_no_hash_db))
         val first = source.request(apiKey) ?: return FeedUpdateResult.MissingKey
         // Najnowsze APK + próbki znanych rodzin malware na Androida (do 1000 na rodzinę).
         val requests = listOf(first) + ANDROID_FAMILIES.map { family ->
@@ -248,11 +251,11 @@ class FeedRepository(
                 decode(download(request))
             } catch (e: HttpStatusException) {
                 if (index == 0) {
-                    return if (e.code == 401 || e.code == 403) FeedUpdateResult.InvalidKey else FeedUpdateResult.Failure("Serwer odpowiedział: HTTP ${e.code}")
+                    return if (e.code == 401 || e.code == 403) FeedUpdateResult.InvalidKey else FeedUpdateResult.Failure(AppText.get(R.string.err_http, e.code))
                 }
                 continue // pojedyncza rodzina nie psuje całości
             } catch (e: IOException) {
-                if (index == 0) return FeedUpdateResult.Failure(e.message ?: "Błąd sieci")
+                if (index == 0) return FeedUpdateResult.Failure(e.message ?: AppText.get(R.string.err_network))
                 continue
             }
             if (API_KEY_ERROR.containsMatchIn(text)) return FeedUpdateResult.InvalidKey
@@ -260,7 +263,7 @@ class FeedRepository(
             if (index < requests.lastIndex) kotlinx.coroutines.delay(REQUEST_PAUSE_MS)
         }
         val entries = all.values.toList()
-        if (entries.isEmpty()) return FeedUpdateResult.Failure("Odpowiedź nie zawiera skrótów")
+        if (entries.isEmpty()) return FeedUpdateResult.Failure(AppText.get(R.string.fr_no_hashes))
         hashDao.replace(source.name, entries.map { MalwareHashEntity(it.sha256, source.name, it.family) })
         dao.upsertStatus(FeedStatusEntity(source.name, clock(), entries.size))
         return FeedUpdateResult.Success(entries.size)
@@ -328,7 +331,7 @@ private fun InputStream.readCapped(): ByteArray {
         val n = read(buffer)
         if (n < 0) break
         out.write(buffer, 0, n)
-        if (out.size() > FeedRepository.MAX_BYTES) throw IOException("Plik feedu jest za duży")
+        if (out.size() > FeedRepository.MAX_BYTES) throw IOException(AppText.get(R.string.fr_too_big))
     }
     return out.toByteArray()
 }

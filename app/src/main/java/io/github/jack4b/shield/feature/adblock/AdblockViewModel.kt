@@ -80,7 +80,7 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
         local.update { it.copy(first = it.first + "custom_new") }
         repo.addCustomList(name, url)
             .onSuccess { (l, n) -> message("Dodano „${l.displayName}”: ${"%,d".format(n).replace(',', '\u00A0')} domen") }
-            .onFailure { e -> message("Nie udało się dodać listy: ${e.message ?: "błąd"}") }
+            .onFailure { e -> message(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_add_failed, e.message ?: io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_generic))) }
         local.update { it.copy(first = it.first - "custom_new") }
     }
     fun removeCustomList(list: FilterList) = launch { repo.removeCustomList(list) }
@@ -101,7 +101,7 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
     fun setEncryptedDns(v: Boolean) = launch { repo.setEncryptedDns(v) }
     fun addDomain(domain: String, block: Boolean) = launch {
         val ok = repo.addUserDomain(domain, block)
-        message(if (ok) null else "To nie wygląda na domenę (np. reklamy.example.pl)")
+        message(if (ok) null else io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_not_domain))
     }
     fun removeDomain(domain: String) = launch { repo.removeUserDomain(domain) }
     fun consumeMessage() = message(null)
@@ -110,7 +110,7 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
 
     private suspend fun downloadInternal(list: FilterList) {
         local.update { it.copy(first = it.first + list.id) }
-        repo.download(list).onFailure { e -> message("${list.displayName}: ${e.message ?: "błąd pobierania"}") }
+        repo.download(list).onFailure { e -> message(list.displayName + ": " + (e.message ?: io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_download))) }
         local.update { it.copy(first = it.first - list.id) }
     }
 

@@ -10,8 +10,8 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-class PasswordRequiredException : IllegalArgumentException("Kopia jest zaszyfrowana — podaj hasło")
-class WrongPasswordException : IllegalArgumentException("Złe hasło albo uszkodzony plik")
+class PasswordRequiredException : IllegalArgumentException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.bk_password_required))
+class WrongPasswordException : IllegalArgumentException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.bk_wrong_password))
 
 /**
  * Szyfrowanie kopii hasłem: PBKDF2-HMAC-SHA256 (losowa sól 16 B) → klucz AES-256, AES-GCM (losowy IV 12 B,
@@ -47,10 +47,10 @@ object BackupCrypto {
 
     fun decrypt(text: String, password: CharArray): String {
         val j = JSONObject(text)
-        require(j.optString("format") == FORMAT) { "To nie jest zaszyfrowana kopia Tarczy" }
-        require(j.optInt("version") == 1) { "Kopia z nowszej wersji Tarczy — zaktualizuj aplikację" }
+        require(j.optString("format") == FORMAT) { io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.bk_not_encrypted) }
+        require(j.optInt("version") == 1) { io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.bk_newer) }
         val iterations = j.getInt("iterations")
-        require(iterations in 10_000..10_000_000) { "Uszkodzony plik kopii" }
+        require(iterations in 10_000..10_000_000) { io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.bk_damaged) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(password, unb64(j.getString("salt")), iterations), GCMParameterSpec(128, unb64(j.getString("iv"))))
         cipher.updateAAD(AAD.toByteArray())

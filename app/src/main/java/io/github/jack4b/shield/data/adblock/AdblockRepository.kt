@@ -152,7 +152,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     /** Własna lista z adresu: najpierw pobranie i sprawdzenie (czy są domeny), dopiero potem zapis. */
     suspend fun addCustomList(name: String, url: String): Result<Pair<FilterList, Int>> {
         val clean = url.trim()
-        if (!clean.startsWith("https://")) return Result.failure(IOException("Adres musi zaczynać się od https://"))
+        if (!clean.startsWith("https://")) return Result.failure(IOException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_https_only)))
         val id = "custom_" + java.lang.Long.toHexString(DomainSet.hash(clean))
         val list = FilterList(id, name.trim().ifBlank { clean.substringAfter("://").substringBefore('/') }, "Twoja lista", clean, "—", ListCategory.CUSTOM, custom = true)
         return download(list).map { count ->
@@ -226,7 +226,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                             val n = input.read(buf)
                             if (n < 0) break
                             total += n
-                            if (total > MAX_BYTES) throw IOException("Lista jest za duża")
+                            if (total > MAX_BYTES) throw IOException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_too_big))
                             out.write(buf, 0, n)
                         }
                     }

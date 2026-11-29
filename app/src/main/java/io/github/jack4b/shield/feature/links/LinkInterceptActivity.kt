@@ -118,7 +118,7 @@ class LinkInterceptActivity : ComponentActivity() {
                             EmptyState(
                                 icon = Icons.Rounded.LinkOff,
                                 title = "Brak linku",
-                                message = "W udostępnionym tekście nie znaleziono adresu strony.",
+                                message = androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.li_no_link),
                             )
                         }
                         reports.forEach { report ->

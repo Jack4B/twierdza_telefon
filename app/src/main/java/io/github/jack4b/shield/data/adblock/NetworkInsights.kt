@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.data.adblock
 
+import io.github.jack4b.shield.R
+import io.github.jack4b.shield.data.AppText
+
 import java.time.LocalDate
 
 /** Jeden wniosek z analityki sieci (karta „Wnioski” w sekcji Sieć). */
@@ -72,25 +75,25 @@ object NetworkInsights {
         val out = mutableListOf<Insight>()
         val weekBlocked = week.sumOf { it.blocked }
         if (weekBlocked == 0 && today.totalSum == 0) {
-            return listOf(Insight(Insight.Kind.INFO, "Brak danych — statystyki zbierają się, gdy bloker działa."))
+            return listOf(Insight(Insight.Kind.INFO, AppText.get(R.string.ni_no_data)))
         }
         if (today.totalSum > 0) {
             val pct = today.blockedSum * 100 / today.totalSum
             out += Insight(
                 if (pct >= 30) Insight.Kind.WARN else Insight.Kind.INFO,
-                "$pct% dzisiejszych zapytań to reklamy i trackery (${fmt(today.blockedSum)} z ${fmt(today.totalSum)}).",
+                AppText.get(R.string.ni_share, pct, fmt(today.blockedSum), fmt(today.totalSum)),
             )
         }
         val previous = week.dropLast(1).filter { it.total > 0 }
         if (previous.isNotEmpty()) {
             val avg = previous.sumOf { it.blocked } / previous.size
-            out += Insight(Insight.Kind.INFO, "Średnio ${fmt(avg)} ${blocks(avg)} dziennie (${days(previous.size)}).")
+            out += Insight(Insight.Kind.INFO, AppText.get(R.string.ni_avg, blocks(avg), days(previous.size)))
         }
         peakHour(today)?.let { h ->
-            out += Insight(Insight.Kind.INFO, "Najwięcej ruchu dziś między %d:00 a %d:00.".format(h, (h + 1) % 24))
+            out += Insight(Insight.Kind.INFO, AppText.get(R.string.ni_peak, h, (h + 1) % 24))
         }
         week.filter { it.blocked > 0 }.maxByOrNull { it.blocked }?.takeIf { week.count { d -> d.blocked > 0 } > 1 }?.let { d ->
-            out += Insight(Insight.Kind.INFO, "Najwięcej blokad: ${dayName(d.date)} (${fmt(d.blocked)}).")
+            out += Insight(Insight.Kind.INFO, AppText.get(R.string.ni_top_day, dayName(d.date), fmt(d.blocked)))
         }
         val apps = apps(week)
         val appsTotal = apps.sumOf { it.total }
@@ -98,23 +101,24 @@ object NetworkInsights {
             val share = if (appsTotal == 0) 0 else a.total * 100 / appsTotal
             out += Insight(
                 Insight.Kind.WARN,
-                "Najwięcej trackerów: ${a.label} — ${fmt(a.total)} ${blocks(a.total)} w 7 dni ($share% wszystkich), ${servers(a.servers)}.",
+                AppText.get(R.string.ni_top_app, a.label, blocks(a.total), share, servers(a.servers)),
             )
         }
         val fresh = newToday(week)
         if (fresh.isNotEmpty()) {
             out += Insight(
                 Insight.Kind.INFO,
-                "Nowe dziś (nie było ich w poprzednich dniach): ${servers(fresh.size)}, np. ${fresh.take(2).joinToString()}.",
+                AppText.get(R.string.ni_new, servers(fresh.size), fresh.take(2).joinToString()),
             )
         }
         val distinct = topDomains(week, Int.MAX_VALUE).size
-        if (distinct > 0) out += Insight(Insight.Kind.GOOD, "Tarcza zatrzymała ${servers(distinct)} w ostatnich 7 dniach.")
+        if (distinct > 0) out += Insight(Insight.Kind.GOOD, AppText.get(R.string.ni_total, servers(distinct)))
         return out
     }
 
     private fun dayName(d: LocalDate): String =
-        if (d == LocalDate.now()) "dziś" else listOf("poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela")[d.dayOfWeek.value - 1]
+        if (d == LocalDate.now()) AppText.get(R.string.day_today)
+        else d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
 
     fun plural(n: Int, one: String, few: String, many: String): String = when {
         n == 1 -> one
@@ -122,9 +126,9 @@ object NetworkInsights {
         else -> many
     }
 
-    private fun blocks(n: Int) = plural(n, "blokada", "blokady", "blokad")
-    private fun days(n: Int) = "z ${fmt(n)} " + plural(n, "dnia", "dni", "dni")
-    fun servers(n: Int) = "${fmt(n)} " + plural(n, "serwer reklamowy lub śledzący", "serwery reklamowe i śledzące", "serwerów reklamowych i śledzących")
+    private fun blocks(n: Int) = AppText.plural(R.plurals.ni_blocks, n, fmt(n))
+    private fun days(n: Int) = AppText.plural(R.plurals.ni_days, n, fmt(n))
+    fun servers(n: Int) = AppText.plural(R.plurals.ni_servers, n, fmt(n))
 
     fun fmt(n: Int) = "%,d".format(n).replace(',', ' ')
 }

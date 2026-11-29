@@ -122,7 +122,7 @@ class ServiceDetailViewModel(
                         ServiceEvent.FeedUpdated(result.entryCount)
                     }
                     FeedUpdateResult.MissingKey -> ServiceEvent.FeedFailed("Najpierw dodaj klucz API")
-                    FeedUpdateResult.InvalidKey -> ServiceEvent.FeedFailed("Serwer odrzucił klucz — sprawdź go")
+                    FeedUpdateResult.InvalidKey -> ServiceEvent.FeedFailed(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_key_rejected))
                     is FeedUpdateResult.Failure -> ServiceEvent.FeedFailed(result.message)
                 },
             )

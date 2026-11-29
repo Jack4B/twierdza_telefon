@@ -61,6 +61,7 @@ import java.util.Locale
 @Composable
 fun BackupSection() {
     val context = LocalContext.current
+    val strings = androidx.compose.ui.platform.LocalResources.current
     val c = context.appContainer
     val adSettings by c.adblockRepository.settings.collectAsStateWithLifecycle(initialValue = AdblockSettings())
     val (gate, pinDialog) = rememberPinGate(adSettings.family)
@@ -88,9 +89,9 @@ fun BackupSection() {
             withContext(Dispatchers.Main) {
                 toast(
                     when {
-                        ok.isFailure -> context.getString(R.string.bk_save_failed, ok.exceptionOrNull()?.message.orEmpty())
-                        password != null -> context.getString(R.string.bk_saved_encrypted)
-                        else -> context.getString(R.string.bk_saved_plain)
+                        ok.isFailure -> strings.getString(R.string.bk_save_failed, ok.exceptionOrNull()?.message.orEmpty())
+                        password != null -> strings.getString(R.string.bk_saved_encrypted)
+                        else -> strings.getString(R.string.bk_saved_plain)
                     },
                 )
             }
@@ -101,13 +102,13 @@ fun BackupSection() {
         c.applicationScope.launch {
             val result = runCatching {
                 val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)!!.use { s -> s.readBytes().also { require(it.size < 5_000_000) { context.getString(R.string.bk_too_big) } }.decodeToString() }
+                    context.contentResolver.openInputStream(uri)!!.use { s -> s.readBytes().also { require(it.size < 5_000_000) { strings.getString(R.string.bk_too_big) } }.decodeToString() }
                 }
                 if (io.github.jack4b.shield.data.backup.BackupCrypto.isEncrypted(text)) text to null else text to c.backup.preview(text)
             }
             withContext(Dispatchers.Main) {
                 result.onSuccess { (text, p) -> if (p != null) preview = p else { passwordError = null; locked = text } }
-                    .onFailure { toast(it.message ?: context.getString(R.string.bk_read_failed)) }
+                    .onFailure { toast(it.message ?: strings.getString(R.string.bk_read_failed)) }
             }
         }
     }
@@ -136,7 +137,7 @@ fun BackupSection() {
                     withContext(Dispatchers.Main) {
                         busy = false
                         r.onSuccess { locked = null; preview = it }
-                            .onFailure { passwordError = it.message ?: context.getString(R.string.bk_decrypt_failed) }
+                            .onFailure { passwordError = it.message ?: strings.getString(R.string.bk_decrypt_failed) }
                     }
                 }
             },
@@ -197,8 +198,8 @@ fun BackupSection() {
                             withContext(Dispatchers.Main) {
                                 toast(
                                     r.fold(
-                                        { context.getString(R.string.bk_restored, it.rulesAdded, it.rulesExisting) + (if (it.keysRestored > 0) context.getString(R.string.bk_restored_keys, it.keysRestored) else ".") },
-                                        { context.getString(R.string.bk_restore_failed, it.message.orEmpty()) },
+                                        { strings.getString(R.string.bk_restored, it.rulesAdded, it.rulesExisting) + (if (it.keysRestored > 0) strings.getString(R.string.bk_restored_keys, it.keysRestored) else ".") },
+                                        { strings.getString(R.string.bk_restore_failed, it.message.orEmpty()) },
                                     ),
                                 )
                             }

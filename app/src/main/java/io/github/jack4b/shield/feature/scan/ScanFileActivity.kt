@@ -1,6 +1,8 @@
 package io.github.jack4b.shield.feature.scan
 
+import io.github.jack4b.shield.R
 import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.data.AppText
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -84,7 +86,7 @@ class ScanFileActivity : ComponentActivity() {
             val signatures by c.feedRepository.malwareHashCount.collectAsStateWithLifecycle(initialValue = 0)
             val keys by c.apiKeyStore.savedKeys.collectAsStateWithLifecycle(initialValue = emptySet())
             val result by produceState<Result<FileInspection>?>(null, uri) {
-                value = if (uri == null) Result.failure(IllegalArgumentException("Brak pliku")) else runCatching { c.fileInspector.inspect(uri) }
+                value = if (uri == null) Result.failure(IllegalArgumentException(AppText.get(R.string.sf_1))) else runCatching { c.fileInspector.inspect(uri) }
             }
             var online by remember { mutableStateOf<OnlineVerdict?>(null) }
             var onlineRunning by remember { mutableStateOf(false) }
@@ -106,12 +108,12 @@ class ScanFileActivity : ComponentActivity() {
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("  Tarcza · skan pliku", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(AppText.get(R.string.sf_2), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             IconButton(onClick = { finish() }) { Icon(Icons.Rounded.Close, "Zamknij") }
                         }
                         when (val r = result) {
                             null -> {
-                                Text("Liczę skrót SHA-256…", style = MaterialTheme.typography.bodyMedium)
+                                Text(AppText.get(R.string.sf_3), style = MaterialTheme.typography.bodyMedium)
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                             }
                             else -> r.fold(
@@ -127,7 +129,7 @@ class ScanFileActivity : ComponentActivity() {
                                             scope.launch {
                                                 val key = c.apiKeyStore.get(ExternalService.VIRUSTOTAL)
                                                 online = if (key == null) {
-                                                    OnlineVerdict(ExternalService.VIRUSTOTAL, OnlineVerdict.Level.ERROR, "Brak klucza VirusTotal")
+                                                    OnlineVerdict(ExternalService.VIRUSTOTAL, OnlineVerdict.Level.ERROR, AppText.get(R.string.sf_4))
                                                 } else {
                                                     c.virusTotalClient.lookupFile(key, inspection.sha256).toVerdict()
                                                 }
@@ -150,8 +152,8 @@ class ScanFileActivity : ComponentActivity() {
                                     StatusCard(
                                         icon = Icons.Rounded.Warning,
                                         color = ShieldTheme.status.unknown,
-                                        title = "Nie udało się odczytać pliku",
-                                        subtitle = e.message ?: "Aplikacja nie udostępniła pliku.",
+                                        title = AppText.get(R.string.bk_read_failed),
+                                        subtitle = e.message ?: AppText.get(R.string.sf_5),
                                     )
                                 },
                             )
@@ -187,26 +189,26 @@ fun FileReport(
     when {
         malware != null && malware.first == MalwareScanner.TEST_SOURCE -> StatusCard(
             icon = Icons.Rounded.GppBad, color = s.danger,
-            title = "Plik testowy wykryty",
-            subtitle = "To niegroźny plik testowy Tarczy — skaner działa poprawnie.",
+            title = AppText.get(R.string.sf_6),
+            subtitle = AppText.get(R.string.sf_7),
         )
         malware != null -> StatusCard(
             icon = Icons.Rounded.GppBad, color = s.danger,
-            title = "Złośliwy plik",
-            subtitle = "Rozpoznany jako ${malware.second ?: "znane malware"} (${malware.first}). Nie otwieraj i nie instaluj — usuń plik.",
+            title = AppText.get(R.string.sf_8),
+            subtitle = AppText.get(R.string.sf_recognised, malware.second ?: AppText.get(R.string.fw_known_malware), malware.first),
         )
         risk?.level == ApkRiskLevel.HIGH -> StatusCard(
             icon = Icons.Rounded.GppMaybe, color = s.suspicious,
-            title = "Ryzykowna aplikacja",
-            subtitle = "Nie ma jej w bazie, ale prosi o uprawnienia typowe dla trojanów bankowych. Instaluj tylko ze sprawdzonego źródła.",
+            title = AppText.get(R.string.sf_9),
+            subtitle = AppText.get(R.string.sf_10),
         )
         else -> StatusCard(
             icon = Icons.Rounded.VerifiedUser, color = if (signatures > 0) s.safe else s.unknown,
-            title = "Nie znaleziono w bazie",
+            title = AppText.get(R.string.sf_11),
             subtitle = if (signatures > 0) {
-                "Sprawdzono w $signatures sygnaturach. Brak w bazie nie gwarantuje bezpieczeństwa — liczy się źródło pliku."
+                AppText.get(R.string.sf_checked, signatures)
             } else {
-                "Baza sygnatur jest pusta — pobierz MalwareBazaar w Skanerze, by rozpoznawać znane zagrożenia."
+                AppText.get(R.string.sf_12)
             },
         )
     }
@@ -221,24 +223,24 @@ fun FileReport(
                     Column(Modifier.weight(1f)) {
                         Text(apk.label, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            listOfNotNull(apk.packageName, apk.versionName?.let { "wersja $it" }).joinToString(" · "),
+                            listOfNotNull(apk.packageName, apk.versionName?.let { AppText.get(R.string.sf_version, it) }).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 Text(
-                    if (apk.installedLabel != null) "Aktualizacja zainstalowanej aplikacji „${apk.installedLabel}”." else "Ta aplikacja nie jest zainstalowana.",
+                    if (apk.installedLabel != null) AppText.get(R.string.sf_update_of, apk.installedLabel) else AppText.get(R.string.sf_13),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
                 Text(inspection.name, style = MaterialTheme.typography.titleMedium)
             }
-            Text("Rozmiar: ${ScanTexts.size(inspection.size)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(AppText.get(R.string.sf_size, ScanTexts.size(inspection.size)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (risk != null && risk.capabilities.isNotEmpty()) {
             GroupItem(Modifier.padding(Spacing.l)) {
-                Text("Uprawnienia warte uwagi", style = MaterialTheme.typography.titleSmall)
+                Text(AppText.get(R.string.sf_14), style = MaterialTheme.typography.titleSmall)
                 risk.capabilities.forEach { cap ->
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         Text("•", color = if (cap.points >= 3) s.suspicious.content else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -252,7 +254,7 @@ fun FileReport(
             SelectionContainer {
                 Text(inspection.sha256, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
             }
-            OutlinedButton(onClick = { onCopy(inspection.sha256) }) { Text("Kopiuj skrót") }
+            OutlinedButton(onClick = { onCopy(inspection.sha256) }) { Text(AppText.get(R.string.sf_15)) }
         }
     }
 
@@ -264,7 +266,7 @@ fun FileReport(
             else -> s.unknown
         }
         StatusCard(icon = Icons.Rounded.Shield, color = color, title = online.title, subtitle = online.detail ?: "VirusTotal") {
-            online.reportUrl?.let { url -> OutlinedButton(onClick = { onOpenUrl(url) }) { Text("Raport VirusTotal") } }
+            online.reportUrl?.let { url -> OutlinedButton(onClick = { onOpenUrl(url) }) { Text(AppText.get(R.string.sf_16)) } }
         }
     }
     if (virusTotalReady) {
@@ -272,12 +274,12 @@ fun FileReport(
             onClick = onVirusTotal,
             enabled = !onlineRunning && online == null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(if (onlineRunning) "Sprawdzam…" else "Sprawdź w VirusTotal (tylko skrót)") }
+        ) { Text(if (onlineRunning) "Sprawdzam…" else AppText.get(R.string.sf_17)) }
     } else {
-        OutlinedButton(onClick = onAddVirusTotal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Dodaj VirusTotal (sprawdzanie po skrócie)") }
+        OutlinedButton(onClick = onAddVirusTotal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(AppText.get(R.string.sf_18)) }
     }
     Text(
-        "Plik nie opuszcza telefonu. Do VirusTotal trafia tylko skrót SHA-256 — i tylko po tapnięciu.",
+        AppText.get(R.string.sf_19),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

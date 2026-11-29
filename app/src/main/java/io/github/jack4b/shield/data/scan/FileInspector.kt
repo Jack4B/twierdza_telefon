@@ -51,7 +51,7 @@ class FileInspector(private val context: Context, private val scanner: MalwareSc
                             val n = din.read(buffer)
                             if (n < 0) break
                             size += n
-                            check(size <= MalwareScanner.MAX_FILE_BYTES) { "Plik większy niż 512 MB" }
+                            check(size <= MalwareScanner.MAX_FILE_BYTES) { io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.fi_too_big) }
                             out.write(buffer, 0, n)
                         }
                     }

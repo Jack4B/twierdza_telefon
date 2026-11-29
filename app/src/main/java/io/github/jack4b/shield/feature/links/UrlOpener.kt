@@ -80,7 +80,7 @@ object UrlOpener {
 
     internal fun noApp(context: Context, url: String) {
         copy(context, url)
-        Toast.makeText(context, "Nie znaleziono przeglądarki — link skopiowany", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, context.getString(io.github.jack4b.shield.R.string.uo_no_browser), Toast.LENGTH_LONG).show()
     }
 
     internal fun viewIntent(url: String): Intent {
@@ -90,7 +90,7 @@ object UrlOpener {
 
     fun share(context: Context, url: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
-        val chooser = Intent.createChooser(send, "Udostępnij link").putExtra(
+        val chooser = Intent.createChooser(send, context.getString(io.github.jack4b.shield.R.string.uo_share)).putExtra(
             Intent.EXTRA_EXCLUDE_COMPONENTS,
             arrayOf(ComponentName(context, LinkInterceptActivity::class.java)),
         )

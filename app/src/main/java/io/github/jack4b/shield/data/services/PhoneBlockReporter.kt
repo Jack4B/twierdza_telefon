@@ -38,12 +38,12 @@ class PhoneBlockReporter(
                 body(number, category),
             )
         } catch (e: IOException) {
-            return ReportResult.Failure(e.message ?: "Brak połączenia")
+            return ReportResult.Failure(e.message ?: io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_no_connection))
         }
         return when (response.code) {
             in 200..299 -> ReportResult.Sent
             401, 403 -> ReportResult.InvalidKey
-            else -> ReportResult.Failure("PhoneBlock odpowiedział: HTTP ${response.code}")
+            else -> ReportResult.Failure(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_http, response.code))
         }
     }
 

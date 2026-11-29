@@ -259,7 +259,7 @@ class ShieldVpnService : VpnService() {
         if (s.logEnabled || wantStats) {
             pool.execute {
                 if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), owner?.label, owner?.pkg))
-                if (wantStats) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: UNKNOWN_LABEL, decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
+                if (wantStats) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
             }
         }
         if (blocked) {
@@ -400,7 +400,7 @@ class ShieldVpnService : VpnService() {
         val system = info != null && info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
         // Wspólny UID (np. system Androida = wiele pakietów) — jeden wpis „System Android”.
         return if (shared > 1 && uid % 100_000 < android.os.Process.FIRST_APPLICATION_UID) {
-            Owner("uid:${uid % 100_000}", SYSTEM_UIDS[uid % 100_000] ?: "System Android", true)
+            Owner("uid:${uid % 100_000}", SYSTEM_UIDS[uid % 100_000]?.let(::getString) ?: getString(R.string.uid_android), true)
         } else {
             Owner(pkg, label, system || uid % 100_000 < android.os.Process.FIRST_APPLICATION_UID)
         }
@@ -409,7 +409,7 @@ class ShieldVpnService : VpnService() {
     /** UID bez pakietu (usługi systemowe: resolver DNS, stos sieciowy, root). */
     private fun systemOwner(uid: Int): Owner {
         val app = uid % 100_000
-        val name = SYSTEM_UIDS[app] ?: packageManager.getNameForUid(uid)?.substringBefore(':')?.let { getString(R.string.vpn_sys_service, it) } ?: getString(R.string.vpn_sys_uid, app)
+        val name = SYSTEM_UIDS[app]?.let(::getString) ?: packageManager.getNameForUid(uid)?.substringBefore(':')?.let { getString(R.string.vpn_sys_service, it) } ?: getString(R.string.vpn_sys_uid, app)
         return Owner("uid:$app", name, true)
     }
 
@@ -561,10 +561,9 @@ class ShieldVpnService : VpnService() {
 
     companion object {
         const val UNKNOWN_OWNER = "?"
-        const val UNKNOWN_LABEL = "Nieustalona aplikacja"
         private val SYSTEM_UIDS = mapOf(
-            0 to "System (root)", 1000 to "System Android", 1001 to "Telefon i sieć komórkowa", 1051 to "Systemowy DNS",
-            1052 to "Stos sieciowy", 1073 to "Stos sieciowy", 1013 to "Multimedia", 1041 to "Audio", 1002 to "Bluetooth",
+            0 to R.string.uid_root, 1000 to R.string.uid_android, 1001 to R.string.uid_phone, 1051 to R.string.uid_dns,
+            1052 to R.string.uid_netstack, 1073 to R.string.uid_netstack, 1013 to R.string.uid_media, 1041 to R.string.uid_audio, 1002 to R.string.uid_bt,
         )
 
         private const val TAG = "ShieldVpn"

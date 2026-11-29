@@ -81,7 +81,7 @@ class ScanViewModel(
     private fun start(kind: String, targets: () -> List<ScanTarget>) {
         if (local.value.running) return
         job = viewModelScope.launch {
-            local.update { it.copy(progress = ScanProgress.Running(0, 0, "Przygotowuję listę…"), scanKind = kind, online = emptyMap(), removed = emptySet()) }
+            local.update { it.copy(progress = ScanProgress.Running(0, 0, io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.scan_preparing_list)), scanKind = kind, online = emptyMap(), removed = emptySet()) }
             val list = withContext(Dispatchers.IO) { targets() }
             scanner.scan(list).collect { p -> local.update { it.copy(progress = p) } }
         }

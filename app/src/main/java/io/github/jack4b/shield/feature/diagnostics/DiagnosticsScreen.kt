@@ -68,6 +68,7 @@ fun DiagnosticsScreen(
     onOpenAdblock: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val strings = androidx.compose.ui.platform.LocalResources.current
     val viewModel: DiagnosticsViewModel = viewModel(factory = DiagnosticsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -80,7 +81,7 @@ fun DiagnosticsScreen(
     val saveTestFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(MalwareScanner.TEST_CONTENT.toByteArray()) } }
-            Toast.makeText(context, context.getString(R.string.dg_test_saved), Toast.LENGTH_LONG).show()
+            Toast.makeText(context, strings.getString(R.string.dg_test_saved), Toast.LENGTH_LONG).show()
         }
     }
 

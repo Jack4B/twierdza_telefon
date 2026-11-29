@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.data.services
 
+import io.github.jack4b.shield.R
+import io.github.jack4b.shield.data.AppText
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -53,7 +56,7 @@ class VirusTotalClient {
                 else -> VirusTotalResult.Failure("HTTP $code")
             }
         } catch (e: IOException) {
-            VirusTotalResult.Failure(e.message ?: "Błąd sieci")
+            VirusTotalResult.Failure(e.message ?: AppText.get(R.string.err_network))
         } finally {
             connection.disconnect()
         }
@@ -77,7 +80,7 @@ class VirusTotalClient {
                 else -> VirusTotalResult.Failure("HTTP $code")
             }
         } catch (e: IOException) {
-            VirusTotalResult.Failure(e.message ?: "Błąd sieci")
+            VirusTotalResult.Failure(e.message ?: AppText.get(R.string.err_network))
         } finally {
             connection.disconnect()
         }
@@ -96,7 +99,7 @@ class VirusTotalClient {
             reportUrl = "https://www.virustotal.com/gui/url/${data.optString("id")}",
         )
     } catch (e: Exception) {
-        VirusTotalResult.Failure("Nieoczekiwana odpowiedź")
+        VirusTotalResult.Failure(AppText.get(R.string.err_unexpected))
     }
 
     private companion object {

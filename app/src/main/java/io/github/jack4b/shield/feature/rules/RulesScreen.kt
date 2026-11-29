@@ -90,25 +90,26 @@ fun RulesScreen() {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val strings = androidx.compose.ui.platform.LocalResources.current
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is RulesEvent.Added -> snackbar.showSnackbar(context.getString(R.string.rules_added, event.description))
-                RulesEvent.Duplicate -> snackbar.showSnackbar(context.getString(R.string.rules_duplicate))
+                is RulesEvent.Added -> snackbar.showSnackbar(strings.getString(R.string.rules_added, event.description))
+                RulesEvent.Duplicate -> snackbar.showSnackbar(strings.getString(R.string.rules_duplicate))
                 is RulesEvent.Deleted -> {
-                    val r = snackbar.showSnackbar(context.getString(R.string.rules_deleted), actionLabel = context.getString(R.string.action_undo))
+                    val r = snackbar.showSnackbar(strings.getString(R.string.rules_deleted), actionLabel = strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.rule)
                 }
                 is RulesEvent.DeletedMessageRule -> {
-                    val r = snackbar.showSnackbar(context.getString(R.string.rules_deleted), actionLabel = context.getString(R.string.action_undo))
+                    val r = snackbar.showSnackbar(strings.getString(R.string.rules_deleted), actionLabel = strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.rule)
                 }
-                is RulesEvent.Exported -> snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.rules_exported, event.count, event.count))
+                is RulesEvent.Exported -> snackbar.showSnackbar(strings.getQuantityString(R.plurals.rules_exported, event.count, event.count))
                 is RulesEvent.Imported -> snackbar.showSnackbar(
-                    context.getString(R.string.rules_imported_added, event.added) +
-                        (if (event.existing > 0) context.getString(R.string.rules_imported_existing, event.existing) else "") +
-                        (if (event.invalid > 0) context.getString(R.string.rules_imported_invalid, event.invalid) else ""),
+                    strings.getString(R.string.rules_imported_added, event.added) +
+                        (if (event.existing > 0) strings.getString(R.string.rules_imported_existing, event.existing) else "") +
+                        (if (event.invalid > 0) strings.getString(R.string.rules_imported_invalid, event.invalid) else ""),
                 )
                 is RulesEvent.FileError -> snackbar.showSnackbar(event.message)
             }
@@ -138,7 +139,7 @@ fun RulesScreen() {
         AlertDialog(
             onDismissRequest = viewModel::cancelImport,
             icon = { Icon(Icons.Rounded.FileOpen, null) },
-            title = { Text("Zaimportować ${preview.records.size} reguł?") },
+            title = { Text(stringResource(R.string.rules_import_title, preview.records.size)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     listOf(

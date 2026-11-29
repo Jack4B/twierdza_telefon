@@ -34,11 +34,11 @@ class Unshortener(private val isShortener: (String) -> Boolean = { LinkAnalyzer.
                     if (head.code in setOf(400, 403, 405, 501)) Http.request(parsed.toUrlString(), timeoutMs = 10_000) else head
                 }
             } catch (e: IOException) {
-                return UnshortenResult.Failed(e.message ?: "Brak połączenia")
+                return UnshortenResult.Failed(e.message ?: io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_no_connection))
             }
             val location = response.location
             if (response.code !in 300..399 || location.isNullOrBlank()) {
-                return if (chain.size > 1) UnshortenResult.Resolved(chain) else UnshortenResult.Failed("Skracacz nie podał celu (HTTP ${response.code})")
+                return if (chain.size > 1) UnshortenResult.Resolved(chain) else UnshortenResult.Failed(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.us_no_target, response.code))
             }
             current = absolute(current, location)
             chain += current

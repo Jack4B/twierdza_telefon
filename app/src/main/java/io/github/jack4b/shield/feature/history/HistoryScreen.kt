@@ -96,6 +96,7 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Un
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val strings = androidx.compose.ui.platform.LocalResources.current
     // Tryb rodzinny z PIN-em: „Zezwól tej domenie” wymaga PIN-u także tutaj.
     val adSettings by io.github.jack4b.shield.appContainerOf(androidx.compose.ui.platform.LocalContext.current).adblockRepository.settings
         .collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.adblock.AdblockSettings())
@@ -106,36 +107,36 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Un
         viewModel.events.collect { event ->
             when (event) {
                 is HistoryEvent.Unblocked -> {
-                    val r = snackbar.showSnackbar(context.getString(R.string.hist_trusted_number, PhoneNumbers.format(event.number)), context.getString(R.string.action_undo))
+                    val r = snackbar.showSnackbar(strings.getString(R.string.hist_trusted_number, PhoneNumbers.format(event.number)), strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.undoUnblock(event.result)
                 }
                 is HistoryEvent.Blocked -> {
-                    val r = snackbar.showSnackbar(context.getString(R.string.hist_blocked_number, PhoneNumbers.format(event.number)), context.getString(R.string.action_undo))
+                    val r = snackbar.showSnackbar(strings.getString(R.string.hist_blocked_number, PhoneNumbers.format(event.number)), strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) event.rule?.let(viewModel::undoBlock)
                 }
                 is HistoryEvent.CallDeleted -> {
-                    val r = snackbar.showSnackbar(context.getString(R.string.hist_deleted), context.getString(R.string.action_undo))
+                    val r = snackbar.showSnackbar(strings.getString(R.string.hist_deleted), strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.call)
                 }
                 is HistoryEvent.SenderTrusted -> {
-                    val r = snackbar.showSnackbar(context.getString(R.string.hist_trusted_sender, event.sender), context.getString(R.string.action_undo))
+                    val r = snackbar.showSnackbar(strings.getString(R.string.hist_trusted_sender, event.sender), strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) event.rule?.let(viewModel::undoTrust)
                 }
                 is HistoryEvent.MessageDeleted -> {
-                    val r = snackbar.showSnackbar(context.getString(R.string.hist_deleted), context.getString(R.string.action_undo))
+                    val r = snackbar.showSnackbar(strings.getString(R.string.hist_deleted), strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.message)
                 }
                 is HistoryEvent.Reported -> when (event.result) {
-                    ReportResult.Sent -> snackbar.showSnackbar(context.getString(R.string.hist_reported, PhoneNumbers.format(event.number)))
+                    ReportResult.Sent -> snackbar.showSnackbar(strings.getString(R.string.hist_reported, PhoneNumbers.format(event.number)))
                     ReportResult.MissingKey, ReportResult.InvalidKey -> {
-                        val text = context.getString(if (event.result == ReportResult.MissingKey) R.string.hist_pb_key_missing else R.string.hist_pb_key_invalid)
-                        val r = snackbar.showSnackbar(text, context.getString(R.string.action_set_up), duration = SnackbarDuration.Long)
+                        val text = strings.getString(if (event.result == ReportResult.MissingKey) R.string.hist_pb_key_missing else R.string.hist_pb_key_invalid)
+                        val r = snackbar.showSnackbar(text, strings.getString(R.string.action_set_up), duration = SnackbarDuration.Long)
                         if (r == SnackbarResult.ActionPerformed) onOpenPhoneBlock()
                     }
-                    is ReportResult.Failure -> snackbar.showSnackbar(context.getString(R.string.hist_report_failed, event.result.message))
+                    is ReportResult.Failure -> snackbar.showSnackbar(strings.getString(R.string.hist_report_failed, event.result.message))
                 }
                 is HistoryEvent.LinkDeleted -> {
-                    val r = snackbar.showSnackbar(context.getString(R.string.hist_deleted), context.getString(R.string.action_undo))
+                    val r = snackbar.showSnackbar(strings.getString(R.string.hist_deleted), strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) viewModel.restore(event.link)
                 }
             }

@@ -98,6 +98,7 @@ class ShieldApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        io.github.jack4b.shield.data.AppText.init(this)
         container = AppContainer(this)
         container.applicationScope.launch { container.apiKeyStore.load() }
         // Aplikacje zainstalowane/zaktualizowane od ostatniego uruchomienia — skan po skrótach (offline).

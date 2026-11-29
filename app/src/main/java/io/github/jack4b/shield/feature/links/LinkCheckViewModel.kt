@@ -141,7 +141,7 @@ class LinkCheckViewModel(
                         ExternalService.VIRUSTOTAL -> virusTotal.lookupUrl(apiKey, report.cleanedUrl).toVerdict()
                         ExternalService.GOOGLE_SAFE_BROWSING -> safeBrowsing.check(apiKey, report.cleanedUrl)
                         ExternalService.ABUSEIPDB -> abuseIpDb.check(apiKey, report.url.hostKey)
-                        else -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Nieobsługiwany serwis")
+                        else -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.lc_unsupported))
                     }
                 }
             }.awaitAll()

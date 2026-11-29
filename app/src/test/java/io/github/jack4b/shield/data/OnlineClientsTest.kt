@@ -11,7 +11,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 
 @RunWith(AndroidJUnit4::class)
-@Config(application = Application::class)
+@Config(application = Application::class, qualifiers = "pl-rPL")
 class OnlineClientsTest {
 
     @Test

@@ -79,9 +79,9 @@ class BackupManager(
         val encrypted = BackupCrypto.isEncrypted(text)
         if (encrypted && password == null) throw PasswordRequiredException()
         val plain = if (encrypted) BackupCrypto.decrypt(text, password!!) else text
-        val json = runCatching { JSONObject(plain) }.getOrElse { throw IllegalArgumentException("To nie jest plik kopii Tarczy") }
-        require(json.optString("format") == FORMAT) { "To nie jest plik kopii Tarczy" }
-        require(json.optInt("version") in 1..1) { "Kopia z nowszej wersji Tarczy — zaktualizuj aplikację" }
+        val json = runCatching { JSONObject(plain) }.getOrElse { throw IllegalArgumentException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.bk_not_backup)) }
+        require(json.optString("format") == FORMAT) { io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.bk_not_backup) }
+        require(json.optInt("version") in 1..1) { io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.bk_newer) }
         return BackupPreview(
             createdAt = json.optLong("createdAt"),
             appVersion = json.optString("appVersion"),
