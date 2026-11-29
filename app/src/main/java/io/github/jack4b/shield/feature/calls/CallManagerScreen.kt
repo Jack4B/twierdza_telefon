@@ -50,7 +50,6 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,6 +88,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.R
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.PersonSearch
+import io.github.jack4b.shield.ui.components.TileGrid
+import io.github.jack4b.shield.ui.components.TileAccents
+import io.github.jack4b.shield.ui.components.CountTile
 import io.github.jack4b.shield.data.calls.LogType
 import io.github.jack4b.shield.data.services.ReportResult
 import io.github.jack4b.shield.data.services.SpamCategory
@@ -268,16 +272,27 @@ fun CallManagerContent(
             } else {
                 item { SectionHeader(stringResource(R.string.cm_recent, CallLogReaderDays)) }
                 item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        CallerFilter.entries.forEach { f ->
-                            val n = CallManagerLogic.filter(state.callers, f).size
-                            FilterChip(
+                    val a = TileAccents
+                    val tiles: List<@Composable (Modifier) -> Unit> = CallerFilter.entries.map { f ->
+                        { m ->
+                            val (icon, accent) = when (f) {
+                                CallerFilter.ALL -> Icons.Rounded.Call to a.primary
+                                CallerFilter.UNKNOWN -> Icons.Rounded.PersonSearch to a.tertiary
+                                CallerFilter.MISSED -> Icons.AutoMirrored.Rounded.CallMissed to a.warn
+                                CallerFilter.BLOCKED -> Icons.Rounded.Block to a.danger
+                            }
+                            CountTile(
+                                icon = icon,
+                                count = CallManagerLogic.filter(state.callers, f).size.toString(),
+                                label = stringResource(f.label),
+                                accent = accent,
                                 selected = filter == f,
                                 onClick = { filter = f },
-                                label = { Text(stringResource(R.string.cm_filter_count, stringResource(f.label), n), maxLines = 1, softWrap = false) },
+                                modifier = m,
                             )
                         }
                     }
+                    TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 520.dp)
                 }
                 if (state.loaded && visible.isEmpty()) {
                     item {
@@ -351,22 +366,86 @@ private fun NumberCheck(actions: CallManagerActions, focus: Boolean, initial: St
             val r = result
             if (r?.number != null) {
                 Verdict(r)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    if (CallManagerLogic.isBlockedByNumber(r)) {
-                        FilledTonalButton(onClick = { actions.onUnblock(r.number) }) { ButtonLabel(Icons.Rounded.VerifiedUser, R.string.action_unblock) }
-                    } else {
-                        Button(onClick = { actions.onBlock(r.number) }) { ButtonLabel(Icons.Rounded.PhoneDisabled, R.string.cm_block_number) }
-                    }
-                    OutlinedButton(onClick = { actions.onBlockPrefix(text) }) { ButtonLabel(Icons.Rounded.Block, R.string.cm_block_prefix) }
-                    if (!CallManagerLogic.isTrusted(r)) {
-                        OutlinedButton(onClick = { actions.onTrust(r.number) }) { ButtonLabel(Icons.Rounded.VerifiedUser, R.string.cm_trust) }
-                    }
-                    OutlinedButton(onClick = { onReport(r.number) }) { ButtonLabel(Icons.Rounded.Campaign, R.string.cm_report) }
-                }
+                MainActions(r, actions)
+                IconActions(
+                    listOf(
+                        Triple(Icons.Rounded.Block, R.string.cm_prefix_short) { actions.onBlockPrefix(text) },
+                        Triple(Icons.Rounded.Campaign, R.string.cm_report) { onReport(r.number) },
+                        Triple(Icons.Rounded.Call, R.string.cm_call) { actions.onCall(r.number) },
+                        Triple(Icons.Rounded.Search, R.string.cm_search) { actions.onSearchWeb(r.number) },
+                    ),
+                )
             } else if (text.isNotBlank()) {
                 Text(stringResource(R.string.cm_check_invalid), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Text(stringResource(R.string.cm_check_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Główne akcje numeru: Zablokuj / Odblokuj + Zaufaj / Usuń z zaufanych — dwa szerokie przyciski. */
+@Composable
+private fun MainActions(c: Caller, actions: CallManagerActions) {
+    val number = c.number ?: return
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val inRow = io.github.jack4b.shield.ui.components.fits(maxWidth, 300.dp)
+        val buttons: List<@Composable (Modifier) -> Unit> = listOfNotNull(
+            if (CallManagerLogic.isBlockedByNumber(c)) {
+                { m -> FilledTonalButton(onClick = { actions.onUnblock(number) }, modifier = m) { ButtonLabel(Icons.Rounded.VerifiedUser, R.string.action_unblock) } }
+            } else {
+                { m ->
+                    Button(
+                        onClick = { actions.onBlock(number) },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = ShieldTheme.status.danger.container,
+                            contentColor = ShieldTheme.status.danger.onContainer,
+                        ),
+                        modifier = m,
+                    ) { ButtonLabel(Icons.Rounded.PhoneDisabled, R.string.cm_block) }
+                }
+            },
+            when {
+                CallManagerLogic.isTrusted(c) -> { m -> OutlinedButton(onClick = { actions.onRemoveTrust(number) }, modifier = m) { ButtonLabel(Icons.Rounded.Close, R.string.cm_untrust) } }
+                !CallManagerLogic.isBlockedByNumber(c) -> { m -> FilledTonalButton(onClick = { actions.onTrust(number) }, modifier = m) { ButtonLabel(Icons.Rounded.VerifiedUser, R.string.cm_trust) } }
+                else -> null
+            },
+        )
+        if (inRow) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { buttons.forEach { it(Modifier.weight(1f).heightIn(min = 48.dp)) } }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { buttons.forEach { it(Modifier.fillMaxWidth().heightIn(min = 48.dp)) } }
+        }
+    }
+}
+
+/** Akcje jak w aplikacji Kontakty: okrągła ikona z podpisem; 4 w wierszu, na wąskim ekranie 2. */
+@Composable
+private fun IconActions(items: List<Triple<ImageVector, Int, () -> Unit>>) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val perRow = if (io.github.jack4b.shield.ui.components.fits(maxWidth, 320.dp)) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            items.chunked(perRow).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { (icon, label, onClick) ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable(onClick = onClick)
+                                .padding(vertical = Spacing.s),
+                        ) {
+                            IconBubble(icon, container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.primary, size = 44)
+                            Text(
+                                stringResource(label),
+                                style = MaterialTheme.typography.labelMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -492,22 +571,15 @@ private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, a
                     )
                     val number = caller.number
                     if (number != null) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                            when {
-                                CallManagerLogic.isBlockedByNumber(caller) ->
-                                    FilledTonalButton(onClick = { actions.onUnblock(number) }) { ButtonLabel(Icons.Rounded.VerifiedUser, R.string.action_unblock) }
-                                else -> Button(onClick = { actions.onBlock(number) }) { ButtonLabel(Icons.Rounded.PhoneDisabled, R.string.cm_block) }
-                            }
-                            if (CallManagerLogic.isTrusted(caller)) {
-                                OutlinedButton(onClick = { actions.onRemoveTrust(number) }) { ButtonLabel(Icons.Rounded.Close, R.string.cm_untrust) }
-                            } else if (!CallManagerLogic.isBlockedByNumber(caller)) {
-                                OutlinedButton(onClick = { actions.onTrust(number) }) { ButtonLabel(Icons.Rounded.VerifiedUser, R.string.cm_trust) }
-                            }
-                            OutlinedButton(onClick = { onReport(number) }) { ButtonLabel(Icons.Rounded.Campaign, R.string.cm_report) }
-                            OutlinedButton(onClick = { actions.onCall(number) }) { ButtonLabel(Icons.Rounded.Call, R.string.cm_call) }
-                            OutlinedButton(onClick = { actions.onCopy(number) }) { ButtonLabel(Icons.Rounded.ContentCopy, R.string.action_copy) }
-                            OutlinedButton(onClick = { actions.onSearchWeb(number) }) { ButtonLabel(Icons.Rounded.Search, R.string.cm_search) }
-                        }
+                        MainActions(caller, actions)
+                        IconActions(
+                            listOf(
+                                Triple(Icons.Rounded.Call, R.string.cm_call) { actions.onCall(number) },
+                                Triple(Icons.Rounded.Campaign, R.string.cm_report) { onReport(number) },
+                                Triple(Icons.Rounded.ContentCopy, R.string.action_copy) { actions.onCopy(number) },
+                                Triple(Icons.Rounded.Search, R.string.cm_search) { actions.onSearchWeb(number) },
+                            ),
+                        )
                         Text(stringResource(R.string.cm_search_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Text(stringResource(R.string.cm_hidden_tip), style = MaterialTheme.typography.bodyMedium)

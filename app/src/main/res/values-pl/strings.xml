@@ -1333,7 +1333,7 @@
     <string name="lists_more_actions">Więcej akcji: %1$s</string>
     <string name="lists_custom">Twoja lista</string>
     <string name="cc_fix">Dokończ konfigurację</string>
-    <string name="qa_pause">Wstrzymaj na 1 godz.</string>
+    <string name="qa_pause">Wstrzymaj na 1 godz.</string>
     <string name="qa_resume">Wznów bloker</string>
     <string name="qa_enable_blocker">Włącz bloker reklam</string>
     <string name="qa_scan">Skanuj aplikacje</string>
@@ -1387,7 +1387,6 @@
     <string name="cm_filter_unknown">Nieznane</string>
     <string name="cm_filter_missed">Nieodebrane</string>
     <string name="cm_filter_blocked">Zatrzymywane</string>
-    <string name="cm_filter_count">%1$s %2$d</string>
     <string name="cm_empty">Brak połączeń w ostatnich 30 dniach</string>
     <string name="cm_empty_filter">Brak numerów w tym filtrze</string>
     <string name="cm_empty_text">Numery pojawią się tu po pierwszych połączeniach.</string>
@@ -1447,4 +1446,13 @@
     <string name="nt_unknown_country">nieznany kraj</string>
     <string name="nt_satellite">Sieć satelitarna lub międzynarodowa (+%1$s) — częste wangiri</string>
     <string name="nt_unknown">Nietypowy numer</string>
+    <string name="qa_title">Szybkie akcje</string>
+    <string name="qa_qr">Skanuj kod QR</string>
+    <string name="qa_qr_sub">Link z aparatu lub zdjęcia</string>
+    <string name="qa_blocker_sub">Reklamy i trackery w całym telefonie</string>
+    <string name="qa_block_number_sub">Sprawdź, kto dzwonił</string>
+    <string name="qa_history_sub">Zatrzymane dziś: %1$d</string>
+    <string name="qa_selftest_ok">Sprawdź, czy wszystko działa</string>
+    <string name="qa_selftest_fix">Dokończ konfigurację</string>
+    <string name="cm_prefix_short">Jako prefiks</string>
 </resources>

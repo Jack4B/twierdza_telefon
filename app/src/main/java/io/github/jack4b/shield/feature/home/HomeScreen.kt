@@ -171,6 +171,7 @@ fun HomeContent(
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
+            item { SectionHeader(stringResource(R.string.qa_title)) }
             item { QuickActions(state, home, onSelfTest = onOpenDiagnostics) }
             stats?.let { slot -> item { slot() } }
             item { SectionHeader(stringResource(R.string.mod_title)) }
@@ -208,7 +209,7 @@ private fun HomeTopBar() {
     )
 }
 
-/** Pole w stylu paska wyszukiwania: wklej → sprawdź; ikony: schowek (gdy coś w nim jest) i kod QR. */
+/** Pole w stylu paska wyszukiwania: wklej → sprawdź; ikona schowka, gdy coś w nim jest (QR ma własny kafelek). */
 @Composable
 private fun QuickLinkCheck(onCheckLink: (String) -> Unit, onScanQr: () -> Unit = {}) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -226,13 +227,10 @@ private fun QuickLinkCheck(onCheckLink: (String) -> Unit, onScanQr: () -> Unit =
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.action_check), tint = MaterialTheme.colorScheme.primary)
                 }
             } else {
-                Row {
-                    if (clipboard.hasText) {
-                        IconButton(onClick = { clipboard.read()?.let(onCheckLink) }) {
-                            Icon(Icons.Rounded.ContentPaste, stringResource(R.string.home_check_clipboard), tint = MaterialTheme.colorScheme.primary)
-                        }
+                if (clipboard.hasText) {
+                    IconButton(onClick = { clipboard.read()?.let(onCheckLink) }) {
+                        Icon(Icons.Rounded.ContentPaste, stringResource(R.string.home_check_clipboard), tint = MaterialTheme.colorScheme.primary)
                     }
-                    IconButton(onClick = onScanQr) { Icon(Icons.Rounded.QrCodeScanner, stringResource(R.string.home_check_qr)) }
                 }
             }
         },

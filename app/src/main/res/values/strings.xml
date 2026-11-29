@@ -1313,7 +1313,7 @@
     <string name="lists_more_actions">More actions: %1$s</string>
     <string name="lists_custom">Your list</string>
     <string name="cc_fix">Finish setup</string>
-    <string name="qa_pause">Pause for 1 hour</string>
+    <string name="qa_pause">Pause for 1 hour</string>
     <string name="qa_resume">Resume blocker</string>
     <string name="qa_enable_blocker">Turn on ad blocker</string>
     <string name="qa_scan">Scan apps</string>
@@ -1367,7 +1367,6 @@
     <string name="cm_filter_unknown">Unknown</string>
     <string name="cm_filter_missed">Missed</string>
     <string name="cm_filter_blocked">Stopped</string>
-    <string name="cm_filter_count">%1$s %2$d</string>
     <string name="cm_empty">No calls in the last 30 days</string>
     <string name="cm_empty_filter">No numbers in this filter</string>
     <string name="cm_empty_text">Numbers will show up here after your first calls.</string>
@@ -1425,4 +1424,13 @@
     <string name="nt_unknown_country">unknown country</string>
     <string name="nt_satellite">Satellite or international network (+%1$s) — common in wangiri</string>
     <string name="nt_unknown">Unusual number</string>
+    <string name="qa_title">Quick actions</string>
+    <string name="qa_qr">Scan QR code</string>
+    <string name="qa_qr_sub">Link from camera or photo</string>
+    <string name="qa_blocker_sub">Ads and trackers in every app</string>
+    <string name="qa_block_number_sub">Check who called</string>
+    <string name="qa_history_sub">Stopped today: %1$d</string>
+    <string name="qa_selftest_ok">Check that everything works</string>
+    <string name="qa_selftest_fix">Finish setup</string>
+    <string name="cm_prefix_short">As prefix</string>
 </resources>

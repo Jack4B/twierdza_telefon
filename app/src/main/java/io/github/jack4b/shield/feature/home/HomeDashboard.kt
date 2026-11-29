@@ -2,13 +2,10 @@ package io.github.jack4b.shield.feature.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -29,6 +26,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import io.github.jack4b.shield.ui.components.fits
+import io.github.jack4b.shield.ui.components.TileGrid
+import io.github.jack4b.shield.ui.components.TileAccents
+import io.github.jack4b.shield.ui.components.ActionTile
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,47 +72,71 @@ data class HomeActions(
 )
 
 /**
- * Szybkie akcje (0.22.1): rząd przycisków-chipów zawijany do kolejnej linii (nic nie jest ukryte, mało miejsca).
- * Bloker zmienia się zależnie od stanu: wstrzymaj / wznów / włącz. Kod QR jest w polu sprawdzania linku.
+ * Szybkie akcje (0.25): siatka kolorowych kafelków 2 kolumny (3 na szerokim ekranie) — każdy z krótkim
+ * stanem na żywo (zablokowane dziś, sygnatury, zatrzymane). Bloker: wstrzymaj / wznów / włącz.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickActions(state: HomeUiState, actions: HomeActions, onSelfTest: () -> Unit = {}) {
-    val adblock: Triple<ImageVector, Int, () -> Unit> = when {
-        state.adblockOn && state.adblockPaused -> Triple(Icons.Rounded.PlayCircle, R.string.qa_resume, actions.onResumeAdblock)
-        state.adblockOn && !state.adblockLocked -> Triple(Icons.Rounded.PauseCircle, R.string.qa_pause, actions.onPauseAdblock)
-        state.adblockOn -> Triple(Icons.Rounded.PauseCircle, R.string.qa_pause, actions.onOpenAdblock)
-        else -> Triple(Icons.Rounded.Block, R.string.qa_enable_blocker, actions.onOpenAdblock)
+    val a = TileAccents
+    val blockerTitle = when {
+        state.adblockOn && state.adblockPaused -> R.string.qa_resume
+        state.adblockOn -> R.string.qa_pause
+        else -> R.string.qa_enable_blocker
     }
-    val chips: List<Triple<ImageVector, Int, () -> Unit>> = listOf(
-        adblock,
-        Triple(Icons.Rounded.BugReport, R.string.qa_scan, actions.onOpenScanner),
-        Triple(Icons.Rounded.PhoneDisabled, R.string.qa_block_number, actions.onOpenRules),
-        Triple(Icons.Rounded.TaskAlt, R.string.home_selftest, onSelfTest),
+    val blockerClick = when {
+        state.adblockOn && state.adblockPaused -> actions.onResumeAdblock
+        state.adblockOn && !state.adblockLocked -> actions.onPauseAdblock
+        else -> actions.onOpenAdblock
+    }
+    val stoppedToday = state.blockedToday + state.flaggedToday
+    val full = state.activeCount == state.availableCount && state.availableCount > 0
+    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+        { m ->
+            ActionTile(
+                icon = when {
+                    state.adblockOn && state.adblockPaused -> Icons.Rounded.PlayCircle
+                    state.adblockOn -> Icons.Rounded.PauseCircle
+                    else -> Icons.Rounded.Block
+                },
+                title = stringResource(blockerTitle),
+                subtitle = when {
+                    state.adblockOn && state.adblockPaused -> stringResource(R.string.mod_adblock_paused)
+                    state.adblockOn -> stringResource(R.string.mod_adblock_on, compact(state.adblockBlockedToday))
+                    else -> stringResource(R.string.qa_blocker_sub)
+                },
+                accent = when {
+                    state.adblockOn && state.adblockPaused -> a.warn
+                    state.adblockOn -> a.safe
+                    else -> a.neutral
+                },
+                onClick = blockerClick,
+                modifier = m,
+            )
+        },
+        { m -> ActionTile(Icons.Rounded.Dialpad, stringResource(R.string.qa_block_number), stringResource(R.string.qa_block_number_sub), a.primary, actions.onOpenRules, m) },
+        { m ->
+            ActionTile(
+                Icons.Rounded.BugReport, stringResource(R.string.qa_scan),
+                if (state.signatures > 0) stringResource(R.string.mod_scanner_sigs, compact(state.signatures)) else stringResource(R.string.mod_scanner_setup),
+                a.tertiary, actions.onOpenScanner, m,
+            )
+        },
+        { m -> ActionTile(Icons.Rounded.QrCodeScanner, stringResource(R.string.qa_qr), stringResource(R.string.qa_qr_sub), a.secondary, actions.onScanQr, m) },
+        { m ->
+            ActionTile(
+                Icons.Rounded.History, stringResource(R.string.nav_history), stringResource(R.string.qa_history_sub, stoppedToday),
+                if (stoppedToday > 0) a.danger else a.neutral, actions.onOpenHistory, m,
+            )
+        },
+        { m ->
+            ActionTile(
+                Icons.Rounded.TaskAlt, stringResource(R.string.home_selftest),
+                stringResource(if (full) R.string.qa_selftest_ok else R.string.qa_selftest_fix),
+                if (full) a.safe else a.warn, onSelfTest, m,
+            )
+        },
     )
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        verticalArrangement = Arrangement.spacedBy(Spacing.s),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        chips.forEachIndexed { i, (icon, label, onClick) -> ActionChip(icon, stringResource(label), onClick, primary = i == 0) }
-    }
-}
-
-@Composable
-private fun ActionChip(icon: ImageVector, label: String, onClick: () -> Unit, primary: Boolean) {
-    val container = if (primary) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-    val content = if (primary) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-    Surface(onClick = onClick, shape = CircleShape, color = container, contentColor = content, modifier = Modifier.heightIn(min = 44.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            modifier = Modifier.padding(start = Spacing.m, end = Spacing.l, top = Spacing.s, bottom = Spacing.s),
-        ) {
-            Icon(icon, null, Modifier.size(20.dp), tint = if (primary) content else MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.labelLarge)
-        }
-    }
+    TileGrid(tiles, columns = 2, wideColumns = 3, wideColumnsFrom = 600.dp)
 }
 
 /** Moduły z przełącznikami — włączanie bez wchodzenia w ekran modułu; wiersz prowadzi do szczegółów. */
