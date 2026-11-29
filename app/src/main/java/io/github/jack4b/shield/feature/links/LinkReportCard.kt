@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.links
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,7 +119,7 @@ fun LinkReportCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     Icon(Icons.Rounded.AltRoute, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     Text(
-                        "Przez: ${report.via.joinToString(" → ")} → cel poniżej",
+                        stringResource(R.string.lr_via, report.via.joinToString(" → ")),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -127,7 +129,7 @@ fun LinkReportCard(
             val ascii = report.url.asciiHost
             if (ascii != null && ascii != report.url.unicodeHost) {
                 Text(
-                    "Prawdziwy zapis domeny: $ascii",
+                    stringResource(R.string.lr_real_domain, ascii),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -152,7 +154,7 @@ fun LinkReportCard(
                 ) {
                     Icon(if (trackersRemoved) Icons.Rounded.CleaningServices else Icons.AutoMirrored.Rounded.OpenInNew, null)
                     Spacer(Modifier.width(Spacing.s))
-                    Text(if (trackersRemoved) "Otwórz bez trackerów" else "Otwórz link")
+                    Text(if (trackersRemoved) stringResource(R.string.lr_1) else stringResource(R.string.lr_2))
                 }
             }
             Row(
@@ -168,7 +170,7 @@ fun LinkReportCard(
             }
             if (dangerous && report.findings.none { it.code == FindingCode.DANGEROUS_SCHEME }) {
                 TextButton(onClick = { confirmOpen = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text("Otwórz mimo to", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.lr_3), color = MaterialTheme.colorScheme.error)
                 }
             }
 
@@ -184,15 +186,15 @@ fun LinkReportCard(
         AlertDialog(
             onDismissRequest = { confirmOpen = false },
             icon = { Icon(Icons.Rounded.Warning, null) },
-            title = { Text("Na pewno otworzyć?") },
-            text = { Text("Ten link wygląda na oszustwo. Nie podawaj na tej stronie żadnych danych, haseł ani kodów BLIK.") },
+            title = { Text(stringResource(R.string.lr_4)) },
+            text = { Text(stringResource(R.string.lr_5)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmOpen = false
                     actions.onOpen(report.cleanedUrl)
-                }) { Text("Otwórz", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_open), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text("Anuluj") } },
+            dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -212,11 +214,11 @@ private fun UnshortenRow(report: LinkReport, state: UnshortenState?, actions: Li
                     Icon(Icons.Rounded.UnfoldMore, null, Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(Spacing.s))
-                Text("Rozwiń skrócony link")
+                Text(stringResource(R.string.lr_6))
             }
             Text(
-                (state as? UnshortenState.Failed)?.let { "Nie udało się: ${it.message}" }
-                    ?: "Zapyta tylko ${report.registrableDomain} o cel — nie otwiera strony docelowej.",
+                (state as? UnshortenState.Failed)?.let { stringResource(R.string.lr_unshorten_failed, it.message) }
+                    ?: stringResource(R.string.lr_unshorten_hint, report.registrableDomain),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (state is UnshortenState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -247,10 +249,10 @@ private fun OnlineButton(
         Spacer(Modifier.width(Spacing.s))
         Text(
             when {
-                loading -> "Sprawdzam…"
-                services.isEmpty() -> "Dodaj sprawdzanie online"
-                services.size == 1 -> "Sprawdź w ${services.first().displayName}"
-                else -> "Sprawdź online (${services.size})"
+                loading -> stringResource(R.string.widget_loading)
+                services.isEmpty() -> stringResource(R.string.lr_7)
+                services.size == 1 -> stringResource(R.string.lr_check_in, services.first().displayName)
+                else -> stringResource(R.string.lr_check_online_n, services.size)
             },
             // Dwie linie zamiast wielokropka — „Sprawdź online (2)” musi być czytelne na wąskim ekranie.
             maxLines = 2,
@@ -263,11 +265,11 @@ private fun OnlineButton(
 private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Więcej") }
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.hist_9)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val dangerous = report.verdict == Verdict.DANGEROUS
             DropdownMenuItem(
-                text = { Text("Otwórz w…") },
+                text = { Text(stringResource(R.string.lr_8)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                 onClick = {
                     open = false
@@ -275,7 +277,7 @@ private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () 
                 },
             )
             DropdownMenuItem(
-                text = { Text("Udostępnij oczyszczony link") },
+                text = { Text(stringResource(R.string.lr_9)) },
                 leadingIcon = { Icon(Icons.Rounded.Share, null) },
                 onClick = {
                     open = false
@@ -284,7 +286,7 @@ private fun MoreMenu(report: LinkReport, actions: LinkActions, onOpenAnyway: () 
             )
             if (report.originalUrl != report.cleanedUrl && !dangerous) {
                 DropdownMenuItem(
-                    text = { Text("Otwórz oryginał (z trackerami)") },
+                    text = { Text(stringResource(R.string.lr_10)) },
                     leadingIcon = { Icon(Icons.Rounded.Link, null) },
                     onClick = {
                         open = false
@@ -339,9 +341,9 @@ private fun OnlineVerdictView(verdict: OnlineVerdict, actions: LinkActions) {
                 verdict.reportUrl != null -> TextButton(
                     onClick = { actions.onOpen(verdict.reportUrl) },
                     contentPadding = ButtonDefaults.TextButtonContentPadding,
-                ) { Text("Pełny raport", color = color.content) }
+                ) { Text(stringResource(R.string.lr_11), color = color.content) }
                 verdict.level == OnlineVerdict.Level.ERROR -> TextButton(onClick = actions.onConfigureServices) {
-                    Text("Ustawienia serwisów", color = color.content)
+                    Text(stringResource(R.string.lr_12), color = color.content)
                 }
             }
         }

@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.scan
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +85,7 @@ fun PermissionAuditContent(audits: List<AppAudit>?, actions: AuditActions, onBac
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Audyt uprawnień") },
+                title = { Text(stringResource(R.string.scan_15)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -105,20 +107,20 @@ fun PermissionAuditContent(audits: List<AppAudit>?, actions: AuditActions, onBac
                     icon = if (high > 0) Icons.Rounded.GppBad else if (elevated > 0) Icons.Rounded.GppMaybe else Icons.Rounded.VerifiedUser,
                     color = if (high > 0) s.danger else if (elevated > 0) s.suspicious else s.safe,
                     title = when {
-                        high > 0 -> "Do sprawdzenia: $high"
-                        elevated > 0 -> "Bez poważnych zagrożeń"
-                        else -> "Wszystko w porządku"
+                        high > 0 -> stringResource(R.string.pa_to_check, high)
+                        elevated > 0 -> stringResource(R.string.pa_1)
+                        else -> stringResource(R.string.pa_2)
                     },
-                    subtitle = "Sprawdzono ${audits.size} aplikacji. Ułatwienia dostępu włączone dla: ${accessibility.size}. " +
-                        "Oszuści podszywają się pod kuriera albo bank i proszą o ułatwienia dostępu i SMS-y.",
+                    subtitle = stringResource(R.string.pa_summary, audits.size, accessibility.size) +
+                        stringResource(R.string.pa_3),
                 ) {
-                    if (accessibility.isNotEmpty()) OutlinedButton(onClick = actions.onOpenAccessibility) { Text("Ustawienia ułatwień dostępu") }
+                    if (accessibility.isNotEmpty()) OutlinedButton(onClick = actions.onOpenAccessibility) { Text(stringResource(R.string.pa_4)) }
                 }
             }
-            item { FilterChip(selected = showAll, onClick = { showAll = !showAll }, label = { Text("Pokaż także aplikacje bez ryzykownych uprawnień") }) }
+            item { FilterChip(selected = showAll, onClick = { showAll = !showAll }, label = { Text(stringResource(R.string.pa_5)) }) }
             val visible = if (showAll) audits else audits.filter { it.level != ApkRiskLevel.LOW || it.active.isNotEmpty() }
             if (visible.isEmpty()) {
-                item { Text("Żadna aplikacja nie prosi o ryzykowne uprawnienia.", style = MaterialTheme.typography.bodyMedium) }
+                item { Text(stringResource(R.string.pa_6), style = MaterialTheme.typography.bodyMedium) }
             }
             items(visible, key = { it.packageName }) { AuditRow(it, actions) }
         }
@@ -130,9 +132,9 @@ fun PermissionAuditContent(audits: List<AppAudit>?, actions: AuditActions, onBac
 private fun AuditRow(a: AppAudit, actions: AuditActions) {
     val s = ShieldTheme.status
     val visual = when (a.level) {
-        ApkRiskLevel.HIGH -> StatusVisual("Wysokie ryzyko", Icons.Rounded.GppBad, s.danger)
-        ApkRiskLevel.ELEVATED -> StatusVisual("Uwaga", Icons.Rounded.GppMaybe, s.suspicious)
-        ApkRiskLevel.LOW -> StatusVisual("Niskie", Icons.Rounded.VerifiedUser, s.safe)
+        ApkRiskLevel.HIGH -> StatusVisual(stringResource(R.string.pa_7), Icons.Rounded.GppBad, s.danger)
+        ApkRiskLevel.ELEVATED -> StatusVisual(stringResource(R.string.pa_8), Icons.Rounded.GppMaybe, s.suspicious)
+        ApkRiskLevel.LOW -> StatusVisual(stringResource(R.string.pa_9), Icons.Rounded.VerifiedUser, s.safe)
     }
     GroupCard {
         GroupItem(Modifier.padding(Spacing.l)) {
@@ -140,12 +142,12 @@ private fun AuditRow(a: AppAudit, actions: AuditActions) {
                 Text(a.label, style = MaterialTheme.typography.titleMedium)
                 StatusBadge(visual)
             }
-            if (a.sideloaded) Text("Zainstalowana spoza sklepu (plik APK, przeglądarka lub komunikator)", style = MaterialTheme.typography.labelMedium, color = s.suspicious.content)
+            if (a.sideloaded) Text(stringResource(R.string.pa_10), style = MaterialTheme.typography.labelMedium, color = s.suspicious.content)
             if (a.active.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     a.active.forEach { cap ->
                         Surface(shape = CircleShape, color = s.danger.container, contentColor = s.danger.onContainer) {
-                            Text("WŁĄCZONE: ${activeLabel(cap)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            Text(stringResource(R.string.pa_enabled, activeLabel(cap)), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                     }
                 }
@@ -157,16 +159,17 @@ private fun AuditRow(a: AppAudit, actions: AuditActions) {
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                TextButton(onClick = { actions.onAppInfo(a.packageName) }) { Text("Informacje o aplikacji") }
-                TextButton(onClick = { actions.onUninstall(a.packageName) }) { Text("Odinstaluj") }
+                TextButton(onClick = { actions.onAppInfo(a.packageName) }) { Text(stringResource(R.string.msg_25)) }
+                TextButton(onClick = { actions.onUninstall(a.packageName) }) { Text(stringResource(R.string.action_uninstall)) }
             }
         }
     }
 }
 
+@Composable
 private fun activeLabel(c: ApkCapability) = when (c) {
-    ApkCapability.ACCESSIBILITY -> "ułatwienia dostępu"
-    ApkCapability.NOTIFICATION_LISTENER -> "dostęp do powiadomień"
-    ApkCapability.DEVICE_ADMIN -> "administrator urządzenia"
+    ApkCapability.ACCESSIBILITY -> stringResource(R.string.pa_cap_accessibility)
+    ApkCapability.NOTIFICATION_LISTENER -> stringResource(R.string.pa_cap_notifications)
+    ApkCapability.DEVICE_ADMIN -> stringResource(R.string.pa_cap_admin)
     else -> c.name.lowercase()
 }

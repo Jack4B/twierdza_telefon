@@ -69,9 +69,9 @@ class ScanViewModel(
         viewModelScope.launch { settings.setScanNewApps(value) }
     }
 
-    fun scanApps() = start("aplikacji") { scanner.appTargets(local.value.includeSystem) }
+    fun scanApps() = start("apps") { scanner.appTargets(local.value.includeSystem) }
 
-    fun scanFolder(treeUri: Uri) = start("plików") { scanner.documentTargets(treeUri) }
+    fun scanFolder(treeUri: Uri) = start("files") { scanner.documentTargets(treeUri) }
 
     fun cancel() {
         job?.cancel()

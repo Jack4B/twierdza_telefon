@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.scan
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,7 +142,7 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Skaner") },
+                title = { Text(stringResource(R.string.onb_feat_scanner)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -154,17 +156,17 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                 StatusCard(
                     icon = if (state.signatures > 0) Icons.Rounded.Security else Icons.Rounded.GppMaybe,
                     color = if (state.signatures > 0) s.safe else s.suspicious,
-                    title = if (state.signatures > 0) "Baza: ${state.signatures} sygnatur" else "Brak bazy sygnatur",
+                    title = if (state.signatures > 0) stringResource(R.string.scan_db_n, state.signatures) else stringResource(R.string.scan_1),
                     subtitle = if (state.signatures > 0) {
-                        "Skróty najnowszych złośliwych aplikacji (MalwareBazaar, ThreatFox). Skanowanie offline."
+                        stringResource(R.string.scan_2)
                     } else {
-                        "Pobierz bazę MalwareBazaar (darmowy klucz abuse.ch — ten sam co URLhaus), żeby skanować aplikacje i pliki."
+                        stringResource(R.string.scan_3)
                     },
                 ) {
                     if (state.signatures == 0) {
-                        Button(onClick = actions.onManageSignatures, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Pobierz bazę sygnatur") }
+                        Button(onClick = actions.onManageSignatures, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.scan_4)) }
                     } else {
-                        TextButton(onClick = actions.onManageSignatures) { Text("Zarządzaj bazą") }
+                        TextButton(onClick = actions.onManageSignatures) { Text(stringResource(R.string.scan_5)) }
                     }
                 }
             }
@@ -178,7 +180,7 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                             modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.primaryButtonHeight),
                         ) {
                             Icon(Icons.Rounded.Apps, null)
-                            Text("  Skanuj aplikacje")
+                            Text(stringResource(R.string.scan_6))
                         }
                         OutlinedButton(
                             onClick = actions.onScanFolder,
@@ -186,19 +188,19 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Rounded.FolderOpen, null, Modifier.size(18.dp))
-                            Text("  Skanuj folder… (np. Pobrane)")
+                            Text(stringResource(R.string.scan_7))
                         }
                     }
                     SwitchRow(
-                        title = "Także aplikacje systemowe",
-                        subtitle = "Dłużej trwa; zwykle wystarczą aplikacje zainstalowane przez Ciebie",
+                        title = stringResource(R.string.scan_8),
+                        subtitle = stringResource(R.string.scan_9),
                         checked = state.includeSystem,
                         onCheckedChange = actions.onIncludeSystem,
                         enabled = !state.running,
                     )
                     SwitchRow(
-                        title = "Sprawdzaj nowe aplikacje",
-                        subtitle = "Każda instalacja i aktualizacja — powiadomienie z „Odinstaluj”, gdy to znane malware",
+                        title = stringResource(R.string.scan_10),
+                        subtitle = stringResource(R.string.scan_11),
                         checked = state.scanNewApps,
                         onCheckedChange = actions.onScanNewApps,
                     )
@@ -208,21 +210,21 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
             item {
                 GroupCard {
                     ListRow(
-                        title = if (watch.folder == null) "Pilnuj folderu Pobrane" else "Pilnowany folder: ${watch.folder}",
+                        title = if (watch.folder == null) stringResource(R.string.scan_12) else stringResource(R.string.scan_watched, watch.folder),
                         subtitle = if (watch.folder == null) {
-                            "Każdy nowy plik sprawdzany automatycznie — bez uprawnień do całej pamięci"
+                            stringResource(R.string.scan_13)
                         } else {
-                            "Nowe pliki są sprawdzane od razu po pobraniu" +
-                                (if (watch.lastCheck > 0) " · ostatnio ${java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(watch.lastCheck))}" else "") +
-                                (if (watch.found > 0) " · wykryto: ${watch.found}" else "")
+                            stringResource(R.string.scan_14) +
+                                (if (watch.lastCheck > 0) stringResource(R.string.scan_watch_last, java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(watch.lastCheck))) else "") +
+                                (if (watch.found > 0) stringResource(R.string.scan_watch_found, watch.found) else "")
                         },
                         leading = { IconBubble(Icons.Rounded.FolderOpen, size = 40) },
-                        trailing = if (watch.folder != null) ({ TextButton(onClick = actions.onStopWatching) { Text("Wyłącz") } }) else null,
+                        trailing = if (watch.folder != null) ({ TextButton(onClick = actions.onStopWatching) { Text(stringResource(R.string.ab_10)) } }) else null,
                         modifier = Modifier.clickable(onClick = actions.onWatchFolder),
                     )
                     ListRow(
-                        title = "Audyt uprawnień",
-                        subtitle = "Które aplikacje mogą czytać ekran, SMS-y i powiadomienia — i które mają to włączone",
+                        title = stringResource(R.string.scan_15),
+                        subtitle = stringResource(R.string.scan_16),
                         leading = { IconBubble(Icons.Rounded.Security, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenAudit),
                     )
@@ -234,7 +236,7 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                 is ScanProgress.Done -> {
                     item { ResultSummary(p, state.scanKind) }
                     if (p.detections.isNotEmpty()) {
-                        item { SectionHeader("Wykryte zagrożenia (${p.detections.size})") }
+                        item { SectionHeader(stringResource(R.string.scan_detections_n, p.detections.size)) }
                         items(p.detections, key = { it.sha256 + it.target.label }) { d ->
                             DetectionCard(d, state, actions)
                         }
@@ -248,8 +250,8 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                     Row(Modifier.padding(Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                         Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            "Jak Hypatia: liczymy skrót SHA-256 każdej aplikacji i pliku i porównujemy z lokalną bazą. " +
-                                "Pojedynczy plik lub APK: Udostępnij → Tarcza. Nic nie opuszcza telefonu. Wykrywa znane zagrożenia z ostatnich dni — nie zastępuje Play Protect.",
+                            stringResource(R.string.scan_17) +
+                                stringResource(R.string.scan_18),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -264,14 +266,14 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
 private fun RunningCard(p: ScanProgress.Running, kind: String, actions: ScanActions) {
     GroupCard {
         GroupItem(Modifier.padding(Spacing.l)) {
-            Text(if (p.total == 0) "Przygotowuję…" else "Skanuję $kind: ${p.done} z ${p.total}", style = MaterialTheme.typography.titleMedium)
+            Text(if (p.total == 0) stringResource(R.string.scan_19) else stringResource(if (kind == "files") R.string.scan_running_files else R.string.scan_running_apps, p.done, p.total), style = MaterialTheme.typography.titleMedium)
             if (p.total == 0) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else {
                 LinearProgressIndicator(progress = { p.done.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
             }
             Text(p.current, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = actions.onCancel) { Text("Anuluj") }
+            TextButton(onClick = actions.onCancel) { Text(stringResource(R.string.action_cancel)) }
         }
     }
 }
@@ -283,9 +285,9 @@ private fun ResultSummary(p: ScanProgress.Done, kind: String) {
     StatusCard(
         icon = if (clean) Icons.Rounded.VerifiedUser else Icons.Rounded.GppBad,
         color = if (clean) s.safe else s.danger,
-        title = if (clean) "Nic nie znaleziono" else "Znaleziono zagrożenia: ${p.detections.size}",
-        subtitle = "Sprawdzono ${p.scanned} $kind w ${"%.1f".format(p.durationMs / 1000.0)} s" +
-            if (p.skipped > 0) " · pominięto ${p.skipped} (brak dostępu)" else "",
+        title = if (clean) stringResource(R.string.scan_20) else stringResource(R.string.scan_found_n, p.detections.size),
+        subtitle = stringResource(if (kind == "files") R.string.scan_done_files else R.string.scan_done_apps, p.scanned, "%.1f".format(p.durationMs / 1000.0)) +
+            if (p.skipped > 0) stringResource(R.string.scan_skipped, p.skipped) else "",
     )
 }
 
@@ -298,8 +300,8 @@ private fun DetectionCard(d: Detection, state: ScanUiState, actions: ScanActions
             title = d.target.label,
             subtitle = listOfNotNull(
                 (d.target as? ScanTarget.App)?.packageName,
-                d.family?.let { "Rodzina: $it" },
-                "Źródło: ${runCatching { io.github.jack4b.shield.data.feeds.FeedSource.valueOf(d.source).service.displayName }.getOrDefault(d.source)}",
+                d.family?.let { stringResource(R.string.scan_family, it) },
+                stringResource(R.string.scan_source, runCatching { io.github.jack4b.shield.data.feeds.FeedSource.valueOf(d.source).service.displayName }.getOrDefault(d.source)),
             ).joinToString(" · "),
             leading = { IconBubble(Icons.Rounded.BugReport, container = s.danger.container, content = s.danger.onContainer, size = 40) },
             trailing = null,
@@ -307,14 +309,14 @@ private fun DetectionCard(d: Detection, state: ScanUiState, actions: ScanActions
         GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                 when {
-                    removed -> Text("Usunięto", style = MaterialTheme.typography.labelLarge, color = s.safe.content, modifier = Modifier.weight(1f))
+                    removed -> Text(stringResource(R.string.scan_21), style = MaterialTheme.typography.labelLarge, color = s.safe.content, modifier = Modifier.weight(1f))
                     d.target is ScanTarget.App -> Button(onClick = { actions.onUninstall(d) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
-                        Text(" Odinstaluj")
+                        Text(stringResource(R.string.scan_22))
                     }
                     else -> Button(onClick = { actions.onDelete(d) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
-                        Text(" Usuń plik")
+                        Text(stringResource(R.string.scan_23))
                     }
                 }
                 if (state.virusTotalReady) {
@@ -338,7 +340,7 @@ private fun DetectionCard(d: Detection, state: ScanUiState, actions: ScanActions
                     Column(Modifier.fillMaxWidth().padding(Spacing.m)) {
                         Text(v.title, style = MaterialTheme.typography.titleSmall)
                         v.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                        v.reportUrl?.let { url -> TextButton(onClick = { actions.onOpenUrl(url) }) { Text("Pełny raport", color = color.onContainer) } }
+                        v.reportUrl?.let { url -> TextButton(onClick = { actions.onOpenUrl(url) }) { Text(stringResource(R.string.lr_11), color = color.onContainer) } }
                     }
                 }
             }

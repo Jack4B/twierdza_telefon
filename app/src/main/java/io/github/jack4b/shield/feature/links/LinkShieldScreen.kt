@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.links
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,7 +113,7 @@ fun LinkShieldContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Linki") },
+                title = { Text(stringResource(R.string.onb_feat_links)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -124,26 +126,26 @@ fun LinkShieldContent(
             item {
                 GroupCard {
                     SwitchRow(
-                        title = "Link Shield",
-                        subtitle = "Tarcza w „Otwórz za pomocą”, „Udostępnij” i menu zaznaczenia tekstu",
+                        title = stringResource(R.string.ls_1),
+                        subtitle = stringResource(R.string.ls_2),
                         checked = settings.linkShieldEnabled,
                         onCheckedChange = onEnabled,
                         icon = Icons.Rounded.Link,
                     )
                     ListRow(
-                        title = "Wypróbuj",
-                        subtitle = "Pokaż arkusz sprawdzenia dla testowego linku oszustwa",
+                        title = stringResource(R.string.ls_3),
+                        subtitle = stringResource(R.string.ls_4),
                         leading = { IconBubble(Icons.Rounded.TouchApp, size = 40) },
                         modifier = Modifier.clickable(onClick = onTry),
                     )
                 }
             }
 
-            item { SectionHeader("Sprawdzaj każde kliknięcie") }
+            item { SectionHeader(stringResource(R.string.ls_5)) }
             item {
                 Text(
-                    "Ustaw Tarczę jako domyślną przeglądarkę: każdy kliknięty link (SMS, poczta, komunikatory) trafi najpierw do Tarczy, " +
-                        "a po sprawdzeniu — do Twojej przeglądarki. Tak działa URLCheck.",
+                    stringResource(R.string.ls_6) +
+                        stringResource(R.string.ls_7),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs),
@@ -152,30 +154,30 @@ fun LinkShieldContent(
             item {
                 GroupCard {
                     ListRow(
-                        title = "Domyślna przeglądarka",
-                        subtitle = if (isDefaultBrowser) "Tarcza sprawdza każdy kliknięty link" else "Linki idą prosto do przeglądarki",
+                        title = stringResource(R.string.ls_8),
+                        subtitle = if (isDefaultBrowser) stringResource(R.string.ls_9) else stringResource(R.string.ls_10),
                         leading = { IconBubble(Icons.Rounded.Public, size = 40) },
                         trailing = {
                             StatusBadge(
-                                if (isDefaultBrowser) StatusVisual("Tarcza", Icons.Rounded.Link, s.safe)
-                                else StatusVisual("Ustaw", Icons.AutoMirrored.Rounded.OpenInNew, s.unknown),
+                                if (isDefaultBrowser) StatusVisual(stringResource(R.string.app_name), Icons.Rounded.Link, s.safe)
+                                else StatusVisual(stringResource(R.string.action_set_up), Icons.AutoMirrored.Rounded.OpenInNew, s.unknown),
                             )
                         },
                         modifier = Modifier.clickable(onClick = onDefaultBrowser),
                     )
                     ListRow(
-                        title = "Otwieraj w",
+                        title = stringResource(R.string.ls_11),
                         subtitle = target?.label ?: when (browsers.size) {
-                            0 -> "Brak przeglądarki"
+                            0 -> stringResource(R.string.ls_12)
                             1 -> browsers.first().label
-                            else -> "Pytaj za każdym razem"
+                            else -> stringResource(R.string.ls_13)
                         },
                         leading = { BrowserIcon(target) },
                         modifier = Modifier.clickable { pickBrowser = true },
                     )
                     SwitchRow(
-                        title = "Bezpieczne otwieraj od razu",
-                        subtitle = "Arkusz tylko przy podejrzanych i niebezpiecznych linkach (dotyczy kliknięć)",
+                        title = stringResource(R.string.ls_14),
+                        subtitle = stringResource(R.string.ls_15),
                         checked = settings.autoOpenSafeLinks,
                         onCheckedChange = onAutoOpen,
                         icon = Icons.Rounded.Bolt,
@@ -184,7 +186,7 @@ fun LinkShieldContent(
             }
             item {
                 Text(
-                    "Sprawdzenie jest offline i trwa ułamek sekundy. Tarcza nie łączy się ze stroną — robi to dopiero wybrana przeglądarka.",
+                    stringResource(R.string.ls_16),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.s),
@@ -196,16 +198,16 @@ fun LinkShieldContent(
     if (pickBrowser) {
         AlertDialog(
             onDismissRequest = { pickBrowser = false },
-            title = { Text("Otwieraj linki w") },
+            title = { Text(stringResource(R.string.ls_17)) },
             text = {
                 LazyColumn {
-                    item { BrowserOption("Pytaj za każdym razem", null, settings.targetBrowser == null) { onTargetBrowser(null); pickBrowser = false } }
+                    item { BrowserOption(stringResource(R.string.ls_13), null, settings.targetBrowser == null) { onTargetBrowser(null); pickBrowser = false } }
                     items(browsers, key = { it.packageName }) { b ->
                         BrowserOption(b.label, b, settings.targetBrowser == b.packageName) { onTargetBrowser(b.packageName); pickBrowser = false }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pickBrowser = false }) { Text("Zamknij") } },
+            confirmButton = { TextButton(onClick = { pickBrowser = false }) { Text(stringResource(R.string.action_close)) } },
         )
     }
 }

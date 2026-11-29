@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.qr
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -93,7 +95,7 @@ fun QrScanContent(result: QrResult, onBack: () -> Unit, onCamera: () -> Unit, on
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Kod QR") },
+                title = { Text(stringResource(R.string.qr_1)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
             )
         },
@@ -107,14 +109,14 @@ fun QrScanContent(result: QrResult, onBack: () -> Unit, onCamera: () -> Unit, on
                 StatusCard(
                     icon = Icons.Rounded.QrCodeScanner,
                     color = s.unknown,
-                    title = "Sprawdź kod QR",
-                    subtitle = "Naklejki na parkometrach, ulotki, maile „zeskanuj, aby dopłacić” — oszuści podmieniają kody. Tarcza odczyta kod na telefonie i sprawdzi link, zanim go otworzysz.",
+                    title = stringResource(R.string.qr_label),
+                    subtitle = stringResource(R.string.qr_2),
                 ) {
                     Button(onClick = onCamera, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.primaryButtonHeight)) {
-                        Icon(Icons.Rounded.CameraAlt, null); Text("  Zrób zdjęcie kodu")
+                        Icon(Icons.Rounded.CameraAlt, null); Text(stringResource(R.string.qr_3))
                     }
                     OutlinedButton(onClick = onGallery, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Icon(Icons.Rounded.Image, null); Text("  Wybierz zdjęcie lub zrzut ekranu")
+                        Icon(Icons.Rounded.Image, null); Text(stringResource(R.string.qr_4))
                     }
                 }
             }
@@ -123,21 +125,21 @@ fun QrScanContent(result: QrResult, onBack: () -> Unit, onCamera: () -> Unit, on
                 QrResult.Working -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 QrResult.NotFound -> item {
                     Text(
-                        "Nie znaleziono kodu na zdjęciu. Zrób zdjęcie z bliska, prosto i bez odblasków.",
+                        stringResource(R.string.qr_5),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
                     )
                 }
                 is QrResult.Text -> item {
                     GroupCard {
                         GroupItem(Modifier.padding(Spacing.l)) {
-                            Text("Zawartość kodu", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.qr_6), style = MaterialTheme.typography.titleMedium)
                             SelectionContainer { Text(result.text, style = MaterialTheme.typography.bodyLarge) }
                             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                 Text(
-                                    if (LinkExtractor.extract(result.text).isEmpty()) "To nie jest link — Tarcza nic nie otwiera." else "Link został sprawdzony na osobnym ekranie.",
+                                    if (LinkExtractor.extract(result.text).isEmpty()) stringResource(R.string.qr_7) else stringResource(R.string.qr_8),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                OutlinedButton(onClick = { onCopy(result.text) }) { Text("Kopiuj") }
+                                OutlinedButton(onClick = { onCopy(result.text) }) { Text(stringResource(R.string.action_copy)) }
                             }
                         }
                     }

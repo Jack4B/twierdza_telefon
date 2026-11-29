@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.feature.links
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +75,7 @@ fun LinkCheckScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Sprawdź link") },
+                title = { Text(stringResource(R.string.hist_15)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
                 },
@@ -88,20 +91,20 @@ fun LinkCheckScreen(
                 OutlinedTextField(
                     value = state.input,
                     onValueChange = viewModel::onInputChange,
-                    label = { Text("Link lub tekst wiadomości") },
+                    label = { Text(stringResource(R.string.lc_1)) },
                     textStyle = MonoStyle,
                     minLines = 1,
                     maxLines = 4,
                     trailingIcon = {
                         if (state.input.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onInputChange("") }) { Icon(Icons.Rounded.Close, "Wyczyść") }
+                            IconButton(onClick = { viewModel.onInputChange("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.hist_8)) }
                         } else if (clipboard.hasText) {
                             IconButton(onClick = {
                                 clipboard.read()?.let {
                                     viewModel.onInputChange(it)
                                     submit()
                                 }
-                            }) { Icon(Icons.Rounded.ContentPaste, "Wklej ze schowka") }
+                            }) { Icon(Icons.Rounded.ContentPaste, stringResource(R.string.lc_2)) }
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
@@ -116,7 +119,7 @@ fun LinkCheckScreen(
                     modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight),
                 ) {
                     Icon(Icons.Rounded.Search, null)
-                    Text("  Sprawdź", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.lc_3), style = MaterialTheme.typography.labelLarge)
                 }
             }
             val reports = state.reports
@@ -124,15 +127,15 @@ fun LinkCheckScreen(
                 item {
                     EmptyState(
                         icon = Icons.Rounded.LinkOff,
-                        title = "Nie znaleziono linku",
-                        message = "Wklej adres strony (np. https://…) albo cały tekst wiadomości z linkiem.",
+                        title = stringResource(R.string.lc_4),
+                        message = stringResource(R.string.lc_5),
                     )
                 }
             }
             if (reports != null && reports.size > 1) {
                 item {
                     Text(
-                        "Znaleziono ${reports.size} linki — najgroźniejszy na górze",
+                        pluralStringResource(R.plurals.lc_found_n, reports.size, reports.size),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

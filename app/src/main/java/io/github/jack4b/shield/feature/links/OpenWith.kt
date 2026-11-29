@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.links
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -112,7 +114,7 @@ fun OpenWithDialog(
     val host = remember(url) { runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: url }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Otwórz w") },
+        title = { Text(stringResource(R.string.ow_1)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(breakableHost(host), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -126,7 +128,7 @@ fun OpenWithDialog(
                         c.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: Icon(Icons.Rounded.Public, null, Modifier.size(36.dp))
                         Column(Modifier.weight(1f)) {
                             Text(c.label, style = MaterialTheme.typography.bodyLarge)
-                            if (c.isApp) Text("Aplikacja dla tego adresu", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (c.isApp) Text(stringResource(R.string.ow_2), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -139,7 +141,7 @@ fun OpenWithDialog(
                     ) {
                         Checkbox(checked = always, onCheckedChange = null)
                         Text(
-                            "Zapamiętaj przeglądarkę (zmienisz w Link Shield)",
+                            stringResource(R.string.ow_3),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(start = Spacing.s),
                         )
@@ -148,6 +150,6 @@ fun OpenWithDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

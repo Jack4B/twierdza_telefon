@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.diagnostics
 
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -78,7 +80,7 @@ fun DiagnosticsScreen(
     val saveTestFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(MalwareScanner.TEST_CONTENT.toByteArray()) } }
-            Toast.makeText(context, "Zapisano. Teraz Skaner → Skanuj folder… i wybierz ten folder.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.dg_test_saved), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -135,9 +137,9 @@ fun DiagnosticsContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Test działania") },
+                title = { Text(stringResource(R.string.home_selftest)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
-                actions = { IconButton(onClick = onRunAll, enabled = !state.running) { Icon(Icons.Rounded.Refresh, "Uruchom ponownie") } },
+                actions = { IconButton(onClick = onRunAll, enabled = !state.running) { Icon(Icons.Rounded.Refresh, stringResource(R.string.dg_2)) } },
             )
         },
     ) { padding ->
@@ -148,24 +150,24 @@ fun DiagnosticsContent(
         ) {
             item {
                 val (icon, color, title, subtitle) = when {
-                    state.running && state.results.isEmpty() -> Summary(Icons.Rounded.Refresh, s.unknown, "Sprawdzam…", "To potrwa kilka sekund.")
+                    state.running && state.results.isEmpty() -> Summary(Icons.Rounded.Refresh, s.unknown, "Sprawdzam…", stringResource(R.string.dg_3))
                     state.problems > 0 -> Summary(
-                        Icons.Rounded.Error, s.danger, "Do naprawy: ${state.problems}",
-                        "Przy każdym problemie jest przycisk, który prowadzi prosto do właściwego ustawienia.",
+                        Icons.Rounded.Error, s.danger, stringResource(R.string.dg_to_fix, state.problems),
+                        stringResource(R.string.dg_4),
                     )
                     state.warnings > 0 -> Summary(
-                        Icons.Rounded.Warning, s.suspicious, "Działa, do poprawy: ${state.warnings}",
-                        "Ochrona działa, ale można ją wzmocnić.",
+                        Icons.Rounded.Warning, s.suspicious, stringResource(R.string.dg_to_improve, state.warnings),
+                        stringResource(R.string.dg_5),
                     )
-                    else -> Summary(Icons.Rounded.CheckCircle, s.safe, "Wszystko działa", "Każdy moduł przeszedł test na tym telefonie.")
+                    else -> Summary(Icons.Rounded.CheckCircle, s.safe, stringResource(R.string.dg_6), stringResource(R.string.dg_7))
                 }
                 StatusCard(icon = icon, color = color, title = title, subtitle = subtitle) {
                     Button(onClick = onRunAll, enabled = !state.running) {
                         if (state.running) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text("  Trwa test…")
+                            Text(stringResource(R.string.dg_8))
                         } else {
-                            Text("Uruchom ponownie")
+                            Text(stringResource(R.string.dg_2))
                         }
                     }
                 }
@@ -182,13 +184,13 @@ fun DiagnosticsContent(
                     }
                 }
             }
-            item { SectionHeader("Sprawdź w prawdziwym życiu") }
+            item { SectionHeader(stringResource(R.string.dg_9)) }
             item {
                 GroupCard {
-                    ManualStep("Połączenia", "Reguły → zablokuj swój drugi numer (lub prefiks) → zadzwoń z niego. Połączenie zostanie odrzucone, a Tarcza pokaże powiadomienie z „Odblokuj”.")
-                    ManualStep("SMS", "Wyślij sobie z drugiego telefonu: „Dopłać 1,99 zł do paczki: ${SystemChecks.TEST_LINK}”. Przyjdzie ostrzeżenie Tarczy.")
-                    ManualStep("Linki", "Dotknij linku w SMS-ie lub poczcie → „Otwórz za pomocą” → Tarcza (albo ustaw Tarczę jako domyślną przeglądarkę).")
-                    ManualStep("Skaner", "„Zapisz plik testowy” powyżej → Skaner → Skanuj folder… → Pobrane. Wynik: „Plik testowy Tarczy”.")
+                    ManualStep(stringResource(R.string.onb_feat_calls), stringResource(R.string.dg_10))
+                    ManualStep(stringResource(R.string.module_sms), stringResource(R.string.dg_manual_sms, SystemChecks.TEST_LINK))
+                    ManualStep("Linki", stringResource(R.string.dg_11))
+                    ManualStep("Skaner", stringResource(R.string.dg_12))
                 }
             }
             item { Text("", Modifier.padding(bottom = Spacing.xl)) }
@@ -212,9 +214,9 @@ private fun CheckItem(id: CheckId, result: CheckResult?, onFix: (Fix) -> Unit) {
             when (result?.state) {
                 null, CheckState.RUNNING -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 CheckState.OK -> StatusBadge(StatusVisual("OK", Icons.Rounded.CheckCircle, s.safe))
-                CheckState.WARN -> StatusBadge(StatusVisual("Uwaga", Icons.Rounded.Warning, s.suspicious))
-                CheckState.FAIL -> StatusBadge(StatusVisual("Problem", Icons.Rounded.Error, s.danger))
-                CheckState.INFO -> StatusBadge(StatusVisual("Opcja", Icons.Rounded.Info, s.unknown))
+                CheckState.WARN -> StatusBadge(StatusVisual(stringResource(R.string.pa_8), Icons.Rounded.Warning, s.suspicious))
+                CheckState.FAIL -> StatusBadge(StatusVisual(stringResource(R.string.dg_13), Icons.Rounded.Error, s.danger))
+                CheckState.INFO -> StatusBadge(StatusVisual(stringResource(R.string.dg_14), Icons.Rounded.Info, s.unknown))
             }
         }
         if (result != null) {
