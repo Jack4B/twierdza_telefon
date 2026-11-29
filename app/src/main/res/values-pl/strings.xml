@@ -136,11 +136,9 @@
     <string name="hist_7">Wpisy zostaną usunięte z telefonu. Reguły zostają bez zmian.</string>
     <string name="hist_8">Wyczyść</string>
     <string name="hist_9">Więcej</string>
-    <string name="hist_10">Zgłoś do PhoneBlock</string>
     <string name="hist_11">Blokuj na stałe</string>
     <string name="hist_12">Usuń z historii</string>
     <string name="hist_13">Nieznany nadawca</string>
-    <string name="hist_14">To nie oszustwo — ufaj nadawcy</string>
     <string name="hist_15">Sprawdź link</string>
     <string name="hist_16">Udostępniony</string>
     <string name="hist_17">Szczegóły</string>
@@ -648,8 +646,6 @@
     <string name="lr_real_domain">Prawdziwy zapis domeny: %1$s</string>
     <string name="lr_unshorten_failed">Nie udało się: %1$s</string>
     <string name="lr_unshorten_hint">Zapyta tylko %1$s o cel — nie otwiera strony docelowej.</string>
-    <string name="lr_check_in">Sprawdź w %1$s</string>
-    <string name="lr_check_online_n">Sprawdź online (%1$d)</string>
     <plurals name="lc_found_n">
         <item quantity="one">Znaleziono %1$d link</item>
         <item quantity="few">Znaleziono %1$d linki — najgroźniejszy na górze</item>
@@ -665,7 +661,6 @@
     <string name="lr_4">Na pewno otworzyć?</string>
     <string name="lr_5">Ten link wygląda na oszustwo. Nie podawaj na tej stronie żadnych danych, haseł ani kodów BLIK.</string>
     <string name="lr_6">Rozwiń skrócony link</string>
-    <string name="lr_7">Dodaj sprawdzanie online</string>
     <string name="lr_8">Otwórz w…</string>
     <string name="lr_9">Udostępnij oczyszczony link</string>
     <string name="lr_10">Otwórz oryginał (z trackerami)</string>
@@ -673,7 +668,6 @@
     <string name="lr_12">Ustawienia serwisów</string>
     <string name="lc_1">Link lub tekst wiadomości</string>
     <string name="lc_2">Wklej ze schowka</string>
-    <string name="lc_3">"  Sprawdź"</string>
     <string name="lc_4">Nie znaleziono linku</string>
     <string name="lc_5">Wklej adres strony (np. https://…) albo cały tekst wiadomości z linkiem.</string>
     <string name="ls_1">Link Shield</string>
@@ -1323,7 +1317,6 @@
     <string name="action_clear">Wyczyść</string>
     <string name="cm_title">Połączenia</string>
     <string name="cm_check_title">Sprawdź lub zablokuj numer</string>
-    <string name="cm_check_hint">Numer lub prefiks</string>
     <string name="cm_check_text">Wpisz numer, żeby zobaczyć, co zrobi z nim Tarcza: reguły, kontakty, zgłoszenia PhoneBlock, zestawy prefiksów. Prefiks (np. +48 39 albo 800) blokuje wszystkie numery, które się od niego zaczynają.</string>
     <string name="cm_check_invalid">To nie wygląda na numer telefonu.</string>
     <string name="cm_would_reject">Tarcza odrzuci: %1$s</string>

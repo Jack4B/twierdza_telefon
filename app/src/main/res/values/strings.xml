@@ -136,11 +136,9 @@
     <string name="hist_7">Entries will be removed from the phone. Rules stay unchanged.</string>
     <string name="hist_8">Clear</string>
     <string name="hist_9">More</string>
-    <string name="hist_10">Report to PhoneBlock</string>
     <string name="hist_11">Block permanently</string>
     <string name="hist_12">Remove from history</string>
     <string name="hist_13">Unknown sender</string>
-    <string name="hist_14">Not a scam — trust sender</string>
     <string name="hist_15">Check link</string>
     <string name="hist_16">Shared</string>
     <string name="hist_17">Details</string>
@@ -644,8 +642,6 @@
     <string name="lr_real_domain">Real domain spelling: %1$s</string>
     <string name="lr_unshorten_failed">Failed: %1$s</string>
     <string name="lr_unshorten_hint">Only asks %1$s for the target — doesn’t open the destination page.</string>
-    <string name="lr_check_in">Check with %1$s</string>
-    <string name="lr_check_online_n">Check online (%1$d)</string>
     <plurals name="lc_found_n">
         <item quantity="one">Found %1$d link</item>
         <item quantity="other">Found %1$d links — most dangerous on top</item>
@@ -659,7 +655,6 @@
     <string name="lr_4">Really open?</string>
     <string name="lr_5">This link looks like a scam. Don’t enter any data, passwords or payment codes on this page.</string>
     <string name="lr_6">Expand short link</string>
-    <string name="lr_7">Add online checks</string>
     <string name="lr_8">Open in…</string>
     <string name="lr_9">Share cleaned link</string>
     <string name="lr_10">Open original (with trackers)</string>
@@ -667,7 +662,6 @@
     <string name="lr_12">Service settings</string>
     <string name="lc_1">Link or message text</string>
     <string name="lc_2">Paste from clipboard</string>
-    <string name="lc_3">"  Check"</string>
     <string name="lc_4">No link found</string>
     <string name="lc_5">Paste a web address (e.g. https://…) or the whole message text with the link.</string>
     <string name="ls_1">Link Shield</string>
@@ -1303,7 +1297,6 @@
     <string name="action_clear">Clear</string>
     <string name="cm_title">Calls</string>
     <string name="cm_check_title">Check or block a number</string>
-    <string name="cm_check_hint">Number or prefix</string>
     <string name="cm_check_text">Type a number to see what Shield will do with it: rules, contacts, PhoneBlock reports, prefix packs. A prefix (e.g. +44 70 or 800) blocks every number that starts with it.</string>
     <string name="cm_check_invalid">This doesn\'t look like a phone number.</string>
     <string name="cm_would_reject">Shield will reject: %1$s</string>
