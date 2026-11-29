@@ -16,6 +16,11 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Menedżer połączeń: rejestr czytany lokalnie, na żądanie (nic nie jest wysyłane). -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- Opcjonalne (Skaner → Pilnuj folderu): sprawdzanie pliku w chwili zapisu przez FileObserver.
+         Tarcza tylko czyta nowe pliki, żeby policzyć skrót SHA-256 — nic nie wysyła ani nie zmienia. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
     <!-- Opcjonalne: powiadomienie o zatrzymanym połączeniu z akcją "Odblokuj". -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Skaner: lista zainstalowanych aplikacji (jak Hypatia) — APK są haszowane lokalnie, nic nie jest wysyłane. -->

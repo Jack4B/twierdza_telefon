@@ -1,4 +1,4 @@
-# Test na telefonie — Tarcza 0.28.0-preview
+# Test na telefonie — Tarcza 0.29.0-preview
 
 Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, osobna nazwa pakietu
 `io.github.jack4b.shield.preview` (nie koliduje z przyszłą wersją z F-Droid).
@@ -8,7 +8,7 @@ Wariant **preview** = kod jak w wersji release (R8), podpis kluczem testowym, os
 
 ## 1. Instalacja (Realme UI / Android 16)
 
-1. Pobierz `Tarcza-0.28.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
+1. Pobierz `Tarcza-0.29.0-preview.apk` i otwórz go z **Pliki** (Menedżer plików).
 2. Zezwól tej aplikacji na **instalowanie nieznanych aplikacji** (system zapyta sam).
 3. **Play Protect blokuje instalację** („Aplikacja została zablokowana, aby chronić urządzenie”) — to
    *rozszerzona ochrona przed oszustwami*: aplikacje z pliku/przeglądarki/komunikatora, które proszą o
@@ -218,6 +218,11 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Telefon po polsku: wszystko jak dotąd po polsku (także powiadomienia, kafelek, widżet).
 - [ ] Ustawienia systemu → Języki → angielski: aplikacja „Shield” po angielsku, powiadomienia blokera i Testu działania też.
 - [ ] Na angielskim: Sieć, Historia i ekran serwisu (np. VirusTotal → kroki klucza) bez polskich wstawek.
+
+### Nowe w 0.29 — sprawdzanie w chwili zapisu
+
+- [ ] Skaner → Pilnuj folderu (Download) → „Sprawdzaj w chwili zapisu” → zezwól na dostęp do wszystkich plików → po powrocie wiersz mówi „W chwili zapisu”.
+- [ ] Zapisz plik testowy (Test działania → plik testowy skanera) do Pobranych → powiadomienie od razu.
 
 ### Nowe w 0.28 — ClearURLs, PSL, pilnowanie na bieżąco
 

@@ -1503,4 +1503,8 @@
     <string name="scan_t_folder_title">Skanuj folder</string>
     <string name="scan_watch_live">Na bieżąco (Tarcza działa w tle).</string>
     <string name="scan_watch_job">Do kilkunastu sekund (nasłuch powiadomień wyłączony).</string>
+    <string name="scan_watch_files">W chwili zapisu (pełny dostęp do plików).</string>
+    <string name="scan_full_title">Sprawdzaj w chwili zapisu</string>
+    <string name="scan_full_off">Wymaga dostępu do wszystkich plików — Tarcza tylko czyta nowe pliki, żeby policzyć skrót, nic nie wysyła. Dotknij, by zezwolić.</string>
+    <string name="scan_full_on">Pełny dostęp do plików włączony — nowy plik jest sprawdzany zaraz po zapisaniu. Wyłączysz go w ustawieniach systemu.</string>
 </resources>

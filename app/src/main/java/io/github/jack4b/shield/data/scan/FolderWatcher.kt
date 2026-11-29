@@ -46,6 +46,67 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
 
     private val mutex = kotlinx.coroutines.sync.Mutex()
     private var observer: android.database.ContentObserver? = null
+    private val fileObservers = mutableListOf<android.os.FileObserver>()
+
+    enum class LiveMode { NONE, MEDIASTORE, FILES }
+
+    /** Tryb pilnowania na bieżąco: FILES = FileObserver (pełny dostęp do plików), MEDIASTORE = ContentObserver. */
+    @Volatile var liveMode: LiveMode = LiveMode.NONE
+        private set
+
+    /** „Dostęp do wszystkich plików” (Android 11+) — opcjonalny, włącza sprawdzanie w chwili zapisu. */
+    val hasFullAccess: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()
+
+    /** Ścieżka pilnowanego folderu na dysku (pamięć wewnętrzna albo karta SD) — potrzebna FileObserverowi. */
+    private fun watchedDirectory(): java.io.File? {
+        val tree = folder ?: return null
+        val id = DocumentsContract.getTreeDocumentId(tree)
+        val volume = id.substringBefore(':')
+        val relative = id.substringAfter(':', "")
+        val root = if (volume == "primary") android.os.Environment.getExternalStorageDirectory() else java.io.File("/storage/$volume")
+        return java.io.File(root, relative).takeIf { it.isDirectory && it.canRead() }
+    }
+
+    private fun observe(dir: java.io.File, depth: Int, scope: kotlinx.coroutines.CoroutineScope) {
+        val mask = android.os.FileObserver.CLOSE_WRITE or android.os.FileObserver.MOVED_TO or android.os.FileObserver.CREATE
+        val o = object : android.os.FileObserver(dir, mask) {
+            override fun onEvent(event: Int, path: String?) {
+                val file = java.io.File(dir, path ?: return)
+                if (event and CREATE != 0 && file.isDirectory) {
+                    if (depth < 3) synchronized(this@FolderWatcher) { observe(file, depth + 1, scope) }
+                    return
+                }
+                if (event and (CLOSE_WRITE or MOVED_TO) != 0) scope.launch { scanFile(file) }
+            }
+        }
+        o.startWatching()
+        fileObservers += o
+        if (depth < 3) dir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.take(50)?.forEach { observe(it, depth + 1, scope) }
+    }
+
+    /** Jeden plik zaraz po zapisie (FileObserver). Pliki tymczasowe pobierania pomijamy — przyjdzie MOVED_TO z nazwą docelową. */
+    private suspend fun scanFile(file: java.io.File) {
+        val name = file.name.lowercase()
+        if (!file.isFile || TEMP_SUFFIXES.any(name::endsWith) || name.startsWith(".")) return
+        val size = file.length()
+        if (size !in 1..MalwareScanner.MAX_FILE_BYTES) return
+        val target = ScanTarget.Document(file.name, Uri.fromFile(file), size)
+        val d = runCatching { scanner.scanSingle(target) }.getOrNull()
+        if (d != null) {
+            notify(target, d)
+            prefs.edit().putInt("found", lastFound + 1).apply()
+        }
+        prefs.edit().putLong("last", System.currentTimeMillis()).apply()
+    }
+
+    /** Po zmianie uprawnienia (powrót z ustawień systemu) — przełącz tryb bez restartu usługi. */
+    @Synchronized
+    fun refreshLive() {
+        val scope = liveScope ?: return
+        stopLive()
+        startLive(scope)
+    }
     private var liveScope: kotlinx.coroutines.CoroutineScope? = null
     private var pending: kotlinx.coroutines.Job? = null
 
@@ -53,7 +114,14 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
     @Synchronized
     fun startLive(scope: kotlinx.coroutines.CoroutineScope) {
         liveScope = scope
-        if (folder == null || observer != null) return
+        if (folder == null || liveMode != LiveMode.NONE) return
+        if (hasFullAccess && watchedDirectory() != null) {
+            runCatching { observe(watchedDirectory()!!, 0, scope) }
+            if (fileObservers.isNotEmpty()) {
+                liveMode = LiveMode.FILES
+                return
+            }
+        }
         val o = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 // Pobieranie zapisuje plik porcjami — czekamy chwilę na koniec serii zmian.
@@ -69,6 +137,7 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
             resolver.registerContentObserver(MediaStore.Files.getContentUri("external"), true, o)
             resolver.registerContentObserver(MediaStore.Downloads.EXTERNAL_CONTENT_URI, true, o)
             observer = o
+            liveMode = LiveMode.MEDIASTORE
         }
     }
 
@@ -76,11 +145,14 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
     fun stopLive() {
         observer?.let { runCatching { context.contentResolver.unregisterContentObserver(it) } }
         observer = null
+        fileObservers.forEach { runCatching { it.stopWatching() } }
+        fileObservers.clear()
+        liveMode = LiveMode.NONE
         pending?.cancel()
         liveScope = null
     }
 
-    val isLive: Boolean get() = observer != null
+    val isLive: Boolean get() = liveMode != LiveMode.NONE
 
     fun setFolder(tree: Uri?) {
         if (tree == null) {
@@ -175,6 +247,11 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
 
     companion object {
         private const val JOB_ID = 4_103
+        private val TEMP_SUFFIXES = listOf(".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload")
+
+        /** Systemowe okno „Dostęp do wszystkich plików” dla Tarczy. */
+        fun fullAccessIntent(context: Context): Intent =
+            Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", context.packageName, null))
 
         /** Zadanie wyzwalane zmianą w MediaStore (nowy plik w Pobranych) — jednorazowe, planowane ponownie po każdym przebiegu. */
         fun schedule(context: Context) {

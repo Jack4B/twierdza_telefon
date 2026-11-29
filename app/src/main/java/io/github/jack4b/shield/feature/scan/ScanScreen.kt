@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
@@ -73,7 +74,13 @@ import io.github.jack4b.shield.ui.components.SwitchRow
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
-data class WatchState(val folder: String? = null, val lastCheck: Long = 0, val found: Int = 0, val live: Boolean = false)
+data class WatchState(
+    val folder: String? = null,
+    val lastCheck: Long = 0,
+    val found: Int = 0,
+    val mode: io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode = io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode.NONE,
+    val fullAccess: Boolean = false,
+)
 
 data class ScanActions(
     val onScanApps: () -> Unit = {},
@@ -89,6 +96,8 @@ data class ScanActions(
     val onOpenAudit: () -> Unit = {},
     val onWatchFolder: () -> Unit = {},
     val onStopWatching: () -> Unit = {},
+    /** Systemowe okno „Dostęp do wszystkich plików” (sprawdzanie w chwili zapisu). */
+    val onFullAccess: () -> Unit = {},
 )
 
 @Composable
@@ -100,11 +109,17 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
         uri?.let(viewModel::scanFolder)
     }
     val watcher = context.appContainer.folderWatcher
-    var watch by remember { mutableStateOf(WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.isLive)) }
+    var watch by remember { mutableStateOf(WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.liveMode, watcher.hasFullAccess)) }
+    // Powrót z ustawień systemu (np. po nadaniu dostępu do wszystkich plików) — przełącz tryb i odśwież stan.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        watcher.refreshLive()
+        watch = WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.liveMode, watcher.hasFullAccess)
+        onPauseOrDispose {}
+    }
     val watchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { watcher.setFolder(uri) }
-            watch = WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.isLive)
+            watch = WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.liveMode, watcher.hasFullAccess)
         }
     }
     ScanContent(
@@ -127,6 +142,7 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
             onManageSignatures = onManageSignatures,
             onOpenAudit = onOpenAudit,
             onWatchFolder = { watchPicker.launch(null) },
+            onFullAccess = { runCatching { context.startActivity(io.github.jack4b.shield.data.scan.FolderWatcher.fullAccessIntent(context)) } },
             onStopWatching = {
                 watcher.setFolder(null)
                 watch = WatchState()
@@ -211,12 +227,33 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                     GroupCard {
                         ListRow(
                             title = stringResource(R.string.scan_watched, watch.folder),
-                            subtitle = stringResource(if (watch.live) R.string.scan_watch_live else R.string.scan_watch_job) + " " + stringResource(R.string.scan_14) +
+                            subtitle = stringResource(
+                                when (watch.mode) {
+                                    io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode.FILES -> R.string.scan_watch_files
+                                    io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode.MEDIASTORE -> R.string.scan_watch_live
+                                    io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode.NONE -> R.string.scan_watch_job
+                                },
+                            ) + " " + stringResource(R.string.scan_14) +
                                 (if (watch.lastCheck > 0) stringResource(R.string.scan_watch_last, java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(watch.lastCheck))) else "") +
                                 (if (watch.found > 0) stringResource(R.string.scan_watch_found, watch.found) else ""),
                             leading = { IconBubble(Icons.Rounded.Visibility, size = 40) },
                             trailing = { TextButton(onClick = actions.onStopWatching) { Text(stringResource(R.string.ab_10)) } },
                         )
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                            ListRow(
+                                title = stringResource(R.string.scan_full_title),
+                                subtitle = stringResource(if (watch.fullAccess) R.string.scan_full_on else R.string.scan_full_off),
+                                leading = {
+                                    IconBubble(
+                                        Icons.Rounded.Bolt,
+                                        container = if (watch.fullAccess) s.safe.container else MaterialTheme.colorScheme.secondaryContainer,
+                                        content = if (watch.fullAccess) s.safe.onContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        size = 40,
+                                    )
+                                },
+                                modifier = Modifier.clickable(onClick = actions.onFullAccess),
+                            )
+                        }
                     }
                 }
             }

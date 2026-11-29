@@ -1481,4 +1481,8 @@
     <string name="scan_t_folder_title">Scan a folder</string>
     <string name="scan_watch_live">Live (Shield runs in the background).</string>
     <string name="scan_watch_job">Within seconds (notification access is off).</string>
+    <string name="scan_watch_files">On write (full file access).</string>
+    <string name="scan_full_title">Check on write</string>
+    <string name="scan_full_off">Needs access to all files — Shield only reads new files to compute a hash and sends nothing. Tap to allow.</string>
+    <string name="scan_full_on">Full file access is on — a new file is checked right after it is saved. You can turn it off in system settings.</string>
 </resources>

@@ -518,6 +518,7 @@ open class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "+h2400dp")
     fun scanner_setup() = capture("28_scanner_setup") {
         ShieldTheme(ThemeMode.LIGHT) {
             io.github.jack4b.shield.feature.scan.ScanContent(
@@ -528,6 +529,10 @@ open class ScreenshotTest {
                 ),
                 actions = io.github.jack4b.shield.feature.scan.ScanActions(),
                 onBack = {},
+                watch = io.github.jack4b.shield.feature.scan.WatchState(
+                    folder = "Download", lastCheck = 1_764_400_000_000, found = 0,
+                    mode = io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode.MEDIASTORE, fullAccess = false,
+                ),
             )
         }
     }
