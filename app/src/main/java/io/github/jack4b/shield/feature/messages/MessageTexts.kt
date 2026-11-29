@@ -1,46 +1,61 @@
 package io.github.jack4b.shield.feature.messages
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import io.github.jack4b.shield.R
 import io.github.jack4b.shield.engine.link.Verdict
 import io.github.jack4b.shield.engine.message.MessageSignal
 
+/** Teksty sygnałów wiadomości (zasoby PL/EN) — wspólne dla ekranu i powiadomień. */
 object MessageTexts {
 
-    fun headline(verdict: Verdict): String = when (verdict) {
-        Verdict.DANGEROUS -> "Niebezpieczna wiadomość"
-        Verdict.SUSPICIOUS -> "Podejrzana wiadomość"
-        Verdict.SAFE -> "Nie wykryto zagrożeń"
-        Verdict.UNKNOWN -> "Nie udało się ocenić"
+    fun headline(r: Resources, verdict: Verdict): String = r.getString(
+        when (verdict) {
+            Verdict.DANGEROUS -> R.string.mt_dangerous
+            Verdict.SUSPICIOUS -> R.string.mt_suspicious
+            Verdict.SAFE -> R.string.lt_safe
+            Verdict.UNKNOWN -> R.string.lt_unknown
+        },
+    )
+
+    fun title(r: Resources, signal: MessageSignal): String = r.getString(titleRes(signal))
+
+    fun description(r: Resources, signal: MessageSignal, detail: String?): String = when (signal) {
+        MessageSignal.BRAND_FROM_PHONE_NUMBER -> r.getString(R.string.ms_brand_from_phone_number_text, detail?.uppercase() ?: r.getString(R.string.ms_company))
+        else -> r.getString(descriptionRes(signal), detail.orEmpty())
     }
 
-    fun title(signal: MessageSignal): String = when (signal) {
-        MessageSignal.USER_KEYWORD -> "Twoje słowo kluczowe"
-        MessageSignal.DANGEROUS_LINK -> "Niebezpieczny link"
-        MessageSignal.SUSPICIOUS_LINK -> "Podejrzany link"
-        MessageSignal.CREDENTIALS_REQUEST -> "Prośba o kod, PIN lub hasło"
-        MessageSignal.ACCOUNT_THREAT -> "Groźba blokady lub odłączenia"
-        MessageSignal.FAMILY_NEW_NUMBER -> "„Nowy numer” członka rodziny"
-        MessageSignal.APP_INSTALL -> "Namowa do instalacji aplikacji"
-        MessageSignal.PAYMENT_REQUEST -> "Żądanie dopłaty"
-        MessageSignal.URGENCY -> "Presja czasu"
-        MessageSignal.PRIZE -> "Obietnica nagrody lub zwrotu"
-        MessageSignal.INVESTMENT -> "Inwestycje i szybki zysk"
-        MessageSignal.BRAND_FROM_PHONE_NUMBER -> "Firma pisząca ze zwykłego numeru"
-        MessageSignal.PARCEL -> "Temat: przesyłka"
+    @StringRes
+    fun titleRes(signal: MessageSignal): Int = when (signal) {
+        MessageSignal.USER_KEYWORD -> R.string.ms_user_keyword
+        MessageSignal.DANGEROUS_LINK -> R.string.ms_dangerous_link
+        MessageSignal.SUSPICIOUS_LINK -> R.string.ms_suspicious_link
+        MessageSignal.CREDENTIALS_REQUEST -> R.string.ms_credentials_request
+        MessageSignal.ACCOUNT_THREAT -> R.string.ms_account_threat
+        MessageSignal.FAMILY_NEW_NUMBER -> R.string.ms_family_new_number
+        MessageSignal.APP_INSTALL -> R.string.ms_app_install
+        MessageSignal.PAYMENT_REQUEST -> R.string.ms_payment_request
+        MessageSignal.URGENCY -> R.string.ms_urgency
+        MessageSignal.PRIZE -> R.string.ms_prize
+        MessageSignal.INVESTMENT -> R.string.ms_investment
+        MessageSignal.BRAND_FROM_PHONE_NUMBER -> R.string.ms_brand_from_phone_number
+        MessageSignal.PARCEL -> R.string.ms_parcel
     }
 
-    fun description(signal: MessageSignal, detail: String?): String = when (signal) {
-        MessageSignal.USER_KEYWORD -> "Zawiera „$detail” z Twojej listy słów."
-        MessageSignal.DANGEROUS_LINK -> "Link do $detail wygląda na oszustwo. Nie otwieraj go."
-        MessageSignal.SUSPICIOUS_LINK -> "Link do $detail ma cechy phishingu."
-        MessageSignal.CREDENTIALS_REQUEST -> "Nikt uczciwy nie prosi o kod BLIK, PIN ani hasło w wiadomości."
-        MessageSignal.ACCOUNT_THREAT -> "Straszenie blokadą to typowy sposób na wywołanie paniki."
-        MessageSignal.FAMILY_NEW_NUMBER -> "Zadzwoń na stary numer tej osoby, zanim cokolwiek wyślesz."
-        MessageSignal.APP_INSTALL -> "Aplikacje instaluj tylko ze sklepu, nigdy z linku w wiadomości."
-        MessageSignal.PAYMENT_REQUEST -> "Kurierzy i urzędy nie proszą o drobne dopłaty przez link."
-        MessageSignal.URGENCY -> "„Pilne”, „w ciągu 24 h” — pośpiech ma odebrać czas na zastanowienie."
-        MessageSignal.PRIZE -> "Niespodziewana nagroda to zwykle przynęta."
-        MessageSignal.INVESTMENT -> "Gwarantowany zysk nie istnieje."
-        MessageSignal.BRAND_FROM_PHONE_NUMBER -> "Wiadomość podaje się za ${detail?.uppercase() ?: "firmę"}, ale przyszła z prywatnego numeru."
-        MessageSignal.PARCEL -> "Sam temat jest neutralny, ale wzmacnia inne sygnały."
+    @StringRes
+    private fun descriptionRes(signal: MessageSignal): Int = when (signal) {
+        MessageSignal.USER_KEYWORD -> R.string.ms_user_keyword_text
+        MessageSignal.DANGEROUS_LINK -> R.string.ms_dangerous_link_text
+        MessageSignal.SUSPICIOUS_LINK -> R.string.ms_suspicious_link_text
+        MessageSignal.CREDENTIALS_REQUEST -> R.string.ms_credentials_request_text
+        MessageSignal.ACCOUNT_THREAT -> R.string.ms_account_threat_text
+        MessageSignal.FAMILY_NEW_NUMBER -> R.string.ms_family_new_number_text
+        MessageSignal.APP_INSTALL -> R.string.ms_app_install_text
+        MessageSignal.PAYMENT_REQUEST -> R.string.ms_payment_request_text
+        MessageSignal.URGENCY -> R.string.ms_urgency_text
+        MessageSignal.PRIZE -> R.string.ms_prize_text
+        MessageSignal.INVESTMENT -> R.string.ms_investment_text
+        MessageSignal.BRAND_FROM_PHONE_NUMBER -> R.string.ms_brand_from_phone_number_text
+        MessageSignal.PARCEL -> R.string.ms_parcel_text
     }
 }

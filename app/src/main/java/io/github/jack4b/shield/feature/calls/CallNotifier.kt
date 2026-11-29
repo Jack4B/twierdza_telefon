@@ -42,10 +42,10 @@ class CallNotifier(private val context: Context) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val reason = CallTexts.reason(decision.reason, decision.rule?.kind, decision.rule?.value, decision.reputation?.source)
+        val reason = CallTexts.reason(context.resources, decision.reason, decision.rule?.kind, decision.rule?.value, decision.reputation?.source)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_shield)
-            .setContentTitle("${CallTexts.decision(decision.decision)}: ${CallTexts.number(number)}")
+            .setContentTitle("${CallTexts.decision(context.resources, decision.decision)}: ${CallTexts.number(context.resources, number)}")
             .setContentText(reason)
             .setContentIntent(open)
             .setAutoCancel(true)

@@ -1,24 +1,27 @@
 package io.github.jack4b.shield.feature.scan
 
+import androidx.annotation.StringRes
+import io.github.jack4b.shield.R
 import io.github.jack4b.shield.engine.scan.ApkCapability
 
 object ScanTexts {
-    fun capability(c: ApkCapability): String = when (c) {
-        ApkCapability.ACCESSIBILITY -> "Ułatwienia dostępu — może czytać ekran i klikać za Ciebie (typowe dla trojanów bankowych)"
-        ApkCapability.DEVICE_ADMIN -> "Administrator urządzenia — utrudnia odinstalowanie"
-        ApkCapability.NOTIFICATION_LISTENER -> "Czyta wszystkie powiadomienia, także kody z SMS-ów"
-        ApkCapability.READ_SMS -> "Czyta SMS-y (kody jednorazowe, BLIK)"
-        ApkCapability.SEND_SMS -> "Wysyła SMS-y (również płatne)"
-        ApkCapability.OVERLAY -> "Wyświetla okna nad innymi aplikacjami (fałszywe ekrany logowania)"
-        ApkCapability.INSTALL_PACKAGES -> "Instaluje inne aplikacje"
-        ApkCapability.VPN -> "Może przechwytywać ruch sieciowy (VPN)"
-        ApkCapability.CALL_LOG -> "Czyta rejestr połączeń"
-        ApkCapability.CALL_PHONE -> "Dzwoni bez Twojego udziału"
-        ApkCapability.CONTACTS -> "Czyta kontakty"
-        ApkCapability.MICROPHONE -> "Mikrofon"
-        ApkCapability.CAMERA -> "Aparat"
-        ApkCapability.LOCATION -> "Lokalizacja"
-        ApkCapability.ALL_APPS -> "Widzi listę wszystkich aplikacji"
+    @StringRes
+    fun capability(c: ApkCapability): Int = when (c) {
+        ApkCapability.ACCESSIBILITY -> R.string.cap_accessibility
+        ApkCapability.DEVICE_ADMIN -> R.string.cap_device_admin
+        ApkCapability.NOTIFICATION_LISTENER -> R.string.cap_notification_listener
+        ApkCapability.READ_SMS -> R.string.cap_read_sms
+        ApkCapability.SEND_SMS -> R.string.cap_send_sms
+        ApkCapability.OVERLAY -> R.string.cap_overlay
+        ApkCapability.INSTALL_PACKAGES -> R.string.cap_install_packages
+        ApkCapability.VPN -> R.string.cap_vpn
+        ApkCapability.CALL_LOG -> R.string.cap_call_log
+        ApkCapability.CALL_PHONE -> R.string.cap_call_phone
+        ApkCapability.CONTACTS -> R.string.cap_contacts
+        ApkCapability.MICROPHONE -> R.string.cap_microphone
+        ApkCapability.CAMERA -> R.string.cap_camera
+        ApkCapability.LOCATION -> R.string.cap_location
+        ApkCapability.ALL_APPS -> R.string.cap_all_apps
     }
 
     fun size(bytes: Long): String = when {

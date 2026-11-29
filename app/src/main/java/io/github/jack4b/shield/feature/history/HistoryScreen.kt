@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.history
 
+import io.github.jack4b.shield.ui.components.res
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
 import androidx.compose.material3.SegmentedButton
@@ -274,12 +275,12 @@ private fun HistoryRow(
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        CallTexts.number(call.number),
+                        CallTexts.number(res(), call.number),
                         style = MonoStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize),
                         maxLines = 1,
                     )
                     Text(
-                        CallTexts.reason(call),
+                        CallTexts.reason(res(), call),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -320,7 +321,7 @@ private fun HistoryRow(
             }
             // Druga linia: kiedy + najważniejsza akcja (wyrównane do tekstu, nie do ikony).
             MetaRow(
-                "${CallTexts.decision(call.decision)} · ${timeLabel(call.timestamp)}",
+                "${CallTexts.decision(res(), call.decision)} · ${timeLabel(call.timestamp)}",
                 Modifier.padding(start = 52.dp, end = Spacing.m, top = Spacing.xs),
             ) {
                 when {
@@ -374,7 +375,7 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(m.sender ?: m.appLabel ?: stringResource(R.string.hist_13), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        m.signals.firstOrNull()?.let(MessageTexts::title) ?: MessageTexts.headline(m.verdict),
+                        m.signals.firstOrNull()?.let { MessageTexts.title(res(), it) } ?: MessageTexts.headline(res(), m.verdict),
                         style = MaterialTheme.typography.bodyMedium,
                         color = color.content,
                     )

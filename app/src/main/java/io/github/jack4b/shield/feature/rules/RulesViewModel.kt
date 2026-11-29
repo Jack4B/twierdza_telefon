@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.rules
 
+import io.github.jack4b.shield.R
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -64,6 +65,7 @@ class RulesViewModel(
     private val calls: CallShieldRepository,
     private val messages: MessageShieldRepository,
     private val countryCode: () -> String,
+    private val res: android.content.res.Resources,
 ) : ViewModel() {
 
     val uiState: StateFlow<RulesUiState> = combine(calls.rules, messages.rules) { callRules, messageRules ->
@@ -102,10 +104,10 @@ class RulesViewModel(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     resolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(RulesCsv.write(records)) }
-                        ?: error("Nie można zapisać pliku")
+                        ?: error(res.getString(R.string.rv_cant_write))
                 }
             }
-            _events.send(result.fold({ RulesEvent.Exported(records.size) }, { RulesEvent.FileError(it.message ?: "Błąd zapisu") }))
+            _events.send(result.fold({ RulesEvent.Exported(records.size) }, { RulesEvent.FileError(it.message ?: res.getString(R.string.rv_write_error)) }))
         }
     }
 
@@ -116,17 +118,17 @@ class RulesViewModel(
                 withContext(Dispatchers.IO) {
                     resolver.openInputStream(uri)?.use { input ->
                         val bytes = input.readNBytesCompat(MAX_IMPORT_BYTES + 1)
-                        if (bytes.size > MAX_IMPORT_BYTES) error("Plik jest za duży (limit 1 MB)")
+                        if (bytes.size > MAX_IMPORT_BYTES) error(res.getString(R.string.rv_too_big))
                         bytes.decodeToString()
-                    } ?: error("Nie można otworzyć pliku")
+                    } ?: error(res.getString(R.string.rv_cant_open))
                 }
             }.getOrElse {
-                _events.send(RulesEvent.FileError(it.message ?: "Błąd odczytu"))
+                _events.send(RulesEvent.FileError(it.message ?: res.getString(R.string.rv_read_error)))
                 return@launch
             }
             val parsed = RulesCsv.parse(text)
             if (parsed.records.isEmpty()) {
-                _events.send(RulesEvent.FileError("Nie znaleziono reguł w pliku"))
+                _events.send(RulesEvent.FileError(res.getString(R.string.rv_no_rules)))
             } else {
                 _pendingImport.value = ImportPreview(parsed.records, parsed.skippedLines)
             }
@@ -176,10 +178,10 @@ class RulesViewModel(
         val value = normalize(target, input) ?: return
         viewModelScope.launch {
             val description = when (target) {
-                RuleTarget.KEYWORD -> messages.addRule(MessageRuleType.KEYWORD, value)?.let { "słowo „${it.value}”" }
+                RuleTarget.KEYWORD -> messages.addRule(MessageRuleType.KEYWORD, value)?.let { res.getString(R.string.rv_word, it.value) }
                 else -> {
                     val kind = if (target == RuleTarget.NUMBER) RuleKind.NUMBER else RuleKind.PREFIX
-                    calls.addRule(list, kind, value)?.let { RuleFormat.describe(it) }
+                    calls.addRule(list, kind, value)?.let { RuleFormat.describe(res, it) }
                 }
             }
             _events.send(if (description != null) RulesEvent.Added(description) else RulesEvent.Duplicate)
@@ -217,8 +219,9 @@ class RulesViewModel(
 
         val Factory = viewModelFactory {
             initializer {
-                val c = (this[APPLICATION_KEY] as ShieldApp).container
-                RulesViewModel(c.callShieldRepository, c.messageShieldRepository, c.countryCodeProvider::current)
+                val app = this[APPLICATION_KEY] as ShieldApp
+                val c = app.container
+                RulesViewModel(c.callShieldRepository, c.messageShieldRepository, c.countryCodeProvider::current, app.resources)
             }
         }
     }

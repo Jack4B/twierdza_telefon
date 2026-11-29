@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.rules
 
+import io.github.jack4b.shield.ui.components.res
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
 import androidx.compose.ui.semantics.semantics
@@ -315,7 +316,7 @@ private fun RuleRow(rule: CallRule, onDelete: (CallRule) -> Unit) {
     }
     ListRow(
         title = display(rule),
-        subtitle = CallTexts.listLabel(rule.list, rule.kind),
+        subtitle = CallTexts.listLabel(res(), rule.list, rule.kind),
         leading = { IconBubble(icon, container = color.container, content = color.onContainer, size = 40) },
         trailing = {
             IconButton(onClick = { onDelete(rule) }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.rules_19)) }

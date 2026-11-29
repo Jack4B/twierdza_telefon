@@ -1,70 +1,83 @@
 package io.github.jack4b.shield.feature.links
 
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import io.github.jack4b.shield.R
 import io.github.jack4b.shield.engine.link.FindingCode
 import io.github.jack4b.shield.engine.link.LinkFinding
 import io.github.jack4b.shield.engine.link.LinkReport
 import io.github.jack4b.shield.engine.link.Verdict
 
-/** Ludzkie teksty dla znalezisk silnika. Krótko, konkretnie, bez żargonu. */
+/** Ludzkie teksty dla znalezisk silnika (zasoby PL/EN). Krótko, konkretnie, bez żargonu. */
 object LinkTexts {
 
-    fun headline(verdict: Verdict): String = when (verdict) {
-        Verdict.SAFE -> "Nie wykryto zagrożeń"
-        Verdict.SUSPICIOUS -> "Podejrzany link"
-        Verdict.DANGEROUS -> "Niebezpieczny link"
-        Verdict.UNKNOWN -> "Nie udało się ocenić"
-    }
+    @Composable
+    fun headline(verdict: Verdict): String = stringResource(
+        when (verdict) {
+            Verdict.SAFE -> R.string.lt_safe
+            Verdict.SUSPICIOUS -> R.string.lt_suspicious
+            Verdict.DANGEROUS -> R.string.lt_dangerous
+            Verdict.UNKNOWN -> R.string.lt_unknown
+        },
+    )
 
+    @Composable
     fun summary(report: LinkReport): String {
         val primary = report.primaryFinding
         return when {
-            report.verdict == Verdict.SAFE && primary?.code == FindingCode.ALLOWLISTED -> "Domena jest na Twojej liście zaufanych."
-            report.verdict == Verdict.SAFE -> "Sprawdzenie offline nie wykazało sygnałów ryzyka."
+            report.verdict == Verdict.SAFE && primary?.code == FindingCode.ALLOWLISTED -> stringResource(R.string.lt_sum_allowlisted)
+            report.verdict == Verdict.SAFE -> stringResource(R.string.lt_sum_safe)
             primary != null -> title(primary)
-            else -> "Sprawdzenie offline."
+            else -> stringResource(R.string.lt_sum_default)
         }
     }
 
-    fun title(f: LinkFinding): String = when (f.code) {
-        FindingCode.BLOCKLISTED -> "Na liście niebezpiecznych stron"
-        FindingCode.ALLOWLISTED -> "Zaufana domena"
-        FindingCode.DANGEROUS_SCHEME -> "Niebezpieczny typ linku"
-        FindingCode.MIXED_SCRIPT -> "Podrobione litery w adresie"
-        FindingCode.NON_LATIN_HOST -> "Adres w innym alfabecie"
-        FindingCode.INTERNATIONAL_HOST -> "Znaki narodowe w adresie"
-        FindingCode.IP_ADDRESS -> "Adres IP zamiast nazwy"
-        FindingCode.USERINFO -> "Ukryty prawdziwy adres"
-        FindingCode.BRAND_IMPERSONATION -> "Podszywanie się pod markę"
-        FindingCode.SUSPICIOUS_TLD -> "Podejrzana końcówka domeny"
-        FindingCode.URL_SHORTENER -> "Skrócony link"
-        FindingCode.NOT_HTTPS -> "Brak szyfrowania"
-        FindingCode.NON_STANDARD_PORT -> "Nietypowy port"
-        FindingCode.DEEP_SUBDOMAINS -> "Bardzo długi adres"
-        FindingCode.EXECUTABLE_DOWNLOAD -> "Pobieranie aplikacji lub programu"
-        FindingCode.TRACKERS_REMOVED -> "Usunięto trackery"
-        FindingCode.REDIRECT_UNWRAPPED -> "Rozpakowano przekierowanie"
+    @Composable
+    fun title(f: LinkFinding): String = stringResource(titleRes(f.code))
+
+    @Composable
+    fun description(f: LinkFinding): String = stringResource(descriptionRes(f.code), f.detail.orEmpty())
+
+    @StringRes
+    fun titleRes(code: FindingCode): Int = when (code) {
+        FindingCode.BLOCKLISTED -> R.string.lf_blocklisted
+        FindingCode.ALLOWLISTED -> R.string.lf_allowlisted
+        FindingCode.DANGEROUS_SCHEME -> R.string.lf_dangerous_scheme
+        FindingCode.MIXED_SCRIPT -> R.string.lf_mixed_script
+        FindingCode.NON_LATIN_HOST -> R.string.lf_non_latin_host
+        FindingCode.INTERNATIONAL_HOST -> R.string.lf_international_host
+        FindingCode.IP_ADDRESS -> R.string.lf_ip_address
+        FindingCode.USERINFO -> R.string.lf_userinfo
+        FindingCode.BRAND_IMPERSONATION -> R.string.lf_brand_impersonation
+        FindingCode.SUSPICIOUS_TLD -> R.string.lf_suspicious_tld
+        FindingCode.URL_SHORTENER -> R.string.lf_url_shortener
+        FindingCode.NOT_HTTPS -> R.string.lf_not_https
+        FindingCode.NON_STANDARD_PORT -> R.string.lf_non_standard_port
+        FindingCode.DEEP_SUBDOMAINS -> R.string.lf_deep_subdomains
+        FindingCode.EXECUTABLE_DOWNLOAD -> R.string.lf_executable_download
+        FindingCode.TRACKERS_REMOVED -> R.string.lf_trackers_removed
+        FindingCode.REDIRECT_UNWRAPPED -> R.string.lf_redirect_unwrapped
     }
 
-    fun description(f: LinkFinding): String {
-        val d = f.detail.orEmpty()
-        return when (f.code) {
-            FindingCode.BLOCKLISTED -> "Domena jest na liście: $d."
-            FindingCode.ALLOWLISTED -> "Domena jest na Twojej liście zaufanych ($d)."
-            FindingCode.DANGEROUS_SCHEME -> "Link typu „$d:” może uruchomić kod lub otworzyć lokalne dane. Nie otwieraj go."
-            FindingCode.MIXED_SCRIPT -> "„$d” miesza alfabety (np. łaciński i cyrylicę). To klasyczna sztuczka podszywania się."
-            FindingCode.NON_LATIN_HOST -> "„$d” używa znaków spoza alfabetu łacińskiego — może udawać znaną stronę."
-            FindingCode.INTERNATIONAL_HOST -> "Adres zawiera znaki spoza ASCII: „$d”. Zwykle to nic złego."
-            FindingCode.IP_ADDRESS -> "Prawdziwe firmy prawie nigdy nie wysyłają linków do gołego adresu IP ($d)."
-            FindingCode.USERINFO -> "Część przed „@” („$d”) to przynęta — otworzy się strona zapisana po „@”."
-            FindingCode.BRAND_IMPERSONATION -> "Adres zawiera „$d”, ale nie należy do oficjalnej domeny tej marki."
-            FindingCode.SUSPICIOUS_TLD -> "Domeny $d są często używane w oszustwach."
-            FindingCode.URL_SHORTENER -> "Skracacz ($d) ukrywa docelowy adres. Otwieraj ostrożnie."
-            FindingCode.NOT_HTTPS -> "Połączenie nie jest szyfrowane (http). Nie wpisuj tu haseł ani danych karty."
-            FindingCode.NON_STANDARD_PORT -> "Link używa portu $d — rzadko spotykane na zwykłych stronach."
-            FindingCode.DEEP_SUBDOMAINS -> "Adres ma $d poziomy subdomen — tak często ukrywa się prawdziwą domenę."
-            FindingCode.EXECUTABLE_DOWNLOAD -> "Link prowadzi do pliku $d. Instalowanie aplikacji z linków w wiadomościach to częsty sposób infekcji."
-            FindingCode.TRACKERS_REMOVED -> "Parametry śledzące: $d. „Otwórz” użyje oczyszczonego adresu."
-            FindingCode.REDIRECT_UNWRAPPED -> "Link prowadził przez $d — oceniamy prawdziwy cel, bez otwierania czegokolwiek."
-        }
+    @StringRes
+    fun descriptionRes(code: FindingCode): Int = when (code) {
+        FindingCode.BLOCKLISTED -> R.string.lf_blocklisted_text
+        FindingCode.ALLOWLISTED -> R.string.lf_allowlisted_text
+        FindingCode.DANGEROUS_SCHEME -> R.string.lf_dangerous_scheme_text
+        FindingCode.MIXED_SCRIPT -> R.string.lf_mixed_script_text
+        FindingCode.NON_LATIN_HOST -> R.string.lf_non_latin_host_text
+        FindingCode.INTERNATIONAL_HOST -> R.string.lf_international_host_text
+        FindingCode.IP_ADDRESS -> R.string.lf_ip_address_text
+        FindingCode.USERINFO -> R.string.lf_userinfo_text
+        FindingCode.BRAND_IMPERSONATION -> R.string.lf_brand_impersonation_text
+        FindingCode.SUSPICIOUS_TLD -> R.string.lf_suspicious_tld_text
+        FindingCode.URL_SHORTENER -> R.string.lf_url_shortener_text
+        FindingCode.NOT_HTTPS -> R.string.lf_not_https_text
+        FindingCode.NON_STANDARD_PORT -> R.string.lf_non_standard_port_text
+        FindingCode.DEEP_SUBDOMAINS -> R.string.lf_deep_subdomains_text
+        FindingCode.EXECUTABLE_DOWNLOAD -> R.string.lf_executable_download_text
+        FindingCode.TRACKERS_REMOVED -> R.string.lf_trackers_removed_text
+        FindingCode.REDIRECT_UNWRAPPED -> R.string.lf_redirect_unwrapped_text
     }
 }

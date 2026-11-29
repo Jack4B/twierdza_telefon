@@ -50,3 +50,8 @@ fun breakableHost(host: String): String = host.replace(".", ".​").replace("-",
 /** Krótka nazwa dnia tygodnia w języku telefonu („pon.”/„Mon”), bez kropki na końcu. */
 fun dayShort(day: java.time.DayOfWeek, locale: java.util.Locale = java.util.Locale.getDefault()): String =
     day.getDisplayName(java.time.format.TextStyle.SHORT, locale).trimEnd('.')
+
+/** Zasoby bieżącego kontekstu — dla funkcji tekstowych wspólnych z powiadomieniami (CallTexts, MessageTexts). */
+@androidx.compose.runtime.Composable
+@androidx.compose.runtime.ReadOnlyComposable
+fun res(): android.content.res.Resources = androidx.compose.ui.platform.LocalContext.current.resources

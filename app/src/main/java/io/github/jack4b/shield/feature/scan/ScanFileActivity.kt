@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.scan
 
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -241,7 +242,7 @@ fun FileReport(
                 risk.capabilities.forEach { cap ->
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         Text("•", color = if (cap.points >= 3) s.suspicious.content else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(ScanTexts.capability(cap), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(ScanTexts.capability(cap)), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

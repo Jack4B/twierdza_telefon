@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.messages
 
+import io.github.jack4b.shield.ui.components.res
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -299,7 +300,7 @@ fun MessageReportView(report: MessageReport) {
         Column(Modifier.fillMaxWidth().padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Icon(visual.icon, null, Modifier.size(32.dp))
-                Text(MessageTexts.headline(report.verdict), style = MaterialTheme.typography.titleLarge)
+                Text(MessageTexts.headline(res(), report.verdict), style = MaterialTheme.typography.titleLarge)
             }
             if (report.findings.isEmpty()) {
                 Text(stringResource(R.string.msg_30), style = MaterialTheme.typography.bodyMedium)
@@ -317,8 +318,8 @@ fun MessageReportView(report: MessageReport) {
                         Modifier.size(18.dp).padding(top = 2.dp),
                     )
                     Column {
-                        Text(MessageTexts.title(f.signal), style = MaterialTheme.typography.titleSmall)
-                        Text(MessageTexts.description(f.signal, f.detail), style = MaterialTheme.typography.bodyMedium)
+                        Text(MessageTexts.title(res(), f.signal), style = MaterialTheme.typography.titleSmall)
+                        Text(MessageTexts.description(res(), f.signal, f.detail), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

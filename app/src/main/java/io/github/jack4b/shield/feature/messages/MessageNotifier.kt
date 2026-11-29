@@ -36,14 +36,14 @@ class MessageNotifier(private val context: Context) {
         ensureChannel()
         val id = NOTIFICATION_BASE + (entryId % 10_000).toInt()
         val primary = report.primaryFinding
-        val from = report.sender ?: appLabel ?: "nieznanego nadawcy"
-        val reasons = report.findings.take(3).joinToString("\n") { "• " + MessageTexts.title(it.signal) }
+        val from = report.sender ?: appLabel ?: context.getString(R.string.mn_unknown_sender)
+        val reasons = report.findings.take(3).joinToString("\n") { "• " + MessageTexts.title(context.resources, it.signal) }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_shield)
-            .setContentTitle("${MessageTexts.headline(report.verdict)} · $from")
-            .setContentText(primary?.let { MessageTexts.title(it.signal) } ?: "")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(reasons + "\n\nNie klikaj linków i nie podawaj kodów."))
+            .setContentTitle("${MessageTexts.headline(context.resources, report.verdict)} · $from")
+            .setContentText(primary?.let { MessageTexts.title(context.resources, it.signal) } ?: "")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reasons + "\n\n" + context.getString(R.string.mn_advice)))
             .setColor(if (report.verdict == Verdict.DANGEROUS) DANGER_COLOR else WARNING_COLOR)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)

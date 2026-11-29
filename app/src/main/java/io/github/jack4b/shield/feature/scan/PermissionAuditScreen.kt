@@ -155,7 +155,7 @@ private fun AuditRow(a: AppAudit, actions: AuditActions) {
             a.risk.capabilities.take(6).forEach { cap ->
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     Text("•", color = if (cap.points >= 3) s.suspicious.content else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(ScanTexts.capability(cap), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(ScanTexts.capability(cap)), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {

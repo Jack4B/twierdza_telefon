@@ -9,5 +9,6 @@ internal object RuleFormat {
     fun display(rule: CallRule): String =
         if (rule.kind == RuleKind.PREFIX) CallTexts.prefix(rule.value) else PhoneNumbers.format(rule.value)
 
-    fun describe(rule: CallRule): String = "${CallTexts.listLabel(rule.list, rule.kind).lowercase()} ${display(rule)}"
+    fun describe(r: android.content.res.Resources, rule: CallRule): String =
+        r.getString(io.github.jack4b.shield.R.string.rule_described, CallTexts.listLabel(r, rule.list, rule.kind).lowercase(), display(rule))
 }
