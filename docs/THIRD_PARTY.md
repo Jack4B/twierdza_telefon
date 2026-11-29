@@ -1,0 +1,12 @@
+# Dane i biblioteki zewnętrzne w APK
+
+| Co | Skąd | Licencja | Gdzie |
+|----|------|----------|-------|
+| Public Suffix List | https://publicsuffix.org (github.com/publicsuffix/list) | MPL-2.0 | `core/engine/src/main/resources/io/github/jack4b/shield/engine/public_suffix_list.txt` |
+| ClearURLs Rules | https://github.com/ClearURLs/Rules | LGPL-3.0 | `core/engine/src/main/resources/io/github/jack4b/shield/engine/clearurls.json` |
+| ZXing core | https://github.com/zxing/zxing | Apache-2.0 | zależność Gradle |
+| AndroidX, Jetpack Compose, Material 3, Room, kotlinx | Google / JetBrains | Apache-2.0 | zależności Gradle |
+
+Obie listy danych są przekształcone (bez komentarzy, IDN → punycode, wybrane pola ClearURLs) skryptem
+`docs/update-bundled-lists.py` — ten sam skrypt odświeża je przed wydaniem. Listy blokera reklam
+(MajkiIT, KAD, HaGeZi…) **nie** są w APK — pobiera je telefon na prośbę użytkownika.

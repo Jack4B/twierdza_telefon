@@ -3,9 +3,8 @@ package io.github.jack4b.shield.engine.link
 /**
  * Pomocnicze operacje na domenach.
  *
- * `registrableDomain` to przybliżenie eTLD+1 bez pełnej Public Suffix List
- * (lista PSL ma ~250 KB — można ją dołączyć później jako feed). Obsługuje popularne
- * domeny drugiego poziomu (np. `com.pl`, `co.uk`), co wystarcza do heurystyk.
+ * `registrableDomain` = eTLD+1 z pełnej Public Suffix List ([PublicSuffixList], od 0.28);
+ * gdyby zasobu zabrakło — przybliżenie z listą popularnych domen drugiego poziomu (`com.pl`, `co.uk`…).
  */
 object Domains {
 
@@ -44,6 +43,7 @@ object Domains {
 
     fun registrableDomain(host: String): String {
         if (isIpAddress(host)) return host
+        PublicSuffixList.DEFAULT?.let { psl -> return psl.registrable(host) ?: host }
         val labels = host.split('.').filter { it.isNotEmpty() }
         if (labels.size <= 2) return labels.joinToString(".")
         val lastTwo = labels.takeLast(2).joinToString(".")

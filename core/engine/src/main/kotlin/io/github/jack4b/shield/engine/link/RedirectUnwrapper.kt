@@ -39,7 +39,9 @@ object RedirectUnwrapper {
         val query = url.query ?: return null
         if (host.removePrefix("www.") in QUERY_IS_TARGET) return query.takeIf(::looksLikeUrl)
 
-        val rule = RULES.firstOrNull { it.matches(host, url.path) } ?: return null
+        // Własne reguły, a gdy brak — przekierowania z ClearURLs (~200 serwisów).
+        val rule = RULES.firstOrNull { it.matches(host, url.path) }
+            ?: return ClearUrls.DEFAULT?.redirectTarget(url.toUrlString())?.substringBefore(":#")?.takeIf(::looksLikeUrl)
         val params = query.split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
         return rule.params.firstNotNullOfOrNull { name ->
             params[name]?.let { decode(it) }?.substringBefore(":#")?.takeIf(::looksLikeUrl)

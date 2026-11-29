@@ -73,7 +73,7 @@ import io.github.jack4b.shield.ui.components.SwitchRow
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
-data class WatchState(val folder: String? = null, val lastCheck: Long = 0, val found: Int = 0)
+data class WatchState(val folder: String? = null, val lastCheck: Long = 0, val found: Int = 0, val live: Boolean = false)
 
 data class ScanActions(
     val onScanApps: () -> Unit = {},
@@ -100,11 +100,11 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
         uri?.let(viewModel::scanFolder)
     }
     val watcher = context.appContainer.folderWatcher
-    var watch by remember { mutableStateOf(WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound)) }
+    var watch by remember { mutableStateOf(WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.isLive)) }
     val watchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { watcher.setFolder(uri) }
-            watch = WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound)
+            watch = WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.isLive)
         }
     }
     ScanContent(
@@ -211,7 +211,7 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                     GroupCard {
                         ListRow(
                             title = stringResource(R.string.scan_watched, watch.folder),
-                            subtitle = stringResource(R.string.scan_14) +
+                            subtitle = stringResource(if (watch.live) R.string.scan_watch_live else R.string.scan_watch_job) + " " + stringResource(R.string.scan_14) +
                                 (if (watch.lastCheck > 0) stringResource(R.string.scan_watch_last, java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(watch.lastCheck))) else "") +
                                 (if (watch.found > 0) stringResource(R.string.scan_watch_found, watch.found) else ""),
                             leading = { IconBubble(Icons.Rounded.Visibility, size = 40) },

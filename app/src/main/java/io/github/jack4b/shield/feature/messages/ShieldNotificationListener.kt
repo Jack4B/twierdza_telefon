@@ -23,12 +23,14 @@ class ShieldNotificationListener : NotificationListenerService(), SelfTestProbe 
         Log.i(TAG, "Usługa połączona")
         applicationContext.appContainer.selfTest.setListenerConnected(true, this)
         applicationContext.appContainer.appWatcher.register(this)
+        applicationContext.appContainer.folderWatcher.startLive(applicationContext.appContainer.applicationScope)
     }
 
     override fun onListenerDisconnected() {
         Log.i(TAG, "Usługa odłączona")
         applicationContext.appContainer.selfTest.setListenerConnected(false, null)
         applicationContext.appContainer.appWatcher.unregister(this)
+        applicationContext.appContainer.folderWatcher.stopLive()
     }
 
     private fun isSelfTest(sbn: StatusBarNotification): Boolean =

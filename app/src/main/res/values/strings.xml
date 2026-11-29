@@ -1479,4 +1479,6 @@
     <string name="tile_off">Off</string>
     <string name="scan_t_apps_title">Scan apps</string>
     <string name="scan_t_folder_title">Scan a folder</string>
+    <string name="scan_watch_live">Live (Shield runs in the background).</string>
+    <string name="scan_watch_job">Within seconds (notification access is off).</string>
 </resources>

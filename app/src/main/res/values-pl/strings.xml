@@ -1501,4 +1501,6 @@
     <string name="tile_off">Wyłączone</string>
     <string name="scan_t_apps_title">Skanuj aplikacje</string>
     <string name="scan_t_folder_title">Skanuj folder</string>
+    <string name="scan_watch_live">Na bieżąco (Tarcza działa w tle).</string>
+    <string name="scan_watch_job">Do kilkunastu sekund (nasłuch powiadomień wyłączony).</string>
 </resources>

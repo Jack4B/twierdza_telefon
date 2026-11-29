@@ -8,12 +8,14 @@ object UrlCleaner {
     fun cleanQuery(url: ParsedUrl): Result {
         val query = url.query ?: return Result(null, emptyList())
         val registrable = Domains.registrableDomain(url.hostKey)
+        val pairs = query.split('&').filter { it.isNotEmpty() }
+        // Reguły ClearURLs dla tego adresu (dostawcy dopasowani raz na adres).
+        val clear = ClearUrls.DEFAULT?.trackingParams(url.toUrlString(), pairs.map { it.substringBefore('=') }).orEmpty()
         val kept = mutableListOf<String>()
         val removed = mutableListOf<String>()
-        for (pair in query.split('&')) {
-            if (pair.isEmpty()) continue
+        for (pair in pairs) {
             val name = pair.substringBefore('=')
-            if (isTracker(name, registrable)) removed += name else kept += pair
+            if (name in clear || isTracker(name, registrable)) removed += name else kept += pair
         }
         return Result(kept.joinToString("&").ifEmpty { null }, removed)
     }

@@ -27,11 +27,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Pilnowanie folderu (np. Pobrane): nowe i zmienione pliki są sprawdzane po skrócie SHA-256 (offline).
  * Folder wskazuje użytkownik raz przez SAF (bez uprawnień do całej pamięci). Wyzwalacze: zmiana w
- * MediaStore (nowe pobranie) przez JobScheduler + każde uruchomienie Tarczy.
+ * MediaStore (nowe pobranie) przez JobScheduler + każde uruchomienie Tarczy, a od 0.28 także **na bieżąco**:
+ * `ContentObserver` na MediaStore, gdy działa długożyjąca usługa Tarczy (nasłuch powiadomień) — sprawdzenie
+ * ok. 1,5 s po zapisie pliku. Bez uprawnień do pamięci (FileObserver wymagałby dostępu do wszystkich plików).
  */
 class FolderWatcher(private val context: Context, private val scanner: MalwareScanner) {
     private val prefs = context.getSharedPreferences("folder_watch", Context.MODE_PRIVATE)
@@ -41,21 +44,65 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
     val lastCheck: Long get() = prefs.getLong("last", 0)
     val lastFound: Int get() = prefs.getInt("found", 0)
 
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    private var observer: android.database.ContentObserver? = null
+    private var liveScope: kotlinx.coroutines.CoroutineScope? = null
+    private var pending: kotlinx.coroutines.Job? = null
+
+    /** Sprawdzanie na bieżąco (wywołuje długożyjąca usługa); działa tylko, gdy jest wskazany folder. */
+    @Synchronized
+    fun startLive(scope: kotlinx.coroutines.CoroutineScope) {
+        liveScope = scope
+        if (folder == null || observer != null) return
+        val o = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                // Pobieranie zapisuje plik porcjami — czekamy chwilę na koniec serii zmian.
+                pending?.cancel()
+                pending = scope.launch {
+                    kotlinx.coroutines.delay(1_500)
+                    runCatching { check() }
+                }
+            }
+        }
+        val resolver = context.contentResolver
+        runCatching {
+            resolver.registerContentObserver(MediaStore.Files.getContentUri("external"), true, o)
+            resolver.registerContentObserver(MediaStore.Downloads.EXTERNAL_CONTENT_URI, true, o)
+            observer = o
+        }
+    }
+
+    @Synchronized
+    fun stopLive() {
+        observer?.let { runCatching { context.contentResolver.unregisterContentObserver(it) } }
+        observer = null
+        pending?.cancel()
+        liveScope = null
+    }
+
+    val isLive: Boolean get() = observer != null
+
     fun setFolder(tree: Uri?) {
         if (tree == null) {
             folder?.let { old -> runCatching { context.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
             prefs.edit().remove("tree").remove("last").apply()
             cancel(context)
+            val scope = liveScope
+            stopLive()
+            liveScope = scope
             return
         }
         context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // Od teraz sprawdzamy pliki nowsze niż chwila wskazania (stare — przyciskiem „Skanuj folder”).
         prefs.edit().putString("tree", tree.toString()).putLong("last", System.currentTimeMillis()).putInt("found", 0).apply()
         schedule(context)
+        liveScope?.let { startLive(it) }
     }
 
     /** Sprawdza pliki zmienione od ostatniego razu. Zwraca liczbę sprawdzonych. */
-    suspend fun check(): Int = withContext(Dispatchers.IO) {
+    suspend fun check(): Int = mutex.withLock { checkLocked() }
+
+    private suspend fun checkLocked(): Int = withContext(Dispatchers.IO) {
         val tree = folder ?: return@withContext 0
         val since = lastCheck
         val started = System.currentTimeMillis()
@@ -136,8 +183,8 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
                 JobInfo.Builder(JOB_ID, ComponentName(context, FolderWatchJobService::class.java))
                     .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Files.getContentUri("external"), JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
                     .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Downloads.EXTERNAL_CONTENT_URI, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
-                    .setTriggerContentUpdateDelay(5_000)
-                    .setTriggerContentMaxDelay(60_000)
+                    .setTriggerContentUpdateDelay(1_000)
+                    .setTriggerContentMaxDelay(10_000)
                     .build(),
             )
         }
