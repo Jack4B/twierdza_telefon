@@ -1,13 +1,15 @@
 package io.github.jack4b.shield.data.adblock
 
-enum class ListCategory(val label: String) {
-    POLISH("Polskie"),
-    ADS("Reklamy i trackery"),
-    PRIVACY("Prywatność"),
-    SECURITY("Bezpieczeństwo"),
-    CUSTOM("Twoje listy"),
+import io.github.jack4b.shield.R
+
+enum class ListCategory(@androidx.annotation.StringRes val label: Int) {
+    POLISH(R.string.lc_polish),
+    ADS(R.string.lc_ads),
+    PRIVACY(R.string.lc_privacy),
+    SECURITY(R.string.lc_security),
+    CUSTOM(R.string.lc_custom),
     /** Listy kategorii (tryb rodzinny, harmonogram) — nie pokazywane jako zwykłe listy reklam. */
-    CATEGORY("Kategorie"),
+    CATEGORY(R.string.lc_category),
 }
 
 /**
@@ -86,12 +88,12 @@ object FilterCatalog {
 }
 
 /** Serwer DNS, do którego Tarcza przekazuje dozwolone zapytania. */
-enum class DnsUpstream(val label: String, val description: String, val servers: List<String>, val doh: String? = null) {
-    SYSTEM("Sieć (operator / Wi-Fi)", "Ten sam DNS co bez Tarczy", emptyList()),
-    QUAD9("Quad9", "Szwajcaria, dodatkowo blokuje malware", listOf("9.9.9.9", "149.112.112.112"), "https://dns.quad9.net/dns-query"),
-    CLOUDFLARE("Cloudflare", "Szybki, bez filtrowania", listOf("1.1.1.1", "1.0.0.1"), "https://cloudflare-dns.com/dns-query"),
-    ADGUARD("AdGuard DNS (bez filtrowania)", "Cypr, bez filtrowania", listOf("94.140.14.140", "94.140.14.141"), "https://unfiltered.adguard-dns.com/dns-query"),
-    GOOGLE("Google", "Bez filtrowania", listOf("8.8.8.8", "8.8.4.4"), "https://dns.google/dns-query"),
+enum class DnsUpstream(@androidx.annotation.StringRes val label: Int, @androidx.annotation.StringRes val description: Int, val servers: List<String>, val doh: String? = null) {
+    SYSTEM(R.string.dns_system, R.string.dns_system_text, emptyList()),
+    QUAD9(R.string.dns_quad9, R.string.dns_quad9_text, listOf("9.9.9.9", "149.112.112.112"), "https://dns.quad9.net/dns-query"),
+    CLOUDFLARE(R.string.dns_cloudflare, R.string.dns_cloudflare_text, listOf("1.1.1.1", "1.0.0.1"), "https://cloudflare-dns.com/dns-query"),
+    ADGUARD(R.string.dns_adguard, R.string.dns_adguard_text, listOf("94.140.14.140", "94.140.14.141"), "https://unfiltered.adguard-dns.com/dns-query"),
+    GOOGLE(R.string.dns_google, R.string.dns_google_text, listOf("8.8.8.8", "8.8.4.4"), "https://dns.google/dns-query"),
 }
 
 data class AdblockSettings(

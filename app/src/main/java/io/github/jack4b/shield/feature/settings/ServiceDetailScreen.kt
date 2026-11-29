@@ -171,11 +171,11 @@ fun ServiceDetailContent(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                 IconBubble(service.icon(), size = 56)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(service.description, style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(service.description), style = MaterialTheme.typography.bodyLarge)
                     StatusBadge(serviceStatus(service, state.hasKey, state.consent, state.feedStatus?.entryCount))
                 }
             }
-            service.note?.let { NoteBanner(it) }
+            service.note?.let { NoteBanner(stringResource(it)) }
 
             if (service.acceptsKey && !state.hasKey && service.keySteps.isNotEmpty()) {
                 SectionCard(stringResource(R.string.sd_key_howto, service.keySteps.size)) { KeyWizard(service, actions) }
@@ -231,7 +231,7 @@ fun ServiceDetailContent(
             }
 
             SectionCard(stringResource(R.string.sd_10)) {
-                PrivacyRow(Icons.Rounded.Upload, stringResource(R.string.sd_11), service.dataSent)
+                PrivacyRow(Icons.Rounded.Upload, stringResource(R.string.sd_11), stringResource(service.dataSent))
                 PrivacyRow(Icons.Rounded.Public, stringResource(R.string.sd_12), service.host)
                 PrivacyRow(
                     Icons.Rounded.TouchApp,
@@ -275,11 +275,11 @@ private fun KeyWizard(service: ExternalService, actions: ServiceDetailActions) {
                 Box(contentAlignment = Alignment.Center) { Text("${index + 1}", style = MaterialTheme.typography.labelLarge) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(step.text, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(step.text), style = MaterialTheme.typography.bodyMedium)
                 if (step.url != null) {
                     OutlinedButton(onClick = { actions.onOpenUrl(step.url) }) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                        Text("  " + (step.linkLabel ?: stringResource(R.string.action_open)))
+                        Text("  " + (step.linkLabel?.let { stringResource(it) } ?: stringResource(R.string.action_open)))
                     }
                 }
             }
@@ -377,7 +377,7 @@ private fun formatFeedAge(days: Int): String = when (days) {
 private fun KeyEditor(state: ServiceDetailUiState, actions: ServiceDetailActions) {
     var visible by rememberSaveable { mutableStateOf(false) }
     val clipboard = rememberClipboard()
-    val hint = state.service.keyHint
+    val hint = state.service.keyHint?.let { stringResource(it) }
     OutlinedTextField(
         value = state.keyInput,
         onValueChange = actions.onKeyInput,

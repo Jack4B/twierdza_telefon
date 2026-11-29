@@ -517,7 +517,7 @@ private fun ReportDialog(number: String, onDismiss: () -> Unit, onReport: (SpamC
                         modifier = Modifier.fillMaxWidth().clickable { selected = category },
                     ) {
                         RadioButton(selected = selected == category, onClick = { selected = category })
-                        Text(category.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(category.label), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
                 Text(

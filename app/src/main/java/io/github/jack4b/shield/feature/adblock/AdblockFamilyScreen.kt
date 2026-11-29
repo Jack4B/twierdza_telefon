@@ -155,8 +155,8 @@ fun AdblockFamilyContent(
                 GroupCard {
                     ContentCategory.entries.forEach { c ->
                         SwitchRow(
-                            title = c.label,
-                            subtitle = c.description + if (c in family.categories && family.enabled && c !in downloaded) stringResource(R.string.fam_10) else "",
+                            title = stringResource(c.label),
+                            subtitle = stringResource(c.description) + if (c in family.categories && family.enabled && c !in downloaded) stringResource(R.string.fam_10) else "",
                             checked = c in family.categories,
                             onCheckedChange = { if (!locked) actions.onCategory(c, it) else actions.onUnlock() },
                         )

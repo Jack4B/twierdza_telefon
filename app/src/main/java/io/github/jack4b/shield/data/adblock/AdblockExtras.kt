@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.data.adblock
 
+import io.github.jack4b.shield.R
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
@@ -9,11 +10,11 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** Kategorie treści dla trybu rodzinnego i harmonogramu. */
-enum class ContentCategory(val label: String, val description: String, val listId: String?) {
-    GAMBLING("Hazard", "Kasyna i zakłady online — także legalne (np. lotto.pl, sts.pl)", "hagezi_gambling"),
-    ADULT("Treści dla dorosłych", "Strony pornograficzne i erotyczne", "hagezi_nsfw"),
-    SOCIAL("Media społecznościowe", "Facebook, Instagram, TikTok, X, Snapchat, Reddit, Messenger…", "hagezi_social"),
-    SHOPPING("Zakupy", "Allegro, Temu, AliExpress, Shein, Amazon, OLX, Vinted…", null),
+enum class ContentCategory(@androidx.annotation.StringRes val label: Int, @androidx.annotation.StringRes val description: Int, val listId: String?) {
+    GAMBLING(R.string.cat_gambling, R.string.cat_gambling_text, "hagezi_gambling"),
+    ADULT(R.string.cat_adult, R.string.cat_adult_text, "hagezi_nsfw"),
+    SOCIAL(R.string.cat_social, R.string.cat_social_text, "hagezi_social"),
+    SHOPPING(R.string.cat_shopping, R.string.cat_shopping_text, null),
     ;
 
     /** Wbudowana lista (gdy kategoria nie ma pobieranej). */

@@ -3,13 +3,13 @@ package io.github.jack4b.shield.data.services
 import java.io.IOException
 
 /** Kategorie zgłoszenia — nazwy zgodne z API PhoneBlock (`Rating`). */
-enum class SpamCategory(val apiName: String, val label: String) {
-    FRAUD("G_FRAUD", "Oszustwo / wyłudzenie"),
-    ADVERTISING("E_ADVERTISING", "Reklama, telemarketing"),
-    PING("C_PING", "Głuchy telefon / wangiri"),
-    POLL("D_POLL", "Ankieta"),
-    GAMBLE("F_GAMBLE", "Hazard"),
-    OTHER("B_MISSED", "Inny niechciany"),
+enum class SpamCategory(val apiName: String, @androidx.annotation.StringRes val label: Int) {
+    FRAUD("G_FRAUD", io.github.jack4b.shield.R.string.spam_fraud),
+    ADVERTISING("E_ADVERTISING", io.github.jack4b.shield.R.string.spam_advertising),
+    PING("C_PING", io.github.jack4b.shield.R.string.spam_ping),
+    POLL("D_POLL", io.github.jack4b.shield.R.string.spam_poll),
+    GAMBLE("F_GAMBLE", io.github.jack4b.shield.R.string.spam_gamble),
+    OTHER("B_MISSED", io.github.jack4b.shield.R.string.spam_other),
 }
 
 sealed interface ReportResult {

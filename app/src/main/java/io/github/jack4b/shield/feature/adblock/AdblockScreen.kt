@@ -256,7 +256,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                 val lists = settings.allLists.filter { it.category == category }
                 if (lists.isEmpty() && category != ListCategory.CUSTOM) return@forEach
                 item(key = "cat_${category.name}") {
-                    Text(category.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = Spacing.xs, top = Spacing.s))
+                    Text(stringResource(category.label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = Spacing.xs, top = Spacing.s))
                 }
                 item(key = "lists_${category.name}") {
                     GroupCard {
@@ -325,7 +325,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     ListRow(
                         title = stringResource(R.string.ab_27),
                         subtitle = if (settings.family.enabled) {
-                            stringResource(R.string.ab_28) + settings.family.categories.joinToString { it.label.lowercase() } + if (settings.family.pin != null) " · PIN" else ""
+                            stringResource(R.string.ab_28) + settings.family.categories.map { stringResource(it.label).lowercase() }.joinToString() + if (settings.family.pin != null) " · PIN" else ""
                         } else {
                             stringResource(R.string.ab_29)
                         },
@@ -362,8 +362,8 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                                 ) {
                                     RadioButton(selected = settings.upstream == u, onClick = null)
                                     Column(Modifier.padding(start = Spacing.m)) {
-                                        Text(u.label, style = MaterialTheme.typography.bodyLarge)
-                                        Text(u.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(u.label), style = MaterialTheme.typography.bodyLarge)
+                                        Text(stringResource(u.description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -488,9 +488,9 @@ private fun FilterListRow(list: FilterList, state: AdblockUiState, actions: Adbl
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             SwitchRow(
-                title = list.displayName,
+                title = FilterListTexts.name(list),
                 subtitle = buildString {
-                    if (!list.custom) append(list.description).append("\n")
+                    if (!list.custom) append(FilterListTexts.description(list)).append("\n")
                     append(
                         when {
                             list.id in state.downloading -> stringResource(R.string.ab_63)

@@ -297,7 +297,7 @@ class ShieldVpnService : VpnService() {
         if (s.family.enabled) {
             val sets = container.adblockRepository.categorySets
             s.family.categories.firstOrNull { sets[it]?.matches(name) == true }?.let {
-                return io.github.jack4b.shield.engine.dns.DnsDecision(DnsVerdict.BLOCK, "Tryb rodzinny: ${it.label}")
+                return io.github.jack4b.shield.engine.dns.DnsDecision(DnsVerdict.BLOCK, getString(R.string.vpn_family_reason, getString(it.label)))
             }
         }
         if (s.isPaused()) return null

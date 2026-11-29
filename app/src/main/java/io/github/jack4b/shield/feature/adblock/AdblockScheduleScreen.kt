@@ -81,7 +81,7 @@ fun ScheduleRule.describe(): String {
         apps.isNotEmpty() -> pluralStringResource(R.plurals.sched_no_internet_apps, apps.size, apps.size)
         else -> null
     }
-    val what = (categories.map { it.label } + domains + listOfNotNull(internet)).joinToString()
+    val what = (categories.map { stringResource(it.label) } + domains + listOfNotNull(internet)).joinToString()
     val nothing = stringResource(R.string.sched_nothing)
     return "$dayText · ${hm(startMinute)}–${hm(endMinute)} · ${what.ifBlank { nothing }}"
 }
@@ -236,7 +236,7 @@ private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (Sc
                         FilterChip(
                             selected = c in rule.categories,
                             onClick = { rule = rule.copy(categories = if (c in rule.categories) rule.categories - c else rule.categories + c) },
-                            label = { Text(c.label) },
+                            label = { Text(stringResource(c.label)) },
                         )
                     }
                 }
