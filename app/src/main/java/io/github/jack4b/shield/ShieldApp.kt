@@ -13,7 +13,6 @@ import io.github.jack4b.shield.data.scan.MalwareScanner
 import io.github.jack4b.shield.data.selftest.SelfTestBus
 import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
-import io.github.jack4b.shield.data.secrets.EncryptedApiKeyStore
 import io.github.jack4b.shield.data.services.VirusTotalClient
 import io.github.jack4b.shield.data.settings.SettingsRepository
 import io.github.jack4b.shield.engine.call.CallScreeningEngine
@@ -36,7 +35,7 @@ import kotlinx.coroutines.launch
 class AppContainer(context: Context) {
     val applicationScope = CoroutineScope(SupervisorJob())
     val settingsRepository = SettingsRepository(context)
-    val apiKeyStore: ApiKeyStore = EncryptedApiKeyStore(context)
+    val apiKeyStore: ApiKeyStore = io.github.jack4b.shield.data.secrets.KeystoreApiKeyStore(context)
     val virusTotalClient = VirusTotalClient()
     val linkShieldToggle = LinkShieldToggle(context, settingsRepository)
 

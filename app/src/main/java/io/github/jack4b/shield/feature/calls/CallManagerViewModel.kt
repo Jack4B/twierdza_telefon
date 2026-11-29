@@ -51,6 +51,7 @@ sealed interface CallManagerEvent {
     data class Unblocked(val number: String, val result: UnblockResult) : CallManagerEvent
     data class TrustRemoved(val number: String, val rule: CallRule) : CallManagerEvent
     data class Reported(val number: String, val result: ReportResult) : CallManagerEvent
+    data class PhoneBlockChecked(val number: String, val result: io.github.jack4b.shield.data.services.PhoneBlockCheck) : CallManagerEvent
     data object Invalid : CallManagerEvent
 }
 
@@ -59,6 +60,7 @@ class CallManagerViewModel(
     private val c: AppContainer,
     private val context: Context,
     private val reporter: PhoneBlockReporter = PhoneBlockReporter(),
+    private val lookup: io.github.jack4b.shield.data.services.PhoneBlockLookup = io.github.jack4b.shield.data.services.PhoneBlockLookup(),
 ) : ViewModel() {
 
     private val log = MutableStateFlow<List<LoggedCall>?>(null)
@@ -137,6 +139,12 @@ class CallManagerViewModel(
     fun report(number: String, category: SpamCategory) = launch {
         val key = c.apiKeyStore.get(ExternalService.PHONEBLOCK)
         _events.send(CallManagerEvent.Reported(number, reporter.report(key, number, category)))
+    }
+
+    /** Anonimowe sprawdzenie w PhoneBlock (wysyłany tylko fragment skrótu numeru) — na żądanie. */
+    fun checkPhoneBlock(number: String) = launch {
+        val key = c.apiKeyStore.get(ExternalService.PHONEBLOCK)
+        _events.send(CallManagerEvent.PhoneBlockChecked(number, lookup.check(key, number)))
     }
 
     private fun launch(block: suspend () -> Unit) = viewModelScope.launch { block() }

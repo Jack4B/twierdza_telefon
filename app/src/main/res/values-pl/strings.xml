@@ -1374,7 +1374,7 @@
     <string name="cm_call">Zadzwoń</string>
     <string name="cm_search">Szukaj w sieci</string>
     <string name="cm_search_query">%1$s kto dzwonił</string>
-    <string name="cm_search_note">„Szukaj w sieci” wysyła numer do wyszukiwarki DuckDuckGo — tylko po tapnięciu. Pozostałe akcje działają na telefonie.</string>
+    <string name="cm_search_note">„Szukaj w sieci” wysyła numer do wyszukiwarki DuckDuckGo. „PhoneBlock” wysyła tylko 4 znaki skrótu numeru — serwer nie wie, o który numer chodzi. Oba tylko po tapnięciu; reszta działa na telefonie.</string>
     <string name="cm_hidden_tip">Numeru ukrytego nie da się zablokować osobno — możesz zatrzymywać wszystkie połączenia z ukrytego numeru.</string>
     <string name="cm_hidden_setting">Ustawienia Call Shield</string>
     <string name="cm_shield_off">Call Shield nie działa</string>
@@ -1507,4 +1507,14 @@
     <string name="scan_full_title">Sprawdzaj w chwili zapisu</string>
     <string name="scan_full_off">Wymaga dostępu do wszystkich plików — Tarcza tylko czyta nowe pliki, żeby policzyć skrót, nic nie wysyła. Dotknij, by zezwolić.</string>
     <string name="scan_full_on">Pełny dostęp do plików włączony — nowy plik jest sprawdzany zaraz po zapisaniu. Wyłączysz go w ustawieniach systemu.</string>
+    <string name="pb_check">PhoneBlock</string>
+    <string name="pb_not_listed">PhoneBlock: brak zgłoszeń tego numeru</string>
+    <string name="pb_whitelisted">PhoneBlock: numer oznaczony jako zaufany</string>
+    <string name="pb_failed">PhoneBlock: %1$s</string>
+    <plurals name="pb_votes">
+        <item quantity="one">PhoneBlock: %1$d zgłoszenie · %2$s</item>
+        <item quantity="few">PhoneBlock: %1$d zgłoszenia · %2$s</item>
+        <item quantity="many">PhoneBlock: %1$d zgłoszeń · %2$s</item>
+        <item quantity="other">PhoneBlock: %1$d zgłoszenia · %2$s</item>
+    </plurals>
 </resources>

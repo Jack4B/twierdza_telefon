@@ -143,48 +143,63 @@ class MessageAnalyzer(private val linkAnalyzer: LinkAnalyzer = LinkAnalyzer()) {
     }
 }
 
-/** Wzorce po normalizacji (bez polskich znaków). Celowo konserwatywne. */
+/** Wzorce po normalizacji (bez polskich znaków) — polskie i (od 0.30) angielskie. Celowo konserwatywne. */
 internal object Patterns {
     private fun r(pattern: String) = Regex(pattern)
 
     private const val REQUEST_VERB = "(?<!nie )\\b(podaj|podac|przeslij|przeslac|wyslij|wyslac|przekaz|przekazac|potrzebuje|daj|wpisz)\\b"
 
+    /** Angielskie (od 0.30): „Never share this code” / „Do not share” to ostrzeżenie banku, nie oszustwo. */
+    private const val EN_REQUEST_VERB = "(?<!not |never |n't )\\b(send|share|give|tell|forward|reply with|enter|provide)\\b"
+
     val ALL: List<Pair<MessageSignal, List<Regex>>> = listOf(
         MessageSignal.CREDENTIALS_REQUEST to listOf(
             r("$REQUEST_VERB.{0,40}\\b(kod\\w*|blik\\w*|pin\\w*|hasl\\w*|cvv)\\b"),
             r("\\b(kod\\w*|blik)\\b.{0,25}$REQUEST_VERB"),
+            r("$EN_REQUEST_VERB.{0,40}\\b(code|pin|password|passcode|otp|cvv)\\b"),
         ),
         MessageSignal.ACCOUNT_THREAT to listOf(
             r("\\b(konto|karta|rachunek|profil|usluga|numer)\\b.{0,40}\\b(zostanie|zostal[ao]?|bedzie)\\b.{0,20}\\b(zablokowan\\w*|zawieszon\\w*|usunie\\w*|wylaczon\\w*|dezaktywowan\\w*)"),
             r("\\b(odlaczenie|odlaczymy|wstrzymanie dostaw)\\w* (pradu|gazu|energii|uslugi)"),
             r("\\b(potwierdz|zweryfikuj|zaktualizuj)\\w* (swoje |twoje )?(dane|konto|tozsamosc)"),
+            r("\\b(account|card|service|number|profile)\\b.{0,40}\\b(will be|has been|is|was)\\b.{0,20}\\b(suspended|locked|blocked|deactivated|closed|terminated|disabled)\\b"),
+            r("\\b(verify|confirm|update)\\w* (your )?(account|identity|details|information|payment)"),
         ),
         MessageSignal.FAMILY_NEW_NUMBER to listOf(
             r("\\b(mamo|tato|mama|tata|babciu|dziadku|synu|corko)\\b.{0,60}\\b(nowy numer|zgubil\\w*|zepsul\\w* (mi )?(sie )?telefon|stary telefon)"),
             r("\\bto (moj|jest moj) nowy numer\\b"),
+            r("\\b(mum|mom|dad|mummy|mommy|daddy|grandma|grandpa)\\b.{0,60}\\b(new number|lost my phone|broke my phone|phone (is )?broken|old phone)"),
+            r("\\bthis is my new number\\b"),
         ),
         MessageSignal.APP_INSTALL to listOf(
             r("\\b(zainstaluj|pobierz|instaluj)\\w*\\b.{0,30}\\b(aplikacj\\w*|apk|plik)\\b"),
             r("\\.apk\\b"),
+            r("\\b(install|download)\\w*\\b.{0,30}\\b(app|application|apk|file)\\b"),
         ),
         MessageSignal.PAYMENT_REQUEST to listOf(
             r("\\b(doplat\\w*|doplac\\w*|niedoplat\\w*|oplat\\w* (celn\\w*|manipulacyjn\\w*|za dostaw\\w*)|zaleg\\w* (platnos\\w*|oplat\\w*|rachun\\w*))"),
             r("\\b(uregulu\\w*|oplac\\w*)\\b.{0,30}\\b\\d+[,.]\\d{2} ?(zl|pln)\\b"),
+            r("\\b(customs (fee|charge)|redelivery fee|unpaid (toll|bill|invoice|balance)|outstanding (balance|payment)|settle (your|the) (balance|payment))"),
+            r("\\b(pay|settle)\\b.{0,30}([$£€] ?\\d+[.,]\\d{2}|\\d+[.,]\\d{2} ?(usd|eur|gbp))"),
         ),
         MessageSignal.URGENCY to listOf(
             r("\\b(pilne|pilnie|natychmiast\\w*|ostatnie (ostrzezenie|wezwanie|przypomnienie)|w ciagu (24|48) ?(h|godz\\w*)|dzisiaj do|jeszcze dzis)\\b"),
+            r("\\b(urgent|immediately|final (notice|warning|reminder)|within (24|48) ?(h|hours)|act now|expires today)\\b"),
         ),
         MessageSignal.PRIZE to listOf(
             r("\\b(wygral\\w*|wygrana|nagrod\\w*|gratulacje|zwrot (podatku|srodkow|pieniedzy)|darmow\\w* (bon|kupon|iphone))\\b"),
+            r("\\b(you (have )?won|congratulations|tax refund|refund (is )?(due|pending|available)|free (gift|iphone|voucher))\\b"),
         ),
         MessageSignal.INVESTMENT to listOf(
             r("\\b(inwestycj\\w*|kryptowalut\\w*|bitcoin\\w*|gwarantowan\\w* zysk\\w*|zarabiaj\\w*|pasywn\\w* dochod\\w*)\\b"),
+            r("\\b(crypto\\w*|guaranteed (profit|returns?)|passive income)\\b"),
         ),
         MessageSignal.PARCEL to listOf(
             r("\\b(paczk\\w*|przesylk\\w*|kurier\\w*|adres dostawy|dostaw\\w* wstrzyman\\w*)\\b"),
+            r("\\b(parcel|package|courier|shipment|tracking number|delivery attempt)\\b"),
         ),
     )
 
     /** Marki, pod które najczęściej podszywają się oszuści w SMS-ach. */
-    val BRAND = r("\\b(inpost|dpd|dhl|poczta polska|pocztex|orlen paczka|allegro|olx|vinted|pko|mbank|santander|pekao|ing|millennium|alior|pge|tauron|enea|energa|mobywatel|epuap|urzad skarbowy|netflix|revolut)\\b")
+    val BRAND = r("\\b(inpost|dpd|dhl|poczta polska|pocztex|orlen paczka|allegro|olx|vinted|pko|mbank|santander|pekao|ing|millennium|alior|pge|tauron|enea|energa|mobywatel|epuap|urzad skarbowy|netflix|revolut|usps|royal mail|evri|fedex|hermes|amazon|paypal|hmrc|irs|apple|microsoft|chase|wells fargo|barclays|hsbc|lloyds|natwest)\\b")
 }

@@ -1354,7 +1354,7 @@
     <string name="cm_call">Call</string>
     <string name="cm_search">Search the web</string>
     <string name="cm_search_query">who called %1$s</string>
-    <string name="cm_search_note">“Search the web” sends the number to the DuckDuckGo search engine — only when you tap it. All other actions stay on the phone.</string>
+    <string name="cm_search_note">“Search the web” sends the number to the DuckDuckGo search engine. “PhoneBlock” sends only 4 characters of the number\'s hash — the server can\'t tell which number you asked about. Both only when you tap; everything else stays on the phone.</string>
     <string name="cm_hidden_tip">A hidden number can\'t be blocked on its own — you can stop all calls from hidden numbers instead.</string>
     <string name="cm_hidden_setting">Call Shield settings</string>
     <string name="cm_shield_off">Call Shield is not working</string>
@@ -1485,4 +1485,12 @@
     <string name="scan_full_title">Check on write</string>
     <string name="scan_full_off">Needs access to all files — Shield only reads new files to compute a hash and sends nothing. Tap to allow.</string>
     <string name="scan_full_on">Full file access is on — a new file is checked right after it is saved. You can turn it off in system settings.</string>
+    <string name="pb_check">PhoneBlock</string>
+    <string name="pb_not_listed">PhoneBlock: no reports for this number</string>
+    <string name="pb_whitelisted">PhoneBlock: number marked as trusted</string>
+    <string name="pb_failed">PhoneBlock: %1$s</string>
+    <plurals name="pb_votes">
+        <item quantity="one">PhoneBlock: %1$d report · %2$s</item>
+        <item quantity="other">PhoneBlock: %1$d reports · %2$s</item>
+    </plurals>
 </resources>

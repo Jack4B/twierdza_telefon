@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.29.0"
+        versionCode = 35
+        versionName = "0.30.0"
     }
 
     buildTypes {
@@ -73,6 +73,11 @@ android {
                 it.testLogging.showStandardStreams = true
             }
         }
+    }
+
+    // Lista języków dla „Język aplikacji” w ustawieniach systemu (Android 13+) — z folderów values-*.
+    androidResources {
+        generateLocaleConfig = true
     }
 
     packaging {

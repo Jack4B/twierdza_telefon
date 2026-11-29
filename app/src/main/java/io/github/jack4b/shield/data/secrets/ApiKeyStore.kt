@@ -34,7 +34,8 @@ interface ApiKeyStore {
 }
 
 /**
- * Implementacja na EncryptedSharedPreferences (AES-256-GCM, klucz główny w Android Keystore).
+ * Stara implementacja na EncryptedSharedPreferences — od 0.30 tylko do jednorazowego przeniesienia kluczy
+ * do [KeystoreApiKeyStore]. (AES-256-GCM, klucz główny w Android Keystore.)
  *
  * Uwaga: API security-crypto jest oznaczone jako deprecated (1.1.0), ale nadal działa i jest
  * wymagane przez założenia projektu. Interfejs [ApiKeyStore] pozwala w przyszłości podmienić
@@ -105,8 +106,14 @@ class EncryptedApiKeyStore(context: Context) : ApiKeyStore {
     private fun legacyIds(service: ExternalService): List<String> =
         ExternalService.entries.filter { it.keyId == service.keyId }.map { it.id }
 
-    private companion object {
-        const val TAG = "ApiKeyStore"
-        const val FILE_NAME = "shield_api_keys"
+    companion object {
+        private const val TAG = "ApiKeyStore"
+        private const val FILE_NAME = "shield_api_keys"
+
+        /** Po przeniesieniu kluczy do [KeystoreApiKeyStore] — usuń stary plik i jego keyset Tink. */
+        fun deleteFiles(context: Context) {
+            context.deleteSharedPreferences(FILE_NAME)
+            context.deleteSharedPreferences("__androidx_security_crypto_encrypted_prefs__")
+        }
     }
 }

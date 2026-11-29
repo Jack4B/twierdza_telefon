@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -126,6 +127,7 @@ data class CallManagerActions(
     val onCall: (String) -> Unit = {},
     val onCopy: (String) -> Unit = {},
     val onSearchWeb: (String) -> Unit = {},
+    val onPhoneBlock: (String) -> Unit = {},
     val onGrantLog: () -> Unit = {},
     val onOpenCallShield: () -> Unit = {},
 )
@@ -178,6 +180,26 @@ fun CallManagerScreen(focusInput: Boolean, number: String?, onOpenRules: () -> U
                     }
                     is ReportResult.Failure -> snackbar.showSnackbar(strings.getString(R.string.hist_report_failed, e.result.message))
                 }
+                is CallManagerEvent.PhoneBlockChecked -> when (val r = e.result) {
+                    is io.github.jack4b.shield.data.services.PhoneBlockCheck.Listed -> snackbar.showSnackbar(
+                        when {
+                            r.whitelisted -> strings.getString(R.string.pb_whitelisted)
+                            r.votes == 0 -> strings.getString(R.string.pb_not_listed)
+                            else -> strings.getQuantityString(
+                                R.plurals.pb_votes, r.votes, r.votes,
+                                SpamCategory.entries.firstOrNull { it.apiName == r.rating }?.let { strings.getString(it.label) } ?: strings.getString(R.string.cm_tag_spam),
+                            )
+                        },
+                        duration = SnackbarDuration.Long,
+                    )
+                    io.github.jack4b.shield.data.services.PhoneBlockCheck.NotListed -> snackbar.showSnackbar(strings.getString(R.string.pb_not_listed))
+                    io.github.jack4b.shield.data.services.PhoneBlockCheck.MissingKey, io.github.jack4b.shield.data.services.PhoneBlockCheck.InvalidKey -> {
+                        val text = strings.getString(if (r == io.github.jack4b.shield.data.services.PhoneBlockCheck.MissingKey) R.string.hist_pb_key_missing else R.string.hist_pb_key_invalid)
+                        val res = snackbar.showSnackbar(text, strings.getString(R.string.action_set_up), duration = SnackbarDuration.Long)
+                        if (res == SnackbarResult.ActionPerformed) onOpenPhoneBlock()
+                    }
+                    is io.github.jack4b.shield.data.services.PhoneBlockCheck.Failure -> snackbar.showSnackbar(strings.getString(R.string.pb_failed, r.message))
+                }
                 CallManagerEvent.Invalid -> snackbar.showSnackbar(strings.getString(R.string.cm_invalid))
             }
         }
@@ -197,6 +219,7 @@ fun CallManagerScreen(focusInput: Boolean, number: String?, onOpenRules: () -> U
             onUnblock = vm::unblock,
             onRemoveTrust = vm::removeTrust,
             onReport = vm::report,
+            onPhoneBlock = vm::checkPhoneBlock,
             onCall = { number -> runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))) } },
             onCopy = { number ->
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(number, number))
@@ -371,7 +394,7 @@ private fun NumberCheck(actions: CallManagerActions, focus: Boolean, initial: St
                     listOf(
                         Triple(Icons.Rounded.Block, R.string.cm_prefix_short) { actions.onBlockPrefix(text) },
                         Triple(Icons.Rounded.Campaign, R.string.cm_report) { onReport(r.number) },
-                        Triple(Icons.Rounded.Call, R.string.cm_call) { actions.onCall(r.number) },
+                        Triple(Icons.Rounded.Shield, R.string.pb_check) { actions.onPhoneBlock(r.number) },
                         Triple(Icons.Rounded.Search, R.string.cm_search) { actions.onSearchWeb(r.number) },
                     ),
                 )
@@ -576,8 +599,9 @@ private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, a
                             listOf(
                                 Triple(Icons.Rounded.Call, R.string.cm_call) { actions.onCall(number) },
                                 Triple(Icons.Rounded.Campaign, R.string.cm_report) { onReport(number) },
-                                Triple(Icons.Rounded.ContentCopy, R.string.action_copy) { actions.onCopy(number) },
+                                Triple(Icons.Rounded.Shield, R.string.pb_check) { actions.onPhoneBlock(number) },
                                 Triple(Icons.Rounded.Search, R.string.cm_search) { actions.onSearchWeb(number) },
+                                Triple(Icons.Rounded.ContentCopy, R.string.action_copy) { actions.onCopy(number) },
                             ),
                         )
                         Text(stringResource(R.string.cm_search_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
