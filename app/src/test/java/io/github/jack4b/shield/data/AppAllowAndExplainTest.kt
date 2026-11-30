@@ -42,7 +42,8 @@ class AppAllowAndExplainTest {
         val repo = AdblockRepository(ctx, db.feeds()) { emptySet() }
         val list = FilterCatalog.byId("majkiit_ads")!!
         File(ctx.filesDir, "adblock").mkdirs()
-        File(ctx.filesDir, "adblock/${list.id}.txt").writeText("0.0.0.0 fbcdn.net\n")
+        // Reguły bez domeny (crash z telefonu: „||$popup”, „$third-party”) muszą być pomijane, nie wywracać sprawdzania.
+        File(ctx.filesDir, "adblock/${list.id}.txt").writeText("||\$popup\n\$third-party\n||^\n0.0.0.0 fbcdn.net\n")
         repo.setList(list.id, true)
         repo.addUserDomain("facebook.com", block = true)
 

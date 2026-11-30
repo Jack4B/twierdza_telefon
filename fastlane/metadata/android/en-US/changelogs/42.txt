@@ -1,0 +1,1 @@
+Fix: the app closed on "Why blocked?" (and "Check domain" in the list editor) when an enabled list contained rules without a domain, e.g. "||$popup".

@@ -98,7 +98,10 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
      * Dlaczego domena jest (albo byłaby) blokowana: Twoje reguły, listy filtrów (przegląd plików), bazy bezpieczeństwa,
      * blokada DoH przeglądarek i kategorie trybu rodzinnego. Na żądanie — filtr w pamięci nie pamięta źródeł.
      */
-    suspend fun explain(domain: String, s: AdblockSettings, pkg: String? = null): BlockExplanation = withContext(Dispatchers.IO) {
+    suspend fun explain(domain: String, s: AdblockSettings, pkg: String? = null): BlockExplanation =
+        runCatching { explainUnsafe(domain, s, pkg) }.getOrElse { BlockExplanation(domain, emptyList()) }
+
+    private suspend fun explainUnsafe(domain: String, s: AdblockSettings, pkg: String?): BlockExplanation = withContext(Dispatchers.IO) {
         val d = normalizeDomain(domain) ?: domain.lowercase()
         val parts = d.split('.')
         val candidates = (0 until (parts.size - 1).coerceAtLeast(1)).map { parts.drop(it).joinToString(".") }
@@ -265,13 +268,17 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             val f = file(list.id)
             if (!f.exists()) return@mapNotNull null
             var hit: String? = null
-            f.bufferedReader().useLines { lines ->
-                for (raw in lines) {
-                    val line = raw.trim()
-                    if (line.isEmpty() || line[0] == '#' || line[0] == '!' || line.startsWith("@@")) continue
-                    val token = line.removePrefix("||").substringBefore('^').substringBefore('$')
-                        .split(' ', '\t').last { it.isNotBlank() }.lowercase().removeSuffix(".")
-                    if (token in candidates) { hit = token; break }
+            // Jedna uszkodzona lista nie może wywrócić całego sprawdzania (crash w „Dlaczego zablokowana?”).
+            runCatching {
+                f.bufferedReader().useLines { lines ->
+                    for (raw in lines) {
+                        val line = raw.trim()
+                        if (line.isEmpty() || line[0] == '#' || line[0] == '!' || line.startsWith("@@")) continue
+                        // Reguły ABP/AdGuard bez domeny („||$popup”, „$third-party”, „/reklama/*”) dają pusty token — pomijamy.
+                        val token = line.removePrefix("||").substringBefore('^').substringBefore('$')
+                            .split(' ', '\t').lastOrNull { it.isNotBlank() }?.lowercase()?.removeSuffix(".") ?: continue
+                        if (token in candidates) { hit = token; break }
+                    }
                 }
             }
             hit?.let { list to it }

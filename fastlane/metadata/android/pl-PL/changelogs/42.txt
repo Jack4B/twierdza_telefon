@@ -1,0 +1,1 @@
+Poprawka: aplikacja zamykała się przy „Dlaczego zablokowana?” (i „Sprawdź domenę” w edytorze list), gdy włączona lista zawierała reguły bez domeny, np. „||$popup”.
