@@ -28,6 +28,11 @@ Builds:
     gradle:
       - yes
 
+# Powtarzalny build: F-Droid buduje sam, porównuje z APK z GitHuba i publikuje go z podpisem autora
+# (sprawdzone dla 1.0.0: apksigcopier compare → identyczne, JDK 17 na GitHubie i JDK 21 lokalnie).
+Binaries: https://github.com/Jack4B/twierdza_telefon/releases/download/v%v/tarcza-%v.apk
+AllowedAPKSigningKeys: 167567d26fb8b276b131157d1adc97abbdc7ff3dee5b39f25e102d7d7cc895cb
+
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 CurrentVersion: 1.0.0
