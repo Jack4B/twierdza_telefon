@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -170,8 +171,12 @@ object AppIcons {
 fun AppIcon(pkg: String, size: androidx.compose.ui.unit.Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Data aktualizacji z katalogu, jeśli jest (w podglądach / testach kontenera aplikacji nie ma).
-    val updated = (context.applicationContext as? io.github.jack4b.shield.ShieldApp)?.container
-        ?.appCatalog?.apps?.value?.firstOrNull { it.packageName == pkg }?.updatedAt
+    val catalog = androidx.compose.runtime.remember {
+        (context.applicationContext as? io.github.jack4b.shield.ShieldApp)?.container?.appCatalog?.apps
+            ?: kotlinx.coroutines.flow.MutableStateFlow<List<AppCatalog.App>?>(null)
+    }
+    val apps by catalog.collectAsState()
+    val updated = apps?.firstOrNull { it.packageName == pkg }?.updatedAt
     // Stan zależny od pakietu (i jego aktualizacji): ten sam wiersz z inną aplikacją nie pokaże starej ikony.
     val icon by androidx.compose.runtime.produceState(AppIcons.cached(pkg, updated), pkg, updated) {
         value = AppIcons.cached(pkg, updated)
