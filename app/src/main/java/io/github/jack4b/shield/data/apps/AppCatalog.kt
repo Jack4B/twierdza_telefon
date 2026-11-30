@@ -140,7 +140,10 @@ object AppIcons {
     }
 
     private fun render(context: Context, pkg: String): android.graphics.Bitmap? =
-        runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(SIZE, SIZE) }.getOrNull()
+        runCatching {
+            val pm = context.packageManager
+            pm.getApplicationInfo(pkg, 0).loadIcon(pm).toBitmap(SIZE, SIZE)
+        }.getOrNull()
 
     private fun save(f: File, bmp: android.graphics.Bitmap) {
         runCatching {
@@ -157,7 +160,9 @@ fun AppIcon(pkg: String, size: androidx.compose.ui.unit.Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val icon by androidx.compose.runtime.produceState(AppIcons.cached(pkg), pkg) {
         if (value == null) {
-            val updated = io.github.jack4b.shield.appContainerOf(context).appCatalog.apps.value?.firstOrNull { it.packageName == pkg }?.updatedAt
+            // Data aktualizacji z katalogu, jeśli jest (w podglądach / testach kontenera aplikacji nie ma).
+            val updated = (context.applicationContext as? io.github.jack4b.shield.ShieldApp)?.container
+                ?.appCatalog?.apps?.value?.firstOrNull { it.packageName == pkg }?.updatedAt
             value = withContext(Dispatchers.IO) { AppIcons.load(context, pkg, updated) }
         }
     }
