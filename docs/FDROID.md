@@ -76,6 +76,14 @@ Run workflow) zostawia APK jako artefakt, bez publikacji.
 
 Sekrety nie są dostępne dla workflow z forków, a klucz jest usuwany z maszyny po buildzie.
 
+### Wydanie po podbiciu wersji (bez ręcznego tagu)
+
+Autor zgodził się (30.11.2026), żeby kolejne wydania publikowały się bez ręcznego kliknięcia. Push na gałąź domyślną
+z nową `versionName` (i `versionCode`) w `app/build.gradle.kts`, dla której nie ma jeszcze tagu, uruchamia pełne wydanie:
+workflow sam tworzy tag `v<wersja>` na tym commicie, buduje i podpisuje APK, a opis wydania składa z
+`fastlane/metadata/android/{pl-PL,en-US}/changelogs/<versionCode>.txt` + odcisk certyfikatu. Zwykły push bez zmiany wersji
+kończy się na krótkim sprawdzeniu (job `check`). Tag wypchnięty ręcznie działa jak dotąd.
+
 ### Klucz bez Javy (OpenSSL, np. Termux na telefonie)
 
 Plik PKCS#12 z OpenSSL działa jako `storeFile` (sprawdzone: build podpisany, `apksigner verify` OK). Jedno hasło
