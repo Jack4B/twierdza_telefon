@@ -194,11 +194,15 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h2100dp")
+    @Config(qualifiers = "+h1200dp")
     fun settings() = capture("06_settings") {
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.SETTINGS) {
                 SettingsContent(
+                    modules = io.github.jack4b.shield.feature.home.HomeUiState(
+                        callRoleHeld = true, blockedToday = 2, messageAccessGranted = false,
+                        feedEntries = 324_311, signatures = 2_757, adblockOn = true, adblockBlockedToday = 1_284,
+                    ),
                     state = SettingsUiState(
                         settings = AppSettings(serviceConsent = setOf(ExternalService.VIRUSTOTAL, ExternalService.OPENPHISH)),
                         savedKeys = setOf(ExternalService.VIRUSTOTAL),
@@ -450,7 +454,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1700dp")
+    @Config(qualifiers = "+h2600dp")
     fun settings_large_font() = capture("24_settings_large_font") {
         ShieldTheme(ThemeMode.DARK) {
             LargeFont {
@@ -460,6 +464,7 @@ open class ScreenshotTest {
                         savedKeys = setOf(ExternalService.VIRUSTOTAL, ExternalService.URLHAUS, ExternalService.THREATFOX),
                         feedEntries = mapOf(ExternalService.CERT_POLSKA to 127656),
                     ),
+                    section = io.github.jack4b.shield.feature.settings.SettingsSection.SERVICES,
                     onOpenService = {},
                     onThemeMode = {},
                     onDynamicColor = {},
@@ -757,6 +762,17 @@ open class ScreenshotTest {
                     actions = io.github.jack4b.shield.feature.network.DomainInfoActions(),
                 )
             }
+        }
+    }
+
+    @Test
+    fun settings_appearance() = capture("59_settings_appearance") {
+        ShieldTheme(ThemeMode.DARK) {
+            SettingsContent(
+                state = SettingsUiState(),
+                section = io.github.jack4b.shield.feature.settings.SettingsSection.APPEARANCE,
+                onOpenService = {}, onThemeMode = {}, onDynamicColor = {}, onLinkShield = {},
+            )
         }
     }
 

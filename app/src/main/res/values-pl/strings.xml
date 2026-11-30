@@ -1579,4 +1579,36 @@
     <string name="fav_off">wyłączony</string>
     <string name="fav_hint">Dodaj gwiazdką (☆) w szczegółach aplikacji te, którym często odcinasz internet albo wyłączasz filtr — tutaj zmienisz to jednym dotknięciem.</string>
     <string name="lifetime_text">Łącznie od %1$s: %2$s</string>
+    <string name="net_state_on">● bloker · dns %1$s</string>
+    <string name="net_state_on_doh">● bloker · doh %1$s</string>
+    <string name="net_state_paused">▲ wstrzymany do %1$s</string>
+    <string name="net_state_off">○ bloker wyłączony</string>
+    <string name="net_pause_1h">1 godz.</string>
+    <string name="net_today_label">dziś · zapytania i blokady</string>
+    <string name="net_b_apps_top">z trackerami · %1$s %2$s</string>
+    <string name="net_b_apps_none">z trackerami dziś</string>
+    <string name="net_b_lists">Listy</string>
+    <string name="net_b_lists_sub">domen · %1$d list · %2$s MB</string>
+    <string name="net_b_schedule_none">ciche godziny i blokady w godzinach</string>
+    <string name="net_b_family">Tryb rodzinny</string>
+    <string name="prot_sub">moduły · reguły · ustawienia</string>
+    <string name="prot_settings">ustawienia</string>
+    <string name="prot_backup_sub">plik, opcjonalnie z hasłem</string>
+    <string name="prot_on">● wł.</string>
+    <string name="prot_warn">▲ uwaga</string>
+    <string name="prot_off">○ wył.</string>
+    <string name="prot_adblock_off">VPN tylko DNS · DoH</string>
+    <plurals name="prot_keys">
+        <item quantity="one">%1$d klucz</item>
+        <item quantity="few">%1$d klucze</item>
+        <item quantity="many">%1$d kluczy</item>
+        <item quantity="other">%1$d klucza</item>
+    </plurals>
+    <string name="mh_calls_on">● aktywny · rola systemowa</string>
+    <string name="mh_calls_role">▲ potrzebna rola filtra połączeń</string>
+    <string name="mh_msgs_on">● aktywny · dostęp do powiadomień</string>
+    <string name="mh_msgs_access">▲ potrzebny dostęp do powiadomień</string>
+    <string name="mh_off">○ wyłączony</string>
+    <string name="mh_today">dziś</string>
+    <string name="mh_rules">reguły</string>
 </resources>

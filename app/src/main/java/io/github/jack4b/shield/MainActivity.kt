@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
                             // Przywrócenie kopii od razu z kreatora — w Ustawieniach (sekcja Kopia zapasowa).
                             LaunchedEffect(Unit) {
                                 appContainer.settingsRepository.setOnboardingDone(true)
-                                pendingRoute = SettingsRoute
+                                pendingRoute = io.github.jack4b.shield.ui.navigation.SettingsSectionRoute("BACKUP")
                                 restoreRequest.value = false
                             }
                         }
@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         intent?.getStringExtra(EXTRA_OPEN_SERVICE)?.let { pendingRoute = ServiceRoute(it) }
         if (intent?.getBooleanExtra(EXTRA_OPEN_HISTORY, false) == true) pendingRoute = HistoryRoute
-        if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = SettingsRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.SettingsSectionRoute("SERVICES")
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK, false) == true) pendingRoute = AdblockRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_HOME, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.HomeRoute

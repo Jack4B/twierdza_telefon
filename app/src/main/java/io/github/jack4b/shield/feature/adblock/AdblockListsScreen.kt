@@ -397,7 +397,7 @@ private fun ListCard(
 private fun DomainChecker(check: DomainCheck?, securityFeeds: Boolean, actions: ListsActions) {
     var input by rememberSaveable { mutableStateOf("") }
     val s = ShieldTheme.status
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Text(stringResource(R.string.lists_check_title), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(

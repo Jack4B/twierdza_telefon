@@ -1555,4 +1555,34 @@
     <string name="fav_off">off</string>
     <string name="fav_hint">Star (☆) apps in their details if you often cut their internet or turn off the filter — then change it here with one tap.</string>
     <string name="lifetime_text">In total since %1$s: %2$s</string>
+    <string name="net_state_on">● blocker · dns %1$s</string>
+    <string name="net_state_on_doh">● blocker · doh %1$s</string>
+    <string name="net_state_paused">▲ paused until %1$s</string>
+    <string name="net_state_off">○ blocker off</string>
+    <string name="net_pause_1h">1 h</string>
+    <string name="net_today_label">today · queries and blocks</string>
+    <string name="net_b_apps_top">with trackers · %1$s %2$s</string>
+    <string name="net_b_apps_none">with trackers today</string>
+    <string name="net_b_lists">Lists</string>
+    <string name="net_b_lists_sub">domains · %1$d lists · %2$s MB</string>
+    <string name="net_b_schedule_none">quiet hours and timed blocks</string>
+    <string name="net_b_family">Family mode</string>
+    <string name="prot_sub">modules · rules · settings</string>
+    <string name="prot_settings">settings</string>
+    <string name="prot_backup_sub">file, optionally password-protected</string>
+    <string name="prot_on">● on</string>
+    <string name="prot_warn">▲ check</string>
+    <string name="prot_off">○ off</string>
+    <string name="prot_adblock_off">DNS-only VPN · DoH</string>
+    <plurals name="prot_keys">
+        <item quantity="one">%1$d key</item>
+        <item quantity="other">%1$d keys</item>
+    </plurals>
+    <string name="mh_calls_on">● on · system role</string>
+    <string name="mh_calls_role">▲ needs the call screening role</string>
+    <string name="mh_msgs_on">● on · notification access</string>
+    <string name="mh_msgs_access">▲ needs notification access</string>
+    <string name="mh_off">○ off</string>
+    <string name="mh_today">today</string>
+    <string name="mh_rules">rules</string>
 </resources>

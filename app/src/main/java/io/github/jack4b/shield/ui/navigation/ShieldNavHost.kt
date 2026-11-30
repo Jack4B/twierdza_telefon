@@ -53,6 +53,10 @@ fun ShieldNavHost(
             HistoryRoute -> navController.navigateToTopLevel(TopLevelDestination.HISTORY)
             HomeRoute -> navController.navigateToTopLevel(TopLevelDestination.HOME)
             SettingsRoute -> navController.navigateToTopLevel(TopLevelDestination.SETTINGS)
+            is SettingsSectionRoute -> {
+                navController.navigateToTopLevel(TopLevelDestination.SETTINGS)
+                navController.navigate(pendingRoute)
+            }
             is NetworkRoute -> navController.navigateToTopLevel(TopLevelDestination.NETWORK, pendingRoute)
             is CallManagerRoute -> navController.navigateToTopLevel(TopLevelDestination.CALLS, pendingRoute)
             else -> navController.navigate(pendingRoute) { launchSingleTop = true }
@@ -124,6 +128,18 @@ fun ShieldNavHost(
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                     onOpenNotifications = { navController.navigate(NotificationsRoute) },
                     onOpenRules = { navController.navigate(RulesRoute) },
+                    onOpenSection = { navController.navigate(SettingsSectionRoute(it.name)) },
+                )
+            }
+            composable<SettingsSectionRoute> { entry ->
+                val section = runCatching { io.github.jack4b.shield.feature.settings.SettingsSection.valueOf(entry.toRoute<SettingsSectionRoute>().section) }
+                    .getOrDefault(io.github.jack4b.shield.feature.settings.SettingsSection.SERVICES)
+                SettingsScreen(
+                    onOpenService = { navController.navigate(ServiceRoute(it.id)) },
+                    onOpenCallShield = { navController.navigate(CallShieldRoute) },
+                    onOpenMessageShield = { navController.navigate(MessageShieldRoute()) },
+                    section = section,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable<DiagnosticsRoute> {
@@ -150,6 +166,8 @@ fun ShieldNavHost(
                     onOpenBlocker = { navController.navigate(AdblockRoute) },
                     onOpenApp = { navController.navigate(NetworkAppRoute(it)) },
                     onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
+                    onOpenLists = { navController.navigate(AdblockListsRoute) },
+                    onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
                 )
             }
             composable<NetworkAppRoute> { entry ->

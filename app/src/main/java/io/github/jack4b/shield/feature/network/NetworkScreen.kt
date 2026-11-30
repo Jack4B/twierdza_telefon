@@ -58,6 +58,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.role
+import androidx.compose.material3.Surface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -112,6 +120,10 @@ data class NetworkActions(
     val onOpenBlocker: () -> Unit = {},
     val onOpenApp: (String) -> Unit = {},
     val onOpenSchedule: () -> Unit = {},
+    val onOpenLists: () -> Unit = {},
+    val onOpenFamily: () -> Unit = {},
+    val onPause: () -> Unit = {},
+    val onResume: () -> Unit = {},
     val onAllowDomain: (String) -> Unit = {},
     /** „Dlaczego zablokowana?” dla domeny (opcjonalnie w kontekście aplikacji). */
     val onExplain: (DomainTarget) -> Unit = {},
@@ -128,7 +140,14 @@ data class NetworkActions(
  * Ustawienia samego blokera (listy, DNS, tryb rodzinny) zostają na ekranie Bloker reklam.
  */
 @Composable
-fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (String) -> Unit, onOpenSchedule: () -> Unit = {}) {
+fun NetworkScreen(
+    initialTab: Int = 0,
+    onOpenBlocker: () -> Unit,
+    onOpenApp: (String) -> Unit,
+    onOpenSchedule: () -> Unit = {},
+    onOpenLists: () -> Unit = {},
+    onOpenFamily: () -> Unit = {},
+) {
     val context = LocalContext.current
     val c = context.appContainer
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
@@ -151,6 +170,10 @@ fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (St
             onOpenBlocker = onOpenBlocker,
             onOpenApp = onOpenApp,
             onOpenSchedule = onOpenSchedule,
+            onOpenLists = onOpenLists,
+            onOpenFamily = onOpenFamily,
+            onPause = { vm.pause(60) },
+            onResume = vm::resume,
             onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
             onExplain = explain,
             onFavorite = { pkg, on -> scope.launch { c.adblockRepository.setFavorite(pkg, on) } },
@@ -251,9 +274,31 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+    val st = data.state
+    val on = st.vpn.status == VpnStatus.ON
+    val paused = on && st.settings.isPaused()
+    val upstream = stringResource(st.settings.upstream.label)
     TopLevelScaffold(
         title = stringResource(R.string.nav_network),
+        subtitle = when {
+            paused -> stringResource(R.string.net_state_paused, java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(st.settings.pausedUntil)))
+            on && st.settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
+            on -> stringResource(R.string.net_state_on, upstream)
+            else -> stringResource(R.string.net_state_off)
+        },
         actions = {
+            // Wstrzymaj na godzinę / wznów — w nagłówku, jak w makiecie (z PIN-em trybu rodzinnego przez ekran blokera).
+            if (on && !st.settings.family.locked) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = if (paused) actions.onResume else actions.onPause,
+                    shape = MaterialTheme.shapes.medium,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = Spacing.m),
+                ) {
+                    Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+                    Text(" " + stringResource(if (paused) R.string.action_resume else R.string.net_pause_1h), color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
             val canClear = when (tab) {
                 NetworkTab.LOG -> data.state.log.isNotEmpty()
                 NetworkTab.OVERVIEW, NetworkTab.DOMAINS -> data.week.any { it.total > 0 || it.apps.isNotEmpty() }
@@ -268,24 +313,56 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val tabs: @Composable () -> Unit = {
-                    NetworkTab.entries.forEach { t ->
-                        Tab(selected = tab == t, onClick = { onTab(t) }, text = { Text(stringResource(t.label), maxLines = 1, softWrap = false) })
-                    }
-                }
-                // 4 zakładki: przy wąskim ekranie / dużej czcionce przewijany pasek zamiast ucinania.
-                if (io.github.jack4b.shield.ui.components.fits(maxWidth, 400.dp)) {
-                    PrimaryTabRow(selectedTabIndex = tab.ordinal) { tabs() }
-                } else {
-                    androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp) { tabs() }
-                }
-            }
+            TechTabs(tab, onTab)
             when (tab) {
                 NetworkTab.OVERVIEW -> Overview(data, actions, onTab)
                 NetworkTab.DOMAINS -> DomainsTab(data, actions)
                 NetworkTab.APPS -> AppsTab(data, actions)
                 NetworkTab.LOG -> AdblockLogContent(state = data.state, actions = actions.log, onBack = {}, embedded = true)
+            }
+        }
+    }
+}
+
+/**
+ * Zakładki w stylu technicznym (0.35): kafelek z 4 segmentami, etykiety mono w wersalikach, wybrany na jaśniejszym tle.
+ * Przy wąskim ekranie / dużej czcionce segmenty przewijają się zamiast ucinać.
+ */
+@Composable
+private fun TechTabs(tab: NetworkTab, onTab: (NetworkTab) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.xs)) {
+        val equal = io.github.jack4b.shield.ui.components.fits(maxWidth, 380.dp)
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = scheme.surfaceContainer,
+            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .padding(4.dp)
+                    .then(if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState()))
+                    .selectableGroup(),
+            ) {
+                NetworkTab.entries.forEach { t ->
+                    val selected = t == tab
+                    Surface(
+                        selected = selected,
+                        onClick = { onTab(t) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (selected) scheme.surfaceContainerHighest else Color.Transparent,
+                        modifier = (if (equal) Modifier.weight(1f) else Modifier).heightIn(min = 40.dp).semantics { role = androidx.compose.ui.semantics.Role.Tab },
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.s)) {
+                            io.github.jack4b.shield.ui.components.TechLabel(
+                                stringResource(t.label),
+                                color = if (selected) scheme.onSurface else ShieldTheme.muted,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -305,54 +382,20 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item { BlockerStatus(state, actions.onOpenBlocker) }
+        // Bloker wyłączony — duża karta z „Włącz”; działa — stan jest w nagłówku, tu od razu liczby.
+        if (state.vpn.status != VpnStatus.ON) item { BlockerStatus(state, actions.onOpenBlocker) }
         val favorites = favoriteEntries(data.apps, state.settings)
         if (favorites.isNotEmpty()) {
             item { SectionHeader(stringResource(R.string.fav_title)) }
             item { FavoritesCard(favorites, state.settings, actions.apps, actions.onOpenApp) }
         }
+        item { TodayCard(state.today, lifetimeText(state.lifetime)) }
         item {
-            val t = io.github.jack4b.shield.ui.components.TileAccents
-            val domainsToday = data.week.lastOrNull()?.domains?.size ?: 0
-            val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-                { m ->
-                    io.github.jack4b.shield.ui.components.ActionTile(
-                        Icons.Rounded.Public, stringResource(R.string.net_tab_domains),
-                        stringResource(R.string.net_t_domains, NetworkInsights.fmt(domainsToday)), t.danger, { onTab(NetworkTab.DOMAINS) }, m,
-                    )
-                },
-                { m ->
-                    io.github.jack4b.shield.ui.components.ActionTile(
-                        Icons.Rounded.Apps, stringResource(R.string.net_tab_apps),
-                        stringResource(R.string.net_t_apps, apps.size), t.tertiary, { onTab(NetworkTab.APPS) }, m,
-                    )
-                },
-                { m ->
-                    io.github.jack4b.shield.ui.components.ActionTile(
-                        Icons.AutoMirrored.Rounded.ReceiptLong, stringResource(R.string.net_tab_log),
-                        stringResource(if (state.settings.logEnabled) R.string.status_active else R.string.tile_off),
-                        if (state.settings.logEnabled) t.secondary else t.neutral, { onTab(NetworkTab.LOG) }, m,
-                    )
-                },
-                { m ->
-                    val quiet = state.settings.schedules.size
-                    io.github.jack4b.shield.ui.components.ActionTile(
-                        Icons.Rounded.Bedtime, stringResource(R.string.sch_1),
-                        if (quiet > 0) stringResource(R.string.net_t_rules, quiet) else stringResource(R.string.tile_off),
-                        if (quiet > 0) t.primary else t.neutral, actions.onOpenSchedule, m,
-                    )
-                },
-            )
-            io.github.jack4b.shield.ui.components.TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader(stringResource(R.string.net_9), Modifier.weight(1f))
+                TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text(stringResource(R.string.recent_all)) }
+            }
         }
-        item { TodayCard(state.today) }
-        item { SectionHeader(stringResource(R.string.net_8)) }
-        item { InsightsCard(if (allInsights) insights else insights.take(3)) }
-        if (!allInsights && insights.size > 3) {
-            item { TextButton(onClick = { allInsights = true }) { Text(stringResource(R.string.net_all_insights, insights.size)) } }
-        }
-        if (data.week.isNotEmpty()) item { WeekCard(data.week) }
-        item { SectionHeader(stringResource(R.string.net_9)) }
         if (domains.isEmpty()) {
             item { Hint(stringResource(R.string.net_10)) }
         } else {
@@ -364,7 +407,13 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
                 )
             }
         }
-        item { TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text(stringResource(R.string.net_11)) } }
+        item { Bento(data, apps, actions, onTab) }
+        item { SectionHeader(stringResource(R.string.net_8)) }
+        item { InsightsCard(if (allInsights) insights else insights.take(3)) }
+        if (!allInsights && insights.size > 3) {
+            item { TextButton(onClick = { allInsights = true }) { Text(stringResource(R.string.net_all_insights, insights.size)) } }
+        }
+        if (data.week.isNotEmpty()) item { WeekCard(data.week) }
         item { SectionHeader(stringResource(R.string.net_12)) }
         if (!state.settings.statsEnabled) {
             item { Hint(stringResource(R.string.net_13)) }
@@ -389,6 +438,59 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
             }
         }
     }
+}
+
+/** Kafelki „bento”: aplikacje z trackerami, listy filtrów, harmonogram, tryb rodzinny — każdy prowadzi dalej. */
+@Composable
+private fun Bento(data: NetworkData, apps: List<AppWeek>, actions: NetworkActions, onTab: (NetworkTab) -> Unit) {
+    val st = data.state
+    val s = st.settings
+    val enabledLists = s.allLists.filter { it.id in s.lists }
+    val domains = enabledLists.sumOf { st.lists[it.id]?.entries ?: 0 }
+    val mb = enabledLists.sumOf { st.lists[it.id]?.bytes ?: 0L } / 1_048_576.0
+    val firstRule = s.schedules.firstOrNull { it.enabled }
+    fun hm(m: Int) = "%d:%02d".format(m / 60, m % 60)
+    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+        { m ->
+            io.github.jack4b.shield.ui.components.CounterTile(
+                stringResource(R.string.net_tab_apps), NetworkInsights.fmt(apps.size),
+                apps.firstOrNull()?.let { stringResource(R.string.net_b_apps_top, it.label, NetworkInsights.fmt(it.today)) } ?: stringResource(R.string.net_b_apps_none),
+                null, { onTab(NetworkTab.APPS) }, m,
+            )
+        },
+        { m ->
+            io.github.jack4b.shield.ui.components.CounterTile(
+                stringResource(R.string.net_b_lists), compactCount(domains),
+                stringResource(R.string.net_b_lists_sub, enabledLists.size, "%.1f".format(mb)),
+                null, actions.onOpenLists, m,
+            )
+        },
+        { m ->
+            io.github.jack4b.shield.ui.components.CounterTile(
+                stringResource(R.string.sch_1),
+                firstRule?.let { "${hm(it.startMinute)}–${hm(it.endMinute)}" } ?: stringResource(R.string.tile_off),
+                firstRule?.name ?: stringResource(R.string.net_b_schedule_none),
+                null, actions.onOpenSchedule, m, textValue = true,
+            )
+        },
+        { m ->
+            io.github.jack4b.shield.ui.components.CounterTile(
+                stringResource(R.string.net_b_family),
+                stringResource(if (s.family.enabled) R.string.status_active else R.string.tile_off),
+                s.family.categories.map { stringResource(it.label) }.joinToString(", "),
+                if (s.family.enabled) MaterialTheme.colorScheme.primary else null,
+                actions.onOpenFamily, m, textValue = true,
+            )
+        },
+    )
+    io.github.jack4b.shield.ui.components.TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
+}
+
+@Composable
+private fun compactCount(n: Int): String = when {
+    n >= 1_000_000 -> stringResource(R.string.num_millions, "%.1f".format(n / 1_000_000.0))
+    n >= 10_000 -> stringResource(R.string.num_thousands, (n + 500) / 1000)
+    else -> NetworkInsights.fmt(n)
 }
 
 @Composable

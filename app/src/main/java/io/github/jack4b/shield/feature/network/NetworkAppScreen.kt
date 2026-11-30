@@ -168,8 +168,13 @@ fun NetworkAppContent(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                             app?.icon?.let { Image(it, null, Modifier.size(48.dp)) } ?: IconBubble(Icons.Rounded.Apps, size = 48)
                             Column(Modifier.weight(1f)) {
@@ -274,8 +279,13 @@ fun NetworkAppContent(
 @Composable
 private fun AppWeekCard(a: AppWeek?) {
     val s = ShieldTheme.status
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = Spacing.l, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             if (a == null) {
                 Text(
                     stringResource(R.string.neta_15),
@@ -284,7 +294,7 @@ private fun AppWeekCard(a: AppWeek?) {
                 return@Column
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val inRow = fits(maxWidth, 300.dp)
+                val inRow = fits(maxWidth, 280.dp)
                 val numbers: List<@Composable (Modifier) -> Unit> = listOf(
                     { m -> Num(NetworkInsights.fmt(a.today), stringResource(R.string.day_today), s.danger.content, m) },
                     { m -> Num(NetworkInsights.fmt(a.total), stringResource(R.string.stat_in_7_days), s.danger.content, m) },
@@ -323,7 +333,7 @@ private fun AppWeekCard(a: AppWeek?) {
 @Composable
 private fun Num(value: String, label: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     Column(modifier) {
-        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = color, maxLines = 1, softWrap = false)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        io.github.jack4b.shield.ui.components.TechLabel(label)
+        Text(value, style = io.github.jack4b.shield.ui.theme.TechType.number, color = color, maxLines = 1, softWrap = false)
     }
 }

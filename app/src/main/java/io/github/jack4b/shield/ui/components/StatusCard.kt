@@ -23,6 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import io.github.jack4b.shield.ui.theme.Spacing
 import io.github.jack4b.shield.ui.theme.StatusColor
 
@@ -59,6 +62,70 @@ fun StatusCard(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.titleLarge)
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            actions?.invoke(this)
+        }
+    }
+}
+
+/**
+ * Kafelek „hero” ekranu modułu (0.35): etykieta stanu (● aktywny / ▲ potrzebne uprawnienie / ○ wyłączony), tytuł,
+ * przełącznik modułu (gdy da się go użyć) i liczby w wierszu (na wąskim ekranie / przy dużej czcionce — w kolumnie).
+ * [actions] — np. przycisk nadania uprawnienia, gdy przełącznika jeszcze nie ma.
+ */
+@Composable
+fun ModuleHero(
+    stateLabel: String,
+    color: StatusColor,
+    title: String,
+    checked: Boolean?,
+    onCheckedChange: (Boolean) -> Unit,
+    stats: List<Pair<String, String>>,
+    switchLabel: String,
+    modifier: Modifier = Modifier,
+    actions: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier
+                .background(Brush.linearGradient(0f to color.container.copy(alpha = 0.6f), 0.6f to surface))
+                .padding(horizontal = Spacing.l, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TechLabel(stateLabel, color = color.content)
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                }
+                if (checked != null) {
+                    androidx.compose.material3.Switch(
+                        checked = checked,
+                        onCheckedChange = onCheckedChange,
+                        modifier = Modifier.semantics { contentDescription = switchLabel },
+                    )
+                }
+            }
+            if (stats.isNotEmpty()) {
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val inRow = fits(maxWidth, 90.dp * stats.size)
+                    val cell: @Composable (Pair<String, String>, Modifier) -> Unit = { (label, value), m ->
+                        Column(m) {
+                            TechLabel(label)
+                            Text(value, style = io.github.jack4b.shield.ui.theme.TechType.number.copy(fontSize = 20.sp), maxLines = 1, softWrap = false)
+                        }
+                    }
+                    if (inRow) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) { stats.forEach { cell(it, Modifier.weight(1f)) } }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { stats.forEach { cell(it, Modifier) } }
+                    }
                 }
             }
             actions?.invoke(this)

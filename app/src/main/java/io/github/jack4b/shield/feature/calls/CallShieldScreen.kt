@@ -360,30 +360,45 @@ fun CallShieldContent(
 private fun StatusCard(state: CallShieldUiState, access: CallAccessState, actions: CallShieldActions) {
     val s = ShieldTheme.status
     val active = access.roleHeld && state.policy.enabled
-    io.github.jack4b.shield.ui.components.StatusCard(
-        icon = if (active) Icons.Rounded.Shield else Icons.Rounded.PhoneLocked,
-        color = if (active) s.safe else s.suspicious,
+    io.github.jack4b.shield.ui.components.ModuleHero(
+        stateLabel = stringResource(
+            when {
+                !access.roleHeld -> R.string.mh_calls_role
+                active -> R.string.mh_calls_on
+                else -> R.string.mh_off
+            },
+        ),
+        color = when {
+            active -> s.safe
+            !access.roleHeld -> s.suspicious
+            else -> s.unknown
+        },
         title = when {
             !access.roleHeld -> stringResource(R.string.calls_33)
             active -> stringResource(R.string.calls_34)
             else -> stringResource(R.string.calls_35)
         },
-        subtitle = when {
-            !access.roleAvailable -> stringResource(R.string.calls_36)
-            !access.roleHeld -> stringResource(R.string.calls_37)
-            else -> stringResource(R.string.calls_status_line, state.blockedToday, state.ruleCount)
+        checked = if (access.roleHeld) state.policy.enabled else null,
+        onCheckedChange = actions.onEnabled,
+        switchLabel = stringResource(R.string.module_calls),
+        stats = if (access.roleHeld) {
+            listOf(stringResource(R.string.mh_today) to state.blockedToday.toString(), stringResource(R.string.mh_rules) to state.ruleCount.toString())
+        } else {
+            emptyList()
         },
     ) {
-        when {
-            !access.roleHeld && access.roleAvailable -> Button(
-                onClick = actions.onRequestRole,
-                modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight),
-            ) { Text(stringResource(R.string.calls_38)) }
-            access.roleHeld && state.policy.enabled -> OutlinedButton(onClick = { actions.onEnabled(false) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.calls_39))
-            }
-            access.roleHeld -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.calls_40))
+        if (!access.roleHeld) {
+            Text(
+                stringResource(if (access.roleAvailable) R.string.calls_37 else R.string.calls_36),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (access.roleAvailable) {
+                Button(
+                    onClick = actions.onRequestRole,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight),
+                ) { Text(stringResource(R.string.calls_38)) }
             }
         }
     }

@@ -84,6 +84,7 @@ Trzy kroje: **Space Grotesk** (nagłówki: `display*`, `headline*`, `titleLarge`
 | `TileGrid` | Siatka kafelków o równej wysokości. |
 | `IconBubble` | Ikona w zaokrąglonym kwadracie (promień 30% boku). |
 | `UrlBlock` | URL mono, host pogrubiony, ciemniejsze tło z obramowaniem. |
+| `ModuleHero` | Kafelek ekranu modułu: etykieta stanu, tytuł, przełącznik, liczby (0.35). |
 | `ShieldBottomBar` | Dolny pasek: tło ekranu, linia u góry, wybrany cel w kolorze akcentu. |
 | `EmptyState` | Ikona + tytuł + jedno zdanie + opcjonalne CTA. |
 

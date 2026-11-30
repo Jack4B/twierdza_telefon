@@ -29,6 +29,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoute
 
+/** Podstrona Ochrony: SERVICES / APPEARANCE / BACKUP / ABOUT. */
+@Serializable data class SettingsSectionRoute(val section: String)
+
 @Serializable data class LinkCheckRoute(val url: String? = null)
 
 @Serializable data class ServiceRoute(val serviceId: String)

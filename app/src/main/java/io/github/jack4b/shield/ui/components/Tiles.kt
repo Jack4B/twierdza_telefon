@@ -182,9 +182,12 @@ fun CounterTile(
     label: String,
     value: String,
     caption: String,
-    dot: androidx.compose.ui.graphics.Color,
+    dot: androidx.compose.ui.graphics.Color?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Liczba (mono) albo krótki tekst, np. „22:00–7:00” / „Wyłączony” (wtedy styl tytułu, z zawijaniem). */
+    textValue: Boolean = false,
+    valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
 ) {
     Surface(
         onClick = onClick,
@@ -196,9 +199,13 @@ fun CounterTile(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TechLabel(label, Modifier.weight(1f))
-                androidx.compose.foundation.layout.Box(Modifier.size(8.dp).background(dot, androidx.compose.foundation.shape.CircleShape))
+                dot?.let { androidx.compose.foundation.layout.Box(Modifier.size(8.dp).background(it, androidx.compose.foundation.shape.CircleShape)) }
             }
-            Text(value, style = TechType.number, maxLines = 1, softWrap = false)
+            if (textValue) {
+                Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor)
+            } else {
+                Text(value, style = TechType.number, color = valueColor, maxLines = 1, softWrap = false)
+            }
             Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -7,6 +7,8 @@ import io.github.jack4b.shield.ui.components.fits
 import androidx.compose.foundation.layout.BoxWithConstraints
 import android.os.Build
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -33,6 +35,8 @@ import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -80,11 +84,23 @@ fun SettingsScreen(
     onOpenAdblock: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenRules: () -> Unit = {},
+    section: SettingsSection? = null,
+    onOpenSection: (SettingsSection) -> Unit = {},
+    onBack: () -> Unit = {},
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Stan modułów (jak na Starcie): rola filtra połączeń i dostęp do powiadomień odświeżane przy powrocie.
+    val home: io.github.jack4b.shield.feature.home.HomeViewModel = viewModel(factory = io.github.jack4b.shield.feature.home.HomeViewModel.Factory)
+    val homeState by home.uiState.collectAsStateWithLifecycle()
+    val callAccess = io.github.jack4b.shield.feature.calls.rememberCallShieldAccess(onRoleGranted = {})
+    val messageAccess = io.github.jack4b.shield.feature.messages.rememberMessageAccess()
     SettingsContent(
         state = state,
+        modules = homeState.copy(callRoleHeld = callAccess.roleHeld, messageAccessGranted = messageAccess.granted),
+        section = section,
+        onOpenSection = onOpenSection,
+        onBack = onBack,
         onOpenService = onOpenService,
         onOpenCallShield = onOpenCallShield,
         onOpenMessageShield = onOpenMessageShield,
@@ -106,6 +122,10 @@ fun SettingsScreen(
 fun SettingsContent(
     state: SettingsUiState,
     onOpenService: (ExternalService) -> Unit,
+    modules: io.github.jack4b.shield.feature.home.HomeUiState = io.github.jack4b.shield.feature.home.HomeUiState(),
+    section: SettingsSection? = null,
+    onOpenSection: (SettingsSection) -> Unit = {},
+    onBack: () -> Unit = {},
     onOpenCallShield: () -> Unit = {},
     onOpenMessageShield: () -> Unit = {},
     onOpenScanner: () -> Unit = {},
@@ -121,34 +141,57 @@ fun SettingsContent(
     onLinkShield: (Boolean) -> Unit,
 ) {
     val settings = state.settings
-    TopLevelScaffold(title = stringResource(R.string.nav_settings)) { padding ->
+    TopLevelScaffold(
+        title = stringResource(section?.title ?: R.string.nav_settings),
+        subtitle = if (section == null) stringResource(R.string.prot_sub) else null,
+        onBack = if (section == null) null else onBack,
+    ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            item { SectionHeader(stringResource(R.string.set_protection)) }
+          if (section == null) {
+            item { ModuleGrid(modules, settings.linkShieldEnabled, onOpenLinks, onOpenCallShield, onOpenMessageShield, onOpenAdblock, onOpenScanner, onOpenRules) }
             item {
-                val t = io.github.jack4b.shield.ui.components.TileAccents
-                val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> ActionTile(Icons.Rounded.TaskAlt, stringResource(R.string.home_selftest), stringResource(R.string.set_t_selftest), t.safe, onOpenDiagnostics, m) },
-                    { m ->
-                        ActionTile(
-                            Icons.Rounded.Link, stringResource(R.string.module_links),
-                            stringResource(if (settings.linkShieldEnabled) R.string.set_t_links else R.string.tile_off),
-                            if (settings.linkShieldEnabled) t.primary else t.neutral, onOpenLinks, m,
-                        )
-                    },
-                    { m -> ActionTile(Icons.Rounded.Call, stringResource(R.string.module_calls), stringResource(R.string.set_t_calls), t.tertiary, onOpenCallShield, m) },
-                    { m -> ActionTile(Icons.Rounded.Sms, stringResource(R.string.module_messages), stringResource(R.string.set_t_messages), t.secondary, onOpenMessageShield, m) },
-                    { m -> ActionTile(Icons.Rounded.Block, stringResource(R.string.module_adblock), stringResource(R.string.set_t_adblock), t.danger, onOpenAdblock, m) },
-                    { m -> ActionTile(Icons.Rounded.BugReport, stringResource(R.string.module_scanner), stringResource(R.string.set_t_scanner), t.warn, onOpenScanner, m) },
-                    { m -> ActionTile(Icons.Rounded.FilterAlt, stringResource(R.string.nav_rules), stringResource(R.string.set_t_rules), t.primary, onOpenRules, m) },
-                    { m -> ActionTile(Icons.Rounded.Notifications, stringResource(R.string.onb_perm_notifications), stringResource(R.string.set_t_notifications), t.secondary, onOpenNotifications, m) },
-                )
-                TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
+                io.github.jack4b.shield.ui.components.GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.home_selftest),
+                        subtitle = stringResource(R.string.set_t_selftest),
+                        leading = { IconBubble(Icons.Rounded.MonitorHeart, container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.primary, size = 36) },
+                        modifier = Modifier.clickable(onClick = onOpenDiagnostics),
+                    )
+                }
             }
-
+            item { SectionHeader(stringResource(R.string.prot_settings)) }
+            item {
+                val theme = stringResource(
+                    when (settings.themeMode) {
+                        ThemeMode.DARK -> R.string.theme_dark
+                        ThemeMode.LIGHT -> R.string.theme_light
+                        ThemeMode.SYSTEM -> R.string.theme_system
+                    },
+                )
+                val rows = listOf(
+                    Triple(R.string.set_services, pluralStringResource(R.plurals.prot_keys, state.savedKeys.size, state.savedKeys.size), { onOpenSection(SettingsSection.SERVICES) }),
+                    Triple(R.string.onb_perm_notifications, stringResource(R.string.set_t_notifications), onOpenNotifications),
+                    Triple(R.string.set_appearance, theme, { onOpenSection(SettingsSection.APPEARANCE) }),
+                    Triple(R.string.set_backup, stringResource(R.string.prot_backup_sub), { onOpenSection(SettingsSection.BACKUP) }),
+                    Triple(R.string.set_about, "v" + BuildConfig.VERSION_NAME, { onOpenSection(SettingsSection.ABOUT) }),
+                )
+                io.github.jack4b.shield.ui.components.GroupCard {
+                    rows.forEach { (title, value, onClick) ->
+                        ListRow(
+                            title = stringResource(title),
+                            supporting = { Text(value, style = io.github.jack4b.shield.ui.theme.TechType.value, color = ShieldTheme.muted) },
+                            modifier = Modifier.clickable(onClick = onClick),
+                        )
+                    }
+                }
+            }
+            item { Text("", modifier = Modifier.padding(bottom = Spacing.xl)) }
+          }
+          if (section == SettingsSection.SERVICES) {
             item { SectionHeader(stringResource(R.string.set_services)) }
             item {
                 Text(
@@ -199,19 +242,40 @@ fun SettingsContent(
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.set_appearance)) }
+          }
+          if (section == SettingsSection.APPEARANCE) {
             item {
                 SettingsCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
                         Text(stringResource(R.string.set_theme), style = MaterialTheme.typography.titleMedium)
                         val modes = listOf(ThemeMode.DARK to stringResource(R.string.theme_dark), ThemeMode.SYSTEM to stringResource(R.string.theme_system), ThemeMode.LIGHT to stringResource(R.string.theme_light))
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            modes.forEachIndexed { i, (mode, label) ->
-                                SegmentedButton(
-                                    selected = settings.themeMode == mode,
-                                    onClick = { onThemeMode(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                                ) { Text(label) }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (fits(maxWidth, 330.dp)) {
+                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                    modes.forEachIndexed { i, (mode, label) ->
+                                        SegmentedButton(
+                                            selected = settings.themeMode == mode,
+                                            onClick = { onThemeMode(mode) },
+                                            shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                                        ) { Text(label, maxLines = 1, softWrap = false) }
+                                    }
+                                }
+                            } else {
+                                // Wąsko / duża czcionka: wiersze wyboru zamiast łamania „Systemowy”.
+                                Column(Modifier.selectableGroup()) {
+                                    modes.forEach { (mode, label) ->
+                                        androidx.compose.foundation.layout.Row(
+                                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .selectable(selected = settings.themeMode == mode, role = androidx.compose.ui.semantics.Role.RadioButton) { onThemeMode(mode) }
+                                                .padding(vertical = Spacing.xs),
+                                        ) {
+                                            androidx.compose.material3.RadioButton(selected = settings.themeMode == mode, onClick = null)
+                                            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.s))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -228,11 +292,11 @@ fun SettingsContent(
                 }
             }
 
-            backup?.let { slot ->
-                item { SectionHeader(stringResource(R.string.set_backup)) }
-                item { slot() }
-            }
-
+          }
+          if (section == SettingsSection.BACKUP) {
+            backup?.let { slot -> item { slot() } }
+          }
+          if (section == SettingsSection.ABOUT) {
             item { SectionHeader(stringResource(R.string.set_privacy)) }
             item {
                 SettingsCard {
@@ -270,7 +334,117 @@ fun SettingsContent(
                     )
                 }
             }
-            item { Text("", modifier = Modifier.padding(bottom = Spacing.xl)) }
+          }
+        }
+    }
+}
+
+/** Podstrony Ochrony (lista ustawień). Powiadomienia mają własny ekran. */
+enum class SettingsSection(@androidx.annotation.StringRes val title: Int) {
+    SERVICES(R.string.set_services),
+    APPEARANCE(R.string.set_appearance),
+    BACKUP(R.string.set_backup),
+    ABOUT(R.string.set_about),
+}
+
+/**
+ * Kafelki modułów (0.35): ikona, stan (● wł. / ▲ uwaga / ○ wył.) i jedna linia danych. „Uwaga” = moduł włączony,
+ * ale bez uprawnienia albo bazy — tapnięcie prowadzi do ekranu modułu, który prowadzi przez konfigurację.
+ */
+@Composable
+private fun ModuleGrid(
+    m: io.github.jack4b.shield.feature.home.HomeUiState,
+    linksOn: Boolean,
+    onLinks: () -> Unit,
+    onCalls: () -> Unit,
+    onMessages: () -> Unit,
+    onAdblock: () -> Unit,
+    onScanner: () -> Unit,
+    onRules: () -> Unit,
+) {
+    fun state(st: io.github.jack4b.shield.feature.home.ModuleStatus) = when (st) {
+        io.github.jack4b.shield.feature.home.ModuleStatus.ACTIVE -> ModuleState.ON
+        io.github.jack4b.shield.feature.home.ModuleStatus.NEEDS_SETUP -> ModuleState.WARN
+        else -> ModuleState.OFF
+    }
+    val compact: @Composable (Int) -> String = { n -> io.github.jack4b.shield.feature.home.compact(n) }
+    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+        { mod ->
+            ModuleTile(
+                Icons.Rounded.Link, stringResource(R.string.module_links),
+                if (m.feedEntries > 0) stringResource(R.string.mod_links_db, compact(m.feedEntries)) else stringResource(R.string.mod_links_heur),
+                if (linksOn) ModuleState.ON else ModuleState.OFF, onLinks, mod,
+            )
+        },
+        { mod ->
+            ModuleTile(
+                Icons.Rounded.Call, stringResource(R.string.module_calls),
+                if (m.callShield == io.github.jack4b.shield.feature.home.ModuleStatus.NEEDS_SETUP) stringResource(R.string.mod_calls_setup) else stringResource(R.string.mod_calls_today, m.blockedToday),
+                state(m.callShield), onCalls, mod,
+            )
+        },
+        { mod ->
+            ModuleTile(
+                Icons.Rounded.Sms, stringResource(R.string.module_messages),
+                if (m.messageShield == io.github.jack4b.shield.feature.home.ModuleStatus.NEEDS_SETUP) stringResource(R.string.mod_msgs_setup) else stringResource(R.string.mod_msgs_today, m.flaggedToday),
+                state(m.messageShield), onMessages, mod,
+            )
+        },
+        { mod ->
+            ModuleTile(
+                Icons.Rounded.Block, stringResource(R.string.module_adblock),
+                when {
+                    m.adblockOn && m.adblockPaused -> stringResource(R.string.mod_adblock_paused)
+                    m.adblockOn -> stringResource(R.string.mod_adblock_on, compact(m.adblockBlockedToday))
+                    else -> stringResource(R.string.prot_adblock_off)
+                },
+                when {
+                    m.adblockOn && m.adblockPaused -> ModuleState.WARN
+                    m.adblockOn -> ModuleState.ON
+                    else -> ModuleState.OFF
+                },
+                onAdblock, mod,
+            )
+        },
+        { mod ->
+            ModuleTile(
+                Icons.Rounded.BugReport, stringResource(R.string.module_scanner),
+                if (m.signatures > 0) stringResource(R.string.mod_scanner_sigs, compact(m.signatures)) else stringResource(R.string.mod_scanner_setup),
+                state(m.scanner), onScanner, mod,
+            )
+        },
+        { mod -> ModuleTile(Icons.Rounded.FilterAlt, stringResource(R.string.nav_rules), stringResource(R.string.set_t_rules), ModuleState.NONE, onRules, mod) },
+    )
+    TileGrid(tiles, columns = 2, wideColumns = 3, wideColumnsFrom = 600.dp)
+}
+
+private enum class ModuleState { ON, WARN, OFF, NONE }
+
+@Composable
+private fun ModuleTile(icon: ImageVector, title: String, detail: String, state: ModuleState, onClick: () -> Unit, modifier: Modifier) {
+    val s = ShieldTheme.status
+    val scheme = MaterialTheme.colorScheme
+    val (accent, container, label) = when (state) {
+        ModuleState.ON -> Triple(scheme.primary, scheme.primaryContainer, stringResource(R.string.prot_on))
+        ModuleState.WARN -> Triple(s.suspicious.content, s.suspicious.container, stringResource(R.string.prot_warn))
+        ModuleState.OFF -> Triple(ShieldTheme.muted, scheme.surfaceContainerHighest, stringResource(R.string.prot_off))
+        ModuleState.NONE -> Triple(scheme.onSurfaceVariant, scheme.surfaceContainerHighest, null)
+    }
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = scheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (state == ModuleState.WARN) s.suspicious.container else scheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                IconBubble(icon, container = container, content = accent, size = 34)
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                label?.let { io.github.jack4b.shield.ui.components.TechLabel(it, color = accent) }
+            }
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = io.github.jack4b.shield.ui.theme.TechType.value, color = if (state == ModuleState.WARN) s.suspicious.content else scheme.onSurfaceVariant)
         }
     }
 }

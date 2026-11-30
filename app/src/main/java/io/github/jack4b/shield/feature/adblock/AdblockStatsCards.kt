@@ -127,11 +127,11 @@ internal fun WeekCard(week: List<DayReport>) {
     val blocked = week.sumOf { it.blocked }
     val total = week.sumOf { it.total }
     val trackers = mergeApps(week).values.flatMap { it.domains.keys }.filter { it != AppStatsCollector.OTHER }.toSet().size
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
-            Text(stringResource(R.string.neta_9), style = MaterialTheme.typography.titleMedium)
+            io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.neta_9))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val inRow = fits(maxWidth, 300.dp)
+                val inRow = fits(maxWidth, 280.dp)
                 val numbers: List<@Composable (Modifier) -> Unit> = listOf(
                     { m -> Num(fmt(blocked), stringResource(R.string.stat_blocked), s.danger.content, m) },
                     { m -> Num(fmt(trackers), stringResource(R.string.stat_distinct_servers), s.suspicious.content, m) },
@@ -172,8 +172,8 @@ internal fun WeekCard(week: List<DayReport>) {
 @Composable
 private fun Num(value: String, label: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     Column(modifier) {
-        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = color, maxLines = 1, softWrap = false)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        io.github.jack4b.shield.ui.components.TechLabel(label)
+        Text(value, style = io.github.jack4b.shield.ui.theme.TechType.number, color = color, maxLines = 1, softWrap = false)
     }
 }
 

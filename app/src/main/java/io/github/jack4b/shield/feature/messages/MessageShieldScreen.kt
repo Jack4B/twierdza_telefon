@@ -244,39 +244,45 @@ fun MessageShieldContent(
 private fun StatusCard(state: MessageShieldUiState, accessGranted: Boolean, actions: MessageShieldActions) {
     val s = ShieldTheme.status
     val active = accessGranted && state.enabled
-    io.github.jack4b.shield.ui.components.StatusCard(
-        icon = if (active) Icons.Rounded.Shield else Icons.Rounded.SpeakerNotesOff,
-        color = if (active) s.safe else s.suspicious,
+    io.github.jack4b.shield.ui.components.ModuleHero(
+        stateLabel = stringResource(
+            when {
+                !accessGranted -> R.string.mh_msgs_access
+                active -> R.string.mh_msgs_on
+                else -> R.string.mh_off
+            },
+        ),
+        color = when {
+            active -> s.safe
+            !accessGranted -> s.suspicious
+            else -> s.unknown
+        },
         title = when {
             !accessGranted -> stringResource(R.string.msg_18)
             active -> stringResource(R.string.msg_19)
             else -> stringResource(R.string.msg_20)
         },
-        subtitle = if (accessGranted) {
-            stringResource(R.string.msg_status_line, state.flaggedToday)
-        } else {
-            stringResource(R.string.msg_21)
-        },
+        checked = if (accessGranted) state.enabled else null,
+        onCheckedChange = actions.onEnabled,
+        switchLabel = stringResource(R.string.module_messages),
+        stats = if (accessGranted) listOf(stringResource(R.string.mh_today) to state.flaggedToday.toString()) else emptyList(),
     ) {
-        when {
-            !accessGranted -> {
-                Button(onClick = actions.onGrantAccess, modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight)) {
-                    Text(stringResource(R.string.msg_22))
-                }
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Text(
-                            stringResource(R.string.msg_23) +
-                                stringResource(R.string.msg_24),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = actions.onOpenAppInfo) { Text(stringResource(R.string.msg_25)) }
-                    }
+        if (!accessGranted) {
+            Text(stringResource(R.string.msg_21), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = actions.onGrantAccess, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(Spacing.primaryButtonHeight)) {
+                Text(stringResource(R.string.msg_22))
+            }
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
+                Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(
+                        stringResource(R.string.msg_23) +
+                            stringResource(R.string.msg_24),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = actions.onOpenAppInfo) { Text(stringResource(R.string.msg_25)) }
                 }
             }
-            state.enabled -> OutlinedButton(onClick = { actions.onEnabled(false) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.msg_26)) }
-            else -> Button(onClick = { actions.onEnabled(true) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.msg_27)) }
         }
     }
 }

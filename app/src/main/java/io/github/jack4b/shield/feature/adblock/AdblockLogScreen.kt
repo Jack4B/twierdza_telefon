@@ -181,14 +181,19 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
 
 /** Liczby dnia + wykres godzinowy (zapytania i blokady). */
 @Composable
-internal fun TodayCard(today: DayStats) {
+internal fun TodayCard(today: DayStats, footer: String? = null) {
     val s = ShieldTheme.status
     val total = today.totalSum
     val blocked = today.blockedSum
     val percent = if (total == 0) 0 else blocked * 100 / total
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
-            Text(stringResource(R.string.period_today), style = MaterialTheme.typography.titleMedium)
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = Spacing.l, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.net_today_label))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val inRow = fits(maxWidth, 300.dp)
                 val stats: List<@Composable (Modifier) -> Unit> = listOf(
@@ -207,6 +212,7 @@ internal fun TodayCard(today: DayStats) {
                 Legend(MaterialTheme.colorScheme.outlineVariant, stringResource(R.string.legend_queries))
                 Legend(s.danger.content, stringResource(R.string.entry_blocked))
             }
+            footer?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
@@ -214,8 +220,8 @@ internal fun TodayCard(today: DayStats) {
 @Composable
 private fun BigNumber(value: String, label: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     Column(modifier) {
-        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = color, maxLines = 1, softWrap = false)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        io.github.jack4b.shield.ui.components.TechLabel(label)
+        Text(value, style = io.github.jack4b.shield.ui.theme.TechType.number, color = color, maxLines = 1, softWrap = false)
     }
 }
 

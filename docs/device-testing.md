@@ -219,6 +219,13 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Ustawienia systemu → Języki → angielski: aplikacja „Shield” po angielsku, powiadomienia blokera i Testu działania też.
 - [ ] Na angielskim: Sieć, Historia i ekran serwisu (np. VirusTotal → kroki klucza) bez polskich wstawek.
 
+### Nowe w 0.35 — Sieć, Ochrona, moduły
+- [ ] Sieć: w nagłówku „● bloker · doh quad9”, przycisk „1 godz.” wstrzymuje, „Wznów” wraca; zakładki jako kafelek.
+- [ ] Sieć → Przegląd: dzień z wykresem i „Łącznie od …”, kafelki Aplikacje / Listy / Harmonogram / Tryb rodzinny prowadzą do właściwych ekranów.
+- [ ] Ochrona: kafelki modułów pokazują stan (wł. / uwaga / wył.) zgodny z rzeczywistością; „uwaga” przy braku roli / dostępu.
+- [ ] Ochrona → Serwisy zewnętrzne / Wygląd / Kopia zapasowa / O aplikacji otwierają się jako osobne strony ze strzałką wstecz; Powiadomienia jak dotąd.
+- [ ] Filtr połączeń i Wiadomości: przełącznik w kafelku na górze włącza/wyłącza moduł; bez roli/dostępu jest przycisk „Włącz”.
+
 ### Nowe w 0.34 — dlaczego zablokowana, ulubione, licznik
 - [ ] Sieć → Aplikacje → X (albo Nora) → tapnij domenę (np. twimg.com) → okno pokazuje listę, która ją blokuje.
 - [ ] „Zezwól tylko w aplikacji X” → zdjęcia w X się ładują; w innej aplikacji / przeglądarce domena dalej blokowana (Dziennik).
