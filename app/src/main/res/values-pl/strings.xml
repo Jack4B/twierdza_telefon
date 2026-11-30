@@ -1611,4 +1611,7 @@
     <string name="mh_off">○ wyłączony</string>
     <string name="mh_today">dziś</string>
     <string name="mh_rules">reguły</string>
+    <string name="tc_blocked">zablok.</string>
+    <string name="tc_queries">zapytań</string>
+    <string name="tc_share">udział</string>
 </resources>

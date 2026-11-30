@@ -197,9 +197,9 @@ internal fun TodayCard(today: DayStats, footer: String? = null) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val inRow = fits(maxWidth, 300.dp)
                 val stats: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> BigNumber(fmt(blocked), stringResource(R.string.stat_blocked), s.danger.content, m) },
-                    { m -> BigNumber(fmt(total), stringResource(R.string.log_9), MaterialTheme.colorScheme.onSurface, m) },
-                    { m -> BigNumber("$percent%", stringResource(R.string.stat_are_ads), s.suspicious.content, m) },
+                    { m -> BigNumber(fmt(blocked), stringResource(R.string.tc_blocked), s.danger.content, m) },
+                    { m -> BigNumber(fmt(total), stringResource(R.string.tc_queries), MaterialTheme.colorScheme.onSurface, m) },
+                    { m -> BigNumber("$percent%", stringResource(R.string.tc_share), s.suspicious.content, m) },
                 )
                 if (inRow) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) { stats.forEach { it(Modifier.weight(1f)) } }

@@ -1585,4 +1585,7 @@
     <string name="mh_off">○ off</string>
     <string name="mh_today">today</string>
     <string name="mh_rules">rules</string>
+    <string name="tc_blocked">blocked</string>
+    <string name="tc_queries">queries</string>
+    <string name="tc_share">share</string>
 </resources>
