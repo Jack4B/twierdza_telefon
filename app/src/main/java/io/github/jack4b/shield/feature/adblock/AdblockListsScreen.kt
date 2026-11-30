@@ -98,7 +98,7 @@ data class ListsActions(
 private enum class ListFilter { ALL, ON, POLISH, ADS, PRIVACY, SECURITY, CATEGORY, CUSTOM }
 
 @Composable
-fun AdblockListsScreen(onBack: () -> Unit) {
+fun AdblockListsScreen(onBack: () -> Unit, subscribe: String? = null) {
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
     val check by vm.domainCheck.collectAsStateWithLifecycle()
@@ -111,6 +111,7 @@ fun AdblockListsScreen(onBack: () -> Unit) {
         check = check,
         snackbar = snackbar,
         onBack = onBack,
+        subscribe = subscribe,
         actions = ListsActions(
             onToggle = { l, on -> if (on) vm.setList(l, true) else gate.guard { vm.setList(l, false) } },
             onRefresh = vm::refreshList,
@@ -136,11 +137,13 @@ fun AdblockListsContent(
     actions: ListsActions,
     onBack: () -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    /** Link z przycisku „Subskrybuj” na stronie z listami — od razu otwiera okno dodawania z adresem i nazwą. */
+    subscribe: String? = null,
 ) {
     val settings = state.settings
     var filter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable(subscribe) { mutableStateOf(subscribe != null) }
     var editing by remember { mutableStateOf<FilterList?>(null) }
     var confirmDelete by remember { mutableStateOf<FilterList?>(null) }
     var confirmHide by remember { mutableStateOf<FilterList?>(null) }
@@ -171,8 +174,8 @@ fun AdblockListsContent(
     adding.takeIf { it }?.let {
         ListEditDialog(
             title = stringResource(R.string.ab_64),
-            initialName = "",
-            initialUrl = "",
+            initialName = subscribe?.let { io.github.jack4b.shield.engine.dns.ListSubscription.parse(it)?.title }.orEmpty(),
+            initialUrl = subscribe.orEmpty(),
             onDismiss = { adding = false },
             onSave = { name, url -> actions.onAddCustom(name, url); adding = false },
         )
@@ -461,7 +464,13 @@ private fun ListEditDialog(title: String, initialName: String, initialUrl: Strin
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 OutlinedTextField(
-                    value = url, onValueChange = { url = it.trim() }, singleLine = true,
+                    value = url,
+                    onValueChange = { v ->
+                        url = v.trim()
+                        // Wklejony link „abp:subscribe?…&title=…” — nazwa z linku, jeśli pole puste.
+                        if (name.isBlank()) io.github.jack4b.shield.engine.dns.ListSubscription.parse(url)?.title?.let { name = it }
+                    },
+                    singleLine = true,
                     label = { Text(stringResource(R.string.ab_65)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
@@ -474,7 +483,9 @@ private fun ListEditDialog(title: String, initialName: String, initialUrl: Strin
                 Text(stringResource(R.string.ab_67), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name, url) }, enabled = url.startsWith("https://")) { Text(stringResource(R.string.sch_19)) } },
+        confirmButton = {
+            TextButton(onClick = { onSave(name, url) }, enabled = io.github.jack4b.shield.engine.dns.ListSubscription.parse(url)?.isHttps == true) { Text(stringResource(R.string.sch_19)) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

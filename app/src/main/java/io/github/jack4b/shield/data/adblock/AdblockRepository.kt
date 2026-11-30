@@ -200,12 +200,17 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         it[LISTS] = if (on) cur + id else cur - id
     }
 
-    /** Własna lista z adresu: najpierw pobranie i sprawdzenie (czy są domeny), dopiero potem zapis. */
+    /**
+     * Własna lista z adresu albo linku subskrypcji (`abp:subscribe?location=…&title=…`): najpierw pobranie
+     * i sprawdzenie (czy są domeny), dopiero potem zapis. Nazwa pusta → tytuł z linku → host.
+     */
     suspend fun addCustomList(name: String, url: String): Result<Pair<FilterList, Int>> {
-        val clean = url.trim()
-        if (!clean.startsWith("https://")) return Result.failure(IOException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_https_only)))
+        val sub = io.github.jack4b.shield.engine.dns.ListSubscription.parse(url)
+            ?: return Result.failure(IOException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_link_invalid)))
+        if (!sub.isHttps) return Result.failure(IOException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_https_only)))
+        val clean = sub.url
         val id = "custom_" + java.lang.Long.toHexString(DomainSet.hash(clean))
-        val list = FilterList(id, name.trim().ifBlank { clean.substringAfter("://").substringBefore('/') }, io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_custom_list), clean, "—", ListCategory.CUSTOM, custom = true)
+        val list = FilterList(id, name.trim().ifBlank { sub.title ?: clean.substringAfter("://").substringBefore('/') }, io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_custom_list), clean, "—", ListCategory.CUSTOM, custom = true)
         return download(list).map { count ->
             store.edit {
                 it[CUSTOM] = it[CUSTOM].orEmpty().filterNot { e -> e.startsWith("$id\t") }.toSet() + "${list.id}\t${list.displayName.replace('\t', ' ')}\t${list.url}"
@@ -224,7 +229,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     }
     /** Zmiana nazwy lub adresu własnej listy (nowy adres = nowa lista, stara usuwana dopiero po udanym pobraniu). */
     suspend fun editCustomList(list: FilterList, name: String, url: String): Result<Pair<FilterList, Int>> {
-        val clean = url.trim()
+        val clean = io.github.jack4b.shield.engine.dns.ListSubscription.parse(url)?.url ?: url.trim()
         if (clean == list.url) {
             val newName = name.trim().ifBlank { list.displayName }.replace('\t', ' ')
             store.edit {
@@ -356,7 +361,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                 throw IOException(noDomainsMessage(parsed))
             }
             tmp.renameTo(file(list.id))
-            meta.edit().putInt("${list.id}.count", count).putLong("${list.id}.updated", System.currentTimeMillis()).apply()
+            meta.edit().putInt("${list.id}.count", count).putInt("${list.id}.browser", parsed.cosmetic + parsed.pathRules)
+                .putLong("${list.id}.updated", System.currentTimeMillis()).apply()
             _status.value = readStatus()
             count
         }
@@ -375,9 +381,12 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         }
     }
 
+    /** Ile reguł pobranej listy działa tylko we wtyczce przeglądarki (kosmetyczne + dla pojedynczych plików). */
+    fun browserOnlyRules(id: String): Int = meta.getInt("$id.browser", 0)
+
     suspend fun deleteList(list: FilterList) = withContext(Dispatchers.IO) {
         file(list.id).delete()
-        meta.edit().remove("${list.id}.count").remove("${list.id}.updated").apply()
+        meta.edit().remove("${list.id}.browser").remove("${list.id}.count").remove("${list.id}.updated").apply()
         _status.value = readStatus()
     }
 

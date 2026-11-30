@@ -4,6 +4,7 @@ package io.github.jack4b.shield.engine.dns
  * Listy filtrów w formatach używanych przez Pi-hole/AdGuard/uBlock — tylko to, co ma sens na poziomie DNS:
  * - hosts: `0.0.0.0 domena`, `127.0.0.1 domena`,
  * - gołe domeny i `*.domena`,
+ * - dnsmasq: `address=/domena/`, `address=/domena/0.0.0.0`, `local=/domena/`, `server=/domena/` (bez serwera = blokada),
  * - AdGuard/ABP: `||domena^` (blokada), `@@||domena^` (wyjątek), z modyfikatorami
  *   obejmującymi całą domenę ($important, $all, $document, $third-party…).
  * Reguły kosmetyczne (`##`), ze ścieżką, wyrażenia regularne i `$domain=` są pomijane (liczone).
@@ -21,6 +22,7 @@ object FilterListParser {
     private val SKIP_HOSTS = setOf("localhost", "localhost.localdomain", "local", "broadcasthost", "0.0.0.0", "ip6-localhost", "ip6-loopback")
     private val WHOLE_DOMAIN_MODIFIERS = setOf("important", "all", "document", "doc", "third-party", "3p", "popup", "~third-party", "first-party", "1p")
     private val WS = Regex("\\s+")
+    private val DNSMASQ = Regex("^(address|local|server)=/")
     /** Komentarz na końcu wiersza hosts: „0.0.0.0 x.pl # opis” — tylko po odstępie (bez niego `#` to reguła kosmetyczna). */
     private val INLINE_COMMENT = Regex("\\s+#.*$")
 
@@ -34,6 +36,7 @@ object FilterListParser {
             val line = raw.trim()
             if (line.isEmpty() || line[0] == '!' || line[0] == '#' || line[0] == '[') return@forEach
             when {
+                DNSMASQ.containsMatchIn(line) -> dnsmasq(line).let { if (it.isEmpty()) skipped++ else blocked.addAll(it) }
                 line.startsWith("@@") -> if (line.startsWith("@@||")) abpDomain(line.substring(4))?.let(allowed::add) ?: skipped++ else skipped++
                 line.startsWith("||") -> abpDomain(line.substring(2))?.let(blocked::add) ?: run { skipped++; pathRules++ }
                 "##" in line || "#@#" in line || "#?#" in line || "#$#" in line -> { skipped++; cosmetic++ }
@@ -62,6 +65,16 @@ object FilterListParser {
             return null
         }
         return valid(body)
+    }
+
+    /** `address=/a.pl/b.pl/0.0.0.0` → [a.pl, b.pl]; `server=/a.pl/1.1.1.1` to przekierowanie, nie blokada → pusto. */
+    private fun dnsmasq(line: String): List<String> {
+        val parts = line.substringBefore('#').trim().substringAfter("=/").split('/')
+        if (parts.size < 2) return emptyList()
+        val target = parts.last().trim()
+        if (line.startsWith("server=") && target.isNotEmpty()) return emptyList()
+        if (line.startsWith("address=") && target.isNotEmpty() && target !in SINKS) return emptyList() // przekierowanie na inny adres
+        return parts.dropLast(1).mapNotNull { valid(it) }
     }
 
     private fun hostsOrPlain(line: String): String? {

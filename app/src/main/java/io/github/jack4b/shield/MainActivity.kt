@@ -97,6 +97,10 @@ class MainActivity : ComponentActivity() {
             )
         }
         if (intent?.getBooleanExtra(EXTRA_OPEN_QR, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.QrRoute
+        // Przycisk „Subskrybuj” na stronie z listami filtrów (abp:subscribe?location=…&title=…) → edytor list z oknem dodawania.
+        intent?.data?.takeIf { it.scheme.equals("abp", ignoreCase = true) }?.toString()
+            ?.takeIf { io.github.jack4b.shield.engine.dns.ListSubscription.parse(it) != null }
+            ?.let { pendingRoute = io.github.jack4b.shield.ui.navigation.AdblockListsRoute(subscribe = it) }
     }
 
     /** Obecni użytkownicy (sprzed kreatora): mają już bazy albo zgody — nie pokazuj kreatora. */

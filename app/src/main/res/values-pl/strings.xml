@@ -532,9 +532,9 @@
     <string name="ab_62">uBlock Origin</string>
     <string name="ab_63">Pobieram…</string>
     <string name="ab_64">Dodaj listę z adresu</string>
-    <string name="ab_65">Adres https://…</string>
+    <string name="ab_65">Adres https://… albo link abp:subscribe</string>
     <string name="ab_66">Nazwa (opcjonalnie)</string>
-    <string name="ab_67">Format: plik hosts, jedna domena w linii albo reguły AdGuard/uBlock (||domena^). Reguły kosmetyczne są pomijane. Tarcza najpierw pobierze listę i sprawdzi, czy zawiera domeny.</string>
+    <string name="ab_67">Format: plik hosts, jedna domena w linii, dnsmasq albo reguły AdGuard/uBlock (||domena^). Reguły kosmetyczne są pomijane. Tarcza najpierw pobierze listę i sprawdzi, czy zawiera domeny.</string>
     <string name="ab_68">Dodaj listę</string>
     <string name="ab_69">Domena, np. reklamy.example.pl</string>
     <string name="ab_70">"  Blokuj"</string>
@@ -1243,6 +1243,8 @@
     <string name="li_no_link">W udostępnionym tekście nie znaleziono adresu strony.</string>
     <string name="ab_https_only">Adres musi zaczynać się od https://</string>
     <string name="ab_list_too_big">Lista jest za duża</string>
+    <string name="ab_link_invalid">To nie jest adres listy. Wklej link https:// albo link abp:subscribe.</string>
+    <string name="ab_list_added_partial">Dodano „%1$s”: %2$s domen. Pozostałe %3$s reguł działa tylko we wtyczce przeglądarki (uBlock Origin), nie w blokerze DNS.</string>
     <string name="ab_list_browser_only">To lista dla wtyczki w przeglądarce, nie dla DNS: %1$s reguł ukrywa elementy stron, a %2$s blokuje pojedyncze pliki lub adresy. Bloker DNS blokuje tylko całe domeny, a w tej liście nie ma żadnej. Dodaj ją w uBlock Origin w Firefoksie.</string>
     <string name="ab_list_no_domains">Pobrany plik nie zawiera domen. Sprawdź, czy adres prowadzi do listy hosts albo listy domen.</string>
     <string name="scan_test_file">Plik testowy Tarczy (niegroźny)</string>

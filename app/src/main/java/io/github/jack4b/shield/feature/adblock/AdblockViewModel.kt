@@ -128,7 +128,15 @@ class AdblockViewModel(
     fun addCustomList(name: String, url: String) = launch {
         local.update { it.copy(first = it.first + "custom_new") }
         repo.addCustomList(name, url)
-            .onSuccess { (l, n) -> message(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_added, l.displayName, "%,d".format(n).replace(',', '\u00A0'))) }
+            .onSuccess { (l, n) ->
+                val fmt = { v: Int -> "%,d".format(v).replace(',', '\u00A0') }
+                val browser = repo.browserOnlyRules(l.id)
+                // Lista mieszana (np. Polskie Filtry Irytujące: 7 domen + 11 tys. reguł dla przeglądarki) — powiedz wprost, co z niej działa.
+                message(
+                    if (browser > n) io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_added_partial, l.displayName, fmt(n), fmt(browser))
+                    else io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_added, l.displayName, fmt(n)),
+                )
+            }
             .onFailure { e -> message(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_add_failed, e.message ?: io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_generic))) }
         local.update { it.copy(first = it.first - "custom_new") }
     }

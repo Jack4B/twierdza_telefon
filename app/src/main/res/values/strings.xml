@@ -530,9 +530,9 @@
     <string name="ab_62">uBlock Origin</string>
     <string name="ab_63">Downloading…</string>
     <string name="ab_64">Add list from URL</string>
-    <string name="ab_65">URL https://…</string>
+    <string name="ab_65">URL https://… or abp:subscribe link</string>
     <string name="ab_66">Name (optional)</string>
-    <string name="ab_67">Format: hosts file, one domain per line or AdGuard/uBlock rules (||domain^). Cosmetic rules are skipped. Shield downloads the list first and checks it contains domains.</string>
+    <string name="ab_67">Format: hosts file, one domain per line, dnsmasq or AdGuard/uBlock rules (||domain^). Cosmetic rules are skipped. Shield downloads the list first and checks it contains domains.</string>
     <string name="ab_68">Add list</string>
     <string name="ab_69">Domain, e.g. ads.example.com</string>
     <string name="ab_70">"  Block"</string>
@@ -1223,6 +1223,8 @@
     <string name="li_no_link">No web address found in the shared text.</string>
     <string name="ab_https_only">The address must start with https://</string>
     <string name="ab_list_too_big">The list is too large</string>
+    <string name="ab_link_invalid">This is not a list address. Paste an https:// link or an abp:subscribe link.</string>
+    <string name="ab_list_added_partial">Added “%1$s”: %2$s domains. Another %3$s rules only work in a browser extension (uBlock Origin), not in the DNS blocker.</string>
     <string name="ab_list_browser_only">This is a list for a browser extension, not for DNS: %1$s rules hide page elements and %2$s block single files or addresses. The DNS blocker can only block whole domains, and this list has none. Add it to uBlock Origin in Firefox instead.</string>
     <string name="ab_list_no_domains">The downloaded file has no domains. Check that the address points to a hosts or domain list.</string>
     <string name="scan_test_file">Shield test file (harmless)</string>

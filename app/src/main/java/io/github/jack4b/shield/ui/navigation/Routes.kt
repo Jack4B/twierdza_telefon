@@ -60,7 +60,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object QrRoute
 
-@Serializable data object AdblockListsRoute
+/** [subscribe] — link `abp:subscribe?…` z przycisku na stronie z listami (otwiera okno dodawania). */
+@Serializable data class AdblockListsRoute(val subscribe: String? = null)
 
 @Serializable data object AdblockFamilyRoute
 

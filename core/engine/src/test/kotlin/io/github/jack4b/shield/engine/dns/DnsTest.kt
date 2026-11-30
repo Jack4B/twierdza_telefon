@@ -125,6 +125,23 @@ class DnsTest {
     }
 
     @Test
+    fun `format dnsmasq`() {
+        val r = FilterListParser.parse(
+            """
+            # Title: KAD - Dnsmasq Edition
+            address=/4life.com/
+            address=/a.pl/b.pl/0.0.0.0
+            local=/lokalna.pl/
+            server=/pusty.pl/
+            server=/przekierowany.pl/1.1.1.1
+            address=/inny-adres.pl/192.168.1.10
+            """.trimIndent(),
+        )
+        assertEquals(listOf("4life.com", "a.pl", "b.pl", "lokalna.pl", "pusty.pl"), r.blocked)
+        assertEquals(2, r.skipped)
+    }
+
+    @Test
     fun `lista dla wtyczki przegladarki nie ma domen`() {
         // Fragment w stylu Polskich Filtrów Społecznościowych: same reguły kosmetyczne i dla pojedynczych plików.
         val r = FilterListParser.parse(
@@ -171,7 +188,7 @@ class DnsTest {
             val ms = (System.nanoTime() - t0) / 1_000_000
             val t1 = System.nanoTime()
             repeat(100_000) { set.matches("sub$it.przyklad-strony.pl") }
-            println("REAL_ADBLOCK ${java.io.File(p).name}: blocked=${r.blocked.size} allowed=${r.allowed.size} skipped=${r.skipped} set=${set.size} parse+build=${ms}ms lookup=${(System.nanoTime() - t1) / 100_000}ns")
+            println("REAL_ADBLOCK ${java.io.File(p).name}: blocked=${r.blocked.size} allowed=${r.allowed.size} skipped=${r.skipped} cosmetic=${r.cosmetic} path=${r.pathRules} set=${set.size} parse+build=${ms}ms lookup=${(System.nanoTime() - t1) / 100_000}ns")
             for (safe in listOf("google.com", "allegro.pl", "onet.pl", "wp.pl", "mbank.pl", "pkobp.pl", "gov.pl", "olx.pl", "youtube.com")) {
                 assertFalse(set.matches(safe), "Nie wolno blokować: $safe")
             }
