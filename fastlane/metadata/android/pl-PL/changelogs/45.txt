@@ -1,0 +1,1 @@
+Tarcza 1.0 — pierwsze oficjalne wydanie. Sprawdzanie linków offline z punktami ryzyka, filtr połączeń z oceną numerów i „Kto dzwoni”, ostrzeżenia o oszustwach w SMS-ach i komunikatorach, bloker reklam przez lokalny VPN DNS z „Dlaczego zablokowana?”, skaner aplikacji i plików, oś czasu zdarzeń. Bez konta, bez telemetrii, po polsku i angielsku. APK podpisany kluczem wydania.

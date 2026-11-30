@@ -35,7 +35,7 @@ która czyta powiadomienia (Message Shield). Repozytorium jest przygotowane — 
    keyAlias=tarcza
    keyPassword=…
    ```
-2. **Tag wersji**: `git tag v0.36.0 && git push origin v0.36.0` (F-Droid wykrywa nowe wersje po tagach `v*`).
+2. **Tag wersji**: `git tag v1.0.0 && git push origin v1.0.0` (F-Droid wykrywa nowe wersje po tagach `v*`).
 3. **Zgłoszenie**: fork `gitlab.com/fdroid/fdroiddata`, skopiuj `docs/fdroid/io.github.jack4b.shield.yml` do `metadata/`,
    sprawdź `fdroid lint io.github.jack4b.shield` i `fdroid build -v -l io.github.jack4b.shield`, otwórz Merge Request.
    Formularz MR pyta m.in. o anty-funkcje i uprawnienia — opisy są w `CLAUDE.md` (sekcja „Decyzje”).
@@ -70,7 +70,7 @@ Run workflow) zostawia APK jako artefakt, bez publikacji.
    | `RELEASE_KEY_PASSWORD` | hasło klucza |
 
 4. Usuń `tarcza-release.b64` z dysku. Klucza ani haseł nigdy nie wklejaj do issue, czatu ani plików w repo.
-5. Wydanie: `git tag v0.36.0 && git push origin v0.36.0` → zakładka Actions → po kilku minutach APK w Releases.
+5. Wydanie: `git tag v1.0.0 && git push origin v1.0.0` → zakładka Actions → po kilku minutach APK w Releases.
    W podsumowaniu przebiegu jest **SHA-256 certyfikatu** — to wartość do `AllowedAPKSigningKeys` (krok 4 wyżej)
    i do zweryfikowania przez użytkowników Obtainium (AppVerifier).
 

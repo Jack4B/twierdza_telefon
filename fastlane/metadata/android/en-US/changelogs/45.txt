@@ -1,0 +1,1 @@
+Shield 1.0 — first official release. Offline link checks with risk points, call filter with number rating and caller ID, scam warnings for SMS and messengers, ad blocker via a local DNS-only VPN with "Why blocked?", app and file scanner, event timeline. No account, no telemetry, in English and Polish. APK signed with the release key.
