@@ -70,6 +70,9 @@ class AppContainer(context: Context) {
     val adblockStats: io.github.jack4b.shield.data.adblock.AdblockStatsStore by lazy {
         io.github.jack4b.shield.data.adblock.AdblockStatsStore(context.applicationContext)
     }
+    val adblockLifetime: io.github.jack4b.shield.data.adblock.AdblockLifetime by lazy {
+        io.github.jack4b.shield.data.adblock.AdblockLifetime(context) { adblockStats.week() }
+    }
     val adblockRepository: io.github.jack4b.shield.data.adblock.AdblockRepository by lazy {
         io.github.jack4b.shield.data.adblock.AdblockRepository(context.applicationContext, database.feeds()) {
             val consent = settingsRepository.settings.first().serviceConsent

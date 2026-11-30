@@ -219,6 +219,15 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Ustawienia systemu → Języki → angielski: aplikacja „Shield” po angielsku, powiadomienia blokera i Testu działania też.
 - [ ] Na angielskim: Sieć, Historia i ekran serwisu (np. VirusTotal → kroki klucza) bez polskich wstawek.
 
+### Nowe w 0.34 — dlaczego zablokowana, ulubione, licznik
+- [ ] Sieć → Aplikacje → X (albo Nora) → tapnij domenę (np. twimg.com) → okno pokazuje listę, która ją blokuje.
+- [ ] „Zezwól tylko w aplikacji X” → zdjęcia w X się ładują; w innej aplikacji / przeglądarce domena dalej blokowana (Dziennik).
+- [ ] W oknie „Wyłącz listę …” → lista wyłączona (Bloker → Listy filtrów); przy trybie rodzinnym z PIN-em pyta o PIN.
+- [ ] Dziennik → ⋮ przy zablokowanym zapytaniu → „Dlaczego zablokowana?”.
+- [ ] Szczegóły aplikacji → gwiazdka → aplikacja w „Ulubione aplikacje” (Sieć → Przegląd i Aplikacje); przyciski Internet / Filtr przełączają od razu.
+- [ ] Powiadomienie blokera: „· łącznie …”; tapnięcie otwiera Start (nie ekran blokera).
+- [ ] Sieć i Bloker reklam: „Łącznie od <data>: …” rośnie z czasem.
+
 ### Nowe w 0.33 — wynik linku, Połączenia, Zdarzenia
 - [ ] Start → wklej `http://inpost-doplata.top/pl/paczka.apk` → kafelek „Niebezpieczny link”, punkty i czerwony pasek ryzyka, sygnały z etykietami KRYT / WYS / ŚR, „Szczegóły techniczne” rozwijają się.
 - [ ] Przy groźnym linku główny przycisk „Zamknij — nie otwieraj” wraca do poprzedniego ekranu (w arkuszu „Otwórz za pomocą” zamyka arkusz); „Otwórz mimo to” pyta o potwierdzenie.

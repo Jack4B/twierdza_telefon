@@ -32,6 +32,8 @@ data class AdblockUiState(
     val message: String? = null,
     val today: io.github.jack4b.shield.data.adblock.DayStats = io.github.jack4b.shield.data.adblock.DayStats(),
     val appsToday: Map<String, io.github.jack4b.shield.data.adblock.AppStat> = emptyMap(),
+    /** Licznik od początku działania blokera. */
+    val lifetime: io.github.jack4b.shield.data.adblock.AdblockLifetime.Lifetime = io.github.jack4b.shield.data.adblock.AdblockLifetime.Lifetime(),
 )
 
 /** Wynik „Sprawdź domenę” w edytorze list. */
@@ -46,7 +48,11 @@ data class DomainCheck(
     val running: Boolean = false,
 )
 
-class AdblockViewModel(private val repo: AdblockRepository, private val runtime: AdblockRuntime) : ViewModel() {
+class AdblockViewModel(
+    private val repo: AdblockRepository,
+    private val runtime: AdblockRuntime,
+    lifetime: kotlinx.coroutines.flow.Flow<io.github.jack4b.shield.data.adblock.AdblockLifetime.Lifetime> = kotlinx.coroutines.flow.flowOf(io.github.jack4b.shield.data.adblock.AdblockLifetime.Lifetime()),
+) : ViewModel() {
     private val _domainCheck = MutableStateFlow<DomainCheck?>(null)
     val domainCheck: StateFlow<DomainCheck?> = _domainCheck
 
@@ -85,7 +91,8 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
         },
         runtime.today,
         runtime.appToday,
-    ) { st, today, apps -> st.copy(today = today, appsToday = apps) }
+        lifetime,
+    ) { st, today, apps, life -> st.copy(today = today, appsToday = apps, lifetime = life) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdblockUiState())
 
     fun unblockApp(pkg: String, minutes: Int) = launch { repo.unblockAppFor(pkg, minutes) }
@@ -165,7 +172,7 @@ class AdblockViewModel(private val repo: AdblockRepository, private val runtime:
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                AdblockViewModel(c.adblockRepository, c.adblockRuntime)
+                AdblockViewModel(c.adblockRepository, c.adblockRuntime, c.adblockLifetime.state)
             }
         }
     }

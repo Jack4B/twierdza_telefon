@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = SettingsRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK, false) == true) pendingRoute = AdblockRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_HOME, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.HomeRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK_LOG, false) == true) pendingRoute = NetworkRoute(3)
         if (intent?.getBooleanExtra(EXTRA_OPEN_CALLS, false) == true) {
             pendingRoute = io.github.jack4b.shield.ui.navigation.CallManagerRoute(
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_SERVICES = "io.github.jack4b.shield.OPEN_SERVICES"
         const val EXTRA_OPEN_SCANNER = "io.github.jack4b.shield.OPEN_SCANNER"
         const val EXTRA_OPEN_ADBLOCK = "io.github.jack4b.shield.OPEN_ADBLOCK"
+        const val EXTRA_OPEN_HOME = "io.github.jack4b.shield.OPEN_HOME"
         const val EXTRA_OPEN_ADBLOCK_LOG = "io.github.jack4b.shield.OPEN_ADBLOCK_LOG"
         const val EXTRA_OPEN_CALLS = "io.github.jack4b.shield.OPEN_CALLS"
         /** Numer do wpisania w polu Menedżera połączeń (z powiadomienia „Kto dzwoni”). */

@@ -143,7 +143,23 @@ data class AdblockSettings(
     val schedules: List<ScheduleRule> = emptyList(),
     /** Aplikacje bez internetu: każde ich zapytanie DNS dostaje „domena nie istnieje”. */
     val blockedApps: Set<String> = emptySet(),
+    /** Domeny dozwolone tylko w danej aplikacji: pakiet → domeny (z subdomenami). Reszta telefonu dalej je blokuje. */
+    val appAllowed: Map<String, Set<String>> = emptyMap(),
+    /** Ulubione aplikacje — szybkie przełączniki w Sieci. */
+    val favoriteApps: Set<String> = emptySet(),
 ) {
+    /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
+    fun isAllowedInApp(pkg: String?, host: String): Boolean {
+        val set = appAllowed[pkg ?: return false] ?: return false
+        var h = host
+        while (true) {
+            if (h in set) return true
+            val dot = h.indexOf('.')
+            if (dot < 0) return false
+            h = h.substring(dot + 1)
+        }
+    }
+
     /** Adres DoH do użycia albo null (DNS bez szyfrowania). */
     val dohUrl: String?
         get() = if (!encryptedDns) null else if (upstream == DnsUpstream.CUSTOM) customDoh.trim().takeIf(DohClient::isValidUrl) else upstream.doh
@@ -167,3 +183,58 @@ data class AdblockSettings(
 }
 
 data class ListStatus(val entries: Int, val updatedAt: Long, val bytes: Long = 0)
+
+/** Źródło blokady domeny (odpowiedź na „dlaczego zablokowana?”). */
+sealed interface BlockSource {
+    data class User(val entry: String) : BlockSource
+    data class List(val list: FilterList, val entry: String) : BlockSource
+    data class Security(val feed: io.github.jack4b.shield.data.feeds.FeedSource, val entry: String) : BlockSource
+    data object BrowserDoh : BlockSource
+    data class Family(val category: ContentCategory) : BlockSource
+}
+
+data class BlockExplanation(
+    val domain: String,
+    val sources: kotlin.collections.List<BlockSource>,
+    /** Twoja reguła „zezwól” (wszędzie), która wygrywa z listami — wpis, który pasuje. */
+    val userAllowed: String? = null,
+    /** Domena dozwolona w tej aplikacji. */
+    val appAllowed: Boolean = false,
+)
+
+/**
+ * Licznik od początku działania blokera (ile zapytań zablokowano łącznie i od kiedy). SharedPreferences — zapis co 30 s
+ * z usługi; przy pierwszym użyciu startuje od sumy zapisanych dni (do 7 wstecz), żeby nie zaczynać od zera.
+ */
+class AdblockLifetime(context: android.content.Context, private val week: () -> kotlin.collections.List<DayReport>) {
+    private val prefs = context.applicationContext.getSharedPreferences("adblock_lifetime", android.content.Context.MODE_PRIVATE)
+    private val _state = kotlinx.coroutines.flow.MutableStateFlow(read())
+    val state: kotlinx.coroutines.flow.StateFlow<Lifetime> = _state
+
+    data class Lifetime(val blocked: Long = 0, val since: java.time.LocalDate? = null)
+
+    private fun read(): Lifetime {
+        val since = prefs.getLong("since_epoch_day", -1)
+        return Lifetime(prefs.getLong("blocked", 0), if (since < 0) null else java.time.LocalDate.ofEpochDay(since))
+    }
+
+    /** Pierwsze uruchomienie: suma zapisanych dni jako punkt startu. */
+    @Synchronized
+    fun seedIfNeeded() {
+        if (prefs.contains("since_epoch_day")) return
+        val days = runCatching(week).getOrDefault(emptyList())
+        val first = days.firstOrNull { it.blocked > 0 }?.date ?: java.time.LocalDate.now()
+        // Dzisiejszy dzień dolicza usługa na bieżąco — z plików bierzemy tylko dni poprzednie.
+        val past = days.filter { it.date.isBefore(java.time.LocalDate.now()) }.sumOf { it.blocked.toLong() }
+        prefs.edit().putLong("since_epoch_day", first.toEpochDay()).putLong("blocked", past).apply()
+        _state.value = read()
+    }
+
+    @Synchronized
+    fun add(blocked: Int) {
+        if (blocked <= 0) return
+        seedIfNeeded()
+        prefs.edit().putLong("blocked", prefs.getLong("blocked", 0) + blocked).apply()
+        _state.value = read()
+    }
+}

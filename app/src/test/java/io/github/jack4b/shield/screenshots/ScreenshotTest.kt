@@ -725,12 +725,38 @@ open class ScreenshotTest {
                 app = null,
                 appWeek = io.github.jack4b.shield.data.adblock.NetworkInsights.appWeek(data.week, "com.puzzle"),
                 state = data.state.copy(
-                    settings = data.state.settings.copy(tempExcluded = mapOf("com.puzzle" to System.currentTimeMillis() + 10 * 60_000)),
+                    settings = data.state.settings.copy(
+                        tempExcluded = mapOf("com.puzzle" to System.currentTimeMillis() + 10 * 60_000),
+                        favoriteApps = setOf("com.puzzle"),
+                        appAllowed = mapOf("com.puzzle" to setOf(io.github.jack4b.shield.data.adblock.NetworkInsights.appWeek(data.week, "com.puzzle")?.domains?.keys?.firstOrNull() ?: "x.example")),
+                    ),
                 ),
                 appActions = io.github.jack4b.shield.feature.adblock.AppsActions(),
                 logActions = io.github.jack4b.shield.feature.adblock.LogActions(),
                 onBack = {},
             )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1300dp")
+    fun domain_info() = capture("58_domain_info") {
+        val list = io.github.jack4b.shield.data.adblock.FilterCatalog.byId("majkiit_ads")!!
+        ShieldTheme(ThemeMode.DARK) {
+            androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow) {
+                io.github.jack4b.shield.feature.network.DomainInfoContent(
+                    target = io.github.jack4b.shield.feature.network.DomainTarget("pbs.twimg.com", "com.twitter.android", "X"),
+                    explanation = io.github.jack4b.shield.data.adblock.BlockExplanation(
+                        domain = "pbs.twimg.com",
+                        sources = listOf(
+                            io.github.jack4b.shield.data.adblock.BlockSource.List(list, "twimg.com"),
+                            io.github.jack4b.shield.data.adblock.BlockSource.Security(io.github.jack4b.shield.data.feeds.FeedSource.entries.first(), "pbs.twimg.com"),
+                            io.github.jack4b.shield.data.adblock.BlockSource.Family(io.github.jack4b.shield.data.adblock.ContentCategory.entries.first()),
+                        ),
+                    ),
+                    actions = io.github.jack4b.shield.feature.network.DomainInfoActions(),
+                )
+            }
         }
     }
 
@@ -779,6 +805,8 @@ open class ScreenshotTest {
                     data = base.copy(
                         state = base.state.copy(
                             settings = base.state.settings.copy(
+                                favoriteApps = setOf("pl.onet", "com.puzzle"),
+                                blockedApps = setOf("com.puzzle"),
                                 schedules = listOf(
                                     io.github.jack4b.shield.data.adblock.ScheduleRule(
                                         "q", "Ciche godziny", emptySet(), emptySet(), io.github.jack4b.shield.data.adblock.ScheduleRule.ALL_DAYS,

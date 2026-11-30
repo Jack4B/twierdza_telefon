@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.LockOpen
@@ -83,6 +84,8 @@ data class LogActions(
     val onBlock: (String) -> Unit = {},
     val onUnblockApp: (String, Int) -> Unit = { _, _ -> },
     val onBlockApp: (String) -> Unit = {},
+    /** „Dlaczego zablokowana?” — domena, pakiet aplikacji (jeśli znany), nazwa aplikacji. */
+    val onExplain: ((String, String?, String?) -> Unit)? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -303,6 +306,13 @@ internal fun LogEntryRow(e: QueryLogEntry, state: AdblockUiState, actions: LogAc
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.actions_for_desc, e.name)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (e.blocked && actions.onExplain != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.di_menu)) },
+                            leadingIcon = { Icon(Icons.Rounded.Info, null) },
+                            onClick = { menu = false; actions.onExplain.invoke(e.name, e.packageName, e.app) },
+                        )
+                    }
                     if (e.blocked && e.name !in state.settings.userAllowed) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.hist_25)) }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { menu = false; actions.onAllow(e.name) })
                     }

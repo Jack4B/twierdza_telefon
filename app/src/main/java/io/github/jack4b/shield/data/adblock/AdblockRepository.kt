@@ -76,6 +76,52 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             ),
             schedules = p[SCHEDULES].orEmpty().mapNotNull(ScheduleRule::decode).sortedBy { it.startMinute },
             blockedApps = p[BLOCKED_APPS] ?: emptySet(),
+            appAllowed = p[APP_ALLOWED].orEmpty()
+                .mapNotNull { e -> e.split('|').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+                .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() },
+            favoriteApps = p[FAVORITES].orEmpty(),
+        )
+    }
+
+    /** Zezwól domenie tylko w jednej aplikacji (albo cofnij). Działa od razu — filtr czyta ustawienia przy każdym zapytaniu. */
+    suspend fun setAppAllowed(pkg: String, domain: String, allow: Boolean): Boolean {
+        val d = normalizeDomain(domain) ?: return false
+        store.edit { val cur = it[APP_ALLOWED].orEmpty(); it[APP_ALLOWED] = if (allow) cur + "$pkg|$d" else cur - "$pkg|$d" }
+        return true
+    }
+
+    suspend fun setFavorite(pkg: String, on: Boolean) = store.edit {
+        val cur = it[FAVORITES].orEmpty(); it[FAVORITES] = if (on) cur + pkg else cur - pkg
+    }
+
+    /**
+     * Dlaczego domena jest (albo byłaby) blokowana: Twoje reguły, listy filtrów (przegląd plików), bazy bezpieczeństwa,
+     * blokada DoH przeglądarek i kategorie trybu rodzinnego. Na żądanie — filtr w pamięci nie pamięta źródeł.
+     */
+    suspend fun explain(domain: String, s: AdblockSettings, pkg: String? = null): BlockExplanation = withContext(Dispatchers.IO) {
+        val d = normalizeDomain(domain) ?: domain.lowercase()
+        val parts = d.split('.')
+        val candidates = (0 until (parts.size - 1).coerceAtLeast(1)).map { parts.drop(it).joinToString(".") }
+        val sources = mutableListOf<BlockSource>()
+        candidates.firstOrNull { it in s.userBlocked }?.let { sources += BlockSource.User(it) }
+        listsContaining(d, s.allLists.filter { it.id in s.lists }).forEach { (list, entry) -> sources += BlockSource.List(list, entry) }
+        if (s.securityFeeds) {
+            val consent = securityConsent().filter { it in FeedSource.LINK_SOURCES }.map { it.name }.toSet()
+            runCatching { feeds.findByHosts(candidates) }.getOrDefault(emptyList())
+                .filter { it.path == null && it.source in consent }
+                .distinctBy { it.source }
+                .forEach { row -> FeedSource.entries.firstOrNull { it.name == row.source }?.let { sources += BlockSource.Security(it, row.host) } }
+        }
+        if (s.blockBrowserDoh && candidates.any { it in BrowserDoh.hosts }) sources += BlockSource.BrowserDoh
+        if (s.family.enabled) {
+            val sets = categorySets
+            s.family.categories.filter { sets[it]?.matches(d) == true }.forEach { sources += BlockSource.Family(it) }
+        }
+        BlockExplanation(
+            domain = d,
+            sources = sources,
+            userAllowed = candidates.firstOrNull { it in s.userAllowed },
+            appAllowed = pkg != null && s.isAllowedInApp(pkg, d),
         )
     }
 
@@ -379,6 +425,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val FAMILY_SAFESEARCH = booleanPreferencesKey("family_safesearch")
         private val SCHEDULES = stringSetPreferencesKey("schedules")
         private val BLOCKED_APPS = stringSetPreferencesKey("blocked_apps")
+        private val APP_ALLOWED = stringSetPreferencesKey("app_allowed")
+        private val FAVORITES = stringSetPreferencesKey("favorite_apps")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -131,16 +132,22 @@ internal fun DomainsTab(data: NetworkData, actions: NetworkActions) {
                 rank = rank + 1, domain = d.first, count = d.second, max = max,
                 apps = appsByDomain[d.first].orEmpty(),
                 allowed = d.first in data.state.settings.userAllowed,
-                onAllow = { actions.onAllowDomain(d.first) },
+                onOpen = { actions.onExplain(DomainTarget(d.first)) },
             )
         }
     }
 }
 
 @Composable
-private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set<String>, allowed: Boolean, onAllow: () -> Unit) {
+private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set<String>, allowed: Boolean, onOpen: () -> Unit) {
     val s = ShieldTheme.status
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        onClick = onOpen,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Row(Modifier.padding(start = Spacing.l, top = Spacing.s, bottom = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -156,11 +163,12 @@ private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set
                 }
                 sub?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = if (allowed) s.safe.content else MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            if (allowed) {
-                Icon(Icons.Rounded.CheckCircle, null, tint = s.safe.content, modifier = Modifier.padding(12.dp))
-            } else {
-                IconButton(onClick = onAllow) { Icon(Icons.Rounded.CheckCircle, stringResource(R.string.allow_domain_desc, domain), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
+            Icon(
+                if (allowed) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                stringResource(R.string.di_open, domain),
+                tint = if (allowed) s.safe.content else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(12.dp),
+            )
         }
     }
 }
@@ -217,11 +225,18 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
         )
     val max = visible.maxOfOrNull { it.week }?.coerceAtLeast(1) ?: 1
 
+    val favorites = favoriteEntries(data.apps, settings)
     LazyColumn(
         contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {
+        item { io.github.jack4b.shield.ui.components.SectionHeader(stringResource(R.string.fav_title)) }
+        if (favorites.isEmpty()) {
+            item { FavoritesHint() }
+        } else {
+            item { FavoritesCard(favorites, settings, actions.apps, actions.apps.onOpenApp ?: {}) }
+        }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 AppsCategory.entries.forEach { c ->

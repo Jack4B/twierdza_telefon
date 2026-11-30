@@ -1,5 +1,9 @@
 package io.github.jack4b.shield.feature.network
 
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import kotlinx.coroutines.launch
+
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
 import androidx.compose.foundation.Canvas
@@ -95,6 +99,9 @@ fun NetworkAppScreen(packageName: String, onBack: () -> Unit) {
     }
     val (gate, pinDialog) = rememberPinGate(state.settings.family)
     pinDialog()
+    val (explain, domainSheet) = rememberDomainInfo(state.settings, gate)
+    domainSheet()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     NetworkAppContent(
         packageName = packageName,
         app = app,
@@ -107,8 +114,11 @@ fun NetworkAppScreen(packageName: String, onBack: () -> Unit) {
             onBlock = { vm.addDomain(it, true) },
             onUnblockApp = { pkg, m -> gate.guard { vm.unblockApp(pkg, m) } },
             onBlockApp = vm::blockApp,
+            onExplain = { d, pkg, label -> explain(DomainTarget(d, pkg?.takeIf(::isRealPackage), label)) },
         ),
         onBack = onBack,
+        onExplain = explain,
+        onFavorite = { on -> scope.launch { c.adblockRepository.setFavorite(packageName, on) } },
     )
 }
 
@@ -122,6 +132,8 @@ fun NetworkAppContent(
     appActions: AppsActions,
     logActions: LogActions,
     onBack: () -> Unit,
+    onExplain: (DomainTarget) -> Unit = {},
+    onFavorite: (Boolean) -> Unit = {},
 ) {
     val s = ShieldTheme.status
     val settings = state.settings
@@ -134,6 +146,18 @@ fun NetworkAppContent(
         topBar = {
             TopAppBar(
                 title = { Text(label, maxLines = 1) },
+                actions = {
+                    if (real) {
+                        val fav = packageName in settings.favoriteApps
+                        IconButton(onClick = { onFavorite(!fav) }) {
+                            Icon(
+                                if (fav) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                stringResource(if (fav) R.string.fav_remove else R.string.fav_add),
+                                tint = if (fav) s.suspicious.content else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_back)) } },
             )
         },
@@ -208,7 +232,22 @@ fun NetworkAppContent(
                 .sortedByDescending { it.value }.take(20).map { it.key to it.value }
             if (domains.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.neta_10)) }
-                item { DomainsCard(domains, settings.userAllowed, logActions.onAllow) }
+                item { Hint(stringResource(R.string.di_app_hint)) }
+                item {
+                    val inApp = stringResource(R.string.di_allowed_app_short)
+                    val everywhere = stringResource(R.string.hist_24)
+                    DomainsCard(
+                        domains,
+                        allowedLabel = { d ->
+                            when {
+                                settings.isAllowedInApp(packageName, d) -> inApp
+                                d in settings.userAllowed -> everywhere
+                                else -> null
+                            }
+                        },
+                        onOpen = { onExplain(DomainTarget(it, packageName.takeIf { real }, label)) },
+                    )
+                }
             }
             item { SectionHeader(stringResource(R.string.neta_11)) }
             if (!settings.logEnabled) {

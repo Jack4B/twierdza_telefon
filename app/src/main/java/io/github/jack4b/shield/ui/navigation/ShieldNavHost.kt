@@ -51,6 +51,7 @@ fun ShieldNavHost(
         when (pendingRoute) {
             null -> return@LaunchedEffect
             HistoryRoute -> navController.navigateToTopLevel(TopLevelDestination.HISTORY)
+            HomeRoute -> navController.navigateToTopLevel(TopLevelDestination.HOME)
             SettingsRoute -> navController.navigateToTopLevel(TopLevelDestination.SETTINGS)
             is NetworkRoute -> navController.navigateToTopLevel(TopLevelDestination.NETWORK, pendingRoute)
             is CallManagerRoute -> navController.navigateToTopLevel(TopLevelDestination.CALLS, pendingRoute)

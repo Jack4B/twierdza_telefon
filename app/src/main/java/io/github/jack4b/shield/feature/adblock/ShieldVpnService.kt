@@ -91,6 +91,8 @@ class ShieldVpnService : VpnService() {
         runtime.update { it.copy(blockedDomains = filter.blockedCount) }
         if (!establish()) return
         runtime.reset()
+        flushedBlocked = 0
+        container.adblockLifetime.seedIfNeeded()
         runtime.restoreDay(loadDayStats())
         val stored = container.adblockStats.load(java.time.LocalDate.now())
         runtime.appStats.restore(stored)
@@ -228,7 +230,7 @@ class ShieldVpnService : VpnService() {
         // zamyka gniazdo i Android nie zna już aplikacji (wcześniej dlatego było dużo „Nieznanej aplikacji”).
         val blockedApps = s.effectiveBlockedApps()
         val quiet = if (s.isPaused()) emptyList() else quietRules
-        val needOwner = blockedApps.isNotEmpty() || quiet.isNotEmpty() || s.logEnabled || s.statsEnabled
+        val needOwner = blockedApps.isNotEmpty() || quiet.isNotEmpty() || s.logEnabled || s.statsEnabled || s.appAllowed.isNotEmpty()
         val owner = if (needOwner) ownerApp(packet) else null
         // Aplikacja bez internetu (na stałe albo w cichych godzinach): każde zapytanie → „domena nie istnieje”.
         val cutReason = when {
@@ -252,7 +254,7 @@ class ShieldVpnService : VpnService() {
                 return
             }
         }
-        val decision = decide(query.name, s)
+        val decision = decide(query.name, s, owner?.pkg)
         val blocked = decision?.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)
         if (blocked) runtime.domainCounter.record(decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
@@ -294,7 +296,7 @@ class ShieldVpnService : VpnService() {
     /**
      * Kolejność: tryb rodzinny (działa też przy wstrzymaniu) > wstrzymanie > Twoje „zezwól” > harmonogram > listy.
      */
-    private fun decide(name: String, s: AdblockSettings): io.github.jack4b.shield.engine.dns.DnsDecision? {
+    private fun decide(name: String, s: AdblockSettings, pkg: String? = null): io.github.jack4b.shield.engine.dns.DnsDecision? {
         if (s.family.enabled) {
             val sets = container.adblockRepository.categorySets
             s.family.categories.firstOrNull { sets[it]?.matches(name) == true }?.let {
@@ -302,6 +304,8 @@ class ShieldVpnService : VpnService() {
             }
         }
         if (s.isPaused()) return null
+        // Zezwolenie tylko w tej aplikacji (np. twimg.com dla X) — reszta telefonu dalej blokuje.
+        if (s.isAllowedInApp(pkg, name)) return io.github.jack4b.shield.engine.dns.DnsDecision(DnsVerdict.ALLOW, getString(R.string.vpn_app_allowed))
         val d = container.adblockRepository.filter.decide(name)
         if (d.verdict == DnsVerdict.ALLOW && !d.reason.startsWith("Twoja lista dozwolonych")) {
             activeRules.firstOrNull { (_, sets) -> sets.any { it.matches(name) } }?.let { (ruleName, _) ->
@@ -309,6 +313,12 @@ class ShieldVpnService : VpnService() {
             }
         }
         return d
+    }
+
+    private fun fmtLong(n: Long): String = when {
+        n >= 1_000_000 -> getString(R.string.num_millions, "%.1f".format(n / 1_000_000.0))
+        n >= 10_000 -> getString(R.string.num_thousands, ((n + 500) / 1000).toInt())
+        else -> "%,d".format(n).replace(',', '\u00A0')
     }
 
     private fun saveDayReport() {
@@ -435,13 +445,15 @@ class ShieldVpnService : VpnService() {
         val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
         val schedules = container.adblockRuntime.activeSchedules.value
         val title = when {
-            paused -> "Bloker reklam wstrzymany do ${time.format(java.util.Date(s.pausedUntil))}"
-            schedules.isNotEmpty() -> "Tarcza blokuje reklamy · ${schedules.joinToString()}"
-            s.family.enabled -> "Tarcza blokuje reklamy · tryb rodzinny"
-            else -> "Tarcza blokuje reklamy"
+            paused -> getString(R.string.vpn_title_paused, time.format(java.util.Date(s.pausedUntil)))
+            schedules.isNotEmpty() -> getString(R.string.vpn_title_on) + " · " + schedules.joinToString()
+            s.family.enabled -> getString(R.string.vpn_title_on) + " · " + getString(R.string.vpn_title_family)
+            else -> getString(R.string.vpn_title_on)
         }
+        val lifetime = container.adblockLifetime.state.value.blocked
         val text = (if (s.notificationStats) getString(R.string.vpn_text_stats, fmt(today.blockedSum), fmt(today.totalSum)) else getString(R.string.vpn_text_plain)) +
-            (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · odblokowane aplikacje: $it" } ?: "")
+            (if (s.notificationStats && lifetime > 0) " · " + getString(R.string.vpn_text_lifetime, fmtLong(lifetime)) else "") +
+            (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · " + getString(R.string.vpn_text_temp, it) } ?: "")
         if (!initial && text + title == lastNotificationText) return
         lastNotificationText = text + title
 
@@ -487,7 +499,14 @@ class ShieldVpnService : VpnService() {
 
     private val statsPrefs by lazy { getSharedPreferences("adblock_stats", Context.MODE_PRIVATE) }
 
+    /** Ile blokad z [AdblockRuntime.blocked] już doliczono do licznika „od początku”. */
+    private var flushedBlocked = 0
+
     private fun saveDayStats() {
+        val now = container.adblockRuntime.blocked.get()
+        if (now < flushedBlocked) flushedBlocked = 0
+        container.adblockLifetime.add(now - flushedBlocked)
+        flushedBlocked = now
         val d = container.adblockRuntime.today.value
         statsPrefs.edit().putInt("day", d.day).putString("total", d.total.joinToString(",")).putString("blocked", d.blocked.joinToString(",")).apply()
     }
@@ -503,7 +522,8 @@ class ShieldVpnService : VpnService() {
     private fun openAppIntent(log: Boolean = false): PendingIntent = PendingIntent.getActivity(
         this, if (log) 5 else 0,
         Intent(this, MainActivity::class.java)
-            .putExtra(if (log) MainActivity.EXTRA_OPEN_ADBLOCK_LOG else MainActivity.EXTRA_OPEN_ADBLOCK, true)
+            // Tapnięcie powiadomienia → Start (ekran główny); „Dziennik” → Sieć → Dziennik.
+            .putExtra(if (log) MainActivity.EXTRA_OPEN_ADBLOCK_LOG else MainActivity.EXTRA_OPEN_HOME, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )

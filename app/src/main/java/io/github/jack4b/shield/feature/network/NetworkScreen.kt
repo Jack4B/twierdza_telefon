@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -112,6 +113,10 @@ data class NetworkActions(
     val onOpenApp: (String) -> Unit = {},
     val onOpenSchedule: () -> Unit = {},
     val onAllowDomain: (String) -> Unit = {},
+    /** „Dlaczego zablokowana?” dla domeny (opcjonalnie w kontekście aplikacji). */
+    val onExplain: (DomainTarget) -> Unit = {},
+    /** Ulubione aplikacje: dodaj / usuń. */
+    val onFavorite: (String, Boolean) -> Unit = { _, _ -> },
     val onStats: (Boolean) -> Unit = {},
     val onClearStats: () -> Unit = {},
     val log: LogActions = LogActions(),
@@ -136,6 +141,8 @@ fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (St
     pinDialog()
     var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, NetworkTab.entries.lastIndex)) }
     val appActions = rememberAppModeActions(state.settings, gate)
+    val (explain, domainSheet) = rememberDomainInfo(state.settings, gate)
+    domainSheet()
     NetworkContent(
         data = NetworkData(state, week, apps),
         tab = NetworkTab.entries[tab],
@@ -145,6 +152,8 @@ fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (St
             onOpenApp = onOpenApp,
             onOpenSchedule = onOpenSchedule,
             onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
+            onExplain = explain,
+            onFavorite = { pkg, on -> scope.launch { c.adblockRepository.setFavorite(pkg, on) } },
             onStats = { v -> scope.launch { c.adblockRepository.setStatsEnabled(v) } },
             onClearStats = {
                 scope.launch {
@@ -162,6 +171,7 @@ fun NetworkScreen(initialTab: Int = 0, onOpenBlocker: () -> Unit, onOpenApp: (St
                 onBlock = { vm.addDomain(it, true) },
                 onUnblockApp = { pkg, m -> gate.guard { vm.unblockApp(pkg, m) } },
                 onBlockApp = vm::blockApp,
+                onExplain = { d, pkg, label -> explain(DomainTarget(d, pkg?.takeIf(::isRealPackage), label)) },
             ),
             apps = appActions.copy(onOpenApp = onOpenApp),
         ),
@@ -296,6 +306,11 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         modifier = Modifier.fillMaxSize(),
     ) {
         item { BlockerStatus(state, actions.onOpenBlocker) }
+        val favorites = favoriteEntries(data.apps, state.settings)
+        if (favorites.isNotEmpty()) {
+            item { SectionHeader(stringResource(R.string.fav_title)) }
+            item { FavoritesCard(favorites, state.settings, actions.apps, actions.onOpenApp) }
+        }
         item {
             val t = io.github.jack4b.shield.ui.components.TileAccents
             val domainsToday = data.week.lastOrNull()?.domains?.size ?: 0
@@ -341,7 +356,13 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         if (domains.isEmpty()) {
             item { Hint(stringResource(R.string.net_10)) }
         } else {
-            item { DomainsCard(domains, state.settings.userAllowed, actions.onAllowDomain) }
+            item {
+                DomainsCard(
+                    domains,
+                    allowedLabel = { d -> if (d in state.settings.userAllowed) stringResource(R.string.hist_24) else null },
+                    onOpen = { actions.onExplain(DomainTarget(it)) },
+                )
+            }
         }
         item { TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text(stringResource(R.string.net_11)) } }
         item { SectionHeader(stringResource(R.string.net_12)) }
@@ -379,7 +400,8 @@ private fun BlockerStatus(state: AdblockUiState, onOpenBlocker: () -> Unit) {
         on && paused -> Quad(Icons.Rounded.PauseCircle, s.suspicious, stringResource(R.string.net_19), stringResource(R.string.net_20))
         on -> Quad(
             Icons.Rounded.Shield, s.safe, stringResource(R.string.net_21),
-            stringResource(R.string.net_blocker_on_text, NetworkInsights.fmt(state.vpn.blockedDomains), NetworkInsights.fmt(state.today.blockedSum)),
+            stringResource(R.string.net_blocker_on_text, NetworkInsights.fmt(state.vpn.blockedDomains), NetworkInsights.fmt(state.today.blockedSum)) +
+                lifetimeText(state.lifetime)?.let { "\n$it" }.orEmpty(),
         )
         else -> Quad(Icons.Rounded.ShieldMoon, s.unknown, stringResource(R.string.net_22), stringResource(R.string.net_23))
     }
@@ -389,6 +411,19 @@ private fun BlockerStatus(state: AdblockUiState, onOpenBlocker: () -> Unit) {
 }
 
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+/** „Łącznie od 24.11: 1,2 mln” — licznik od początku działania blokera. */
+@Composable
+internal fun lifetimeText(l: io.github.jack4b.shield.data.adblock.AdblockLifetime.Lifetime): String? {
+    if (l.blocked <= 0 || l.since == null) return null
+    val n = l.blocked
+    val value = when {
+        n >= 1_000_000 -> stringResource(R.string.num_millions, "%.1f".format(n / 1_000_000.0))
+        n >= 10_000 -> stringResource(R.string.num_thousands, ((n + 500) / 1000).toInt())
+        else -> "%,d".format(n).replace(',', '\u00A0')
+    }
+    return stringResource(R.string.lifetime_text, l.since.format(java.time.format.DateTimeFormatter.ofPattern("d.MM.yyyy")), value)
+}
 
 @Composable
 private fun InsightsCard(insights: List<Insight>) {
@@ -411,30 +446,36 @@ private fun InsightsCard(insights: List<Insight>) {
 }
 
 /** Ranking domen z paskami i szybkim „Zezwól”. */
+/**
+ * Top zablokowanych domen. Tapnięcie wiersza → „Dlaczego zablokowana?” (listy, akcje). [allowedLabel] = opis,
+ * gdy domena jest dozwolona (wszędzie albo w tej aplikacji), inaczej null.
+ */
 @Composable
-internal fun DomainsCard(domains: List<Pair<String, Int>>, allowed: Set<String>, onAllow: (String) -> Unit) {
+internal fun DomainsCard(domains: List<Pair<String, Int>>, allowedLabel: @Composable (String) -> String?, onOpen: (String) -> Unit) {
     val s = ShieldTheme.status
     val max = domains.firstOrNull()?.second?.coerceAtLeast(1) ?: 1
     GroupCard {
         domains.forEachIndexed { i, (domain, count) ->
-            GroupItem(Modifier.padding(start = Spacing.l, top = Spacing.s, bottom = Spacing.s)) {
+            val allowed = allowedLabel(domain)
+            val openLabel = stringResource(R.string.di_open, domain)
+            GroupItem(Modifier.clickable(onClickLabel = openLabel) { onOpen(domain) }.padding(start = Spacing.l, top = Spacing.s, bottom = Spacing.s)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                            Text("${i + 1}.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${i + 1}.", style = io.github.jack4b.shield.ui.theme.TechType.value, color = ShieldTheme.muted)
                             Text(breakableHost(domain), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            Text(NetworkInsights.fmt(count), style = MaterialTheme.typography.labelLarge, color = s.danger.content)
+                            Text(NetworkInsights.fmt(count), style = io.github.jack4b.shield.ui.theme.TechType.value, color = s.danger.content)
                         }
-                        Bar(count / max.toFloat(), s.danger.content)
-                        if (domain in allowed) {
-                            Text(stringResource(R.string.hist_24), style = MaterialTheme.typography.labelMedium, color = s.safe.content)
+                        Bar(count / max.toFloat(), if (allowed != null) s.safe.content else s.danger.content)
+                        if (allowed != null) {
+                            Text(allowed, style = MaterialTheme.typography.labelMedium, color = s.safe.content)
                         }
                     }
-                    if (domain in allowed) {
-                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.CheckCircle, null, tint = s.safe.content) }
-                    } else {
-                        IconButton(onClick = { onAllow(domain) }) {
-                            Icon(Icons.Rounded.CheckCircle, stringResource(R.string.allow_domain_desc, domain), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        if (allowed != null) {
+                            Icon(Icons.Rounded.CheckCircle, null, tint = s.safe.content)
+                        } else {
+                            Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

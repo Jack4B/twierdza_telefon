@@ -231,7 +231,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     paused -> Quad(Icons.Rounded.PauseCircle, s.suspicious, stringResource(R.string.ab_paused_until, time.format(Date(settings.pausedUntil))), stringResource(R.string.ab_4))
                     on -> Quad(
                         Icons.Rounded.CheckCircle, s.safe, stringResource(R.string.ab_5),
-                        stringResource(R.string.ab_on_text, "%,d".format(state.today.blockedSum).replace(',', '\u00A0'), "%,d".format(state.today.totalSum).replace(',', '\u00A0'), "%,d".format(vpn.blockedDomains).replace(',', '\u00A0')),
+                        stringResource(R.string.ab_on_text, "%,d".format(state.today.blockedSum).replace(',', '\u00A0'), "%,d".format(state.today.totalSum).replace(',', '\u00A0'), "%,d".format(vpn.blockedDomains).replace(',', '\u00A0')) + (io.github.jack4b.shield.feature.network.lifetimeText(state.lifetime)?.let { "\n$it" } ?: ""),
                     )
                     else -> Quad(Icons.Rounded.Shield, s.unknown, stringResource(R.string.status_off), stringResource(R.string.ab_6))
                 }
