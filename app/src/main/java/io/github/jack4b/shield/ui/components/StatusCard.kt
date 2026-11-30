@@ -114,7 +114,7 @@ fun ModuleHero(
             }
             if (stats.isNotEmpty()) {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val inRow = fits(maxWidth, 90.dp * stats.size)
+                    val inRow = fits(maxWidth, 110.dp * stats.size)
                     val cell: @Composable (Pair<String, String>, Modifier) -> Unit = { (label, value), m ->
                         Column(m) {
                             TechLabel(label)
