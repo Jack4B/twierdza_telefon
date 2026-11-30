@@ -52,6 +52,18 @@ class FileReputationTest {
     }
 
     @Test
+    fun `Kaspersky OpenTIP - prawdziwa odpowiedz dla bankera`() {
+        // Odpowiedź z opentip.kaspersky.com/api/v1/search/hash z 30.11.2026 (klucz autora, skrócona).
+        val body = """{"Zone":"Red","FileGeneralInfo":{"FileStatus":"NotCategorized","Sha1":"B36E46503567400D958910CFF3CC24750866069E",
+            "Md5":"8DE80DC5C5CE6BEA0462D07616770262","Sha256":"F06A3AE04FE8EE64BCDFD9D1A547800CCF69C9352FB754A3C271767D61831338","Signer":"np","Size":30144320},
+            "DetectionsInfo":[{"LastDetectDate":"2026-11-30T01:15:53.853Z","DescriptionUrl":"https://threats.kaspersky.com/en/threat/Trojan-Dropper.AndroidOS.Banker",
+            "Zone":"Red","DetectionName":"HEUR:Trojan-Dropper.AndroidOS.Banker.kd","DetectionMethod":"HEUR"}]}"""
+        val r = FileReputation.parseOpenTip(body, sha)
+        assertEquals(SourceLevel.MALICIOUS, r.level)
+        assertEquals("HEUR:Trojan-Dropper.AndroidOS.Banker.kd", r.detail)
+    }
+
+    @Test
     fun `Koodous - prawdziwa odpowiedz dla bankera`() {
         // Odpowiedź z developer.koodous.com/apks/<sha256>/ z 30.11.2026 (skrócona).
         val body = """{"id":"4Dr7OK7LzbgZOgKv","sha256":"$sha","app":"","package_name":"","company":"np","size":30144320,
