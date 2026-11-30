@@ -1,0 +1,1 @@
+Wydanie 0.36: przegląd kodu i interfejsu. Bloker reklam i wynik testera wiadomości w nowym wyglądzie, poprawione ikony aplikacji (właściwa ikona po aktualizacji i przy zmianie listy), szybsza lista aplikacji z pamięcią na dysku, poprawka zamykania się „Dlaczego zablokowana?”, wszystkie teksty powiadomień i komunikatów przetłumaczone na angielski.

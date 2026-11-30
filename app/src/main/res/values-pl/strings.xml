@@ -1594,4 +1594,18 @@
     <string name="tc_queries">zapytań</string>
     <string name="tc_share">udział</string>
     <string name="tc_servers">serwery</string>
+    <string name="ab_state_error">▲ błąd</string>
+    <string name="ab_state_starting">… uruchamiam</string>
+    <string name="ab_starting">Uruchamiam…</string>
+    <string name="ab_stat_domains">domen</string>
+    <string name="err_add_key_first">Najpierw dodaj klucz API</string>
+    <string name="vpn_session">Tarcza — bloker reklam</string>
+    <string name="vpn_reason_no_internet">Aplikacja bez internetu</string>
+    <string name="vpn_reason_quiet">Ciche godziny: %1$s</string>
+    <string name="ab_list_added">Dodano „%1$s”: %2$s domen</string>
+    <string name="msg_what_we_check">Co sprawdzamy</string>
+    <string name="lr_target_invalid">Cel nie jest poprawnym adresem</string>
+    <string name="oc_abuseipdb_key">Klucz AbuseIPDB odrzucony</string>
+    <string name="oc_abuseipdb_limit">Dzienny limit AbuseIPDB wyczerpany</string>
+    <string name="ab_custom_list">Twoja lista</string>
 </resources>

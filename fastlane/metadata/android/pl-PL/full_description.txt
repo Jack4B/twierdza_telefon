@@ -18,7 +18,7 @@
 
 <p><b>Wiadomości</b> — ostrzeżenia o oszustwach w SMS-ach i komunikatorach (dopłata do paczki, prośba o BLIK, „mamo, to mój nowy numer”). Po polsku i po angielsku. Bez uprawnień do SMS — przez dostęp do powiadomień.</p>
 
-<p><b>Bloker reklam i trackerów</b> — lokalny VPN tylko dla DNS (ruch nie jest podsłuchiwany), polskie i światowe listy, szyfrowany DNS (DoH), raport aplikacji, odcinanie internetu aplikacjom, ciche godziny, tryb rodzinny z PIN-em.</p>
+<p><b>Bloker reklam i trackerów</b> — lokalny VPN tylko dla DNS (ruch nie jest podsłuchiwany), polskie i światowe listy, szyfrowany DNS (DoH), raport aplikacji, odcinanie internetu aplikacjom, ulubione aplikacje z szybkimi przełącznikami, ciche godziny, tryb rodzinny z PIN-em. „Dlaczego zablokowana?” pokazuje, która lista blokuje domenę, i pozwala zezwolić jej tylko w jednej aplikacji.</p>
 
 <p><b>Skaner</b> — aplikacje i pliki porównywane z bazą skrótów znanego złośliwego oprogramowania (MalwareBazaar, ThreatFox), pilnowanie folderu Pobrane, audyt ryzykownych uprawnień.</p>
 

@@ -1,5 +1,8 @@
 # Shield / Tarcza – Koncepcja aplikacji
 
+> Pierwotna koncepcja z początku projektu (listopad 2026), zostawiona dla historii.
+> Aktualny stan, architektura i decyzje: `CLAUDE.md`; dla użytkowników: `README.md`.
+
 **FOSS, privacy-first ochrona przed spamem, phishingiem i niebezpiecznymi linkami na Androidzie**
 
 ---

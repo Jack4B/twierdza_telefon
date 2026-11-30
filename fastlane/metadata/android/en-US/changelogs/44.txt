@@ -1,0 +1,1 @@
+Release 0.36: code and UI review. Ad blocker and message tester result in the new look, fixed app icons (correct icon after an update and when the list changes), a faster app list cached on disk, a fix for "Why blocked?" closing the app, all notification and message texts translated to English.

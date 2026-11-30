@@ -118,7 +118,7 @@
 
 - Pakiet / applicationId: `io.github.jack4b.shield` (debug: `.debug`). minSdk 29, target/compile 36.
 - Toolchain (od 0.30.1): **AGP 9.5.3 z wbudowanym Kotlinem** (bez wtyczki `org.jetbrains.kotlin.android`), Gradle 9.9.3, Kotlin 2.4.21, KSP 2.3.14 (niezależne wersje KSP2), Roborazzi 1.79.0, Robolectric 4.16.1 (4.18.1 pobiera duży `nativeruntime-dist-compat`, którego proxy środowiska nie przepuszcza — zostajemy), Compose BOM 2025.12.01.
-- Komendy: `./gradlew :core:engine:test`, `:app:testDebugUnitTest`, `:app:recordRoborazziDebug` (zrzuty → kopiować do `docs/screenshots/`), `:app:assembleRelease` (~6 MB po R8, w tym PSL, ClearURLs i 2 czcionki), `:app:assemblePreview` (APK do testów na telefonie: R8 + podpis debug, pakiet `.preview`).
+- Komendy: `./gradlew :core:engine:test`, `:app:testDebugUnitTest`, `:app:recordRoborazziDebug` (zrzuty w `app/build/outputs/roborazzi`; do sklepu i README: `python3 docs/store-screenshots.py` → `fastlane/metadata/android/*/images/phoneScreenshots`), `:app:assembleRelease` (~6 MB po R8, w tym PSL, ClearURLs i 2 czcionki), `:app:assemblePreview` (APK do testów na telefonie: R8 + podpis debug, pakiet `.preview`).
 - Test na urządzeniu: `docs/device-testing.md` (instalacja, ustawienia z ograniczeniami, uprawnienia, Realme/bateria, lista kontrolna).
 
 ## Decyzje
@@ -250,7 +250,7 @@
 ## Pamięć
 
 1. Ten plik
-2. `docs/` (design-system, ux-flows, screenshots)
+2. `docs/` (design-system, ux-flows, konspekt — pierwotna koncepcja, FDROID, device-testing)
 3. Historia decyzji — sekcja „Decyzje” powyżej + historia git
 
 ---

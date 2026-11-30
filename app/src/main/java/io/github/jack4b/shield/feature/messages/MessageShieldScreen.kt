@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.messages
 
+import androidx.compose.foundation.background
 import io.github.jack4b.shield.ui.components.res
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
@@ -148,7 +149,7 @@ fun MessageShieldContent(
             item { SectionHeader(stringResource(R.string.msg_1)) }
             item { TesterCard(state, actions) }
 
-            item { SectionHeader("Co sprawdzamy") }
+            item { SectionHeader(stringResource(R.string.msg_what_we_check)) }
             item {
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
@@ -316,12 +317,25 @@ private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldAction
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 fun MessageReportView(report: MessageReport) {
+    // Wygląd jak werdykt linku (0.36): kafelek z obramowaniem i gradientem w kolorze stanu zamiast pełnego tła.
     val visual = report.verdict.visual()
-    Surface(color = visual.color.container, contentColor = visual.color.onContainer, shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    Surface(
+        color = surface,
+        shape = MaterialTheme.shapes.large,
+        border = androidx.compose.foundation.BorderStroke(1.dp, visual.color.content.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(0f to visual.color.container.copy(alpha = 0.7f), 0.7f to surface))
+                .padding(Spacing.l),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.lr_verdict), color = visual.color.content)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                Icon(visual.icon, null, Modifier.size(32.dp))
-                Text(MessageTexts.headline(res(), report.verdict), style = MaterialTheme.typography.titleLarge)
+                Icon(visual.icon, null, Modifier.size(28.dp), tint = visual.color.content)
+                Text(MessageTexts.headline(res(), report.verdict), style = MaterialTheme.typography.titleLarge, color = visual.color.content)
             }
             if (report.findings.isEmpty()) {
                 Text(stringResource(R.string.msg_30), style = MaterialTheme.typography.bodyMedium)
@@ -337,10 +351,11 @@ fun MessageReportView(report: MessageReport) {
                         },
                         null,
                         Modifier.size(18.dp).padding(top = 2.dp),
+                        tint = if (strong) ShieldTheme.status.danger.content else ShieldTheme.status.suspicious.content,
                     )
                     Column {
                         Text(MessageTexts.title(res(), f.signal), style = MaterialTheme.typography.titleSmall)
-                        Text(MessageTexts.description(res(), f.signal, f.detail), style = MaterialTheme.typography.bodyMedium)
+                        Text(MessageTexts.description(res(), f.signal, f.detail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -78,7 +78,7 @@ class AppCatalog(context: Context) {
 
     private fun label(pm: PackageManager, ai: ApplicationInfo): String =
         runCatching { pm.getApplicationLabel(ai).toString() }.getOrDefault(ai.packageName)
-            .replace('\t', ' ').replace('\n', ' ')
+            .map { if (it.isISOControl()) ' ' else it }.joinToString("")
 
     private fun read(): List<App> = runCatching {
         if (!file.exists()) return emptyList()
@@ -110,22 +110,31 @@ object AppIcons {
     private const val SIZE = 96
     private val cache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(300)
 
-    fun cached(pkg: String): androidx.compose.ui.graphics.ImageBitmap? = cache.get(pkg)
+    /** Ikona z pamięci (tylko gdy znana data aktualizacji się zgadza — po aktualizacji aplikacji wczytujemy nową). */
+    fun cached(pkg: String, updatedAt: Long? = null): androidx.compose.ui.graphics.ImageBitmap? =
+        cache.get(key(pkg, updatedAt)) ?: if (updatedAt == null) cache.get(pkg) else null
+
+    private fun key(pkg: String, updatedAt: Long?) = if (updatedAt == null) pkg else "$pkg@$updatedAt"
+
+    /** Pakiety-pseudonimy z blokera („uid:1000”, „?”) nie mają ikon — od razu neutralny kwadrat, bez pytania systemu. */
+    fun isRealPackage(pkg: String) = pkg != "?" && !pkg.startsWith("uid:")
 
     internal fun dir(context: Context) = File(context.cacheDir, "app_icons").apply { mkdirs() }
     private fun file(context: Context, pkg: String) = File(dir(context), "$pkg.png")
 
     /** [updatedAt] — data aktualizacji z katalogu; null = zapytaj PackageManager. */
     fun load(context: Context, pkg: String, updatedAt: Long? = null): androidx.compose.ui.graphics.ImageBitmap? {
-        cache.get(pkg)?.let { return it }
-        val f = file(context, pkg)
+        if (!isRealPackage(pkg)) return null
         val updated = updatedAt ?: runCatching { context.packageManager.getPackageInfo(pkg, 0).lastUpdateTime }.getOrNull() ?: return null
+        val k = key(pkg, updated)
+        cache.get(k)?.let { return it }
+        val f = file(context, pkg)
         if (f.exists() && f.lastModified() >= updated) {
-            android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap()?.let { cache.put(pkg, it); return it }
+            android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap()?.let { cache.put(k, it); return it }
         }
         val bmp = render(context, pkg) ?: return null
         save(f, bmp)
-        return bmp.asImageBitmap().also { cache.put(pkg, it) }
+        return bmp.asImageBitmap().also { cache.put(k, it) }
     }
 
     /** Przygotuj plik ikony w tle (indeksowanie) — bez trzymania w pamięci. */
@@ -136,7 +145,8 @@ object AppIcons {
     }
 
     internal fun forget(context: Context, keep: Set<String>) {
-        dir(context).listFiles()?.forEach { if (it.name.removeSuffix(".png") !in keep) it.delete() }
+        // Tylko gotowe pliki .png — trwające zapisy (*.tmp) zostawiamy w spokoju.
+        dir(context).listFiles()?.forEach { if (it.name.endsWith(".png") && it.name.removeSuffix(".png") !in keep) it.delete() }
     }
 
     private fun render(context: Context, pkg: String): android.graphics.Bitmap? =
@@ -147,9 +157,10 @@ object AppIcons {
 
     private fun save(f: File, bmp: android.graphics.Bitmap) {
         runCatching {
-            val tmp = File(f.parentFile, f.name + ".tmp")
+            // Każdy zapis ma własny plik tymczasowy — tło i ekran mogą zapisywać tę samą ikonę jednocześnie.
+            val tmp = File.createTempFile(f.name, ".tmp", f.parentFile)
             tmp.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            tmp.renameTo(f)
+            if (!tmp.renameTo(f)) tmp.delete()
         }
     }
 }
@@ -158,13 +169,13 @@ object AppIcons {
 @androidx.compose.runtime.Composable
 fun AppIcon(pkg: String, size: androidx.compose.ui.unit.Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val icon by androidx.compose.runtime.produceState(AppIcons.cached(pkg), pkg) {
-        if (value == null) {
-            // Data aktualizacji z katalogu, jeśli jest (w podglądach / testach kontenera aplikacji nie ma).
-            val updated = (context.applicationContext as? io.github.jack4b.shield.ShieldApp)?.container
-                ?.appCatalog?.apps?.value?.firstOrNull { it.packageName == pkg }?.updatedAt
-            value = withContext(Dispatchers.IO) { AppIcons.load(context, pkg, updated) }
-        }
+    // Data aktualizacji z katalogu, jeśli jest (w podglądach / testach kontenera aplikacji nie ma).
+    val updated = (context.applicationContext as? io.github.jack4b.shield.ShieldApp)?.container
+        ?.appCatalog?.apps?.value?.firstOrNull { it.packageName == pkg }?.updatedAt
+    // Stan zależny od pakietu (i jego aktualizacji): ten sam wiersz z inną aplikacją nie pokaże starej ikony.
+    val icon by androidx.compose.runtime.produceState(AppIcons.cached(pkg, updated), pkg, updated) {
+        value = AppIcons.cached(pkg, updated)
+        if (value == null && AppIcons.isRealPackage(pkg)) value = withContext(Dispatchers.IO) { AppIcons.load(context, pkg, updated) }
     }
     val current = icon
     if (current != null) {

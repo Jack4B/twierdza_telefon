@@ -16,7 +16,7 @@ Implementacja: `app/src/main/java/io/github/jack4b/shield/ui/theme/` oraz `ui/co
 ### Zasady
 - **Grafit + morski akcent**: tło `#0B0E12`, kafelki `#12161C` z obramowaniem 1 dp `#232A34`, akcent `#5ED6C3`.
   Paleta dobrana ręcznie do zaakceptowanych makiet (0.6–0.31 była generowana z indygo `#3B5BDB` skryptem
-  `docs/palette-gen.mjs` — skrypt zostaje w historii, nie jest już źródłem `Color.kt`).
+  skrypt `docs/palette-gen.mjs` usunięty w 0.36, jest w historii git).
 - **Kontrast sprawdzony wzorem WCAG**: tekst ≥ 4,5:1 (akcent na tle 10,9:1, `onSurfaceVariant` 8,6:1,
   etykiety `muted` 6,1:1), obramowania pól (`outline`) ≥ 3:1. Jasny wariant: te same role, akcent `#00695B`.
 - **Kolor statusu tylko tam, gdzie niesie informację**: kropka, etykieta stanu, segmenty paska, ikona.

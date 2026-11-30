@@ -6,12 +6,12 @@ która czyta powiadomienia (Message Shield). Repozytorium jest przygotowane — 
 ## Co jest gotowe w repozytorium
 
 - **Metadane sklepu**: `fastlane/metadata/android/{pl-PL,en-US}/` — tytuł, krótki i pełny opis, ikona 512 px,
-  8 zrzutów ekranu, lista zmian `changelogs/<versionCode>.txt` (dla każdej wersji dopisz nowy plik).
+  8 zrzutów ekranu (PL i EN, generowane z testów: `python3 docs/store-screenshots.py`), lista zmian `changelogs/<versionCode>.txt` (dla każdej wersji dopisz nowy plik).
 - **Przepis fdroiddata**: `docs/fdroid/io.github.jack4b.shield.yml` (kategorie, licencja, anty-funkcja NonFreeNet, build).
 - **Build bez niewolnych elementów**: brak Google Play Services, Firebase i bibliotek śledzących; zależności na licencjach
   Apache-2.0 / GPL-zgodnych (`docs/THIRD_PARTY.md`); `dependenciesInfo` wyłączone (bez blobu podpisanego przez Google).
 - **Powtarzalny build**: dwa czyste `./gradlew clean :app:assembleRelease` dają bajtowo identyczny
-  `app-release-unsigned.apk` (sprawdzone dla 0.31.0). Listy danych w APK (PSL, ClearURLs) są w repozytorium,
+  `app-release-unsigned.apk` (sprawdzone dla 0.31.0 i 0.36.0). Listy danych w APK (PSL, ClearURLs) są w repozytorium,
   nie pobierane w czasie budowania.
 - **Wrapper Gradle z sumą kontrolną** (`distributionSha256Sum`).
 - **Podpis wydania** z pliku `keystore.properties` (poza repozytorium, w `.gitignore`); bez pliku build jest niepodpisany.
@@ -35,7 +35,7 @@ która czyta powiadomienia (Message Shield). Repozytorium jest przygotowane — 
    keyAlias=tarcza
    keyPassword=…
    ```
-2. **Tag wersji**: `git tag v0.31.0 && git push origin v0.31.0` (F-Droid wykrywa nowe wersje po tagach `v*`).
+2. **Tag wersji**: `git tag v0.36.0 && git push origin v0.36.0` (F-Droid wykrywa nowe wersje po tagach `v*`).
 3. **Zgłoszenie**: fork `gitlab.com/fdroid/fdroiddata`, skopiuj `docs/fdroid/io.github.jack4b.shield.yml` do `metadata/`,
    sprawdź `fdroid lint io.github.jack4b.shield` i `fdroid build -v -l io.github.jack4b.shield`, otwórz Merge Request.
    Formularz MR pyta m.in. o anty-funkcje i uprawnienia — opisy są w `CLAUDE.md` (sekcja „Decyzje”).

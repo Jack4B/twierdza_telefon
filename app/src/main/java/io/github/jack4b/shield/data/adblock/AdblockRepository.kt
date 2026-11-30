@@ -48,7 +48,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             hiddenLists = p[HIDDEN].orEmpty(),
             customLists = p[CUSTOM].orEmpty().mapNotNull { e ->
                 val parts = e.split('\t')
-                if (parts.size < 3) null else FilterList(parts[0], parts[1], "Twoja lista", parts[2], "—", ListCategory.CUSTOM, custom = true)
+                if (parts.size < 3) null else FilterList(parts[0], parts[1], io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_custom_list), parts[2], "—", ListCategory.CUSTOM, custom = true)
             }.sortedBy { it.displayName.lowercase() },
             securityFeeds = p[SECURITY] ?: true,
             upstream = p[UPSTREAM]?.let { runCatching { DnsUpstream.valueOf(it) }.getOrNull() } ?: DnsUpstream.QUAD9,

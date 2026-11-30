@@ -171,7 +171,7 @@ class LinkCheckViewModel(
                 is UnshortenResult.Resolved -> {
                     val target = withContext(Dispatchers.Default) { analyzer.analyze(result.target) }
                     if (target == null) {
-                        unshorten.update { it + (key to UnshortenState.Failed("Cel nie jest poprawnym adresem")) }
+                        unshorten.update { it + (key to UnshortenState.Failed(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.lr_target_invalid))) }
                         return@launch
                     }
                     val hops = result.chain.dropLast(1).mapNotNull { io.github.jack4b.shield.engine.link.ParsedUrl.parse(it)?.unicodeHost }

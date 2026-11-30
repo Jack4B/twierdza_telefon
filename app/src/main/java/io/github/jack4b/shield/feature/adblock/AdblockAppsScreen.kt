@@ -70,21 +70,3 @@ data class AppsActions(
 /** Lista aplikacji z katalogu (zapisanego na dysku, odświeżanego w tle) — bez ikon, te ładuje [io.github.jack4b.shield.data.apps.AppIcon]. */
 internal fun io.github.jack4b.shield.data.apps.AppCatalog.App.toEntry() = AppEntry(packageName, label, system, null)
 
-@Suppress("unused")
-internal fun loadApps(context: Context): List<AppEntry> {
-    val pm = context.packageManager
-    val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        .map { it.activityInfo.packageName }.toSet()
-    @Suppress("DEPRECATION")
-    return pm.getInstalledApplications(0)
-        .filter { it.packageName != context.packageName }
-        .map { info ->
-            val system = info.flags and ApplicationInfo.FLAG_SYSTEM != 0 && info.packageName !in launchable
-            AppEntry(
-                info.packageName,
-                pm.getApplicationLabel(info).toString(),
-                system,
-                runCatching { info.loadIcon(pm).toBitmap(72, 72).asImageBitmap() }.getOrNull(),
-            )
-        }
-}

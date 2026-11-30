@@ -225,24 +225,58 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                val (icon, color, title, subtitle) = when {
-                    vpn.status == VpnStatus.ERROR -> Quad(Icons.Rounded.GppBad, s.danger, stringResource(R.string.ab_1), vpn.error ?: stringResource(R.string.ab_2))
-                    vpn.status == VpnStatus.STARTING -> Quad(Icons.Rounded.Shield, s.unknown, "Uruchamiam…", stringResource(R.string.ab_3))
-                    paused -> Quad(Icons.Rounded.PauseCircle, s.suspicious, stringResource(R.string.ab_paused_until, time.format(Date(settings.pausedUntil))), stringResource(R.string.ab_4))
-                    on -> Quad(
-                        Icons.Rounded.CheckCircle, s.safe, stringResource(R.string.ab_5),
-                        stringResource(R.string.ab_on_text, "%,d".format(state.today.blockedSum).replace(',', '\u00A0'), "%,d".format(state.today.totalSum).replace(',', '\u00A0'), "%,d".format(vpn.blockedDomains).replace(',', '\u00A0')) + (io.github.jack4b.shield.feature.network.lifetimeText(state.lifetime)?.let { "\n$it" } ?: ""),
-                    )
-                    else -> Quad(Icons.Rounded.Shield, s.unknown, stringResource(R.string.status_off), stringResource(R.string.ab_6))
-                }
-                StatusCard(icon = icon, color = color, title = title, subtitle = subtitle) {
+                // Kafelek modułu (0.36): stan + przełącznik + liczby dnia, jak Filtr połączeń i Wiadomości.
+                val starting = vpn.status == VpnStatus.STARTING
+                val error = vpn.status == VpnStatus.ERROR
+                val upstream = stringResource(settings.upstream.label)
+                io.github.jack4b.shield.ui.components.ModuleHero(
+                    stateLabel = when {
+                        error -> stringResource(R.string.ab_state_error)
+                        starting -> stringResource(R.string.ab_state_starting)
+                        paused -> stringResource(R.string.net_state_paused, time.format(Date(settings.pausedUntil)))
+                        on && settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
+                        on -> stringResource(R.string.net_state_on, upstream)
+                        else -> stringResource(R.string.net_state_off)
+                    },
+                    color = when {
+                        error -> s.danger
+                        paused -> s.suspicious
+                        on -> s.safe
+                        else -> s.unknown
+                    },
+                    title = when {
+                        error -> stringResource(R.string.ab_1)
+                        starting -> stringResource(R.string.ab_starting)
+                        paused -> stringResource(R.string.ab_paused_until, time.format(Date(settings.pausedUntil)))
+                        on -> stringResource(R.string.ab_5)
+                        else -> stringResource(R.string.status_off)
+                    },
+                    checked = on || starting,
+                    onCheckedChange = { if (it) actions.onEnable() else actions.onDisable() },
+                    switchLabel = stringResource(R.string.module_adblock),
+                    stats = if (on) {
+                        listOf(
+                            stringResource(R.string.tc_blocked) to "%,d".format(state.today.blockedSum).replace(',', '\u00A0'),
+                            stringResource(R.string.tc_queries) to "%,d".format(state.today.totalSum).replace(',', '\u00A0'),
+                            stringResource(R.string.ab_stat_domains) to io.github.jack4b.shield.feature.home.compact(vpn.blockedDomains),
+                        )
+                    } else {
+                        emptyList()
+                    },
+                ) {
                     when {
-                        !on -> Button(onClick = actions.onEnable, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.primaryButtonHeight)) { Text(stringResource(R.string.ab_7)) }
-                        paused -> Button(onClick = actions.onResume, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ab_8)) }
+                        error -> Text(vpn.error ?: stringResource(R.string.ab_2), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        starting -> Text(stringResource(R.string.ab_3), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        !on -> Text(stringResource(R.string.ab_6), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        paused -> Button(onClick = actions.onResume, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ab_8)) }
                         else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                            OutlinedButton(onClick = { actions.onPause(5) }) { Text(stringResource(R.string.ab_9)) }
-                            OutlinedButton(onClick = { actions.onPause(60) }) { Text(stringResource(R.string.ab_pause_hour)) }
-                            TextButton(onClick = actions.onDisable) { Text(stringResource(R.string.ab_10)) }
+                            OutlinedButton(onClick = { actions.onPause(5) }, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ab_9)) }
+                            OutlinedButton(onClick = { actions.onPause(60) }, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ab_pause_hour)) }
+                        }
+                    }
+                    if (on) {
+                        io.github.jack4b.shield.feature.network.lifetimeText(state.lifetime)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (state.downloading.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())

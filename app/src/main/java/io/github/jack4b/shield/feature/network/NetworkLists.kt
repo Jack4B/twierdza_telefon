@@ -180,7 +180,6 @@ enum class AppsCategory(@androidx.annotation.StringRes val label: Int) { TRACKER
 private data class AppLine(
     val packageName: String,
     val label: String,
-    val icon: androidx.compose.ui.graphics.ImageBitmap?,
     val system: Boolean,
     val today: Int,
     val week: Int,
@@ -205,7 +204,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             val a = installed[pkg]
             val w = weeks[pkg]
             AppLine(
-                pkg, if (pkg == "?") unknownLabel else a?.label ?: w?.label ?: pkg, a?.icon, a?.system ?: false,
+                pkg, if (pkg == "?") unknownLabel else a?.label ?: w?.label ?: pkg, a?.system ?: false,
                 liveToday[pkg]?.blocked ?: w?.today ?: 0, w?.total ?: 0,
             )
         }

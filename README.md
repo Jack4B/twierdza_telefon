@@ -1,63 +1,77 @@
 # Shield (Tarcza)
 
-**FOSS, privacy-first ochrona przed spamem, phishingiem i niebezpiecznymi linkami na Androidzie.**
+**FOSS, privacy-first ochrona przed oszustwami na Androidzie — linki, SMS-y, połączenia, reklamy i złośliwe aplikacje.**
+Wszystko działa na telefonie: bez konta, bez telemetrii, bez reklam. Tarcza **nie zastępuje** aplikacji Telefon ani SMS —
+sprawdza połączenia, wiadomości i linki, zanim zrobią szkodę.
 
-Lekka, modularna aplikacja, która **nie zastępuje** dialera ani SMS — tylko je screenuje.
+<p>
+<img src="fastlane/metadata/android/pl-PL/images/phoneScreenshots/1.png" width="200" alt="Start: stan ochrony, pole Sprawdź, zatrzymane dziś">
+<img src="fastlane/metadata/android/pl-PL/images/phoneScreenshots/2.png" width="200" alt="Wynik sprawdzenia groźnego linku z punktami ryzyka">
+<img src="fastlane/metadata/android/pl-PL/images/phoneScreenshots/3.png" width="200" alt="Połączenia: ocena numerów i blokowanie">
+<img src="fastlane/metadata/android/pl-PL/images/phoneScreenshots/4.png" width="200" alt="Zdarzenia: oś czasu zatrzymanych połączeń, wiadomości i linków">
+</p>
+<p>
+<img src="fastlane/metadata/android/pl-PL/images/phoneScreenshots/5.png" width="200" alt="Sieć: bloker reklam, wykres dnia, top domen">
+<img src="fastlane/metadata/android/pl-PL/images/phoneScreenshots/6.png" width="200" alt="Dlaczego zablokowana: lista blokująca domenę i zezwolenie w jednej aplikacji">
+<img src="fastlane/metadata/android/pl-PL/images/phoneScreenshots/7.png" width="200" alt="Ochrona: moduły ze stanem i ustawienia">
+<img src="fastlane/metadata/android/pl-PL/images/phoneScreenshots/8.png" width="200" alt="Wiadomości: tester SMS-a z werdyktem">
+</p>
 
 ## Funkcje
 
-- **Call Shield** — blokowanie / wyciszanie spamowych połączeń
-- **Message Shield** — ostrzeżenia o podejrzanych SMS-ach i wiadomościach z komunikatorów (przez powiadomienia, bez uprawnień SMS)
-- **Link Shield** — analiza linków przed otwarciem
-- **Skaner** — aplikacje i pliki sprawdzane po skrótach znanego złośliwego oprogramowania (jak Hypatia), offline
-- **Otwarte bazy** — CERT Polska, KAD, HaGeZi i OpenPhish (bez klucza), URLhaus / ThreatFox / MalwareBazaar (darmowy klucz abuse.ch), PhoneBlock (darmowe konto)
-- **Bloker reklam i trackerów** — lokalny VPN tylko dla DNS, szyfrowany DNS (DoH), raport aplikacji, tryb rodzinny
-- **Opcjonalne API** — VirusTotal, AbuseIPDB, Google Safe Browsing (własny klucz)
-- **Pełna praca offline**
-- **Zero telemetrii, zero konta, zero reklam**
+| Moduł | Co robi |
+|---|---|
+| **Linki** | Ocena offline z punktami ryzyka: podszywanie się pod marki, homografy, podejrzane domeny, pliki APK, przekierowania. Bazy oszustw na telefonie (CERT Polska, KAD, HaGeZi, OpenPhish, URLhaus, ThreatFox), usuwanie trackerów (ClearURLs), rozwijanie skróconych linków, własne reguły domen. Działa z „Otwórz za pomocą”, „Udostępnij”, zaznaczania tekstu i jako domyślna przeglądarka. |
+| **Filtr połączeń** | Blokady numerów i prefiksów, zaufane, kontakty, tryb „tylko kontakty”, wangiri i VoIP, numery zagraniczne, STIR/SHAKEN. „Kto dzwoni” offline (rodzaj numeru, miasto / kraj, zgłoszenia PhoneBlock — bez wysyłania numeru), menedżer połączeń z oceną. |
+| **Wiadomości** | Ostrzeżenia o oszustwach w SMS-ach i komunikatorach (dopłata do paczki, BLIK, „mamo, nowy numer”) po polsku i angielsku — przez dostęp do powiadomień, bez uprawnień SMS. |
+| **Bloker reklam** | Lokalny VPN tylko dla DNS (ruch nie jest podsłuchiwany), szyfrowany DNS (DoH), polskie i światowe listy, „Dlaczego zablokowana?” z zezwoleniem w jednej aplikacji, ulubione aplikacje, odcinanie internetu, ciche godziny, tryb rodzinny z PIN-em, licznik od początku. |
+| **Skaner** | Aplikacje i pliki porównywane ze skrótami znanego malware (MalwareBazaar, ThreatFox), pilnowanie folderu Pobrane, audyt ryzykownych uprawnień. |
+| **Zdarzenia** | Oś czasu wszystkiego, co Tarcza zatrzymała, z akcjami przy wpisie (odblokuj, zgłoś, to nie oszustwo). |
 
-## Stack
-
-- Kotlin + Jetpack Compose + Material 3
-- Room (lokalna baza)
-- CallScreeningService + NotificationListenerService
-- Min. Android 10 (API 29)
-
-## Status
-
-**v0.31** — moduły: Link Shield, filtr połączeń z menedżerem połączeń i „Kto dzwoni”, Message Shield (PL + EN), bloker reklam
-(VPN tylko DNS, szyfrowany DNS), skaner aplikacji i plików, wspólna Historia, kopia zapasowa szyfrowana hasłem, Test działania.
-Aplikacja po polsku i angielsku. Szczegóły zmian: `CLAUDE.md` (sekcja „Decyzje”) i `fastlane/metadata/android/*/changelogs/`.
+**Prywatność:** serwisy online (VirusTotal, Google Safe Browsing, AbuseIPDB) są opcjonalne, działają tylko z Twoim kluczem
+i tylko po tapnięciu. Klucze API są szyfrowane w Android Keystore. Kopia zapasowa może być szyfrowana hasłem.
+Test działania sprawdza każdy moduł na Twoim telefonie. Aplikacja po polsku i angielsku.
 
 ## Instalacja
 
-Docelowo **F-Droid** (zgłoszenie w przygotowaniu — `docs/FDROID.md`) albo **Obtainium** z wydań na GitHubie.
-Instalacja APK „z pliku” jest blokowana przez Play Protect (aplikacja czyta powiadomienia dla Message Shield).
+- **F-Droid** — zgłoszenie w przygotowaniu (`docs/FDROID.md`).
+- **Obtainium** — z wydań na GitHubie (po opublikowaniu podpisanego APK).
+
+Instalacja APK „z pliku” jest blokowana przez Play Protect (rozszerzona ochrona przed oszustwami blokuje aplikacje
+czytające powiadomienia — tego wymaga ochrona wiadomości). Instalator sklepu (F-Droid, Obtainium) nie jest blokowany.
+
+Wymagania: Android 10 (API 29) lub nowszy.
 
 ## Budowanie
 
 ```bash
-./gradlew :core:engine:test          # testy silnika (JVM)
-./gradlew :app:assembleDebug          # APK debug
-./gradlew :app:assembleRelease        # wydanie (R8; podpis z keystore.properties, jeśli jest)
-./gradlew :app:recordRoborazziDebug   # zrzuty ekranów → docs/screenshots (kopiuj z app/build/outputs/roborazzi)
+./gradlew :core:engine:test             # testy silnika (JVM)
+./gradlew :app:testDebugUnitTest        # testy aplikacji (Robolectric)
+./gradlew :app:recordRoborazziDebug     # zrzuty wszystkich ekranów + audyt tekstów (PL/EN, 3 rozmiary)
+./gradlew :app:assembleRelease          # wydanie (R8; podpis z keystore.properties, jeśli jest)
+python3 docs/store-screenshots.py       # zrzuty do sklepu i README z wyników Roborazzi
 ```
 
-Wymaga JDK 17+ i Android SDK 36.
+JDK 17+, Android SDK 36. Build jest powtarzalny (dwa czyste buildy → identyczny APK).
 
-## Prywatność
+## Technologia
 
-- On-device first
-- Zapytania zewnętrzne tylko hashowane lub na żądanie użytkownika
-- Klucze API przechowywane lokalnie (EncryptedSharedPreferences)
-- Reproducible builds (F-Droid)
-- Licencja **GPL-3.0-or-later** (plik `LICENSE`)
+Kotlin, Jetpack Compose, Material 3, Room, DataStore. Moduł `core/engine` to czysty Kotlin (analiza linków, wiadomości,
+numerów, filtr DNS) testowany na JVM. Bez Google Play Services, Firebase i bibliotek śledzących.
 
 ## Dokumentacja
 
-- `konspekt.md` — pełna koncepcja
-- `CLAUDE.md` — pamięć projektu
-- `AGENTS.md` — role agentów
+- `CLAUDE.md` — stan projektu, architektura i wszystkie decyzje
+- `docs/FDROID.md` — wydanie w F-Droid, uprawnienia, klucz wydania
+- `docs/device-testing.md` — test na telefonie (lista kontrolna)
+- `docs/design-system.md`, `docs/ux-flows.md` — wygląd i przepływy
+- `docs/TRANSLATING.md` — tłumaczenia (Weblate)
+- `docs/THIRD_PARTY.md` — licencje list, czcionek i bibliotek
+- `docs/konspekt.md` — pierwotna koncepcja
+
+## Licencja
+
+**GPL-3.0-or-later** (`LICENSE`). Listy i czcionki na własnych licencjach — `docs/THIRD_PARTY.md`.
 
 ---
-*Shield – Tarcza przed spamem i phishingiem.*
+*Shield — Tarcza przed oszustwami.*

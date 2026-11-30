@@ -91,8 +91,8 @@ class AbuseIpDbClient {
         }
         return when (response.code) {
             200 -> parse(response.body, clean)
-            401, 403 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Klucz AbuseIPDB odrzucony")
-            429 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, "Dzienny limit AbuseIPDB wyczerpany")
+            401, 403 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_abuseipdb_key))
+            429 -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_abuseipdb_limit))
             else -> OnlineVerdict(service, OnlineVerdict.Level.ERROR, AppText.get(R.string.oc_error_of, "AbuseIPDB"), "HTTP ${response.code}")
         }
     }

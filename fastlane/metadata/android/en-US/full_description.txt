@@ -18,7 +18,7 @@
 
 <p><b>Messages</b> — warnings about scam texts and messenger messages (parcel fees, code requests, "Hi Mum, new number"). English and Polish. No SMS permissions — it works through notification access.</p>
 
-<p><b>Ad and tracker blocker</b> — a local DNS-only VPN (traffic is not inspected), Polish and global lists, encrypted DNS (DoH), per-app reports, cutting off an app's internet, quiet hours, family mode with a PIN.</p>
+<p><b>Ad and tracker blocker</b> — a local DNS-only VPN (traffic is not inspected), Polish and global lists, encrypted DNS (DoH), per-app reports, cutting off an app's internet, favourite apps with quick toggles, quiet hours, family mode with a PIN. "Why blocked?" shows which list blocks a domain and lets you allow it in a single app.</p>
 
 <p><b>Scanner</b> — apps and files compared with hashes of known malware (MalwareBazaar, ThreatFox), watching the Downloads folder, risky-permission audit.</p>
 

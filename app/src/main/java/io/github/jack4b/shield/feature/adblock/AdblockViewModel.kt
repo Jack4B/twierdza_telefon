@@ -128,7 +128,7 @@ class AdblockViewModel(
     fun addCustomList(name: String, url: String) = launch {
         local.update { it.copy(first = it.first + "custom_new") }
         repo.addCustomList(name, url)
-            .onSuccess { (l, n) -> message("Dodano „${l.displayName}”: ${"%,d".format(n).replace(',', '\u00A0')} domen") }
+            .onSuccess { (l, n) -> message(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_added, l.displayName, "%,d".format(n).replace(',', '\u00A0'))) }
             .onFailure { e -> message(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_add_failed, e.message ?: io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_generic))) }
         local.update { it.copy(first = it.first - "custom_new") }
     }

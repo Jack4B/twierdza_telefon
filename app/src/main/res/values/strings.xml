@@ -1568,4 +1568,18 @@
     <string name="tc_queries">queries</string>
     <string name="tc_share">share</string>
     <string name="tc_servers">servers</string>
+    <string name="ab_state_error">▲ error</string>
+    <string name="ab_state_starting">… starting</string>
+    <string name="ab_starting">Starting…</string>
+    <string name="ab_stat_domains">domains</string>
+    <string name="err_add_key_first">Add an API key first</string>
+    <string name="vpn_session">Shield — ad blocker</string>
+    <string name="vpn_reason_no_internet">App without internet</string>
+    <string name="vpn_reason_quiet">Quiet hours: %1$s</string>
+    <string name="ab_list_added">Added “%1$s”: %2$s domains</string>
+    <string name="msg_what_we_check">What we check</string>
+    <string name="lr_target_invalid">The target is not a valid address</string>
+    <string name="oc_abuseipdb_key">AbuseIPDB key rejected</string>
+    <string name="oc_abuseipdb_limit">AbuseIPDB daily limit used up</string>
+    <string name="ab_custom_list">Your list</string>
 </resources>

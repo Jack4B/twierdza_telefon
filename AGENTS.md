@@ -38,7 +38,8 @@
 - Mega funkcjonalne UX
 - Działa offline
 - Brak telemetrii
-- Klucze API tylko lokalnie (EncryptedSharedPreferences)
+- Klucze API tylko lokalnie (Android Keystore + DataStore)
+- Testy zrzutów z audytem tekstów (TextAudit) przechodzą w PL i EN
 - Moduł działa zgodnie z koncepcją
 - Kod czytelny i modularny
 

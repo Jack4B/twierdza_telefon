@@ -112,7 +112,7 @@ class ShieldVpnService : VpnService() {
         upstreams = resolveUpstreams(settings.upstream, underlying.first)
         runtime.update { it.copy(privateDnsBypass = underlying.second) }
         val builder = Builder()
-            .setSession("Tarcza — bloker reklam")
+            .setSession(getString(R.string.vpn_session))
             .setMtu(1500)
             .addAddress(V4_CLIENT, 32)
             .addRoute(V4_DNS, 32)
@@ -235,8 +235,8 @@ class ShieldVpnService : VpnService() {
         // Aplikacja bez internetu (na stałe albo w cichych godzinach): każde zapytanie → „domena nie istnieje”.
         val cutReason = when {
             owner == null -> null
-            owner.pkg in blockedApps -> "Aplikacja bez internetu"
-            else -> quiet.firstOrNull { it.cuts(owner.pkg, owner.system) }?.let { "Ciche godziny: ${it.name}" }
+            owner.pkg in blockedApps -> getString(R.string.vpn_reason_no_internet)
+            else -> quiet.firstOrNull { it.cuts(owner.pkg, owner.system) }?.let { getString(R.string.vpn_reason_quiet, it.name) }
         }
         if (owner != null && cutReason != null) {
             runtime.count(true)

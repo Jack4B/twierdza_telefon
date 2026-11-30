@@ -274,7 +274,7 @@ fun FileReport(
             onClick = onVirusTotal,
             enabled = !onlineRunning && online == null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(if (onlineRunning) "Sprawdzam…" else AppText.get(R.string.sf_17)) }
+        ) { Text(if (onlineRunning) AppText.get(R.string.widget_loading) else AppText.get(R.string.sf_17)) }
     } else {
         OutlinedButton(onClick = onAddVirusTotal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(AppText.get(R.string.sf_18)) }
     }

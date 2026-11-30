@@ -121,7 +121,7 @@ class ServiceDetailViewModel(
                         settings.setServiceConsent(service, true)
                         ServiceEvent.FeedUpdated(result.entryCount)
                     }
-                    FeedUpdateResult.MissingKey -> ServiceEvent.FeedFailed("Najpierw dodaj klucz API")
+                    FeedUpdateResult.MissingKey -> ServiceEvent.FeedFailed(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_add_key_first))
                     FeedUpdateResult.InvalidKey -> ServiceEvent.FeedFailed(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_key_rejected))
                     is FeedUpdateResult.Failure -> ServiceEvent.FeedFailed(result.message)
                 },

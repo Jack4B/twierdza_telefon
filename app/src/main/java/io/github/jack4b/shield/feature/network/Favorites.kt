@@ -52,7 +52,7 @@ import io.github.jack4b.shield.ui.theme.Spacing
 @Composable
 internal fun FavoritesCard(apps: List<AppEntry>, settings: AdblockSettings, actions: AppsActions, onOpenApp: (String) -> Unit) {
     GroupCard {
-        apps.forEach { app ->
+        apps.forEach { app -> androidx.compose.runtime.key(app.packageName) {
             val mode = modeOf(settings, app.packageName)
             val s = ShieldTheme.status
             Row(
@@ -98,7 +98,7 @@ internal fun FavoritesCard(apps: List<AppEntry>, settings: AdblockSettings, acti
                     onClick = { actions.onMode(app.packageName, if (filterOn) AppMode.BYPASS else AppMode.FILTERED) },
                 )
             }
-        }
+        } }
     }
 }
 

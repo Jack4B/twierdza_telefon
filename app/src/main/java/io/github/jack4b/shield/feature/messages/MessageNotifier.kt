@@ -77,7 +77,7 @@ class MessageNotifier(private val context: Context) {
                 .putExtra(MessageActionReceiver.EXTRA_NOTIFICATION_ID, id)
             builder.addAction(
                 0,
-                "To nie oszustwo",
+                context.getString(R.string.ev_not_scam),
                 PendingIntent.getBroadcast(context, id, trust, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
             )
         }
