@@ -50,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,12 +107,38 @@ fun AdblockListsScreen(onBack: () -> Unit, subscribe: String? = null) {
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it, withDismissAction = it.length > 80, duration = if (it.length > 80) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short); vm.consumeMessage() } }
     val (gate, pinDialog) = rememberPinGate(state.settings.family)
     pinDialog()
+    // „Subskrybuj” na stronie z listami → dodaj od razu i pokaż wynik z „Cofnij” (raz na link, także po obrocie ekranu).
+    var handled by rememberSaveable(subscribe) { mutableStateOf(false) }
+    LaunchedEffect(subscribe) {
+        val link = subscribe ?: return@LaunchedEffect
+        if (handled) return@LaunchedEffect
+        handled = true
+        val text = { id: Int, args: Array<out Any> -> io.github.jack4b.shield.data.AppText.get(id, *args) }
+        val title = io.github.jack4b.shield.engine.dns.ListSubscription.parse(link)?.let { it.title ?: it.url.substringAfterLast('/') }.orEmpty()
+        val progress = launch { snackbar.showSnackbar(text(R.string.ab_sub_adding, arrayOf(title)), duration = androidx.compose.material3.SnackbarDuration.Indefinite) }
+        val r = vm.subscribe(link)
+        progress.cancel()
+        val fmt = { v: Int -> "%,d".format(v).replace(',', '\u00A0') }
+        val (msg, undo) = when (r) {
+            is io.github.jack4b.shield.data.adblock.SubscribeResult.Builtin ->
+                text(if (r.wasOn) R.string.ab_sub_builtin_on else R.string.ab_sub_builtin, arrayOf(r.list.displayName)) to !r.wasOn
+            is io.github.jack4b.shield.data.adblock.SubscribeResult.Added ->
+                (if (r.browserOnly > r.domains) text(R.string.ab_list_added_partial, arrayOf(r.list.displayName, fmt(r.domains), fmt(r.browserOnly)))
+                else text(R.string.ab_list_added, arrayOf(r.list.displayName, fmt(r.domains)))) to true
+            is io.github.jack4b.shield.data.adblock.SubscribeResult.Already -> text(R.string.ab_sub_already, arrayOf(r.list.displayName)) to false
+            is io.github.jack4b.shield.data.adblock.SubscribeResult.Failed -> text(R.string.ab_add_failed, arrayOf(r.message)) to false
+        }
+        val res = snackbar.showSnackbar(
+            msg, actionLabel = if (undo) text(R.string.action_undo, emptyArray()) else null,
+            withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long,
+        )
+        if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undoSubscribe(r)
+    }
     AdblockListsContent(
         state = state,
         check = check,
         snackbar = snackbar,
         onBack = onBack,
-        subscribe = subscribe,
         actions = ListsActions(
             onToggle = { l, on -> if (on) vm.setList(l, true) else gate.guard { vm.setList(l, false) } },
             onRefresh = vm::refreshList,
@@ -137,13 +164,11 @@ fun AdblockListsContent(
     actions: ListsActions,
     onBack: () -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
-    /** Link z przycisku „Subskrybuj” na stronie z listami — od razu otwiera okno dodawania z adresem i nazwą. */
-    subscribe: String? = null,
 ) {
     val settings = state.settings
     var filter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
-    var adding by rememberSaveable(subscribe) { mutableStateOf(subscribe != null) }
+    var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<FilterList?>(null) }
     var confirmDelete by remember { mutableStateOf<FilterList?>(null) }
     var confirmHide by remember { mutableStateOf<FilterList?>(null) }
@@ -174,8 +199,8 @@ fun AdblockListsContent(
     adding.takeIf { it }?.let {
         ListEditDialog(
             title = stringResource(R.string.ab_64),
-            initialName = subscribe?.let { io.github.jack4b.shield.engine.dns.ListSubscription.parse(it)?.title }.orEmpty(),
-            initialUrl = subscribe.orEmpty(),
+            initialName = "",
+            initialUrl = "",
             onDismiss = { adding = false },
             onSave = { name, url -> actions.onAddCustom(name, url); adding = false },
         )

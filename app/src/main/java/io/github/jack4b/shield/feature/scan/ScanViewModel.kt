@@ -106,7 +106,9 @@ class ScanViewModel(
     fun deleteDocument(resolver: ContentResolver, detection: Detection) {
         val doc = detection.target as? ScanTarget.Document ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            val ok = runCatching { DocumentsContract.deleteDocument(resolver, doc.uri) }.getOrDefault(false)
+            // Plik z pilnowania po ścieżce (file://, pełny dostęp do plików) albo dokument SAF.
+            val ok = if (doc.uri.scheme == "file") runCatching { java.io.File(doc.uri.path!!).delete() }.getOrDefault(false)
+            else runCatching { DocumentsContract.deleteDocument(resolver, doc.uri) }.getOrDefault(false)
             if (ok) local.update { it.copy(removed = it.removed + detection.sha256) }
         }
     }

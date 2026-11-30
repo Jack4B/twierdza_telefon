@@ -31,6 +31,24 @@ class ListSubscriptionTest {
     }
 
     @Test
+    fun `ubo subscribe i kopie z CDN`() {
+        val ubo = ListSubscription.parse(
+            "ubo:subscribe?location=https%3a%2f%2fcdn.jsdelivr.net%2fgh%2fDandelionSprout%2fadfilt%40master%2fDandelion%2520Sprout%27s%2520Anti-Malware%2520List.txt&title=Dandelion%20Sprout%27s%20Anti-Malware%20List",
+        )!!
+        assertEquals("https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Dandelion%20Sprout's%20Anti-Malware%20List.txt", ubo.url)
+        assertEquals("Dandelion Sprout's Anti-Malware List", ubo.title)
+        assertEquals(
+            "https://raw.githubusercontent.com/MajkiIT/polish-ads-filter/master/cookies_filters/adblock_cookies.txt",
+            ListSubscription.parse("https://cdn.statically.io/gh/MajkiIT/polish-ads-filter/master/cookies_filters/adblock_cookies.txt")!!.url,
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/MajkiIT/polish-ads-filter/master/adblock_social_filters/adblock_social_list.txt",
+            ListSubscription.parse("https://github.com/MajkiIT/polish-ads-filter/raw/master/adblock_social_filters/adblock_social_list.txt")!!.url,
+        )
+        assertEquals("https://filtersheroes.gitlab.io/AssetsMirror/PPB.txt", ListSubscription.parse("https://filtersheroes.gitlab.io/AssetsMirror/PPB.txt")!!.url)
+    }
+
+    @Test
     fun `niepoprawne wejscie`() {
         assertNull(ListSubscription.parse(""))
         assertNull(ListSubscription.parse("raw.githubusercontent.com/x.txt"))

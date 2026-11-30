@@ -141,6 +141,13 @@ class AdblockViewModel(
         local.update { it.copy(first = it.first - "custom_new") }
     }
     fun removeCustomList(list: FilterList) = launch { repo.removeCustomList(list) }
+
+    /** Link „Subskrybuj” — dodanie od razu; w trakcie pobierania lista widoczna jako „pobieranie”. */
+    suspend fun subscribe(link: String): io.github.jack4b.shield.data.adblock.SubscribeResult {
+        local.update { it.copy(first = it.first + "custom_new") }
+        return try { repo.subscribe(link) } finally { local.update { it.copy(first = it.first - "custom_new") } }
+    }
+    fun undoSubscribe(r: io.github.jack4b.shield.data.adblock.SubscribeResult) = launch { repo.undoSubscribe(r) }
     fun setSecurity(v: Boolean) = launch { repo.setSecurityFeeds(v) }
     fun setUpstream(v: DnsUpstream) = launch { repo.setUpstream(v) }
     fun setCustomDoh(url: String) = launch { repo.setCustomDoh(url) }

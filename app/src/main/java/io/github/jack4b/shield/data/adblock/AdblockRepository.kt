@@ -220,6 +220,41 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         }
     }
 
+    /**
+     * Link „Subskrybuj” (`abp:` / `ubo:` / adres): lista wbudowana → włącz ją; już dodana → nic; inaczej pobierz
+     * i dodaj od razu (bez okna) — lista z samymi regułami dla przeglądarki nie jest dodawana (komunikat dlaczego).
+     */
+    suspend fun subscribe(link: String): SubscribeResult {
+        val sub = io.github.jack4b.shield.engine.dns.ListSubscription.parse(link)
+            ?: return SubscribeResult.Failed(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_link_invalid))
+        if (!sub.isHttps) return SubscribeResult.Failed(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_https_only))
+        val s = current()
+        FilterCatalog.byUrl(sub.url)?.let { builtin ->
+            val wasOn = builtin.id in s.lists
+            if (builtin.id in s.hiddenLists) unhideList(builtin.id)
+            setList(builtin.id, true)
+            if (builtin.id !in listStatus.value) download(builtin).onFailure { e -> return SubscribeResult.Failed(e.message.orEmpty()) }
+            return SubscribeResult.Builtin(builtin, wasOn)
+        }
+        s.customLists.firstOrNull { it.url.equals(sub.url, ignoreCase = true) }?.let { existing ->
+            setList(existing.id, true)
+            return SubscribeResult.Already(existing)
+        }
+        return addCustomList(sub.title.orEmpty(), sub.url).fold(
+            onSuccess = { (list, n) -> SubscribeResult.Added(list, n, browserOnlyRules(list.id)) },
+            onFailure = { e -> SubscribeResult.Failed(e.message.orEmpty()) },
+        )
+    }
+
+    /** „Cofnij” po subskrypcji: wyłącz wbudowaną (jeśli była wyłączona) albo usuń dodaną. */
+    suspend fun undoSubscribe(r: SubscribeResult) {
+        when (r) {
+            is SubscribeResult.Builtin -> if (!r.wasOn) setList(r.list.id, false)
+            is SubscribeResult.Added -> removeCustomList(r.list)
+            else -> Unit
+        }
+    }
+
     suspend fun removeCustomList(list: FilterList) {
         store.edit {
             it[CUSTOM] = it[CUSTOM].orEmpty().filterNot { e -> e.startsWith("${list.id}\t") }.toSet()

@@ -523,6 +523,13 @@ open class ScreenshotTest {
     }
 
     @Test
+    fun watch_folder_choice() = capture("60_watch_folder") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.scan.WatchFolderDialog(onDownloads = {}, onOther = {}, onDismiss = {}, inline = true)
+        }
+    }
+
+    @Test
     @Config(qualifiers = "+h2400dp")
     fun scanner_setup() = capture("28_scanner_setup") {
         ShieldTheme(ThemeMode.LIGHT) {

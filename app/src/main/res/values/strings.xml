@@ -1223,6 +1223,10 @@
     <string name="li_no_link">No web address found in the shared text.</string>
     <string name="ab_https_only">The address must start with https://</string>
     <string name="ab_list_too_big">The list is too large</string>
+    <string name="ab_sub_adding">Adding “%1$s”…</string>
+    <string name="ab_sub_builtin">“%1$s” is built into Shield — turned on.</string>
+    <string name="ab_sub_builtin_on">“%1$s” is built into Shield and already on.</string>
+    <string name="ab_sub_already">The list “%1$s” is already added.</string>
     <string name="ab_link_invalid">This is not a list address. Paste an https:// link or an abp:subscribe link.</string>
     <string name="ab_list_added_partial">Added “%1$s”: %2$s domains. Another %3$s rules only work in a browser extension (uBlock Origin), not in the DNS blocker.</string>
     <string name="ab_list_browser_only">This is a list for a browser extension, not for DNS: %1$s rules hide page elements and %2$s block single files or addresses. The DNS blocker can only block whole domains, and this list has none. Add it to uBlock Origin in Firefox instead.</string>
@@ -1414,6 +1418,12 @@
     <string name="scan_watch_live">Live (Shield runs in the background).</string>
     <string name="scan_watch_job">Within seconds (notification access is off).</string>
     <string name="scan_watch_files">On write (full file access).</string>
+    <string name="scan_watch_choose">Which folder to watch?</string>
+    <string name="scan_watch_downloads">Downloads</string>
+    <string name="scan_watch_downloads_text">Recommended. Android does not let apps pick this folder in the system picker, so Shield asks for “All files access” — only to compute file hashes, nothing is sent or changed.</string>
+    <string name="scan_watch_other">Another folder…</string>
+    <string name="scan_watch_other_text">Pick it in the system picker, no extra permission (e.g. a Downloads subfolder, Telegram, Bluetooth).</string>
+    <string name="scan_watch_needs_access">No all files access — Downloads are not being checked. Tap below to grant it.</string>
     <string name="scan_full_title">Check on write</string>
     <string name="scan_full_off">Needs access to all files — Shield only reads new files to compute a hash and sends nothing. Tap to allow.</string>
     <string name="scan_full_on">Full file access is on — a new file is checked right after it is saved. You can turn it off in system settings.</string>

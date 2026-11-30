@@ -133,7 +133,7 @@ class ShieldApp : Application() {
         container.appWatcher.checkChangedSinceLastRun()
         runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(this) }
         // Pilnowany folder: sprawdź zmiany od ostatniego razu i odnów wyzwalacz.
-        if (container.folderWatcher.folder != null) {
+        if (container.folderWatcher.isWatching) {
             container.applicationScope.launch { runCatching { container.folderWatcher.check() } }
             runCatching { io.github.jack4b.shield.data.scan.FolderWatcher.schedule(this) }
         }

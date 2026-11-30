@@ -80,6 +80,8 @@ data class WatchState(
     val found: Int = 0,
     val mode: io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode = io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode.NONE,
     val fullAccess: Boolean = false,
+    /** Pobrane pilnowane po ścieżce, ale pełny dostęp do plików został cofnięty. */
+    val needsFullAccess: Boolean = false,
 )
 
 data class ScanActions(
@@ -98,6 +100,10 @@ data class ScanActions(
     val onStopWatching: () -> Unit = {},
     /** Systemowe okno „Dostęp do wszystkich plików” (sprawdzanie w chwili zapisu). */
     val onFullAccess: () -> Unit = {},
+    /** Pilnuj folderu Pobrane (Android 11+ nie pozwala wybrać go w oknie systemowym). */
+    val onWatchDownloads: () -> Unit = {},
+    /** Inny folder przez okno systemowe. */
+    val onWatchOther: () -> Unit = {},
 )
 
 @Composable
@@ -109,17 +115,21 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
         uri?.let(viewModel::scanFolder)
     }
     val watcher = context.appContainer.folderWatcher
-    var watch by remember { mutableStateOf(WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.liveMode, watcher.hasFullAccess)) }
+    var watch by remember { mutableStateOf(watcher.state()) }
     // Powrót z ustawień systemu (np. po nadaniu dostępu do wszystkich plików) — przełącz tryb i odśwież stan.
+    // Wybrano „Pobrane” bez pełnego dostępu → po powrocie z ustawień systemu ustaw pilnowanie automatycznie.
+    var pendingDownloads by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        if (pendingDownloads && watcher.hasFullAccess) watcher.watchDownloads()
+        pendingDownloads = false
         watcher.refreshLive()
-        watch = WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.liveMode, watcher.hasFullAccess)
+        watch = watcher.state()
         onPauseOrDispose {}
     }
     val watchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { watcher.setFolder(uri) }
-            watch = WatchState(watcher.folderName, watcher.lastCheck, watcher.lastFound, watcher.liveMode, watcher.hasFullAccess)
+            watch = watcher.state()
         }
     }
     ScanContent(
@@ -141,7 +151,16 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
             onOpenUrl = { UrlOpener.open(context, it) },
             onManageSignatures = onManageSignatures,
             onOpenAudit = onOpenAudit,
-            onWatchFolder = { watchPicker.launch(null) },
+            onWatchOther = { watchPicker.launch(null) },
+            onWatchDownloads = {
+                when {
+                    watcher.watchDownloads() -> watch = watcher.state()
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R -> {
+                        pendingDownloads = true
+                        runCatching { context.startActivity(io.github.jack4b.shield.data.scan.FolderWatcher.fullAccessIntent(context)) }
+                    }
+                }
+            },
             onFullAccess = {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                     runCatching { context.startActivity(io.github.jack4b.shield.data.scan.FolderWatcher.fullAccessIntent(context)) }
@@ -160,6 +179,14 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
 @Composable
 fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, watch: WatchState = WatchState()) {
     val s = ShieldTheme.status
+    var choose by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (choose) {
+        WatchFolderDialog(
+            onDownloads = { choose = false; actions.onWatchDownloads() },
+            onOther = { choose = false; actions.onWatchOther() },
+            onDismiss = { choose = false },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -213,7 +240,7 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                         io.github.jack4b.shield.ui.components.ActionTile(
                             Icons.Rounded.Visibility, stringResource(R.string.scan_t_watch),
                             watch.folder ?: stringResource(R.string.tile_off),
-                            if (watch.folder != null) t.safe else t.neutral, actions.onWatchFolder, m,
+                            if (watch.needsFullAccess) t.warn else if (watch.folder != null) t.safe else t.neutral, { choose = true }, m,
                         )
                     },
                     { m ->
@@ -231,7 +258,7 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                     GroupCard {
                         ListRow(
                             title = stringResource(R.string.scan_watched, watch.folder),
-                            subtitle = stringResource(
+                            subtitle = if (watch.needsFullAccess) stringResource(R.string.scan_watch_needs_access) else stringResource(
                                 when (watch.mode) {
                                     io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode.FILES -> R.string.scan_watch_files
                                     io.github.jack4b.shield.data.scan.FolderWatcher.LiveMode.MEDIASTORE -> R.string.scan_watch_live
@@ -399,4 +426,34 @@ private fun DetectionCard(d: Detection, state: ScanUiState, actions: ScanActions
             }
         }
     }
+}
+
+/** Wybór pilnowanego folderu: Pobrane (po ścieżce, pełny dostęp do plików) albo inny przez okno systemowe. */
+@Composable
+internal fun WatchFolderDialog(onDownloads: () -> Unit, onOther: () -> Unit, onDismiss: () -> Unit, inline: Boolean = false) {
+    io.github.jack4b.shield.ui.components.ShieldAlertDialog(
+        inline = inline,
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.scan_watch_choose)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.scan_watch_downloads),
+                        subtitle = stringResource(R.string.scan_watch_downloads_text),
+                        leading = { IconBubble(Icons.Rounded.Visibility, size = 40) },
+                        modifier = Modifier.clickable(onClick = onDownloads),
+                    )
+                    ListRow(
+                        title = stringResource(R.string.scan_watch_other),
+                        subtitle = stringResource(R.string.scan_watch_other_text),
+                        leading = { IconBubble(Icons.Rounded.FolderOpen, size = 40) },
+                        modifier = Modifier.clickable(onClick = onOther),
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
 }

@@ -35,12 +35,22 @@ import kotlinx.coroutines.sync.withLock
  * MediaStore (nowe pobranie) przez JobScheduler + każde uruchomienie Tarczy, a od 0.28 także **na bieżąco**:
  * `ContentObserver` na MediaStore, gdy działa długożyjąca usługa Tarczy (nasłuch powiadomień) — sprawdzenie
  * ok. 1,5 s po zapisie pliku. Bez uprawnień do pamięci (FileObserver wymagałby dostępu do wszystkich plików).
+ *
+ * 1.0.1: Android 11+ nie pozwala wskazać w oknie SAF samego folderu Download („Aby chronić swoją prywatność,
+ * wybierz inny folder”). Dlatego folder Pobrane jest pilnowany po ścieżce ([downloadsPath]) — tylko z opcjonalnym
+ * „Dostępem do wszystkich plików”; pliki czytane bezpośrednio z dysku, bez SAF.
  */
 class FolderWatcher(private val context: Context, private val scanner: MalwareScanner) {
     private val prefs = context.getSharedPreferences("folder_watch", Context.MODE_PRIVATE)
 
     val folder: Uri? get() = prefs.getString("tree", null)?.let(Uri::parse)
-    val folderName: String? get() = folder?.let { DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifBlank { context.getString(R.string.fw_internal) } }
+    /** Folder pilnowany po ścieżce (Pobrane z pełnym dostępem do plików) zamiast przez SAF. */
+    val path: java.io.File? get() = prefs.getString("path", null)?.let { java.io.File(it) }
+    val isWatching: Boolean get() = folder != null || path != null
+    val folderName: String?
+        get() = path?.name ?: folder?.let { DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifBlank { context.getString(R.string.fw_internal) } }
+    /** Pilnowanie po ścieżce bez pełnego dostępu (cofnięty w ustawieniach) — nic nie widać, trzeba nadać ponownie. */
+    val needsFullAccess: Boolean get() = path != null && !hasFullAccess
     val lastCheck: Long get() = prefs.getLong("last", 0)
     val lastFound: Int get() = prefs.getInt("found", 0)
 
@@ -60,6 +70,7 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
 
     /** Ścieżka pilnowanego folderu na dysku (pamięć wewnętrzna albo karta SD) — potrzebna FileObserverowi. */
     private fun watchedDirectory(): java.io.File? {
+        path?.let { return it.takeIf { d -> d.isDirectory && d.canRead() } }
         val tree = folder ?: return null
         val id = DocumentsContract.getTreeDocumentId(tree)
         val volume = id.substringBefore(':')
@@ -114,7 +125,7 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
     @Synchronized
     fun startLive(scope: kotlinx.coroutines.CoroutineScope) {
         liveScope = scope
-        if (folder == null || liveMode != LiveMode.NONE) return
+        if (!isWatching || liveMode != LiveMode.NONE) return
         if (hasFullAccess && watchedDirectory() != null) {
             runCatching { observe(watchedDirectory()!!, 0, scope) }
             if (fileObservers.isNotEmpty()) {
@@ -154,10 +165,26 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
 
     val isLive: Boolean get() = liveMode != LiveMode.NONE
 
+    fun state() = io.github.jack4b.shield.feature.scan.WatchState(folderName, lastCheck, lastFound, liveMode, hasFullAccess, needsFullAccess)
+
+    /** Pilnuj folderu Pobrane po ścieżce — wymaga „Dostępu do wszystkich plików” (inaczej false). */
+    fun watchDownloads(): Boolean {
+        if (!hasFullAccess) return false
+        val dir = downloadsPath()
+        if (!dir.isDirectory) return false
+        folder?.let { old -> runCatching { context.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        prefs.edit().remove("tree").putString("path", dir.absolutePath).putLong("last", System.currentTimeMillis()).putInt("found", 0).apply()
+        schedule(context)
+        val scope = liveScope
+        stopLive()
+        scope?.let { startLive(it) }
+        return true
+    }
+
     fun setFolder(tree: Uri?) {
         if (tree == null) {
             folder?.let { old -> runCatching { context.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-            prefs.edit().remove("tree").remove("last").apply()
+            prefs.edit().remove("tree").remove("path").remove("last").apply()
             cancel(context)
             val scope = liveScope
             stopLive()
@@ -166,19 +193,24 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
         }
         context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // Od teraz sprawdzamy pliki nowsze niż chwila wskazania (stare — przyciskiem „Skanuj folder”).
-        prefs.edit().putString("tree", tree.toString()).putLong("last", System.currentTimeMillis()).putInt("found", 0).apply()
+        prefs.edit().remove("path").putString("tree", tree.toString()).putLong("last", System.currentTimeMillis()).putInt("found", 0).apply()
         schedule(context)
-        liveScope?.let { startLive(it) }
+        val scope = liveScope
+        stopLive()
+        scope?.let { startLive(it) }
     }
 
     /** Sprawdza pliki zmienione od ostatniego razu. Zwraca liczbę sprawdzonych. */
     suspend fun check(): Int = mutex.withLock { checkLocked() }
 
     private suspend fun checkLocked(): Int = withContext(Dispatchers.IO) {
-        val tree = folder ?: return@withContext 0
         val since = lastCheck
         val started = System.currentTimeMillis()
-        val targets = changedFiles(tree, since)
+        val dir = path
+        val targets = when {
+            dir != null -> if (hasFullAccess) changedFiles(dir, since) else return@withContext 0
+            else -> changedFiles(folder ?: return@withContext 0, since)
+        }
         var found = 0
         for (t in targets) {
             val d = runCatching { scanner.scanSingle(t) }.getOrNull() ?: continue
@@ -187,6 +219,31 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
         }
         prefs.edit().putLong("last", started).putInt("found", lastFound + found).apply()
         targets.size
+    }
+
+    /** Pliki zmienione od [since] w folderze na dysku (głębokość 3, maks. 500; ukryte i tymczasowe pomijane). */
+    private fun changedFiles(root: java.io.File, since: Long): List<ScanTarget.Document> {
+        val out = mutableListOf<ScanTarget.Document>()
+        val queue = ArrayDeque(listOf(root to 0))
+        while (queue.isNotEmpty() && out.size < 500) {
+            val (dir, depth) = queue.removeFirst()
+            val children = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            for (f in children) {
+                val name = f.name.lowercase()
+                if (name.startsWith(".")) continue
+                if (f.isDirectory) {
+                    if (depth < 3) queue.addLast(f to depth + 1)
+                    continue
+                }
+                if (TEMP_SUFFIXES.any(name::endsWith)) continue
+                val size = f.length()
+                if (f.lastModified() >= since && size in 1..MalwareScanner.MAX_FILE_BYTES) {
+                    out += ScanTarget.Document(f.name, Uri.fromFile(f), size)
+                    if (out.size >= 500) break
+                }
+            }
+        }
+        return out
     }
 
     private fun changedFiles(tree: Uri, since: Long): List<ScanTarget.Document> {
@@ -247,6 +304,9 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
 
     companion object {
         private const val JOB_ID = 4_103
+        @Suppress("DEPRECATION")
+        fun downloadsPath(): java.io.File = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+
         private val TEMP_SUFFIXES = listOf(".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload")
 
         /** Systemowe okno „Dostęp do wszystkich plików” dla Tarczy (Android 11+). */

@@ -1243,6 +1243,10 @@
     <string name="li_no_link">W udostępnionym tekście nie znaleziono adresu strony.</string>
     <string name="ab_https_only">Adres musi zaczynać się od https://</string>
     <string name="ab_list_too_big">Lista jest za duża</string>
+    <string name="ab_sub_adding">Dodaję „%1$s”…</string>
+    <string name="ab_sub_builtin">„%1$s” to lista wbudowana w Tarczę — włączona.</string>
+    <string name="ab_sub_builtin_on">„%1$s” to lista wbudowana w Tarczę i jest już włączona.</string>
+    <string name="ab_sub_already">Lista „%1$s” jest już dodana.</string>
     <string name="ab_link_invalid">To nie jest adres listy. Wklej link https:// albo link abp:subscribe.</string>
     <string name="ab_list_added_partial">Dodano „%1$s”: %2$s domen. Pozostałe %3$s reguł działa tylko we wtyczce przeglądarki (uBlock Origin), nie w blokerze DNS.</string>
     <string name="ab_list_browser_only">To lista dla wtyczki w przeglądarce, nie dla DNS: %1$s reguł ukrywa elementy stron, a %2$s blokuje pojedyncze pliki lub adresy. Bloker DNS blokuje tylko całe domeny, a w tej liście nie ma żadnej. Dodaj ją w uBlock Origin w Firefoksie.</string>
@@ -1436,6 +1440,12 @@
     <string name="scan_watch_live">Na bieżąco (Tarcza działa w tle).</string>
     <string name="scan_watch_job">Do kilkunastu sekund (nasłuch powiadomień wyłączony).</string>
     <string name="scan_watch_files">W chwili zapisu (pełny dostęp do plików).</string>
+    <string name="scan_watch_choose">Który folder pilnować?</string>
+    <string name="scan_watch_downloads">Pobrane (Download)</string>
+    <string name="scan_watch_downloads_text">Zalecane. Android nie pozwala wybrać tego folderu w oknie systemowym, więc Tarcza poprosi o „Dostęp do wszystkich plików” — tylko do liczenia skrótów, nic nie jest wysyłane ani zmieniane.</string>
+    <string name="scan_watch_other">Inny folder…</string>
+    <string name="scan_watch_other_text">Wybierz w oknie systemowym, bez dodatkowych uprawnień (np. podfolder Pobranych, Telegram, Bluetooth).</string>
+    <string name="scan_watch_needs_access">Brak dostępu do wszystkich plików — Pobrane nie są sprawdzane. Dotknij poniżej, aby nadać.</string>
     <string name="scan_full_title">Sprawdzaj w chwili zapisu</string>
     <string name="scan_full_off">Wymaga dostępu do wszystkich plików — Tarcza tylko czyta nowe pliki, żeby policzyć skrót, nic nie wysyła. Dotknij, by zezwolić.</string>
     <string name="scan_full_on">Pełny dostęp do plików włączony — nowy plik jest sprawdzany zaraz po zapisaniu. Wyłączysz go w ustawieniach systemu.</string>

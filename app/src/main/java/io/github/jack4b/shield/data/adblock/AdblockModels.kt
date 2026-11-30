@@ -85,6 +85,24 @@ object FilterCatalog {
     val defaults: Set<String> = builtin.filter { it.defaultOn }.map { it.id }.toSet()
 
     fun byId(id: String) = builtin.firstOrNull { it.id == id }
+
+    /** Te same listy pod innym adresem (strona list filtrów linkuje do easylist.to, Tarcza pobiera kopię z GitHuba). */
+    private val ALIASES = mapOf(
+        "https://easylist.to/easylist/easylist.txt" to "easylist",
+        "https://easylist.to/easylist/easyprivacy.txt" to "easyprivacy",
+    )
+
+    /** Wbudowana lista o tym adresie (po sprowadzeniu kopii z CDN do oryginału). */
+    fun byUrl(url: String): FilterList? = builtin.firstOrNull { it.url.equals(url, ignoreCase = true) } ?: ALIASES[url.lowercase()]?.let(::byId)
+}
+
+/** Wynik linku „Subskrybuj” ze strony z listami filtrów. */
+sealed interface SubscribeResult {
+    /** Ta sama lista jest wbudowana — włączona ([wasOn] = była już włączona). */
+    data class Builtin(val list: FilterList, val wasOn: Boolean) : SubscribeResult
+    data class Added(val list: FilterList, val domains: Int, val browserOnly: Int) : SubscribeResult
+    data class Already(val list: FilterList) : SubscribeResult
+    data class Failed(val message: String) : SubscribeResult
 }
 
 /** Serwer DNS, do którego Tarcza przekazuje dozwolone zapytania. */
