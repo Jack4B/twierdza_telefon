@@ -554,17 +554,14 @@
     <string name="log_6">No queries — open any app.</string>
     <string name="log_7">Nothing matches the filter.</string>
     <string name="log_8">Blocker log</string>
-    <string name="log_9">queries</string>
     <string name="log_10">Most blocked</string>
     <string name="log_11">Apps with the most blocks</string>
     <string name="log_12">Block this domain</string>
     <string name="log_13">Cut this app off the internet</string>
     <string name="log_14">Unblock app for 15 min</string>
     <string name="log_15">Unblock app for 1 hour</string>
-    <string name="stat_blocked">blocked</string>
     <string name="entry_blocked">blocked</string>
     <string name="entry_allowed">allowed</string>
-    <string name="stat_distinct_servers">different ad and tracker servers</string>
     <string name="stat_in_7_days">in 7 days</string>
     <string name="sched_every_day">every day</string>
     <string name="sched_weekdays">Mon–Fri</string>

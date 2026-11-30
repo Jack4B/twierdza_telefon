@@ -556,17 +556,14 @@
     <string name="log_6">Brak zapytań — otwórz dowolną aplikację.</string>
     <string name="log_7">Nic nie pasuje do filtra.</string>
     <string name="log_8">Dziennik blokera</string>
-    <string name="log_9">zapytań</string>
     <string name="log_10">Najczęściej blokowane</string>
     <string name="log_11">Aplikacje z największą liczbą blokad</string>
     <string name="log_12">Blokuj tę domenę</string>
     <string name="log_13">Odetnij aplikacji internet</string>
     <string name="log_14">Odblokuj aplikację na 15 min</string>
     <string name="log_15">Odblokuj aplikację na 1 godz.</string>
-    <string name="stat_blocked">zablokowanych</string>
     <string name="entry_blocked">zablokowane</string>
     <string name="entry_allowed">dozwolone</string>
-    <string name="stat_distinct_servers">różnych serwerów reklam i trackerów</string>
     <string name="stat_in_7_days">w 7 dni</string>
     <string name="sched_every_day">codziennie</string>
     <string name="sched_weekdays">pn–pt</string>
