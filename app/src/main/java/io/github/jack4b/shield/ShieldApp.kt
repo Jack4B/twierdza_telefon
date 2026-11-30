@@ -70,6 +70,8 @@ class AppContainer(context: Context) {
     val adblockStats: io.github.jack4b.shield.data.adblock.AdblockStatsStore by lazy {
         io.github.jack4b.shield.data.adblock.AdblockStatsStore(context.applicationContext)
     }
+    /** Katalog zainstalowanych aplikacji (zapisany na dysku, odświeżany w tle). */
+    val appCatalog: io.github.jack4b.shield.data.apps.AppCatalog by lazy { io.github.jack4b.shield.data.apps.AppCatalog(context) }
     val adblockLifetime: io.github.jack4b.shield.data.adblock.AdblockLifetime by lazy {
         io.github.jack4b.shield.data.adblock.AdblockLifetime(context) { adblockStats.week() }
     }
@@ -107,6 +109,26 @@ class ShieldApp : Application() {
         io.github.jack4b.shield.data.AppText.init(this)
         container = AppContainer(this)
         container.applicationScope.launch { container.apiKeyStore.load() }
+        // Katalog aplikacji indeksowany w tle po starcie i przy instalacji / usunięciu aplikacji — Sieć ma listę od razu.
+        container.applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(3_000)
+            runCatching { container.appCatalog.refresh() }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                    container.applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { container.appCatalog.refresh() } }
+                }
+            },
+            android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_PACKAGE_ADDED)
+                addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
+                addAction(android.content.Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         // Aplikacje zainstalowane/zaktualizowane od ostatniego uruchomienia — skan po skrótach (offline).
         container.appWatcher.checkChangedSinceLastRun()
         runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(this) }

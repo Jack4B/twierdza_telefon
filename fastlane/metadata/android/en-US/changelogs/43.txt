@@ -1,0 +1,1 @@
+Faster app list: Shield remembers installed apps and refreshes only new, updated and removed ones in the background (also right after an install); icons load only for visible rows. Network → Apps opens instantly.

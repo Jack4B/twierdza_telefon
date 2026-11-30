@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.adblock
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import io.github.jack4b.shield.R
@@ -294,9 +295,10 @@ private fun RuleEditor(initial: ScheduleRule, onDismiss: () -> Unit, onSave: (Sc
 @Composable
 fun AppPickerDialog(selected: Set<String>, onDismiss: () -> Unit, onDone: (Set<String>) -> Unit) {
     val context = LocalContext.current
-    val apps by androidx.compose.runtime.produceState<List<AppEntry>?>(null) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadApps(context).filter { !it.system }.sortedBy { it.label.lowercase() } }
-    }
+    val catalogApps = context.appContainer.appCatalog
+    val all by catalogApps.apps.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { catalogApps.refresh() } }
+    val apps = remember(all) { all?.filter { !it.system }?.sortedBy { it.label.lowercase() }?.map { it.toEntry() } }
     var chosen by remember { mutableStateOf(selected) }
     var query by remember { mutableStateOf("") }
     AlertDialog(
@@ -324,7 +326,7 @@ fun AppPickerDialog(selected: Set<String>, onDismiss: () -> Unit, onDone: (Set<S
                                     .padding(vertical = Spacing.xs),
                             ) {
                                 androidx.compose.material3.Checkbox(checked = app.packageName in chosen, onCheckedChange = null)
-                                app.icon?.let { androidx.compose.foundation.Image(it, null, Modifier.size(28.dp())) }
+                                io.github.jack4b.shield.data.apps.AppIcon(app.packageName, 28.dp())
                                 Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                             }
                         }

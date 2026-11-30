@@ -1,0 +1,1 @@
+Szybsza lista aplikacji: Tarcza pamięta zainstalowane aplikacje i odświeża w tle tylko nowe, zaktualizowane i usunięte (także po instalacji); ikony ładują się tylko dla widocznych wierszy. Sieć → Aplikacje otwiera się od razu.

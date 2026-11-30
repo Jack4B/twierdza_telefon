@@ -67,6 +67,10 @@ data class AppsActions(
     val onOpenApp: ((String) -> Unit)? = null,
 )
 
+/** Lista aplikacji z katalogu (zapisanego na dysku, odświeżanego w tle) — bez ikon, te ładuje [io.github.jack4b.shield.data.apps.AppIcon]. */
+internal fun io.github.jack4b.shield.data.apps.AppCatalog.App.toEntry() = AppEntry(packageName, label, system, null)
+
+@Suppress("unused")
 internal fun loadApps(context: Context): List<AppEntry> {
     val pm = context.packageManager
     val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)

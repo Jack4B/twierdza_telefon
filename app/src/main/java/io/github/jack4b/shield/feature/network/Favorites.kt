@@ -64,7 +64,7 @@ internal fun FavoritesCard(apps: List<AppEntry>, settings: AdblockSettings, acti
                     .clickable { onOpenApp(app.packageName) }
                     .padding(horizontal = 14.dp, vertical = Spacing.s),
             ) {
-                app.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: IconBubble(Icons.Rounded.Apps, size = 36)
+                io.github.jack4b.shield.data.apps.AppIcon(app.packageName, 36.dp)
                 Column(Modifier.weight(1f)) {
                     Text(app.label, style = MaterialTheme.typography.titleSmall)
                     Text(

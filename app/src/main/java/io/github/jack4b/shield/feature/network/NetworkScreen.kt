@@ -91,7 +91,8 @@ import io.github.jack4b.shield.feature.adblock.AppsActions
 import io.github.jack4b.shield.feature.adblock.LogActions
 import io.github.jack4b.shield.feature.adblock.TodayCard
 import io.github.jack4b.shield.feature.adblock.WeekCard
-import io.github.jack4b.shield.feature.adblock.loadApps
+import io.github.jack4b.shield.feature.adblock.toEntry
+import androidx.compose.runtime.LaunchedEffect
 import io.github.jack4b.shield.feature.adblock.rememberPinGate
 import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.GroupItem
@@ -155,7 +156,9 @@ fun NetworkScreen(
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     val week = rememberLiveWeek(c, reload)
-    val apps by produceState<List<AppEntry>?>(null) { value = withContext(Dispatchers.IO) { loadApps(context) } }
+    val catalog by c.appCatalog.apps.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { runCatching { c.appCatalog.refresh() } }
+    val apps = remember(catalog) { catalog?.map { it.toEntry() } }
     val (gate, pinDialog) = rememberPinGate(state.settings.family)
     pinDialog()
     var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, NetworkTab.entries.lastIndex)) }

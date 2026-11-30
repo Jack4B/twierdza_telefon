@@ -341,7 +341,7 @@ private fun AppLineRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            l.icon?.let { Image(it, null, Modifier.size(36.dp)) } ?: IconBubble(Icons.Rounded.Apps, size = 36)
+            io.github.jack4b.shield.data.apps.AppIcon(l.packageName, 36.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(l.label, style = MaterialTheme.typography.bodyLarge)
                 Text(
