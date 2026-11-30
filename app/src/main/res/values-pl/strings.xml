@@ -209,8 +209,6 @@
     <string name="calls_contacts_only_text">Przechodzą wyłącznie kontakty i zaufane numery. Ktoś, kto zadzwoni drugi raz w %1$d min, też przejdzie. Dobre dla starszej osoby.</string>
     <string name="calls_always_pass">Kontakty, zaufane numery i powtórne połączenie w ciągu %1$d min zawsze przechodzą.</string>
     <string name="rules_count">Reguł: %1$d</string>
-    <string name="calls_status_line">Dziś zatrzymano: %1$d · reguł: %2$d · decyzje na telefonie</string>
-    <string name="msg_status_line">Dziś ostrzeżeń: %1$d · analiza na telefonie</string>
     <string name="calls_1">Niechciane połączenia</string>
     <string name="calls_2">Odrzuć</string>
     <string name="calls_3">Wycisz</string>
@@ -249,8 +247,6 @@
     <string name="calls_36">Ten telefon nie obsługuje filtrowania połączeń przez aplikacje.</string>
     <string name="calls_37">Ustaw Tarczę jako aplikację do filtrowania połączeń. Twoja aplikacja Telefon zostaje bez zmian.</string>
     <string name="calls_38">Włącz filtrowanie połączeń</string>
-    <string name="calls_39">Wstrzymaj filtrowanie</string>
-    <string name="calls_40">Wznów filtrowanie</string>
     <string name="msg_1">Wypróbuj na dowolnym SMS-ie</string>
     <string name="msg_2">Wszystkie aplikacje</string>
     <string name="msg_3">Domyślna aplikacja SMS, Signal, WhatsApp, Telegram, Messenger, Viber i inne.</string>
@@ -276,8 +272,6 @@
     <string name="msg_23">"Przełącznik jest wyszarzony? Android 13+ blokuje go dla aplikacji spoza sklepu Google: "</string>
     <string name="msg_24">Informacje o aplikacji → ⋮ → „Zezwól na ustawienia z ograniczeniami”.</string>
     <string name="msg_25">Informacje o aplikacji</string>
-    <string name="msg_26">Wstrzymaj ochronę</string>
-    <string name="msg_27">Wznów ochronę</string>
     <string name="msg_28">Wklej treść podejrzanej wiadomości…</string>
     <string name="msg_29">"  Sprawdź wiadomość"</string>
     <string name="msg_30">Nie znaleziono typowych cech oszustwa. Mimo to nie podawaj nikomu kodów ani haseł.</string>
@@ -424,7 +418,6 @@
     <string name="net_8">Wnioski</string>
     <string name="net_9">Top 5 domen dziś</string>
     <string name="net_10">Dziś nic jeszcze nie zablokowano.</string>
-    <string name="net_11">Wszystkie domeny · 7 dni · szukaj</string>
     <string name="net_12">Top 5 aplikacji dziś</string>
     <string name="net_13">Raport aplikacji jest wyłączony — włącz go niżej.</string>
     <string name="net_14">Brak danych — raport zbiera się, gdy bloker działa.</string>
@@ -571,7 +564,6 @@
     <string name="log_14">Odblokuj aplikację na 15 min</string>
     <string name="log_15">Odblokuj aplikację na 1 godz.</string>
     <string name="stat_blocked">zablokowanych</string>
-    <string name="stat_are_ads">to reklamy i trackery</string>
     <string name="entry_blocked">zablokowane</string>
     <string name="entry_allowed">dozwolone</string>
     <string name="stat_distinct_servers">różnych serwerów reklam i trackerów</string>
@@ -1298,7 +1290,6 @@
     <string name="lists_more_actions">Więcej akcji: %1$s</string>
     <string name="lists_custom">Twoja lista</string>
     <string name="cc_fix">Dokończ konfigurację</string>
-    <string name="mod_title">Moduły</string>
     <string name="mod_links_db">%1$s stron w bazie</string>
     <string name="mod_links_heur">Tylko heurystyki — pobierz bazy oszustw</string>
     <string name="mod_calls_today">Dziś zatrzymano: %1$d</string>
@@ -1311,7 +1302,6 @@
     <string name="mod_adblock_paused">Wstrzymany</string>
     <string name="recent_title">Ostatnio zatrzymane</string>
     <string name="recent_all">Wszystko</string>
-    <string name="mod_off">Wyłączony — dotknij, by włączyć</string>
     <string name="cc_missing">Do włączenia: %1$s</string>
     <string name="stats_cell_ads">Reklamy</string>
     <string name="action_clear">Wyczyść</string>
@@ -1432,11 +1422,6 @@
     <string name="ld_trust_domain">Ufaj domenie %1$s</string>
     <string name="ld_block_domain">Blokuj domenę %1$s</string>
     <string name="set_t_selftest">Czy wszystko działa</string>
-    <string name="set_t_links">Bazy, przeglądarka, domeny</string>
-    <string name="set_t_calls">Blokady, prefiksy, kto dzwoni</string>
-    <string name="set_t_messages">SMS i komunikatory</string>
-    <string name="set_t_adblock">Listy, DNS, tryb rodzinny</string>
-    <string name="set_t_scanner">Aplikacje i pliki</string>
     <string name="set_t_rules">Numery, słowa, import CSV</string>
     <string name="set_t_notifications">Co i kiedy pokazywać</string>
     <string name="scan_t_apps_user">Instalowane przez Ciebie</string>
@@ -1444,9 +1429,6 @@
     <string name="scan_t_folder">Wybierz folder z plikami</string>
     <string name="scan_t_watch">Pilnuj folderu</string>
     <string name="scan_t_audit">Kto ma groźne uprawnienia</string>
-    <string name="net_t_domains">Dziś: %1$s</string>
-    <string name="net_t_apps">Z trackerami dziś: %1$d</string>
-    <string name="net_t_rules">Reguł: %1$d</string>
     <string name="tile_off">Wyłączone</string>
     <string name="scan_t_apps_title">Skanuj aplikacje</string>
     <string name="scan_t_folder_title">Skanuj folder</string>
@@ -1614,4 +1596,5 @@
     <string name="tc_blocked">zablok.</string>
     <string name="tc_queries">zapytań</string>
     <string name="tc_share">udział</string>
+    <string name="tc_servers">serwery</string>
 </resources>

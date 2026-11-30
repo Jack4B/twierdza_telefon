@@ -133,9 +133,9 @@ internal fun WeekCard(week: List<DayReport>) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val inRow = fits(maxWidth, 280.dp)
                 val numbers: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> Num(fmt(blocked), stringResource(R.string.stat_blocked), s.danger.content, m) },
-                    { m -> Num(fmt(trackers), stringResource(R.string.stat_distinct_servers), s.suspicious.content, m) },
-                    { m -> Num(fmt(total), stringResource(R.string.log_9), MaterialTheme.colorScheme.onSurface, m) },
+                    { m -> Num(fmt(blocked), stringResource(R.string.tc_blocked), s.danger.content, m) },
+                    { m -> Num(fmt(trackers), stringResource(R.string.tc_servers), s.suspicious.content, m) },
+                    { m -> Num(fmt(total), stringResource(R.string.tc_queries), MaterialTheme.colorScheme.onSurface, m) },
                 )
                 if (inRow) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) { numbers.forEach { it(Modifier.weight(1f)) } }
                 else Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { numbers.forEach { it(Modifier.fillMaxWidth()) } }

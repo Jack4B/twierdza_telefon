@@ -207,8 +207,6 @@
     <string name="calls_contacts_only_text">Only contacts and trusted numbers get through. Someone calling a second time within %1$d min also gets through. Good for an older person.</string>
     <string name="calls_always_pass">Contacts, trusted numbers and a repeated call within %1$d min always get through.</string>
     <string name="rules_count">Rules: %1$d</string>
-    <string name="calls_status_line">Stopped today: %1$d · rules: %2$d · decided on the phone</string>
-    <string name="msg_status_line">Warnings today: %1$d · analysed on the phone</string>
     <string name="calls_1">Unwanted calls</string>
     <string name="calls_2">Reject</string>
     <string name="calls_3">Silence</string>
@@ -247,8 +245,6 @@
     <string name="calls_36">This phone doesn’t support call filtering by apps.</string>
     <string name="calls_37">Set Shield as the call screening app. Your Phone app stays unchanged.</string>
     <string name="calls_38">Turn on call filtering</string>
-    <string name="calls_39">Pause filtering</string>
-    <string name="calls_40">Resume filtering</string>
     <string name="msg_1">Try it on any text message</string>
     <string name="msg_2">All apps</string>
     <string name="msg_3">Default SMS app, Signal, WhatsApp, Telegram, Messenger, Viber and others.</string>
@@ -274,8 +270,6 @@
     <string name="msg_23">"Switch greyed out? Android 13+ blocks it for apps from outside Google’s store: "</string>
     <string name="msg_24">App info → ⋮ → “Allow restricted settings”.</string>
     <string name="msg_25">App info</string>
-    <string name="msg_26">Pause protection</string>
-    <string name="msg_27">Resume protection</string>
     <string name="msg_28">Paste the suspicious message…</string>
     <string name="msg_29">"  Check message"</string>
     <string name="msg_30">No typical scam signs found. Still, never share codes or passwords.</string>
@@ -422,7 +416,6 @@
     <string name="net_8">Insights</string>
     <string name="net_9">Top 5 domains today</string>
     <string name="net_10">Nothing blocked yet today.</string>
-    <string name="net_11">All domains · 7 days · search</string>
     <string name="net_12">Top 5 apps today</string>
     <string name="net_13">The app report is off — turn it on below.</string>
     <string name="net_14">No data — the report builds up while the blocker runs.</string>
@@ -569,7 +562,6 @@
     <string name="log_14">Unblock app for 15 min</string>
     <string name="log_15">Unblock app for 1 hour</string>
     <string name="stat_blocked">blocked</string>
-    <string name="stat_are_ads">are ads and trackers</string>
     <string name="entry_blocked">blocked</string>
     <string name="entry_allowed">allowed</string>
     <string name="stat_distinct_servers">different ad and tracker servers</string>
@@ -1278,7 +1270,6 @@
     <string name="lists_more_actions">More actions: %1$s</string>
     <string name="lists_custom">Your list</string>
     <string name="cc_fix">Finish setup</string>
-    <string name="mod_title">Modules</string>
     <string name="mod_links_db">%1$s sites in database</string>
     <string name="mod_links_heur">Heuristics only — download scam databases</string>
     <string name="mod_calls_today">Stopped today: %1$d</string>
@@ -1291,7 +1282,6 @@
     <string name="mod_adblock_paused">Paused</string>
     <string name="recent_title">Recently stopped</string>
     <string name="recent_all">See all</string>
-    <string name="mod_off">Off — tap to turn on</string>
     <string name="cc_missing">To turn on: %1$s</string>
     <string name="stats_cell_ads">Ads</string>
     <string name="action_clear">Clear</string>
@@ -1410,11 +1400,6 @@
     <string name="ld_trust_domain">Trust %1$s</string>
     <string name="ld_block_domain">Block %1$s</string>
     <string name="set_t_selftest">Is everything working</string>
-    <string name="set_t_links">Databases, browser, domains</string>
-    <string name="set_t_calls">Blocking, prefixes, caller ID</string>
-    <string name="set_t_messages">SMS and messengers</string>
-    <string name="set_t_adblock">Lists, DNS, family mode</string>
-    <string name="set_t_scanner">Apps and files</string>
     <string name="set_t_rules">Numbers, words, CSV import</string>
     <string name="set_t_notifications">What to show and when</string>
     <string name="scan_t_apps_user">Installed by you</string>
@@ -1422,9 +1407,6 @@
     <string name="scan_t_folder">Pick a folder with files</string>
     <string name="scan_t_watch">Watch a folder</string>
     <string name="scan_t_audit">Who has risky permissions</string>
-    <string name="net_t_domains">Today: %1$s</string>
-    <string name="net_t_apps">With trackers today: %1$d</string>
-    <string name="net_t_rules">Rules: %1$d</string>
     <string name="tile_off">Off</string>
     <string name="scan_t_apps_title">Scan apps</string>
     <string name="scan_t_folder_title">Scan a folder</string>
@@ -1588,4 +1570,5 @@
     <string name="tc_blocked">blocked</string>
     <string name="tc_queries">queries</string>
     <string name="tc_share">share</string>
+    <string name="tc_servers">servers</string>
 </resources>
