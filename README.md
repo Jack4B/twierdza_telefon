@@ -35,7 +35,7 @@ Test działania sprawdza każdy moduł na Twoim telefonie. Aplikacja po polsku i
 ## Instalacja
 
 - **F-Droid** — zgłoszenie w przygotowaniu (`docs/FDROID.md`).
-- **Obtainium** — z wydań na GitHubie (po opublikowaniu podpisanego APK).
+- **Obtainium** — z wydań na GitHubie (podpisany APK dodawany automatycznie przy tagu `v*`, `.github/workflows/release.yml`).
 
 Instalacja APK „z pliku” jest blokowana przez Play Protect (rozszerzona ochrona przed oszustwami blokuje aplikacje
 czytające powiadomienia — tego wymaga ochrona wiadomości). Instalator sklepu (F-Droid, Obtainium) nie jest blokowany.

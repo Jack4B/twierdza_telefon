@@ -1,0 +1,107 @@
+# Wydanie: tag v* → podpisany APK w GitHub Releases (Obtainium, F-Droid „Binaries”).
+# Klucz i hasła tylko w sekretach repozytorium (Settings → Secrets and variables → Actions):
+#   RELEASE_KEYSTORE_BASE64  plik .jks zakodowany w Base64
+#   RELEASE_STORE_PASSWORD   hasło magazynu
+#   RELEASE_KEY_ALIAS        alias klucza (np. tarcza)
+#   RELEASE_KEY_PASSWORD     hasło klucza
+# Instrukcja: docs/FDROID.md → „Podpis na GitHubie”.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Sprawdź zgodność tagu z versionName
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          name=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$name" != "$tag" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME nie zgadza się z versionName $name w app/build.gradle.kts"
+            exit 1
+          fi
+          echo "VERSION=$name" >> "$GITHUB_ENV"
+
+      - name: Przygotuj klucz wydania
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Brak sekretów RELEASE_* — zobacz docs/FDROID.md"
+            exit 1
+          fi
+          ks="$RUNNER_TEMP/tarcza-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
+          {
+            echo "storeFile=$ks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Testy silnika
+        run: ./gradlew --no-daemon :core:engine:test
+
+      - name: Build wydania
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Sprawdź podpis i przygotuj plik
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -f "$apk" || { echo "::error::Brak podpisanego APK (app-release.apk)"; exit 1; }
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee signing.txt
+          v="${VERSION:-$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)}"
+          mkdir -p dist
+          cp "$apk" "dist/tarcza-$v.apk"
+          (cd dist && sha256sum "tarcza-$v.apk" > "tarcza-$v.apk.sha256")
+          echo "## Podpis" >> "$GITHUB_STEP_SUMMARY"
+          grep -i "SHA-256 digest" signing.txt >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Usuń klucz z dysku
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/tarcza-release.jks"
+
+      - name: Opublikuj w Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.apk
+            dist/*.sha256
+          generate_release_notes: true
+
+      - name: Zachowaj APK (uruchomienie ręczne)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tarcza-release
+          path: dist/

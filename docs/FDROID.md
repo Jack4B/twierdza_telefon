@@ -45,6 +45,37 @@ która czyta powiadomienia (Message Shield). Repozytorium jest przygotowane — 
    Obtainium i GitHub Releases bez odinstalowania.
 5. **Obtainium** działa od razu po wydaniu na GitHubie (Releases z podpisanym APK).
 
+## Podpis na GitHubie (automatyczne wydania)
+
+Workflow `.github/workflows/release.yml` na każdy tag `v*` buduje `assembleRelease`, podpisuje APK kluczem
+z sekretów repozytorium, sprawdza podpis (`apksigner`) i dodaje `tarcza-<wersja>.apk` + `.sha256` do Releases.
+Tag musi być równy `versionName` (inaczej build się zatrzymuje). Ręczne uruchomienie (Actions → Release →
+Run workflow) zostawia APK jako artefakt, bez publikacji.
+
+1. Utwórz klucz **na swoim komputerze** (krok 1 wyżej). Zrób kopię `.jks` i haseł w menedżerze haseł / na nośniku offline.
+2. Zakoduj plik w Base64 (jedna linia):
+   ```bash
+   base64 -w0 tarcza-release.jks > tarcza-release.b64      # Linux
+   base64 -i tarcza-release.jks -o tarcza-release.b64      # macOS
+   ```
+   Windows (PowerShell): `[Convert]::ToBase64String([IO.File]::ReadAllBytes("tarcza-release.jks")) | Out-File tarcza-release.b64`
+3. GitHub → repozytorium → **Settings → Secrets and variables → Actions → New repository secret** (albo w środowisku
+   **Settings → Environments → release**, gdzie można dodać wymóg zatwierdzenia przed użyciem klucza):
+
+   | Nazwa | Wartość |
+   |---|---|
+   | `RELEASE_KEYSTORE_BASE64` | zawartość `tarcza-release.b64` |
+   | `RELEASE_STORE_PASSWORD` | hasło magazynu |
+   | `RELEASE_KEY_ALIAS` | `tarcza` |
+   | `RELEASE_KEY_PASSWORD` | hasło klucza |
+
+4. Usuń `tarcza-release.b64` z dysku. Klucza ani haseł nigdy nie wklejaj do issue, czatu ani plików w repo.
+5. Wydanie: `git tag v0.36.0 && git push origin v0.36.0` → zakładka Actions → po kilku minutach APK w Releases.
+   W podsumowaniu przebiegu jest **SHA-256 certyfikatu** — to wartość do `AllowedAPKSigningKeys` (krok 4 wyżej)
+   i do zweryfikowania przez użytkowników Obtainium (AppVerifier).
+
+Sekrety nie są dostępne dla workflow z forków, a klucz jest usuwany z maszyny po buildzie.
+
 ## Uprawnienia, o które zapyta recenzja
 
 | Uprawnienie | Po co | Kiedy proszone |
