@@ -76,6 +76,20 @@ Run workflow) zostawia APK jako artefakt, bez publikacji.
 
 Sekrety nie są dostępne dla workflow z forków, a klucz jest usuwany z maszyny po buildzie.
 
+### Klucz bez Javy (OpenSSL, np. Termux na telefonie)
+
+Plik PKCS#12 z OpenSSL działa jako `storeFile` (sprawdzone: build podpisany, `apksigner verify` OK). Jedno hasło
+= `RELEASE_STORE_PASSWORD` i `RELEASE_KEY_PASSWORD`, alias = `-name`.
+```bash
+pkg install openssl termux-api          # termux-api + aplikacja Termux:API → schowek
+openssl req -x509 -newkey rsa:4096 -sha256 -nodes -keyout key.pem -out cert.pem -days 10000 -subj "/CN=Tarcza"
+openssl pkcs12 -export -inkey key.pem -in cert.pem -name tarcza -out tarcza-release.p12   # pyta o hasło
+openssl x509 -in cert.pem -noout -fingerprint -sha256
+shred -u key.pem cert.pem
+base64 -w0 tarcza-release.p12 | termux-clipboard-set     # ~5,7 tys. znaków → Bitwarden i sekret GitHuba
+```
+Odtworzenie z kopii: `base64 -d tarcza-release.b64 > tarcza-release.p12`.
+
 ## Uprawnienia, o które zapyta recenzja
 
 | Uprawnienie | Po co | Kiedy proszone |
