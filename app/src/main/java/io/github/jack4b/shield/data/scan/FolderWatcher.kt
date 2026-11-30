@@ -25,6 +25,7 @@ import io.github.jack4b.shield.appContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -40,7 +41,12 @@ import kotlinx.coroutines.sync.withLock
  * wybierz inny folder”). Dlatego folder Pobrane jest pilnowany po ścieżce ([downloadsPath]) — tylko z opcjonalnym
  * „Dostępem do wszystkich plików”; pliki czytane bezpośrednio z dysku, bez SAF.
  */
-class FolderWatcher(private val context: Context, private val scanner: MalwareScanner) {
+class FolderWatcher(
+    private val context: Context,
+    private val scanner: MalwareScanner,
+    private val reputation: FileReputationService? = null,
+    private val settings: io.github.jack4b.shield.data.settings.SettingsRepository? = null,
+) {
     private val prefs = context.getSharedPreferences("folder_watch", Context.MODE_PRIVATE)
 
     val folder: Uri? get() = prefs.getString("tree", null)?.let(Uri::parse)
@@ -103,7 +109,7 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
         val size = file.length()
         if (size !in 1..MalwareScanner.MAX_FILE_BYTES) return
         val target = ScanTarget.Document(file.name, Uri.fromFile(file), size)
-        val d = runCatching { scanner.scanSingle(target) }.getOrNull()
+        val d = runCatching { scanner.scanSingle(target) }.getOrNull() ?: checkOnline(target)
         if (d != null) {
             notify(target, d)
             prefs.edit().putInt("found", lastFound + 1).apply()
@@ -213,7 +219,7 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
         }
         var found = 0
         for (t in targets) {
-            val d = runCatching { scanner.scanSingle(t) }.getOrNull() ?: continue
+            val d = runCatching { scanner.scanSingle(t) }.getOrNull() ?: checkOnline(t) ?: continue
             found++
             notify(t, d)
         }
@@ -277,6 +283,25 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
         return out
     }
 
+    /**
+     * 1.1.0: plik nieznany lokalnej bazie → sprawdzenie online (tylko ryzykowne typy, gdy włączone i są gotowe serwisy).
+     * Zwraca wykrycie z podsumowaniem źródeł albo `null`.
+     */
+    private suspend fun checkOnline(target: ScanTarget.Document): Detection? {
+        val service = reputation ?: return null
+        if (settings == null || !settings.settings.first().autoFileCheck) return null
+        if (!io.github.jack4b.shield.engine.scan.OnlineCheckPolicy.worthChecking(target.label)) return null
+        if (service.readyServices().isEmpty()) return null
+        val sha = scanner.primarySha256(target) ?: return null
+        val report = runCatching { service.check(sha, io.github.jack4b.shield.engine.scan.OnlineCheckPolicy.isAndroidPackage(target.label)) }.getOrNull() ?: return null
+        val source = when (report.verdict) {
+            io.github.jack4b.shield.engine.scan.FileVerdict.DANGEROUS -> ONLINE_DANGEROUS
+            io.github.jack4b.shield.engine.scan.FileVerdict.SUSPICIOUS -> ONLINE_SUSPICIOUS
+            else -> return null
+        }
+        return Detection(target, sha, source, ReputationTexts.summary(report.results))
+    }
+
     private fun notify(target: ScanTarget.Document, d: Detection) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -293,8 +318,24 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
             31_000 + (target.label.hashCode() and 0xFFF),
             NotificationCompat.Builder(context, AppWatcher.CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_shield)
-                .setContentTitle(context.getString(if (test) R.string.fw_test_title else R.string.fw_title, target.label))
-                .setContentText(if (test) context.getString(R.string.fw_test_text) else context.getString(R.string.fw_text, d.family ?: context.getString(R.string.fw_known_malware)))
+                .setContentTitle(
+                    context.getString(
+                        when {
+                            test -> R.string.fw_test_title
+                            d.source == ONLINE_DANGEROUS -> R.string.fw_online_title
+                            d.source == ONLINE_SUSPICIOUS -> R.string.fw_online_title_sus
+                            else -> R.string.fw_title
+                        },
+                        target.label,
+                    ),
+                )
+                .setContentText(
+                    when {
+                        test -> context.getString(R.string.fw_test_text)
+                        d.source == ONLINE_DANGEROUS || d.source == ONLINE_SUSPICIOUS -> d.family
+                        else -> context.getString(R.string.fw_text, d.family ?: context.getString(R.string.fw_known_malware))
+                    },
+                )
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(open)
                 .setAutoCancel(true)
@@ -306,6 +347,9 @@ class FolderWatcher(private val context: Context, private val scanner: MalwareSc
         private const val JOB_ID = 4_103
         @Suppress("DEPRECATION")
         fun downloadsPath(): java.io.File = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+
+        const val ONLINE_DANGEROUS = "online"
+        const val ONLINE_SUSPICIOUS = "online_suspicious"
 
         private val TEMP_SUFFIXES = listOf(".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload")
 

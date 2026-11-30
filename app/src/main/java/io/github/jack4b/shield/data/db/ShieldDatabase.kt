@@ -203,6 +203,15 @@ interface MalwareHashDao {
     @Query("DELETE FROM malware_hashes WHERE source = :source")
     suspend fun deleteSource(source: String)
 
+    @Query("SELECT COUNT(*) FROM malware_hashes WHERE source = :source")
+    suspend fun countSource(source: String): Int
+
+    /** Dopisanie bez usuwania starych skrótów — baza rośnie z każdym odświeżeniem (1.1.0). */
+    @Transaction
+    suspend fun merge(entries: List<MalwareHashEntity>) {
+        entries.chunked(FeedDao.INSERT_CHUNK).forEach { upsertAll(it) }
+    }
+
     @Transaction
     suspend fun replace(source: String, entries: List<MalwareHashEntity>) {
         deleteSource(source)

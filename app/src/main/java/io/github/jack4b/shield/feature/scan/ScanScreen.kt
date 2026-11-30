@@ -92,7 +92,9 @@ data class ScanActions(
     val onScanNewApps: (Boolean) -> Unit = {},
     val onUninstall: (Detection) -> Unit = {},
     val onDelete: (Detection) -> Unit = {},
-    val onVirusTotal: (Detection) -> Unit = {},
+    val onCheckOnline: (Detection) -> Unit = {},
+    val onAutoFileCheck: (Boolean) -> Unit = {},
+    val onOpenServices: () -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
     val onManageSignatures: () -> Unit = {},
     val onOpenAudit: () -> Unit = {},
@@ -107,7 +109,7 @@ data class ScanActions(
 )
 
 @Composable
-fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: () -> Unit = {}) {
+fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: () -> Unit = {}, onOpenServices: () -> Unit = {}) {
     val viewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -147,7 +149,9 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
                 viewModel.markRemoved(d)
             },
             onDelete = { viewModel.deleteDocument(context.contentResolver, it) },
-            onVirusTotal = viewModel::checkVirusTotal,
+            onCheckOnline = viewModel::checkOnline,
+            onAutoFileCheck = viewModel::setAutoFileCheck,
+            onOpenServices = onOpenServices,
             onOpenUrl = { UrlOpener.open(context, it) },
             onManageSignatures = onManageSignatures,
             onOpenAudit = onOpenAudit,
@@ -304,6 +308,22 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                         checked = state.scanNewApps,
                         onCheckedChange = actions.onScanNewApps,
                     )
+                    // 1.1.0: nowe aplikacje i ryzykowne pliki nieznane lokalnej bazie — też online (tylko skrót).
+                    val ready = state.onlineSources.isNotEmpty()
+                    if (ready) {
+                        SwitchRow(
+                            title = stringResource(R.string.rep_auto_title),
+                            subtitle = stringResource(R.string.rep_auto_on, state.onlineSources.joinToString(", ")),
+                            checked = state.autoFileCheck,
+                            onCheckedChange = actions.onAutoFileCheck,
+                        )
+                    } else {
+                        ListRow(
+                            title = stringResource(R.string.rep_auto_title),
+                            subtitle = stringResource(R.string.rep_auto_none),
+                            modifier = Modifier.clickable(onClick = actions.onOpenServices),
+                        )
+                    }
                 }
             }
 
@@ -383,43 +403,30 @@ private fun DetectionCard(d: Detection, state: ScanUiState, actions: ScanActions
             trailing = null,
         )
         GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            // Przyciski jeden pod drugim — „Sprawdź online (N)” obok „Odinstaluj” łamał słowa na wąskim ekranie.
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 when {
-                    removed -> Text(stringResource(R.string.scan_21), style = MaterialTheme.typography.labelLarge, color = s.safe.content, modifier = Modifier.weight(1f))
-                    d.target is ScanTarget.App -> Button(onClick = { actions.onUninstall(d) }, modifier = Modifier.weight(1f)) {
+                    removed -> Text(stringResource(R.string.scan_21), style = MaterialTheme.typography.labelLarge, color = s.safe.content)
+                    d.target is ScanTarget.App -> Button(onClick = { actions.onUninstall(d) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
                         Text(stringResource(R.string.scan_22))
                     }
-                    else -> Button(onClick = { actions.onDelete(d) }, modifier = Modifier.weight(1f)) {
+                    else -> Button(onClick = { actions.onDelete(d) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.DeleteForever, null, Modifier.size(18.dp))
                         Text(stringResource(R.string.scan_23))
                     }
                 }
-                if (state.virusTotalReady) {
-                    FilledTonalButton(onClick = { actions.onVirusTotal(d) }, enabled = !state.online.containsKey(d.sha256)) {
+                if (state.onlineSources.isNotEmpty()) {
+                    FilledTonalButton(onClick = { actions.onCheckOnline(d) }, enabled = !state.online.containsKey(d.sha256), modifier = Modifier.fillMaxWidth()) {
                         if (state.online.containsKey(d.sha256) && state.online[d.sha256] == null) {
                             CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                         } else {
-                            Text("VirusTotal")
+                            Text(stringResource(R.string.rep_check, state.onlineSources.size))
                         }
                     }
                 }
             }
-            state.online[d.sha256]?.let { v ->
-                val color = when (v.level) {
-                    OnlineVerdict.Level.MALICIOUS -> s.danger
-                    OnlineVerdict.Level.SUSPICIOUS -> s.suspicious
-                    OnlineVerdict.Level.CLEAN -> s.safe
-                    else -> s.unknown
-                }
-                Surface(color = color.container, contentColor = color.onContainer, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.fillMaxWidth().padding(Spacing.m)) {
-                        Text(v.title, style = MaterialTheme.typography.titleSmall)
-                        v.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                        v.reportUrl?.let { url -> TextButton(onClick = { actions.onOpenUrl(url) }) { Text(stringResource(R.string.lr_11), color = color.onContainer) } }
-                    }
-                }
-            }
+            state.online[d.sha256]?.let { report -> ReputationCard(report, actions.onOpenUrl) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Info, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(" SHA-256: ${d.sha256.take(16)}…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

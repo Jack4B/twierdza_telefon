@@ -84,7 +84,7 @@ class LinkCheckViewModel(
 
     private val onlineServices = combine(apiKeyStore.savedKeys, settingsRepository.settings) { keys, settings ->
         ExternalService.entries.filter {
-            it.kind == ServiceKind.ONLINE && it in keys && it in settings.serviceConsent
+            it.checksLinks && it in keys && it in settings.serviceConsent
         }.toSet()
     }
 

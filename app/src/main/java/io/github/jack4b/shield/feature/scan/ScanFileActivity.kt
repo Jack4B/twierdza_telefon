@@ -88,10 +88,14 @@ class ScanFileActivity : ComponentActivity() {
             val result by produceState<Result<FileInspection>?>(null, uri) {
                 value = if (uri == null) Result.failure(IllegalArgumentException(AppText.get(R.string.sf_1))) else runCatching { c.fileInspector.inspect(uri) }
             }
-            var online by remember { mutableStateOf<OnlineVerdict?>(null) }
-            var onlineRunning by remember { mutableStateOf(false) }
+            var report by remember { mutableStateOf<io.github.jack4b.shield.data.scan.FileReputationReport?>(null) }
+            var checking by remember { mutableStateOf(false) }
+            var uploadStage by remember { mutableStateOf(-1) }
             val scope = rememberCoroutineScope()
             val vtReady = ExternalService.VIRUSTOTAL in keys && ExternalService.VIRUSTOTAL in settings.serviceConsent
+            val sources by produceState(emptyList<String>(), keys, settings.serviceConsent) {
+                value = c.fileReputation.readyServices().map { it.displayName }
+            }
 
             ShieldTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
                 ModalBottomSheet(
@@ -118,25 +122,39 @@ class ScanFileActivity : ComponentActivity() {
                             }
                             else -> r.fold(
                                 onSuccess = { inspection ->
+                                    val apk = inspection.apk != null || io.github.jack4b.shield.engine.scan.OnlineCheckPolicy.isAndroidPackage(inspection.name)
                                     FileReport(
                                         inspection = inspection,
                                         signatures = signatures,
-                                        online = online,
-                                        onlineRunning = onlineRunning,
-                                        virusTotalReady = vtReady,
-                                        onVirusTotal = {
-                                            onlineRunning = true
+                                        onlineSources = sources.size,
+                                        report = report,
+                                        checking = checking,
+                                        // Wysłanie pliku ma sens, gdy VirusTotal go nie zna (po sprawdzeniu skrótu).
+                                        canUpload = vtReady && uri != null && report?.results?.any {
+                                            it.source == io.github.jack4b.shield.engine.scan.FileSource.VIRUSTOTAL && it.level == io.github.jack4b.shield.engine.scan.SourceLevel.UNKNOWN
+                                        } == true,
+                                        uploadStage = uploadStage,
+                                        onCheckOnline = {
+                                            checking = true
                                             scope.launch {
-                                                val key = c.apiKeyStore.get(ExternalService.VIRUSTOTAL)
-                                                online = if (key == null) {
-                                                    OnlineVerdict(ExternalService.VIRUSTOTAL, OnlineVerdict.Level.ERROR, AppText.get(R.string.sf_4))
-                                                } else {
-                                                    c.virusTotalClient.lookupFile(key, inspection.sha256).toVerdict()
-                                                }
-                                                onlineRunning = false
+                                                report = c.fileReputation.check(inspection.sha256, apk)
+                                                checking = false
                                             }
                                         },
-                                        onAddVirusTotal = {
+                                        onUpload = {
+                                            val source = uri ?: return@FileReport
+                                            uploadStage = 0
+                                            scope.launch {
+                                                val vt = c.fileReputation.uploadToVirusTotal(
+                                                    inspection.sha256, inspection.name, inspection.size,
+                                                    open = { contentResolver.openInputStream(source) ?: throw java.io.IOException() },
+                                                    onProgress = { uploadStage = it },
+                                                )
+                                                report = report?.let { r -> r.copy(results = r.results.filter { it.source != vt.source } + vt) }
+                                                uploadStage = -1
+                                            }
+                                        },
+                                        onAddServices = {
                                             startActivity(
                                                 Intent(this@ScanFileActivity, MainActivity::class.java)
                                                     .putExtra(MainActivity.EXTRA_OPEN_SERVICES, true)
@@ -175,13 +193,20 @@ class ScanFileActivity : ComponentActivity() {
 fun FileReport(
     inspection: FileInspection,
     signatures: Int,
-    online: OnlineVerdict?,
-    onlineRunning: Boolean,
-    virusTotalReady: Boolean,
-    onVirusTotal: () -> Unit,
-    onAddVirusTotal: () -> Unit,
+    /** Liczba gotowych źródeł online (1.1.0). */
+    onlineSources: Int,
+    report: io.github.jack4b.shield.data.scan.FileReputationReport?,
+    checking: Boolean,
+    canUpload: Boolean,
+    /** -1 = nic, 0 = wysyłanie, 1 = analiza w VirusTotal. */
+    uploadStage: Int,
+    onCheckOnline: () -> Unit,
+    onUpload: () -> Unit,
+    onAddServices: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onCopy: (String) -> Unit,
+    /** Dla testów zrzutów: okno potwierdzenia od razu otwarte, w treści ekranu. */
+    confirmUploadInline: Boolean = false,
 ) {
     val s = ShieldTheme.status
     val malware = inspection.malware
@@ -258,28 +283,40 @@ fun FileReport(
         }
     }
 
-    if (online != null) {
-        val color = when (online.level) {
-            OnlineVerdict.Level.CLEAN -> s.safe
-            OnlineVerdict.Level.SUSPICIOUS -> s.suspicious
-            OnlineVerdict.Level.MALICIOUS -> s.danger
-            else -> s.unknown
+    if (report != null) ReputationCard(report, onOpenUrl)
+    var confirmUpload by remember { mutableStateOf(confirmUploadInline) }
+    if (confirmUpload) {
+        io.github.jack4b.shield.ui.components.ShieldAlertDialog(
+            inline = confirmUploadInline,
+            onDismissRequest = { confirmUpload = false },
+            title = { Text(stringResource(R.string.rep_upload_title)) },
+            text = { Text(stringResource(R.string.rep_upload_text)) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmUpload = false; onUpload() }) { Text(stringResource(R.string.rep_upload_confirm)) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmUpload = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    when {
+        uploadStage >= 0 -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(stringResource(if (uploadStage == 0) R.string.rep_uploading else R.string.rep_analyzing), style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        StatusCard(icon = Icons.Rounded.Shield, color = color, title = online.title, subtitle = online.detail ?: "VirusTotal") {
-            online.reportUrl?.let { url -> OutlinedButton(onClick = { onOpenUrl(url) }) { Text(AppText.get(R.string.sf_16)) } }
+        canUpload -> OutlinedButton(onClick = { confirmUpload = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.rep_upload))
         }
     }
-    if (virusTotalReady) {
-        FilledTonalButton(
-            onClick = onVirusTotal,
-            enabled = !onlineRunning && online == null,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(if (onlineRunning) AppText.get(R.string.widget_loading) else AppText.get(R.string.sf_17)) }
+    if (onlineSources > 0) {
+        if (report == null) {
+            FilledTonalButton(
+                onClick = onCheckOnline,
+                enabled = !checking,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text(if (checking) stringResource(R.string.rep_checking) else stringResource(R.string.rep_check, onlineSources)) }
+        }
     } else {
-        OutlinedButton(onClick = onAddVirusTotal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(AppText.get(R.string.sf_18)) }
+        OutlinedButton(onClick = onAddServices, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.rep_add_services)) }
     }
     Text(
-        AppText.get(R.string.sf_19),
+        stringResource(R.string.rep_hint),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

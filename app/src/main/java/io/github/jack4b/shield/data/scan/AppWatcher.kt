@@ -32,6 +32,7 @@ class AppWatcher(
     private val scanner: MalwareScanner,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
+    private val reputation: FileReputationService? = null,
 ) {
     private var receiver: BroadcastReceiver? = null
     private val prefs by lazy { context.getSharedPreferences("app_watcher", Context.MODE_PRIVATE) }
@@ -76,16 +77,34 @@ class AppWatcher(
     }
 
     private suspend fun scanPackages(packages: List<String>) {
-        if (!settings.settings.first().scanNewApps) return
+        val s = settings.settings.first()
+        if (!s.scanNewApps) return
         val targets = scanner.appTargets(includeSystem = true).filter { it.packageName in packages }
         for (target in targets) {
-            val detection = runCatching { scanner.scanSingle(target) }.getOrNull() ?: continue
-            if (detection.source == MalwareScanner.TEST_SOURCE) continue
-            notifyDetection(target, detection)
+            val detection = runCatching { scanner.scanSingle(target) }.getOrNull()
+            if (detection != null) {
+                if (detection.source != MalwareScanner.TEST_SOURCE) notifyDetection(target, detection)
+                continue
+            }
+            // 1.1.0: lokalna baza nic nie zna → sprawdź skrót online (VirusTotal, Kaspersky, Koodous), jeśli włączone.
+            if (s.autoFileCheck && reputation != null) checkOnline(target)
         }
     }
 
-    private fun notifyDetection(target: ScanTarget.App, detection: Detection) {
+    private suspend fun checkOnline(target: ScanTarget.App) {
+        val service = reputation ?: return
+        if (service.readyServices().isEmpty()) return
+        val sha = scanner.primarySha256(target) ?: return
+        val report = runCatching { service.check(sha, isApk = true) }.getOrNull() ?: return
+        val dangerous = report.verdict == io.github.jack4b.shield.engine.scan.FileVerdict.DANGEROUS
+        if (!dangerous && report.verdict != io.github.jack4b.shield.engine.scan.FileVerdict.SUSPICIOUS) return
+        notifyDetection(
+            target, Detection(target, sha, "online", ReputationTexts.summary(report.results)),
+            title = context.getString(if (dangerous) R.string.aw_online_title else R.string.aw_online_title_sus, target.label),
+        )
+    }
+
+    private fun notifyDetection(target: ScanTarget.App, detection: Detection, title: String? = null) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.ch_threats), NotificationManager.IMPORTANCE_HIGH).apply {
@@ -115,8 +134,9 @@ class AppWatcher(
             id,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_shield)
-                .setContentTitle(context.getString(R.string.aw_title, target.label))
-                .setContentText(context.getString(R.string.aw_text, family))
+                .setContentTitle(title ?: context.getString(R.string.aw_title, target.label))
+                .setContentText(if (title != null) detection.family else context.getString(R.string.aw_text, family))
+                .setStyle(if (title != null) NotificationCompat.BigTextStyle().bigText(detection.family) else null)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setColor(0xFFB5242F.toInt())
                 .setContentIntent(open)

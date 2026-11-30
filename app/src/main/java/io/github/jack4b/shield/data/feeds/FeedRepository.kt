@@ -237,12 +237,17 @@ class FeedRepository(
         return FeedUpdateResult.Success(count)
     }
 
-    /** MalwareBazaar: pełna podmiana listy skrótów. */
+    /**
+     * MalwareBazaar: najnowsze APK, 100 najnowszych próbek dowolnego typu i znane rodziny malware na Androida.
+     * Od 1.1.0 skróty są **dopisywane** (baza rośnie z każdym odświeżeniem, nie tylko „ostatnie 1000”); powyżej
+     * [MAX_ACCUMULATED_HASHES] baza zaczyna od nowa z bieżących danych, żeby nie rosła bez końca.
+     * Eksport 48 h (`/v2/files/exports/<klucz>/…`) wymaga klucza w adresie URL — świadomie z niego nie korzystamy.
+     */
     private suspend fun updateHashes(source: FeedSource, apiKey: String?): FeedUpdateResult {
         val hashDao = hashes ?: return FeedUpdateResult.Failure(AppText.get(R.string.fr_no_hash_db))
         val first = source.request(apiKey) ?: return FeedUpdateResult.MissingKey
         // Najnowsze APK + próbki znanych rodzin malware na Androida (do 1000 na rodzinę).
-        val requests = listOf(first) + ANDROID_FAMILIES.map { family ->
+        val requests = listOf(first, first.copy(body = "query=get_recent&selector=100")) + ANDROID_FAMILIES.map { family ->
             first.copy(body = "query=get_siginfo&signature=$family&limit=1000")
         }
         val all = LinkedHashMap<String, io.github.jack4b.shield.engine.feed.HashEntry>()
@@ -264,9 +269,15 @@ class FeedRepository(
         }
         val entries = all.values.toList()
         if (entries.isEmpty()) return FeedUpdateResult.Failure(AppText.get(R.string.fr_no_hashes))
-        hashDao.replace(source.name, entries.map { MalwareHashEntity(it.sha256, source.name, it.family) })
-        dao.upsertStatus(FeedStatusEntity(source.name, clock(), entries.size))
-        return FeedUpdateResult.Success(entries.size)
+        val rows = entries.map { MalwareHashEntity(it.sha256, source.name, it.family) }
+        if (source == FeedSource.MALWAREBAZAAR && hashDao.countSource(source.name) + rows.size <= MAX_ACCUMULATED_HASHES) {
+            hashDao.merge(rows)
+        } else {
+            hashDao.replace(source.name, rows)
+        }
+        val total = hashDao.countSource(source.name)
+        dao.upsertStatus(FeedStatusEntity(source.name, clock(), total))
+        return FeedUpdateResult.Success(total)
     }
 
     /** Skrót pliku w lokalnej bazie (tylko źródła z włączoną zgodą). */
@@ -294,6 +305,9 @@ class FeedRepository(
             "SpyNote", "Hydra", "Joker", "Cerberus", "Coper", "Anubis", "Ermac", "Hook", "BRATA", "Medusa",
             "FluBot", "SharkBot", "AhMyth", "TeaBot", "GodFather", "Vultur", "Octo", "AndroRAT", "Chameleon", "CraxsRAT",
         )
+
+        /** Górna granica kumulowanej bazy MalwareBazaar (~7 MB w Room). */
+        const val MAX_ACCUMULATED_HASHES = 150_000
 
         /** Przerwa między zapytaniami do API (szacunek dla darmowej usługi). */
         internal var REQUEST_PAUSE_MS = 300L

@@ -1,0 +1,1 @@
+Tarcza 1.1.0: skaner sprawdza pliki w wielu źródłach — VirusTotal, Kaspersky OpenTIP, Koodous (aplikacje Android) i CIRCL (znane pliki); wysyłany jest tylko skrót. Opcjonalnie automatycznie dla nowych aplikacji i ryzykownych plików w Pobranych. Nieznany plik można wysłać do VirusTotal (z ostrzeżeniem). Baza MalwareBazaar rośnie z każdym odświeżeniem.

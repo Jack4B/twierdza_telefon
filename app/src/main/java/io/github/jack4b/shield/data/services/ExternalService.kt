@@ -152,6 +152,51 @@ enum class ExternalService(
             KeyStep(R.string.svc_step_3),
         ),
     ),
+    KASPERSKY_OPENTIP(
+        id = "kaspersky_opentip",
+        displayName = "Kaspersky OpenTIP",
+        description = R.string.svc_opentip_description,
+        area = ServiceArea.FILES,
+        kind = ServiceKind.ONLINE,
+        keyRequirement = KeyRequirement.REQUIRED,
+        host = "opentip.kaspersky.com",
+        dataSent = R.string.svc_opentip_datasent,
+        keyUrl = "https://opentip.kaspersky.com/token",
+        keyHint = R.string.svc_opentip_keyhint,
+        keySteps = listOf(
+            KeyStep(R.string.svc_step_opentip_1, "https://opentip.kaspersky.com/", R.string.svc_step_opentip_1_label),
+            KeyStep(R.string.svc_step_opentip_2, "https://opentip.kaspersky.com/token", R.string.svc_step_opentip_2_label),
+            KeyStep(R.string.svc_step_opentip_3),
+        ),
+    ),
+    KOODOUS(
+        id = "koodous",
+        displayName = "Koodous",
+        description = R.string.svc_koodous_description,
+        area = ServiceArea.FILES,
+        kind = ServiceKind.ONLINE,
+        keyRequirement = KeyRequirement.OPTIONAL,
+        host = "developer.koodous.com",
+        dataSent = R.string.svc_koodous_datasent,
+        keyUrl = "https://koodous.com/settings/developers",
+        keyHint = R.string.svc_koodous_keyhint,
+        keySteps = listOf(
+            KeyStep(R.string.svc_step_koodous_1, "https://koodous.com/", R.string.svc_step_koodous_1_label),
+            KeyStep(R.string.svc_step_koodous_2, "https://koodous.com/settings/developers", R.string.svc_step_koodous_2_label),
+        ),
+        note = R.string.svc_koodous_note,
+    ),
+    CIRCL_HASHLOOKUP(
+        id = "circl_hashlookup",
+        displayName = "CIRCL hashlookup",
+        description = R.string.svc_circl_description,
+        area = ServiceArea.FILES,
+        kind = ServiceKind.ONLINE,
+        keyRequirement = KeyRequirement.NONE,
+        host = "hashlookup.circl.lu",
+        dataSent = R.string.svc_circl_datasent,
+        note = R.string.svc_circl_note,
+    ),
     GOOGLE_SAFE_BROWSING(
         id = "google_safe_browsing",
         displayName = "Google Safe Browsing",
@@ -213,6 +258,10 @@ enum class ExternalService(
     val acceptsKey: Boolean get() = keyRequirement != KeyRequirement.NONE
     /** Czy serwis ma lokalną bazę do pobrania (sekcja "Baza lokalna"). */
     val feed: Boolean get() = downloadable
+    /** Sprawdza linki („Sprawdź online” przy linku). */
+    val checksLinks: Boolean get() = kind == ServiceKind.ONLINE && area != ServiceArea.FILES
+    /** Sprawdza pliki po skrócie SHA-256 (Skaner). VirusTotal robi jedno i drugie. */
+    val checksFiles: Boolean get() = kind == ServiceKind.ONLINE && (area == ServiceArea.FILES || this == VIRUSTOTAL)
 
     companion object {
         fun fromId(id: String): ExternalService? = entries.firstOrNull { it.id == id }

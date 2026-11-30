@@ -47,6 +47,8 @@ data class AppSettings(
     val storeMessageText: Boolean = true,
     /** Skanuj automatycznie nowo instalowane i aktualizowane aplikacje. */
     val scanNewApps: Boolean = true,
+    /** 1.1.0: nowe aplikacje i ryzykowne pliki sprawdzane też online (po skrócie) w gotowych serwisach. Domyślnie wył. */
+    val autoFileCheck: Boolean = false,
     /** Link Shield: bezpieczne linki otwieraj od razu (bez arkusza) — tryb "domyślna przeglądarka". */
     val autoOpenSafeLinks: Boolean = false,
     /** Pakiet przeglądarki, do której Tarcza przekazuje linki (null = systemowy wybór). */
@@ -83,6 +85,7 @@ class SettingsRepository(context: Context) {
             messageScope = p[MESSAGE_SCOPE]?.let { runCatching { MessageScope.valueOf(it) }.getOrNull() } ?: MessageScope.MESSAGING,
             storeMessageText = p[MESSAGE_STORE_TEXT] ?: true,
             scanNewApps = p[SCAN_NEW_APPS] ?: true,
+            autoFileCheck = p[AUTO_FILE_CHECK] ?: false,
             autoOpenSafeLinks = p[AUTO_OPEN_SAFE] ?: false,
             targetBrowser = p[TARGET_BROWSER],
             autoRefresh = p[AUTO_REFRESH] ?: true,
@@ -144,6 +147,7 @@ class SettingsRepository(context: Context) {
     suspend fun setAutoRefreshWifiOnly(v: Boolean) = store.edit { it[AUTO_REFRESH_WIFI] = v }
 
     suspend fun setScanNewApps(enabled: Boolean) = store.edit { it[SCAN_NEW_APPS] = enabled }
+    suspend fun setAutoFileCheck(enabled: Boolean) = store.edit { it[AUTO_FILE_CHECK] = enabled }
 
     suspend fun setAutoOpenSafeLinks(enabled: Boolean) = store.edit { it[AUTO_OPEN_SAFE] = enabled }
 
@@ -198,6 +202,7 @@ class SettingsRepository(context: Context) {
         val MESSAGE_SCOPE = stringPreferencesKey("message_scope")
         val MESSAGE_STORE_TEXT = booleanPreferencesKey("message_store_text")
         val SCAN_NEW_APPS = booleanPreferencesKey("scan_new_apps")
+        val AUTO_FILE_CHECK = booleanPreferencesKey("auto_file_check")
         val AUTO_OPEN_SAFE = booleanPreferencesKey("auto_open_safe_links")
         val TARGET_BROWSER = stringPreferencesKey("target_browser")
         val AUTO_REFRESH = booleanPreferencesKey("auto_refresh")

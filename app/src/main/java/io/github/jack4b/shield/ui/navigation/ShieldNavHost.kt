@@ -195,6 +195,7 @@ fun ShieldNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenAudit = { navController.navigate(PermissionAuditRoute) },
                     onManageSignatures = { navController.navigate(ServiceRoute(ExternalService.MALWAREBAZAAR.id)) },
+                    onOpenServices = { navController.navigate(SettingsSectionRoute("SERVICES")) },
                 )
             }
             composable<MessageShieldRoute> { entry ->

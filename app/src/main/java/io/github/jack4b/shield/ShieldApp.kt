@@ -52,10 +52,13 @@ class AppContainer(context: Context) {
 
     // Skaner plików i aplikacji (skróty SHA-256 z MalwareBazaar/ThreatFox)
     val malwareScanner: MalwareScanner by lazy { MalwareScanner(context.applicationContext, feedRepository) }
-    val folderWatcher: io.github.jack4b.shield.data.scan.FolderWatcher by lazy {
-        io.github.jack4b.shield.data.scan.FolderWatcher(context.applicationContext, malwareScanner)
+    val fileReputation: io.github.jack4b.shield.data.scan.FileReputationService by lazy {
+        io.github.jack4b.shield.data.scan.FileReputationService(context.applicationContext, feedRepository, apiKeyStore, settingsRepository)
     }
-    val appWatcher: AppWatcher by lazy { AppWatcher(context.applicationContext, malwareScanner, settingsRepository, applicationScope) }
+    val folderWatcher: io.github.jack4b.shield.data.scan.FolderWatcher by lazy {
+        io.github.jack4b.shield.data.scan.FolderWatcher(context.applicationContext, malwareScanner, fileReputation, settingsRepository)
+    }
+    val appWatcher: AppWatcher by lazy { AppWatcher(context.applicationContext, malwareScanner, settingsRepository, applicationScope, fileReputation) }
     val fileInspector: FileInspector by lazy { FileInspector(context.applicationContext, malwareScanner) }
     val selfTest = SelfTestBus()
     val adblockRuntime = io.github.jack4b.shield.data.adblock.AdblockRuntime()

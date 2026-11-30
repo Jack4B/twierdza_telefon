@@ -25,11 +25,11 @@ sprawdza połączenia, wiadomości i linki, zanim zrobią szkodę.
 | **Filtr połączeń** | Blokady numerów i prefiksów, zaufane, kontakty, tryb „tylko kontakty”, wangiri i VoIP, numery zagraniczne, STIR/SHAKEN. „Kto dzwoni” offline (rodzaj numeru, miasto / kraj, zgłoszenia PhoneBlock — bez wysyłania numeru), menedżer połączeń z oceną. |
 | **Wiadomości** | Ostrzeżenia o oszustwach w SMS-ach i komunikatorach (dopłata do paczki, BLIK, „mamo, nowy numer”) po polsku i angielsku — przez dostęp do powiadomień, bez uprawnień SMS. |
 | **Bloker reklam** | Lokalny VPN tylko dla DNS (ruch nie jest podsłuchiwany), szyfrowany DNS (DoH), polskie i światowe listy, „Dlaczego zablokowana?” z zezwoleniem w jednej aplikacji, ulubione aplikacje, odcinanie internetu, ciche godziny, tryb rodzinny z PIN-em, licznik od początku. |
-| **Skaner** | Aplikacje i pliki porównywane ze skrótami znanego malware (MalwareBazaar, ThreatFox), pilnowanie folderu Pobrane, audyt ryzykownych uprawnień. |
+| **Skaner** | Aplikacje i pliki porównywane ze skrótami znanego malware (MalwareBazaar, ThreatFox — baza rośnie z każdym odświeżeniem), opcjonalnie online po skrócie w VirusTotal, Kaspersky OpenTIP, Koodous i CIRCL (także automatycznie dla nowych aplikacji i plików), wysłanie nieznanego pliku do VirusTotal, pilnowanie folderu Pobrane, audyt ryzykownych uprawnień. |
 | **Zdarzenia** | Oś czasu wszystkiego, co Tarcza zatrzymała, z akcjami przy wpisie (odblokuj, zgłoś, to nie oszustwo). |
 
-**Prywatność:** serwisy online (VirusTotal, Google Safe Browsing, AbuseIPDB) są opcjonalne, działają tylko z Twoim kluczem
-i tylko po tapnięciu. Klucze API są szyfrowane w Android Keystore. Kopia zapasowa może być szyfrowana hasłem.
+**Prywatność:** serwisy online (VirusTotal, Google Safe Browsing, AbuseIPDB, Kaspersky OpenTIP, Koodous, CIRCL) są opcjonalne,
+działają tylko z Twoją zgodą (i kluczem, gdy jest wymagany), a dla plików wysyłają tylko skrót SHA-256. Klucze API są szyfrowane w Android Keystore. Kopia zapasowa może być szyfrowana hasłem.
 Test działania sprawdza każdy moduł na Twoim telefonie. Aplikacja po polsku i angielsku.
 
 ## Instalacja

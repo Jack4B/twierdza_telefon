@@ -514,7 +514,8 @@ open class ScreenshotTest {
                     signatures = 1342,
                     progress = io.github.jack4b.shield.data.scan.ScanProgress.Done(143, 0, listOf(evil), 11_400),
                     scanKind = "aplikacji",
-                    virusTotalReady = true,
+                    onlineSources = listOf("VirusTotal", "Kaspersky OpenTIP", "Koodous"),
+                    online = mapOf("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" to sampleReputation("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")),
                 ),
                 actions = io.github.jack4b.shield.feature.scan.ScanActions(),
                 onBack = {},
@@ -538,6 +539,8 @@ open class ScreenshotTest {
                     signatures = 1342,
                     progress = io.github.jack4b.shield.data.scan.ScanProgress.Running(57, 143, "WhatsApp"),
                     scanKind = "aplikacji",
+                    onlineSources = listOf("VirusTotal", "CIRCL hashlookup"),
+                    autoFileCheck = true,
                 ),
                 actions = io.github.jack4b.shield.feature.scan.ScanActions(),
                 onBack = {},
@@ -599,12 +602,54 @@ open class ScreenshotTest {
                     inspection = io.github.jack4b.shield.data.scan.FileInspection(
                         "sledzenie.apk", 4_812_000, "9f2c4be1a07d63b5e8c1f0a4d2e7b9c3a1f5e6d7c8b9a0f1e2d3c4b5a6978877", null, apk,
                     ),
-                    signatures = 2757, online = null, onlineRunning = false, virusTotalReady = true,
-                    onVirusTotal = {}, onAddVirusTotal = {}, onOpenUrl = {}, onCopy = {},
+                    signatures = 2757, onlineSources = 3, report = null, checking = false, canUpload = false, uploadStage = -1,
+                    onCheckOnline = {}, onUpload = {}, onAddServices = {}, onOpenUrl = {}, onCopy = {},
                 )
             }
         }
     }
+
+    /** 1.1.0: wynik z kilku źródeł + okno potwierdzenia wysłania pliku do VirusTotal. */
+    @Test
+    @Config(qualifiers = "+h1800dp")
+    fun scan_file_reputation() = capture("61_scan_file_reputation") {
+        val sha = "9f2c4be1a07d63b5e8c1f0a4d2e7b9c3a1f5e6d7c8b9a0f1e2d3c4b5a6978877"
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                io.github.jack4b.shield.feature.scan.FileReport(
+                    inspection = io.github.jack4b.shield.data.scan.FileInspection("faktura_listopad.apk", 4_812_000, sha, null, null),
+                    signatures = 2757, onlineSources = 4,
+                    report = io.github.jack4b.shield.data.scan.FileReputationReport(
+                        sha,
+                        listOf(
+                            io.github.jack4b.shield.engine.scan.SourceResult(io.github.jack4b.shield.engine.scan.FileSource.LOCAL, io.github.jack4b.shield.engine.scan.SourceLevel.UNKNOWN),
+                            io.github.jack4b.shield.engine.scan.SourceResult(io.github.jack4b.shield.engine.scan.FileSource.VIRUSTOTAL, io.github.jack4b.shield.engine.scan.SourceLevel.UNKNOWN),
+                            io.github.jack4b.shield.engine.scan.SourceResult(io.github.jack4b.shield.engine.scan.FileSource.OPENTIP, io.github.jack4b.shield.engine.scan.SourceLevel.UNKNOWN),
+                            io.github.jack4b.shield.engine.scan.SourceResult(io.github.jack4b.shield.engine.scan.FileSource.CIRCL, io.github.jack4b.shield.engine.scan.SourceLevel.UNKNOWN),
+                        ),
+                        0L,
+                    ),
+                    checking = false, canUpload = true, uploadStage = -1,
+                    onCheckOnline = {}, onUpload = {}, onAddServices = {}, onOpenUrl = {}, onCopy = {},
+                    confirmUploadInline = true,
+                )
+            }
+        }
+    }
+
+    private fun sampleReputation(sha: String) = io.github.jack4b.shield.data.scan.FileReputationReport(
+        sha,
+        listOf(
+            io.github.jack4b.shield.engine.scan.SourceResult(io.github.jack4b.shield.engine.scan.FileSource.LOCAL, io.github.jack4b.shield.engine.scan.SourceLevel.MALICIOUS, "SpyNote · MalwareBazaar"),
+            io.github.jack4b.shield.engine.scan.SourceResult(
+                io.github.jack4b.shield.engine.scan.FileSource.VIRUSTOTAL, io.github.jack4b.shield.engine.scan.SourceLevel.MALICIOUS,
+                "trojan.android/spynote", "https://www.virustotal.com/gui/file/$sha", detections = 31, engines = 66,
+            ),
+            io.github.jack4b.shield.engine.scan.SourceResult(io.github.jack4b.shield.engine.scan.FileSource.OPENTIP, io.github.jack4b.shield.engine.scan.SourceLevel.MALICIOUS, "HEUR:Backdoor.AndroidOS.SpyNote.c", "https://opentip.kaspersky.com/$sha/results"),
+            io.github.jack4b.shield.engine.scan.SourceResult(io.github.jack4b.shield.engine.scan.FileSource.KOODOUS, io.github.jack4b.shield.engine.scan.SourceLevel.MALICIOUS, "rat, spyware", "https://koodous.com/apks/$sha"),
+        ),
+        0L,
+    )
 
     @Test
     @Config(qualifiers = "+h1900dp")

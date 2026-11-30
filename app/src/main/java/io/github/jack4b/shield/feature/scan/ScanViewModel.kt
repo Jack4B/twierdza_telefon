@@ -15,10 +15,6 @@ import io.github.jack4b.shield.data.scan.MalwareScanner
 import io.github.jack4b.shield.data.scan.ScanProgress
 import io.github.jack4b.shield.data.scan.ScanTarget
 import io.github.jack4b.shield.data.secrets.ApiKeyStore
-import io.github.jack4b.shield.data.services.ExternalService
-import io.github.jack4b.shield.data.services.OnlineVerdict
-import io.github.jack4b.shield.data.services.VirusTotalClient
-import io.github.jack4b.shield.data.services.toVerdict
 import io.github.jack4b.shield.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,10 +32,13 @@ data class ScanUiState(
     val includeSystem: Boolean = false,
     val progress: ScanProgress? = null,
     val scanKind: String = "",
-    val virusTotalReady: Boolean = false,
-    val online: Map<String, OnlineVerdict?> = emptyMap(),
+    /** Gotowe serwisy sprawdzania plików online (nazwy) — 1.1.0. */
+    val onlineSources: List<String> = emptyList(),
+    /** Wyniki „Sprawdź online” po skrócie; `null` = trwa sprawdzanie. */
+    val online: Map<String, io.github.jack4b.shield.data.scan.FileReputationReport?> = emptyMap(),
     val removed: Set<String> = emptySet(),
     val scanNewApps: Boolean = true,
+    val autoFileCheck: Boolean = false,
 ) {
     val running: Boolean get() = progress is ScanProgress.Running
 }
@@ -49,19 +48,24 @@ class ScanViewModel(
     feeds: FeedRepository,
     private val apiKeyStore: ApiKeyStore,
     private val settings: SettingsRepository,
-    private val virusTotal: VirusTotalClient,
+    private val reputation: io.github.jack4b.shield.data.scan.FileReputationService,
 ) : ViewModel() {
 
     private val local = MutableStateFlow(ScanUiState())
     private var job: Job? = null
 
-    val uiState: StateFlow<ScanUiState> = combine(local, feeds.malwareHashCount, apiKeyStore.savedKeys, settings.settings) { s, count, keys, set ->
+    val uiState: StateFlow<ScanUiState> = combine(local, feeds.malwareHashCount, apiKeyStore.savedKeys, settings.settings) { s, count, _, set ->
         s.copy(
             signatures = count,
-            virusTotalReady = ExternalService.VIRUSTOTAL in keys && ExternalService.VIRUSTOTAL in set.serviceConsent,
+            onlineSources = reputation.readyServices().map { it.displayName },
             scanNewApps = set.scanNewApps,
+            autoFileCheck = set.autoFileCheck,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanUiState())
+
+    fun setAutoFileCheck(value: Boolean) {
+        viewModelScope.launch { settings.setAutoFileCheck(value) }
+    }
 
     fun setIncludeSystem(value: Boolean) = local.update { it.copy(includeSystem = value) }
 
@@ -87,19 +91,15 @@ class ScanViewModel(
         }
     }
 
-    /** VirusTotal po skrócie — wysyłany jest tylko SHA-256, nigdy plik. */
-    fun checkVirusTotal(detection: Detection) {
+    /** „Sprawdź online” — wszystkie gotowe źródła po skrócie SHA-256 (nigdy sam plik). */
+    fun checkOnline(detection: Detection) {
         val key = detection.sha256
         if (local.value.online.containsKey(key)) return
         local.update { it.copy(online = it.online + (key to null)) }
+        val apk = detection.target is ScanTarget.App || io.github.jack4b.shield.engine.scan.OnlineCheckPolicy.isAndroidPackage(detection.target.label)
         viewModelScope.launch {
-            val apiKey = apiKeyStore.get(ExternalService.VIRUSTOTAL)
-            val verdict = if (apiKey == null) {
-                OnlineVerdict(ExternalService.VIRUSTOTAL, OnlineVerdict.Level.ERROR, io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.err_no_key, "VirusTotal"))
-            } else {
-                virusTotal.lookupFile(apiKey, key).toVerdict()
-            }
-            local.update { it.copy(online = it.online + (key to verdict)) }
+            val report = reputation.check(key, apk)
+            local.update { it.copy(online = it.online + (key to report)) }
         }
     }
 
@@ -119,7 +119,7 @@ class ScanViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                ScanViewModel(c.malwareScanner, c.feedRepository, c.apiKeyStore, c.settingsRepository, c.virusTotalClient)
+                ScanViewModel(c.malwareScanner, c.feedRepository, c.apiKeyStore, c.settingsRepository, c.fileReputation)
             }
         }
     }

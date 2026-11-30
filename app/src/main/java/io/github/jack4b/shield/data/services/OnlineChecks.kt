@@ -181,11 +181,22 @@ object KeyTester {
                 Http.request("https://api.abuseipdb.com/api/v2/check?ipAddress=127.0.0.1", headers = mapOf("Key" to key, "Accept" to "application/json")).code,
                 ok = setOf(200),
             )
+            // Skrót pustego pliku: OpenTIP zna go (200) albo nie (404) — oba znaczą, że klucz działa.
+            ExternalService.KASPERSKY_OPENTIP -> classify(
+                Http.request("https://opentip.kaspersky.com/api/v1/search/hash?request=$EMPTY_SHA256", headers = mapOf("x-api-key" to key)).code,
+                ok = setOf(200, 404),
+            )
+            ExternalService.KOODOUS -> classify(
+                Http.request("https://developer.koodous.com/apks/$EMPTY_SHA256/", headers = mapOf("Authorization" to "Token $key")).code,
+                ok = setOf(200, 404),
+            )
             else -> KeyTestResult.Failed(AppText.get(R.string.oc_no_key_test))
         }
     } catch (e: IOException) {
         KeyTestResult.Failed(e.message ?: AppText.get(R.string.err_no_connection))
     }
+
+    private const val EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
     private fun classify(code: Int, ok: Set<Int>): KeyTestResult = when {
         code in ok -> KeyTestResult.Valid

@@ -1,0 +1,1 @@
+Shield 1.1.0: the scanner checks files in several sources — VirusTotal, Kaspersky OpenTIP, Koodous (Android apps) and CIRCL (known files); only the hash is sent. Optionally automatic for new apps and risky files in Downloads. An unknown file can be sent to VirusTotal (with a warning). The MalwareBazaar database now grows with every refresh.
