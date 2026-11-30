@@ -1,0 +1,1 @@
+Tarcza 1.0.1: listy blokera dla wtyczek przeglądarki (np. Polskie Filtry Społecznościowe) dostają jasny komunikat, czemu bloker DNS ich nie użyje, zamiast dodawać się z jedną przypadkową domeną. Poprawka parsera: literówki w regułach kosmetycznych (strona.pl#.klasa, strona.pl#?@#…) nie blokują już całych stron — m.in. tapeciarnia.pl z domyślnej listy MajkiIT.

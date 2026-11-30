@@ -103,7 +103,7 @@ fun AdblockListsScreen(onBack: () -> Unit) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val check by vm.domainCheck.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() } }
+    LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it, withDismissAction = it.length > 80, duration = if (it.length > 80) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short); vm.consumeMessage() } }
     val (gate, pinDialog) = rememberPinGate(state.settings.family)
     pinDialog()
     AdblockListsContent(

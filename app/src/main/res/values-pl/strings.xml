@@ -1243,6 +1243,8 @@
     <string name="li_no_link">W udostępnionym tekście nie znaleziono adresu strony.</string>
     <string name="ab_https_only">Adres musi zaczynać się od https://</string>
     <string name="ab_list_too_big">Lista jest za duża</string>
+    <string name="ab_list_browser_only">To lista dla wtyczki w przeglądarce, nie dla DNS: %1$s reguł ukrywa elementy stron, a %2$s blokuje pojedyncze pliki lub adresy. Bloker DNS blokuje tylko całe domeny, a w tej liście nie ma żadnej. Dodaj ją w uBlock Origin w Firefoksie.</string>
+    <string name="ab_list_no_domains">Pobrany plik nie zawiera domen. Sprawdź, czy adres prowadzi do listy hosts albo listy domen.</string>
     <string name="scan_test_file">Plik testowy Tarczy (niegroźny)</string>
     <string name="fi_too_big">Plik większy niż 512 MB</string>
     <string name="us_no_target">Skracacz nie podał celu (HTTP %1$d)</string>

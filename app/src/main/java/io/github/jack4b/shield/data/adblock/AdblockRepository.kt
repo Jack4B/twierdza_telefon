@@ -205,7 +205,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         val clean = url.trim()
         if (!clean.startsWith("https://")) return Result.failure(IOException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_https_only)))
         val id = "custom_" + java.lang.Long.toHexString(DomainSet.hash(clean))
-        val list = FilterList(id, name.trim().ifBlank { clean.substringAfter("://").substringBefore('/') }, "Twoja lista", clean, "—", ListCategory.CUSTOM, custom = true)
+        val list = FilterList(id, name.trim().ifBlank { clean.substringAfter("://").substringBefore('/') }, io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_custom_list), clean, "—", ListCategory.CUSTOM, custom = true)
         return download(list).map { count ->
             store.edit {
                 it[CUSTOM] = it[CUSTOM].orEmpty().filterNot { e -> e.startsWith("$id\t") }.toSet() + "${list.id}\t${list.displayName.replace('\t', ' ')}\t${list.url}"
@@ -349,12 +349,29 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             } finally {
                 c.disconnect()
             }
-            val count = FilterListParser.parse(tmp.readText()).blocked.size
-            if (count == 0) throw IOException("Pobrany plik nie zawiera domen")
+            val parsed = FilterListParser.parse(tmp.readText())
+            val count = parsed.blocked.size
+            if (count == 0) {
+                tmp.delete()
+                throw IOException(noDomainsMessage(parsed))
+            }
             tmp.renameTo(file(list.id))
             meta.edit().putInt("${list.id}.count", count).putLong("${list.id}.updated", System.currentTimeMillis()).apply()
             _status.value = readStatus()
             count
+        }
+    }
+
+    /**
+     * Lista bez ani jednej domeny: najczęściej lista dla wtyczki przeglądarki (np. Polskie Filtry Społecznościowe —
+     * 10 tys. reguł kosmetycznych i ~700 reguł dla pojedynczych plików), której bloker DNS nie może użyć.
+     */
+    private fun noDomainsMessage(r: FilterListParser.Result): String {
+        val nf = java.text.NumberFormat.getIntegerInstance()
+        return if (r.cosmetic + r.pathRules > 0) {
+            io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_browser_only, nf.format(r.cosmetic), nf.format(r.pathRules))
+        } else {
+            io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_no_domains)
         }
     }
 

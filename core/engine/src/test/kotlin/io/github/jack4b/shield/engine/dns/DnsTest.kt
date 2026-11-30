@@ -103,6 +103,7 @@ class DnsTest {
             ! Title: test
             [Adblock Plus 2.0]
             0.0.0.0 ads.example.com
+            0.0.0.0 komentarz.example.com # z komentarzem
             127.0.0.1 localhost
             tracker.pl
             *.wild.com
@@ -116,9 +117,32 @@ class DnsTest {
             /reklama[0-9]+/
             """.trimIndent(),
         )
-        assertEquals(listOf("ads.example.com", "tracker.pl", "wild.com", "banery.pl", "mocne.pl", "zly.pl"), r.blocked)
+        assertEquals(listOf("ads.example.com", "komentarz.example.com", "tracker.pl", "wild.com", "banery.pl", "mocne.pl", "zly.pl"), r.blocked)
         assertEquals(listOf("dobry.ads.example.com"), r.allowed)
         assertEquals(5, r.skipped)
+        assertEquals(1, r.cosmetic)
+        assertEquals(3, r.pathRules)
+    }
+
+    @Test
+    fun `lista dla wtyczki przegladarki nie ma domen`() {
+        // Fragment w stylu Polskich Filtrów Społecznościowych: same reguły kosmetyczne i dla pojedynczych plików.
+        val r = FilterListParser.parse(
+            """
+            [Adblock Plus 4.38.1]
+            ! Title: Polskie Filtry Społecznościowe
+            pl###facebook-popup
+            triathlonprzechlewo.pl#.grve-social
+            ||brytol.com/wp-content/plugins/auto-fb-popup/assets/remodal.min.js
+            /wp-content/plugins/dc-facebook-like-box-popup-increase-facebook-fans
+            /compress/popupFacebook.js${'$'}domain=motywujemy24.pl
+            @@/footer-social-${'$'}image,domain=dm.pl
+            */fb.svg${'$'}domain=atrexpress.com.pl
+            """.trimIndent(),
+        )
+        assertEquals(emptyList<String>(), r.blocked)
+        assertEquals(2, r.cosmetic)
+        assertEquals(4, r.pathRules)
     }
 
     @Test

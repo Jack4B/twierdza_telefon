@@ -1223,6 +1223,8 @@
     <string name="li_no_link">No web address found in the shared text.</string>
     <string name="ab_https_only">The address must start with https://</string>
     <string name="ab_list_too_big">The list is too large</string>
+    <string name="ab_list_browser_only">This is a list for a browser extension, not for DNS: %1$s rules hide page elements and %2$s block single files or addresses. The DNS blocker can only block whole domains, and this list has none. Add it to uBlock Origin in Firefox instead.</string>
+    <string name="ab_list_no_domains">The downloaded file has no domains. Check that the address points to a hosts or domain list.</string>
     <string name="scan_test_file">Shield test file (harmless)</string>
     <string name="fi_too_big">File larger than 512 MB</string>
     <string name="us_no_target">The shortener gave no target (HTTP %1$d)</string>
