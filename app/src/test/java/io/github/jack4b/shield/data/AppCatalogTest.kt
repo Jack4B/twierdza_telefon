@@ -43,4 +43,19 @@ class AppCatalogTest {
         assertNull(apps.firstOrNull { it.packageName == "com.example.b" })
         assertEquals(apps, second.apps.value)
     }
+
+    @Test
+    fun `ikony - pliki na dysku dla aplikacji uzytkownika, usuniete sprzatane`() = runBlocking<Unit> {
+        install("com.example.icon", "Z ikoną", 1_000)
+        install("com.example.gone", "Usunięta", 1_000)
+        AppCatalog(ctx).refresh()
+        val dir = File(ctx.cacheDir, "app_icons")
+        assertTrue(File(dir, "com.example.icon.png").exists())
+        shadowOf(ctx.packageManager).deletePackage("com.example.gone")
+        AppCatalog(ctx).refresh()
+        assertTrue(File(dir, "com.example.icon.png").exists())
+        assertTrue(!File(dir, "com.example.gone.png").exists())
+        // Z dysku, bez ponownego rysowania (plik nowszy niż aktualizacja aplikacji).
+        assertTrue(io.github.jack4b.shield.data.apps.AppIcons.load(ctx, "com.example.icon", 1_000) != null)
+    }
 }
