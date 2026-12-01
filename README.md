@@ -34,6 +34,8 @@ Test działania sprawdza każdy moduł na Twoim telefonie. Aplikacja po polsku i
 
 ## Instalacja
 
+- **Windows** — instalator `tarcza-windows-<wersja>.msi` w [wydaniach na GitHubie](https://github.com/Jack4B/twierdza_telefon/releases) (od 1.2.0): sprawdzanie linków, wiadomości i plików, reguły domen i słów kluczowych, kopia zapasowa zgodna z telefonem (także szyfrowana). Instalator nie jest podpisany — SmartScreen pokaże „Nieznany wydawca” → Więcej informacji → Uruchom mimo to.
+
 - **F-Droid** — zgłoszenie w przygotowaniu (`docs/FDROID.md`).
 - **Obtainium** — z wydań na GitHubie (podpisany APK dodawany automatycznie przy tagu `v*`, `.github/workflows/release.yml`).
 

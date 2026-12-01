@@ -1,0 +1,1 @@
+Tarcza 1.2.0: pierwsza wersja na Windows (instalator MSI w wydaniu na GitHubie) — sprawdzanie linków, wiadomości i plików (VirusTotal, Kaspersky, Koodous, CIRCL), reguły domen i słowa kluczowe oraz kopia zapasowa w tym samym formacie co w telefonie, także szyfrowana hasłem. Kopia z telefonu otwiera się na komputerze i odwrotnie.

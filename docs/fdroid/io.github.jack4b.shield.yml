@@ -21,9 +21,9 @@ RepoType: git
 Repo: https://github.com/Jack4B/twierdza_telefon.git
 
 Builds:
-  - versionName: 1.1.0
-    versionCode: 47
-    commit: v1.1.0
+  - versionName: 1.2.0
+    versionCode: 48
+    commit: v1.2.0
     subdir: app
     gradle:
       - yes
@@ -35,5 +35,5 @@ AllowedAPKSigningKeys: 167567d26fb8b276b131157d1adc97abbdc7ff3dee5b39f25e102d7d7
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.1.0
-CurrentVersionCode: 47
+CurrentVersion: 1.2.0
+CurrentVersionCode: 48

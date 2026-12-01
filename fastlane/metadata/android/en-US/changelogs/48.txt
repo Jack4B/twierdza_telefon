@@ -1,0 +1,1 @@
+Shield 1.2.0: first Windows version (MSI installer in the GitHub release) — link, message and file checks (VirusTotal, Kaspersky, Koodous, CIRCL), domain rules and keywords, and backups in the same format as on the phone, including password-encrypted ones. A phone backup opens on the computer and vice versa.

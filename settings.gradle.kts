@@ -24,3 +24,4 @@ rootProject.name = "Shield"
 
 include(":app")
 include(":core:engine")
+include(":desktop")
