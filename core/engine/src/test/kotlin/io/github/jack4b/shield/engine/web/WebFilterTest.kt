@@ -32,6 +32,8 @@ class WebFilterTest {
         wp.pl##+js(nostif)
         @@||nohide.example^${'$'}generichide
         example.com#?#.x:-abp-has(.y)
+        /p/tm.js?
+        /gpt.js${'$'}script
     """.trimIndent()
 
     private val f = WebFilter.Builder().addList(list).build()
@@ -49,6 +51,9 @@ class WebFilterTest {
         assertNotNull(req("https://x.example/top-ad-banner.png", Type.IMAGE))
         assertNotNull(req("https://www.wp.pl/abcdefghijklmnopqrstuvwx.js"), "reguła regex")
         assertNull(req("https://www.wp.pl/artykul.js"))
+        assertNull(req("https://www.wp.pl/", Type.DOCUMENT), "ścieżka „/p/tm.js?” to nie wyrażenie regularne")
+        assertNotNull(req("https://x.example/p/tm.js?id=1"))
+        assertNotNull(req("https://securepubads.g.doubleclick.net/tag/js/gpt.js"))
     }
 
     @Test

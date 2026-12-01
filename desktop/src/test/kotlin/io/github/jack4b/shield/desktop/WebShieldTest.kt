@@ -1,0 +1,193 @@
+package io.github.jack4b.shield.desktop
+
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.nio.file.Files
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+import java.util.Collections
+import java.util.zip.GZIPOutputStream
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManagerFactory
+import kotlin.concurrent.thread
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * Filtrowanie HTTPS od początku do końca, z prawdziwym TLS po obu stronach i bez internetu:
+ * przeglądarka (ufa tylko certyfikatowi Tarczy) → Tarcza → „serwer wp.pl” (certyfikat od testowego urzędu).
+ */
+class WebShieldTest {
+    private val dir: File = Files.createTempDirectory("tarcza-web").toFile()
+    private val upstreamCa = LocalCa(File(dir, "upstream-ca")).apply { generate(setOf("wp.pl")) }
+    private val seenEncodings = Collections.synchronizedList(mutableListOf<String>())
+    private val upstream: SSLServerSocket = (upstreamCa.serverContext("www.wp.pl").serverSocketFactory.createServerSocket(0) as SSLServerSocket)
+    private val shields = mutableListOf<WebShield>()
+
+    init {
+        thread(isDaemon = true) {
+            while (!upstream.isClosed) {
+                val c = runCatching { upstream.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) { runCatching { serveFake(c) }; runCatching { c.close() } }
+            }
+        }
+    }
+
+    /** Udaje wp.pl: strona gzip + chunked, skrypt, „reklama”. */
+    private fun serveFake(c: Socket) {
+        val i = BufferedInputStream(c.getInputStream())
+        val o = c.getOutputStream()
+        while (true) {
+            val req = Http.readHead(i) ?: return
+            seenEncodings += req.header("accept-encoding").orEmpty()
+            when (req.target) {
+                "/" -> {
+                    val html = "<!doctype html><html><head><title>Wirtualna Polska — zażółć</title></head><body><div class=\"wp-ad\">REKLAMA</div><p>Treść</p></body></html>"
+                    val gz = ByteArrayOutputStream().also { b -> GZIPOutputStream(b).use { it.write(html.toByteArray()) } }.toByteArray()
+                    o.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray())
+                    val half = gz.size / 2
+                    listOf(gz.copyOfRange(0, half), gz.copyOfRange(half, gz.size)).forEach { part ->
+                        o.write("${Integer.toHexString(part.size)}\r\n".toByteArray()); o.write(part); o.write("\r\n".toByteArray())
+                    }
+                    o.write("0\r\n\r\n".toByteArray())
+                }
+                "/app.js" -> o.write("HTTP/1.1 200 OK\r\nContent-Type: application/javascript\r\nContent-Length: 14\r\n\r\nconsole.log(1)".toByteArray())
+                else -> o.write("HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\nREKLAMA-WYSZLA".toByteArray())
+            }
+            o.flush()
+        }
+    }
+
+    private fun trusting(cert: X509Certificate): SSLContext {
+        val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setCertificateEntry("ca", cert) }
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(ks) }
+        return SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }
+    }
+
+    private fun shield(trustUpstream: Boolean): WebShield {
+        val d = File(dir, "shield-${shields.size}")
+        val store = Store(File(d, "tarcza.json"))
+        val blocker = Blocker(store, File(d, "lists"), port = 0)
+        val w = WebShield(
+            store, blocker, File(d, "web"),
+            upstreamTls = { if (trustUpstream) trusting(upstreamCa.cert!!) else SSLContext.getDefault() },
+            resolve = { _, _ -> InetSocketAddress("127.0.0.1", upstream.localPort) },
+        )
+        w.setSites(setOf("wp.pl"))
+        store.setSs("web", "lists", setOf("majkiit_abp"))
+        blocker.listFile("majkiit_abp").apply { parentFile.mkdirs() }.writeText("wp.pl##.wp-ad\n||www.wp.pl/ads/\n##.inne-reklamy\n")
+        w.rebuild()
+        w.ca.generate(w.sites())
+        assertTrue(w.start(), w.state.value.error ?: "")
+        shields += w
+        return w
+    }
+
+    /** Połączenie „przeglądarki” przez Tarczę: CONNECT + TLS z zaufaniem tylko do certyfikatu Tarczy. */
+    private fun browser(w: WebShield, host: String = "www.wp.pl"): SSLSocket {
+        val s = Socket()
+        s.connect(InetSocketAddress("127.0.0.1", w.state.value.port), 3_000)
+        s.soTimeout = 10_000
+        s.getOutputStream().write("CONNECT $host:443 HTTP/1.1\r\nHost: $host:443\r\n\r\n".toByteArray())
+        val head = Http.readResponseHead(BufferedInputStream(s.getInputStream()))
+        assertEquals(200, head?.status)
+        val tls = trusting(w.ca.cert!!).socketFactory.createSocket(s, host, 443, true) as SSLSocket
+        tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS"; serverNames = listOf(SNIHostName(host)) }
+        tls.startHandshake()
+        return tls
+    }
+
+    private fun get(tls: SSLSocket, path: String, dest: String, extra: String = ""): Pair<Http.Head, ByteArray> {
+        tls.outputStream.write("GET $path HTTP/1.1\r\nHost: www.wp.pl\r\nSec-Fetch-Dest: $dest\r\nAccept-Encoding: gzip, deflate, br, zstd\r\n$extra\r\n".toByteArray())
+        tls.outputStream.flush()
+        val inp = inputs.getOrPut(tls) { BufferedInputStream(tls.inputStream) }
+        val h = assertNotNull(Http.readResponseHead(inp))
+        return h to assertNotNull(Http.readBody(inp, h, "GET"))
+    }
+
+    private val inputs = HashMap<SSLSocket, BufferedInputStream>()
+
+    @AfterTest
+    fun close() {
+        shields.forEach { it.stop() }
+        runCatching { upstream.close() }
+    }
+
+    @Test
+    fun `strona oczyszczona, arkusz, blokada reklamy, zwykly plik`() {
+        val w = shield(trustUpstream = true)
+        val tls = browser(w)
+        val (h, body) = get(tls, "/", "document")
+        val html = body.toString(Charsets.UTF_8)
+        assertEquals(200, h.status)
+        assertTrue("<head><link rel=\"stylesheet\" href=\"/__tarcza__/c.css?v=" in html, html)
+        assertTrue("zażółć" in html, "rozpakowany gzip, UTF-8 nienaruszony")
+        assertEquals(null, h.header("content-encoding"))
+        assertEquals(body.size.toString(), h.header("content-length"))
+        assertTrue(seenEncodings.all { it == "gzip, deflate" }, "bez brotli/zstd do serwera: $seenEncodings")
+
+        val (_, css) = get(tls, html.substringAfter("href=\"").substringBefore('"'), "style")
+        val cssText = css.toString(Charsets.UTF_8)
+        assertTrue(".wp-ad{display:none!important}" in cssText)
+        assertTrue(".inne-reklamy{" in cssText)
+
+        val (ad, adBody) = get(tls, "/ads/x.js", "script", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(403, ad.status, "reklama zablokowana")
+        assertFalse(adBody.toString(Charsets.UTF_8).contains("REKLAMA"))
+        assertEquals(1, w.state.value.blockedToday)
+
+        val (js, jsBody) = get(tls, "/app.js", "script", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(200, js.status)
+        assertEquals("console.log(1)", jsBody.toString(Charsets.UTF_8), "zwykły plik bez zmian, to samo połączenie (keep-alive)")
+        tls.close()
+
+        assertTrue(w.selfTest().isSuccess, w.selfTest().exceptionOrNull()?.message ?: "")
+    }
+
+    @Test
+    fun `nieprawidlowy certyfikat serwera - strona bledu, nigdy przepuszczenie`() {
+        val w = shield(trustUpstream = false)
+        val tls = browser(w)
+        tls.outputStream.write("GET / HTTP/1.1\r\nHost: www.wp.pl\r\nSec-Fetch-Dest: document\r\n\r\n".toByteArray())
+        val inp = BufferedInputStream(tls.inputStream)
+        val h = assertNotNull(Http.readResponseHead(inp))
+        assertEquals(502, h.status)
+        val body = assertNotNull(Http.readBody(inp, h, "GET")).toString(Charsets.UTF_8)
+        assertTrue("Tarcza zatrzymała połączenie" in body)
+        assertFalse("Treść" in body)
+    }
+
+    @Test
+    fun `certyfikat Tarczy nie obejmuje stron spoza listy, PAC kieruje tylko liste`() {
+        val w = shield(trustUpstream = true)
+        // Ograniczenie nazw: Java (jak Windows/przeglądarki) odrzuci certyfikat dla domeny spoza listy.
+        val bank = w.ca.serverContext("www.mbank.pl")
+        val server = bank.serverSocketFactory.createServerSocket(0)
+        thread(isDaemon = true) { runCatching { (server.accept() as SSLSocket).startHandshake() } }
+        val client = trusting(w.ca.cert!!).socketFactory.createSocket("127.0.0.1", server.localPort) as SSLSocket
+        client.sslParameters = client.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS"; serverNames = listOf(SNIHostName("www.mbank.pl")) }
+        val rejected = runCatching { client.startHandshake() }.isFailure
+        server.close()
+        assertTrue(rejected, "certyfikat dla mbank.pl podpisany urzędem Tarczy musi być odrzucony (Name Constraints)")
+
+        val s = Socket("127.0.0.1", w.state.value.port)
+        s.getOutputStream().write("GET /proxy.pac HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".toByteArray())
+        val inp = BufferedInputStream(s.getInputStream())
+        val h = assertNotNull(Http.readResponseHead(inp))
+        val pac = assertNotNull(Http.readBody(inp, h, "GET")).toString(Charsets.UTF_8)
+        assertTrue("dnsDomainIs(h, \".wp.pl\")" in pac)
+        assertTrue("PROXY 127.0.0.1:${w.state.value.port}; DIRECT" in pac, "gdy Tarcza nie działa — bezpośrednio")
+        assertTrue(pac.trimEnd().endsWith("return \"DIRECT\";\n}") || "return \"DIRECT\";" in pac)
+        assertFalse("mbank" in pac)
+    }
+}

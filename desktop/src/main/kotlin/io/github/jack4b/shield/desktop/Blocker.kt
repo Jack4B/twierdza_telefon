@@ -63,7 +63,7 @@ enum class Upstream(val label: String, val doh: String?, val udp: String) {
 }
 
 /** Rodzaj blokady — jak liczniki na Starcie telefonu: reklamy i trackery, zagrożenia (bazy bezpieczeństwa), Twoje reguły. */
-enum class BlockKind { NONE, AD, THREAT, RULE }
+enum class BlockKind { NONE, AD, THREAT, RULE, WEB }
 
 data class LogEntry(val id: Long, val date: LocalDate, val time: LocalTime, val host: String, val kind: BlockKind, val reason: String) {
     val blocked: Boolean get() = kind != BlockKind.NONE
@@ -348,6 +348,12 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
         if (host != FIREFOX_CANARY) record(host, kind, reason)
         return if (block) q.blockedResponse(nxdomain = nxdomain() || host == FIREFOX_CANARY) else forward(data, host)
     }
+
+    /** Czy domena jest blokowana (dla serwera filtrowania stron — CONNECT do zablokowanej domeny nie wychodzi). */
+    fun isBlockedHost(host: String): Boolean = !paused && filter.decide(host.lowercase()).verdict == DnsVerdict.BLOCK
+
+    /** Element strony zablokowany przez filtrowanie HTTPS (statystyki i Zdarzenia jak przy DNS). */
+    fun recordWeb(what: String, rule: String) = record(what, BlockKind.WEB, rule)
 
     fun blockBrowserDoh() = store.bool("adblock", "block_browser_doh") ?: true
     fun setBlockBrowserDoh(v: Boolean) = store.setBool("adblock", "block_browser_doh", v)

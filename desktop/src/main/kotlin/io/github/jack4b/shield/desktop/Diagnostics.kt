@@ -26,6 +26,7 @@ enum class CheckState(val status: Status, val label: String) { PASS(Status.ON, "
 enum class Fix(val label: String) {
     ENABLE("Włącz ochronę"), START_SERVER("Uruchom serwer"), REAPPLY_DNS("Ustaw DNS ponownie"), FLUSH("Wyczyść pamięć DNS"),
     DOWNLOAD("Pobierz listy"), RESUME("Wznów"), BLOCK_DOH("Blokuj DoH przeglądarek"), AUTOSTART("Włącz autostart"),
+    WEB("Napraw filtrowanie stron"), FIREFOX("Firefox: ufaj certyfikatom Windows"),
 }
 
 data class CheckResult(val title: String, val state: CheckState, val detail: String, val fix: Fix? = null)
@@ -122,6 +123,27 @@ object Diagnostics {
             )
         }
 
+        // 5b. filtrowanie stron (HTTPS)
+        val w = m.web
+        if (w.enabled()) {
+            val thumb = w.ca.thumbprint()
+            out += if (thumb != null && WinWeb.certInstalled(thumb)) {
+                CheckResult("Certyfikat filtrowania stron", CheckState.PASS, "W magazynie Windows, tylko dla ${w.ca.sites().size} stron (ograniczenie nazw).")
+            } else {
+                CheckResult("Certyfikat filtrowania stron", CheckState.FAIL, "Windows nie ufa certyfikatowi Tarczy — przeglądarka pokaże błąd na filtrowanych stronach.", Fix.WEB)
+            }
+            out += when {
+                WinWeb.pacConfigured(w.pacUrl) -> CheckResult("Proxy filtrowanych stron", CheckState.PASS, "Windows kieruje do Tarczy tylko ${w.sites().size} stron (${w.pacUrl}).")
+                WinWeb.foreignProxy() != null -> CheckResult("Proxy filtrowanych stron", CheckState.FAIL, "${WinWeb.foreignProxy()} — Tarcza nie zmienia cudzych ustawień proxy.")
+                else -> CheckResult("Proxy filtrowanych stron", CheckState.FAIL, "Skrypt proxy Tarczy nie jest ustawiony w Windows.", Fix.WEB)
+            }
+            val t = w.selfTest()
+            out += if (t.isSuccess) CheckResult("Serwer filtrowania stron", CheckState.PASS, t.getOrThrow() + " · ${fmt(w.state.value.blockedToday)} elementów zablokowanych dziś")
+            else CheckResult("Serwer filtrowania stron", CheckState.FAIL, t.exceptionOrNull()?.message ?: "Nie odpowiada", Fix.WEB)
+            val ff = WinWeb.firefoxProfilesWithoutWindowsRoots()
+            if (ff.isNotEmpty()) out += CheckResult("Firefox", CheckState.WARN, "Firefox ma własny magazyn certyfikatów — bez tej opcji pokaże błąd na filtrowanych stronach (${ff.size} profil).", Fix.FIREFOX)
+        }
+
         // 6. serwer DoH
         if (s.running) {
             val up = b.upstreamTest()
@@ -153,6 +175,8 @@ object Diagnostics {
             Fix.DOWNLOAD -> b.refresh(all = false).let { if (it.isEmpty()) "Listy pobrane" else it.joinToString("\n") }
             Fix.RESUME -> { b.pause(0); "Blokowanie wznowione" }
             Fix.BLOCK_DOH -> { b.setBlockBrowserDoh(true); "Blokada DoH przeglądarek włączona — uruchom przeglądarkę ponownie" }
+            Fix.WEB -> { m.setWeb(true); "Naprawiam filtrowanie stron…" }
+            Fix.FIREFOX -> "Firefox: ustawione w ${WinWeb.firefoxTrustWindowsRoots()} profilu — uruchom Firefoksa ponownie"
             Fix.AUTOSTART -> { WinDns.setAutostart(true); m.autostart = WinDns.autostartEnabled(); "Autostart włączony" }
         }
     }

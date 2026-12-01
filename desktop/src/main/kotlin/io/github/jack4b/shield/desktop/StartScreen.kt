@@ -215,7 +215,9 @@ fun EventRow(m: AppModel, e: LogEntry, compact: Boolean = false, repeat: Int = 1
         if (repeat > 1) Badge("×$repeat", C.textVariant, C.unknownContainer)
         Text(e.time.format(DateTimeFormatter.ofPattern("HH:mm:ss")), style = T.value, color = C.muted)
         if (!compact) {
-            if (e.kind == BlockKind.RULE) {
+            if (e.kind == BlockKind.WEB) {
+                // Element strony (adres z reguły listy) — wyłączyć można całą stronę w Ochrona → Filtrowanie stron.
+            } else if (e.kind == BlockKind.RULE) {
                 // Reguła mogła dotyczyć domeny nadrzędnej — nazwa jest w nawiasie powodu.
                 val rule = Regex("\\(([^)]+)\\)").find(e.reason)?.groupValues?.get(1) ?: e.host
                 TechButton("Usuń regułę") { m.blocker.setUserRule(rule, null); m.changed("Usunięto regułę: $rule") }
@@ -233,6 +235,7 @@ fun kindLabel(k: BlockKind) = when (k) {
     BlockKind.AD -> "reklama / tracker" to C.accent
     BlockKind.THREAT -> "zagrożenie" to C.danger
     BlockKind.RULE -> "twoja reguła" to C.warn
+    BlockKind.WEB -> "reklama na stronie" to C.accent
     BlockKind.NONE -> "dozwolone" to C.muted
 }
 

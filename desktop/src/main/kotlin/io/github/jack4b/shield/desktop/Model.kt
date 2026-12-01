@@ -33,7 +33,7 @@ enum class Screen(val label: String, val icon: ImageVector) {
 }
 
 /** Podstrony Ochrony (jak `SettingsSection` w telefonie). */
-enum class Page(val title: String) { DIAGNOSTICS("Test działania"), SERVICES("Serwisy zewnętrzne"), LINK_RULES("Reguły linków"), MESSAGE_RULES("Reguły wiadomości"), DNS("Serwer DNS"), BACKUP("Kopia zapasowa"), ABOUT("O aplikacji") }
+enum class Page(val title: String) { DIAGNOSTICS("Test działania"), WEB("Filtrowanie stron (HTTPS)"), SERVICES("Serwisy zewnętrzne"), LINK_RULES("Reguły linków"), MESSAGE_RULES("Reguły wiadomości"), DNS("Serwer DNS"), BACKUP("Kopia zapasowa"), ABOUT("O aplikacji") }
 
 /** Co przekazać do ekranu Sprawdź z pola na Starcie (jak `QuickInput` w telefonie). */
 sealed interface CheckRequest {
@@ -46,7 +46,7 @@ sealed interface CheckRequest {
 data class Module(val title: String, val status: Status, val line: String)
 
 /** Stan aplikacji współdzielony przez ekrany. */
-class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope) {
+class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope, val web: WebShield = WebShield(store, blocker)) {
     var screen by mutableStateOf(Screen.START)
     var page by mutableStateOf<Page?>(null)
     var networkTab by mutableIntStateOf(0)
@@ -149,6 +149,70 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
         }
     }
 
+    var webBusy by mutableStateOf(false)
+
+    /**
+     * Filtrowanie HTTPS: certyfikat (nowy przy zmianie listy stron) → zgoda Windows na certyfikat → serwer → PAC.
+     * Cudze ustawienia proxy (firma, inny program) nie są ruszane.
+     */
+    fun setWeb(on: Boolean) {
+        if (webBusy) return
+        webBusy = true
+        io {
+            message = runCatching { if (on) enableWeb() else disableWeb() }.getOrElse { it.message ?: "Błąd filtrowania stron" }
+            webBusy = false
+            revision++
+        }
+    }
+
+    private fun enableWeb(): String {
+        WinWeb.foreignProxy()?.let { return "Nie włączono: $it. Tarcza nie zmienia cudzych ustawień proxy." }
+        val errors = web.refresh(all = false)
+        val sites = web.sites()
+        if (web.ca.needsNew(sites)) web.ca.generate(sites)
+        val thumb = web.ca.thumbprint()
+        if (WinDns.isWindows && !WinWeb.certInstalled(thumb)) {
+            if (!WinWeb.installCert(web.ca.derFile(), thumb)) return "Nie dodano certyfikatu — w oknie Windows wybierz „Tak”."
+            WinWeb.removeCerts(exceptThumbprint = thumb)
+        }
+        if (!web.start()) return web.state.value.error ?: "Serwer filtrowania nie wystartował"
+        if (WinDns.isWindows && !WinWeb.setPac(web.pacUrl)) return "Nie ustawiono proxy w Windows"
+        web.setEnabled(true)
+        val test = web.selfTest()
+        return when {
+            test.isFailure -> "Filtrowanie włączone, ale test nie przeszedł: ${test.exceptionOrNull()?.message}"
+            errors.isNotEmpty() -> "Filtrowanie włączone. Nie pobrano: ${errors.joinToString()}"
+            else -> "Filtrowanie stron włączone — odśwież stronę (Ctrl+F5)"
+        }
+    }
+
+    private fun disableWeb(): String {
+        WinWeb.clearPac()
+        web.stop()
+        web.setEnabled(false)
+        return "Filtrowanie stron wyłączone"
+    }
+
+    /** Zmiana listy stron = nowy certyfikat ograniczony do nowej listy (Windows pyta ponownie). */
+    fun setWebSites(sites: Set<String>) {
+        web.setSites(sites)
+        if (web.enabled()) setWeb(true) else revision++
+    }
+
+    /** Wyłącza filtrowanie i usuwa certyfikat z Windows i z dysku. */
+    fun removeWebCert() {
+        if (webBusy) return
+        webBusy = true
+        io {
+            disableWeb()
+            WinWeb.removeCerts()
+            web.ca.delete()
+            message = "Certyfikat Tarczy usunięty z Windows i z dysku"
+            webBusy = false
+            revision++
+        }
+    }
+
     fun pause(minutes: Int) {
         blocker.pause(minutes)
         changed(if (minutes > 0) "Blokowanie wstrzymane na ${minutes / 60} godz." else "Blokowanie wznowione")
@@ -195,6 +259,15 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
                 "Szyfrowany DNS",
                 if (protectionOn) Status.ON else Status.OFF,
                 "${blocker.upstream().label.substringBefore(" (")} · DoH",
+            ),
+            Module(
+                "Filtrowanie stron",
+                when { !web.enabled() -> Status.OFF; web.state.value.running -> Status.ON; else -> Status.WARN },
+                when {
+                    !web.enabled() -> "wyłączone — reklamy z domen stron zostają"
+                    !web.state.value.running -> "serwer nie działa"
+                    else -> "${web.sites().size} stron · ${fmt(web.state.value.blockedToday)} dziś"
+                },
             ),
             Module("Start z Windows", if (autostart) Status.ON else Status.OFF, if (autostart) "w zasobniku po zalogowaniu" else "wyłączony"),
         )

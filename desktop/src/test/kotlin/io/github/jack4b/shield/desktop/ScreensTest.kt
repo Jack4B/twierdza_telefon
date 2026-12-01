@@ -37,7 +37,7 @@ class ScreensTest {
         b.answer(query("sb.scorecardresearch.com"))
         store.setDomain("mbank.pl", true)
         store.addMessageRule("KEYWORD", "fotowoltaika")
-        return AppModel(store, b, CoroutineScope(Dispatchers.Unconfined)).apply { protectionOn = true; autostart = true }
+        return AppModel(store, b, CoroutineScope(Dispatchers.Unconfined), WebShield(store, b, File(dir, "web"))).apply { protectionOn = true; autostart = true }
     }
 
     private fun shot(name: String, m: AppModel) {

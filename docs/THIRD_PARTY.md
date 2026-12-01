@@ -7,6 +7,8 @@
 | Space Grotesk (font) | https://github.com/floriankarsten/space-grotesk (Google Fonts) | SIL OFL 1.1 | `app/src/main/res/font/space_grotesk.ttf`, licencja w `assets/licenses/` |
 | JetBrains Mono (font) | https://github.com/JetBrains/JetBrainsMono (Google Fonts) | SIL OFL 1.1 | `app/src/main/res/font/jetbrains_mono.ttf`, licencja w `assets/licenses/` |
 | ZXing core | https://github.com/zxing/zxing | Apache-2.0 | zależność Gradle |
+| Bouncy Castle (bcpkix, bcprov, bcutil) | https://www.bouncycastle.org | MIT (Bouncy Castle Licence) | zależność Gradle — tylko Tarcza dla Windows (lokalny certyfikat filtrowania HTTPS) |
+| Compose Multiplatform, org.json | JetBrains / JSON.org | Apache-2.0 / Public Domain | zależności Gradle — Tarcza dla Windows |
 | AndroidX, Jetpack Compose, Material 3, Room, kotlinx | Google / JetBrains | Apache-2.0 | zależności Gradle |
 
 Obie listy danych są przekształcone (bez komentarzy, IDN → punycode, wybrane pola ClearURLs) skryptem

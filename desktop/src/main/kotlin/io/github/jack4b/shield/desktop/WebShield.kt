@@ -1,0 +1,543 @@
+package io.github.jack4b.shield.desktop
+
+import io.github.jack4b.shield.engine.web.WebFilter
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URI
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.GZIPInputStream
+import java.util.zip.Inflater
+import java.util.zip.InflaterInputStream
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+
+/** Lista reguł filtrowania stron (pełne listy ABP/uBO — także kosmetyczne, których bloker DNS nie używa). */
+data class WebList(val id: String, val name: String, val url: String, val defaultOn: Boolean, val note: String)
+
+data class WebState(
+    val running: Boolean = false,
+    val error: String? = null,
+    val port: Int = 0,
+    val networkRules: Int = 0,
+    val cosmeticRules: Int = 0,
+    val blockedToday: Long = 0,
+    val pagesToday: Long = 0,
+)
+
+/**
+ * Filtrowanie HTTPS dla Windows (jak AdGuard): lokalny serwer pośredniczący 127.0.0.1:[port]. Windows (plik PAC w
+ * ustawieniach proxy) kieruje do niego **tylko filtrowane strony** — dla nich Tarcza zestawia TLS z przeglądarką
+ * certyfikatem lokalnego urzędu ([LocalCa], ograniczonym do tych domen) i osobny, w pełni weryfikowany TLS do serwera,
+ * blokuje żądania pasujące do reguł i dołącza do stron arkusz CSS ukrywający reklamy. Cały pozostały ruch (banki,
+ * poczta…) idzie bezpośrednio, a gdy Tarcza nie działa, przeglądarka łączy się sama (PAC: `PROXY …; DIRECT`).
+ */
+class WebShield(
+    private val store: Store,
+    private val blocker: Blocker,
+    private val dir: File = File(Store.defaultFile().parentFile, "web"),
+    /** Zaufane urzędy dla połączeń z prawdziwymi serwerami (w testach — testowy urząd). */
+    private val upstreamTls: () -> SSLContext = { SSLContext.getDefault() },
+    /** Adres serwera (w testach — lokalny serwer udający stronę). */
+    private val resolve: (String, Int) -> InetSocketAddress = { h, p -> InetSocketAddress(h, p) },
+) {
+    val ca = LocalCa(File(dir, "ca"))
+    private val _state = MutableStateFlow(WebState())
+    val state: StateFlow<WebState> = _state
+
+    @Volatile private var filter: WebFilter = WebFilter.Builder().build()
+    private val cssCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>() // host → (hash, css)
+    private var server: ServerSocket? = null
+    private val pool = Executors.newCachedThreadPool { r -> Thread(r, "tarcza-web").apply { isDaemon = true } }
+    private val blocked = AtomicLong()
+    private val pages = AtomicLong()
+    @Volatile private var day = java.time.LocalDate.now()
+
+    // ---------------------------------------------------------------- ustawienia (sekcja „web” dokumentu Tarczy)
+
+    fun enabled() = store.bool("web", "enabled") ?: false
+    fun setEnabled(v: Boolean) = store.setBool("web", "enabled", v)
+    fun sites(): Set<String> = store.ss("web", "sites") ?: DEFAULT_SITES
+    fun setSites(v: Set<String>) = store.setSs("web", "sites", v)
+    fun lists(): Set<String> = store.ss("web", "lists") ?: CATALOG.filter { it.defaultOn }.map { it.id }.toSet()
+    fun setList(id: String, on: Boolean) = store.setSs("web", "lists", if (on) lists() + id else lists() - id)
+    fun listFile(l: WebList) = blocker.listFile(l.id)
+
+    /** Pobiera listę bez wymogu całych domen (listy dla przeglądarek mają głównie reguły kosmetyczne). */
+    fun download(l: WebList): Result<Int> = runCatching {
+        val c = URI(l.url).toURL().openConnection() as HttpURLConnection
+        c.connectTimeout = 20_000
+        c.readTimeout = 90_000
+        c.setRequestProperty("User-Agent", "Tarcza (FOSS, Windows)")
+        require(c.responseCode in 200..299) { "HTTP ${c.responseCode}" }
+        val text = c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
+        val n = text.lineSequence().count { it.isNotBlank() && !it.startsWith("!") }
+        require(n > 0) { "Pusta lista" }
+        val f = listFile(l).apply { parentFile.mkdirs() }
+        File(f.parentFile, f.name + ".part").apply { writeText(text) }.let { tmp -> f.delete(); tmp.renameTo(f) }
+        n
+    }
+
+    /** Pobiera brakujące włączone listy i buduje filtr. */
+    fun refresh(all: Boolean = false): List<String> {
+        val on = lists()
+        val errors = CATALOG.filter { it.id in on && (all || !listFile(it).exists()) }
+            .mapNotNull { l -> download(l).exceptionOrNull()?.let { "${l.name}: ${it.message}" } }
+        rebuild()
+        return errors
+    }
+
+    fun rebuild() {
+        val b = WebFilter.Builder()
+        CATALOG.filter { it.id in lists() }.forEach { l -> listFile(l).takeIf { it.exists() }?.let { f -> runCatching { b.addList(f.readText()) } } }
+        filter = b.build()
+        cssCache.clear()
+        _state.value = _state.value.copy(networkRules = filter.networkRules, cosmeticRules = filter.cosmeticRules)
+    }
+
+    fun isFiltered(host: String) = sites().any { host == it || host.endsWith(".$it") } && ca.covers(host)
+
+    // ---------------------------------------------------------------- serwer
+
+    @Synchronized
+    fun start(): Boolean {
+        if (server != null) return true
+        if (filter.networkRules + filter.cosmeticRules == 0) rebuild()
+        val s = PORTS.firstNotNullOfOrNull { p ->
+            runCatching { ServerSocket().apply { reuseAddress = false; bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), p), 200) } }.getOrNull()
+        }
+        if (s == null) {
+            _state.value = _state.value.copy(running = false, error = "Porty ${PORTS.first()}–${PORTS.last()} są zajęte")
+            return false
+        }
+        server = s
+        Thread({ accept(s) }, "tarcza-web-accept").apply { isDaemon = true }.start()
+        _state.value = _state.value.copy(running = true, error = null, port = s.localPort)
+        return true
+    }
+
+    @Synchronized
+    fun stop() {
+        runCatching { server?.close() }
+        server = null
+        _state.value = _state.value.copy(running = false)
+    }
+
+    /** Adres PAC z wersją listy stron — przeglądarki pamiętają plik PAC, nowa lista = nowy adres. */
+    val pacUrl: String get() = "http://127.0.0.1:${_state.value.port}/proxy.pac?v=${sites().sorted().joinToString(",").hashCode().toUInt().toString(16)}"
+
+    /** Plik PAC: do Tarczy tylko filtrowane strony, reszta bezpośrednio; gdy Tarcza nie odpowiada — bezpośrednio. */
+    fun pac(): String {
+        val conds = sites().sorted().joinToString(" ||\n    ") { "h == \"$it\" || dnsDomainIs(h, \".$it\")" }
+        return """
+            |function FindProxyForURL(url, host) {
+            |  var h = host.toLowerCase();
+            |  if (${conds.ifEmpty { "false" }})
+            |    return "PROXY 127.0.0.1:${_state.value.port}; DIRECT";
+            |  return "DIRECT";
+            |}
+            |""".trimMargin()
+    }
+
+    private fun accept(s: ServerSocket) {
+        while (!s.isClosed) {
+            val c = runCatching { s.accept() }.getOrNull() ?: break
+            pool.execute { runCatching { handle(c) }; runCatching { c.close() } }
+        }
+    }
+
+    private fun handle(client: Socket) {
+        client.soTimeout = 120_000
+        val input = BufferedInputStream(client.getInputStream())
+        val out = client.getOutputStream()
+        val req = Http.readHead(input) ?: return
+        when {
+            req.method == "CONNECT" -> {
+                val host = req.target.substringBeforeLast(':').trim('[', ']').lowercase()
+                val port = req.target.substringAfterLast(':').toIntOrNull() ?: 443
+                if (blocker.isBlockedHost(host)) {
+                    Http.writeSimple(out, 403, "Forbidden", "")
+                    return
+                }
+                out.write("HTTP/1.1 200 Connection established\r\n\r\n".toByteArray())
+                out.flush()
+                if (isFiltered(host) && port == 443) mitm(client, input, host, port) else tunnel(client, input, host, port)
+            }
+            req.target.startsWith("/") -> local(req, out)
+            else -> plainProxy(req, input, out)
+        }
+    }
+
+    /** Żądania do samej Tarczy: plik PAC i test działania. */
+    private fun local(req: Http.Head, out: OutputStream) {
+        when (req.target.substringBefore('?')) {
+            "/proxy.pac" -> Http.writeSimple(out, 200, "OK", pac(), "application/x-ns-proxy-autoconfig")
+            "/ping" -> Http.writeSimple(out, 200, "OK", "tarcza")
+            else -> Http.writeSimple(out, 404, "Not Found", "")
+        }
+    }
+
+    /** Ruch bez odszyfrowania — przekazywany bajt w bajt. */
+    private fun tunnel(client: Socket, clientIn: InputStream, host: String, port: Int) {
+        Socket().use { up ->
+            up.connect(InetSocketAddress(host, port), 15_000)
+            pipeBoth(clientIn, client.getOutputStream(), up.getInputStream(), up.getOutputStream())
+        }
+    }
+
+    private fun pipeBoth(aIn: InputStream, aOut: OutputStream, bIn: InputStream, bOut: OutputStream) {
+        val t = Thread { runCatching { aIn.copyTo(bOut); bOut.flush() }; runCatching { bOut.close() } }.apply { isDaemon = true; start() }
+        runCatching { bIn.copyTo(aOut); aOut.flush() }
+        runCatching { aOut.close() }
+        t.join(1_000)
+    }
+
+    /** Filtrowana strona: TLS z przeglądarką (lokalny certyfikat) ↔ TLS z serwerem (pełna weryfikacja). */
+    private fun mitm(client: Socket, clientIn: InputStream, host: String, port: Int) {
+        val ctx = ca.serverContext(host)
+        // Bajty już wczytane do bufora (gdyby przeglądarka wysłała ClientHello od razu) trafiają do warstwy TLS.
+        val n = clientIn.available()
+        val consumed = if (n > 0) ByteArray(n).also { clientIn.readNBytes(it, 0, n) }.inputStream() else null
+        val tls = ctx.socketFactory.createSocket(client, consumed, true) as SSLSocket
+        tls.useClientMode = false
+        tls.sslParameters = tls.sslParameters.apply { applicationProtocols = arrayOf("http/1.1") }
+        tls.startHandshake()
+        val bIn = BufferedInputStream(tls.inputStream)
+        val bOut = tls.outputStream
+        var upstream: SSLSocket? = null
+        try {
+            while (true) {
+                val req = Http.readHead(bIn) ?: break
+                val path = req.target
+                if (path.startsWith("/__tarcza__/")) {
+                    serveOwn(host, path, bOut)
+                    Http.skipBody(bIn, req, isRequest = true)
+                    continue
+                }
+                val url = "https://$host$path"
+                val pageHost = req.header("referer")?.let { runCatching { URI(it).host }.getOrNull() }
+                    ?: req.header("origin")?.let { runCatching { URI(it).host }.getOrNull() } ?: host
+                val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"))
+                val m = if (type == WebFilter.Type.DOCUMENT) null else filter.match(WebFilter.Request(url, type, pageHost))
+                if (m != null) {
+                    count(blocked)
+                    blocker.recordWeb(host + path.take(80), m.rule)
+                    Http.skipBody(bIn, req, isRequest = true)
+                    Http.writeSimple(bOut, 403, "Forbidden", "", keepAlive = true)
+                    continue
+                }
+                // Treść musi dać się rozpakować, żeby dołączyć arkusz — bez brotli i zstd.
+                req.set("accept-encoding", "gzip, deflate")
+                req.remove("proxy-connection")
+                val up = upstream?.takeIf { !it.isClosed } ?: connectUpstream(host, port).also { upstream = it }
+                val upIn = BufferedInputStream(up.inputStream)
+                val upOut = up.outputStream
+                upOut.write(req.bytes())
+                Http.copyBody(bIn, upOut, req, isRequest = true)
+                upOut.flush()
+                val resp = Http.readResponseHead(upIn) ?: break
+                if (resp.status == 101) {
+                    bOut.write(resp.bytes())
+                    bOut.flush()
+                    pipeBoth(bIn, bOut, upIn, upOut)
+                    return
+                }
+                val html = resp.status == 200 && req.method != "HEAD" && type == WebFilter.Type.DOCUMENT &&
+                    resp.header("content-type")?.lowercase()?.contains("text/html") == true
+                if (html) {
+                    val raw = Http.readBody(upIn, resp, req.method) ?: break
+                    val decoded = decode(raw, resp.header("content-encoding"))
+                    if (decoded != null) {
+                        count(pages)
+                        val css = css(host)
+                        val body = if (css.second.isEmpty()) decoded else WebFilter.injectStylesheet(decoded, "/__tarcza__/c.css?v=${css.first}")
+                        resp.remove("content-encoding"); resp.remove("transfer-encoding"); resp.remove("content-length")
+                        resp.set("content-length", body.size.toString())
+                        bOut.write(resp.bytes())
+                        bOut.write(body)
+                    } else {
+                        resp.remove("transfer-encoding"); resp.set("content-length", raw.size.toString())
+                        bOut.write(resp.bytes())
+                        bOut.write(raw)
+                    }
+                    bOut.flush()
+                } else {
+                    bOut.write(resp.bytes())
+                    Http.copyBody(upIn, bOut, resp, isRequest = false, method = req.method)
+                    bOut.flush()
+                    // Treść bez długości i bez „chunked” kończy się zamknięciem — przeglądarka też musi to zobaczyć.
+                    if (Http.closeDelimited(resp, req.method)) break
+                }
+                if (resp.header("connection")?.equals("close", true) == true) {
+                    runCatching { up.close() }
+                    upstream = null
+                }
+                if (req.header("connection")?.equals("close", true) == true) break
+            }
+        } catch (e: javax.net.ssl.SSLHandshakeException) {
+            // Certyfikat serwera nieprawidłowy — nigdy nie przepuszczamy po cichu.
+            runCatching { Http.writeSimple(bOut, 502, "Bad Gateway", errorPage(host, e.message), "text/html; charset=utf-8") }
+        } finally {
+            runCatching { upstream?.close() }
+        }
+    }
+
+    private fun connectUpstream(host: String, port: Int): SSLSocket {
+        val s = upstreamTls().socketFactory.createSocket() as SSLSocket
+        s.sslParameters = s.sslParameters.apply {
+            endpointIdentificationAlgorithm = "HTTPS"
+            serverNames = listOf(SNIHostName(host))
+            applicationProtocols = arrayOf("http/1.1")
+        }
+        s.connect(resolve(host, port), 15_000)
+        s.soTimeout = 120_000
+        s.startHandshake()
+        return s
+    }
+
+    /** Zwykły HTTP przez proxy (rzadko — filtrowane strony to HTTPS): przekazanie bez zmian. */
+    private fun plainProxy(req: Http.Head, input: InputStream, out: OutputStream) {
+        val u = runCatching { URI(req.target) }.getOrNull() ?: return Http.writeSimple(out, 400, "Bad Request", "")
+        val host = u.host ?: return Http.writeSimple(out, 400, "Bad Request", "")
+        if (blocker.isBlockedHost(host)) return Http.writeSimple(out, 403, "Forbidden", "")
+        Socket().use { up ->
+            up.connect(InetSocketAddress(host, if (u.port > 0) u.port else 80), 15_000)
+            req.target = (u.rawPath ?: "/").ifEmpty { "/" } + (u.rawQuery?.let { "?$it" } ?: "")
+            req.remove("proxy-connection")
+            req.set("connection", "close")
+            up.getOutputStream().write(req.bytes())
+            Http.copyBody(input, up.getOutputStream(), req, isRequest = true)
+            up.getOutputStream().flush()
+            up.getInputStream().copyTo(out)
+        }
+    }
+
+    private fun serveOwn(host: String, path: String, out: OutputStream) {
+        if (path.startsWith("/__tarcza__/c.css")) {
+            Http.writeSimple(out, 200, "OK", css(host).second, "text/css; charset=utf-8", keepAlive = true, cache = true)
+        } else {
+            Http.writeSimple(out, 200, "OK", "tarcza", keepAlive = true)
+        }
+    }
+
+    private fun css(host: String): Pair<String, String> = cssCache.getOrPut(host) {
+        val css = filter.cosmeticCss(host)
+        val hash = MessageDigest.getInstance("SHA-1").digest(css.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        hash to css
+    }
+
+    private fun decode(raw: ByteArray, enc: String?): ByteArray? = runCatching {
+        when (enc?.lowercase()?.trim()) {
+            null, "", "identity" -> raw
+            "gzip", "x-gzip" -> GZIPInputStream(raw.inputStream()).use { it.readBytes() }
+            "deflate" -> runCatching { InflaterInputStream(raw.inputStream()).use { it.readBytes() } }
+                .getOrElse { InflaterInputStream(raw.inputStream(), Inflater(true)).use { it.readBytes() } }
+            else -> null
+        }
+    }.getOrNull()
+
+    private fun count(c: AtomicLong) {
+        val today = java.time.LocalDate.now()
+        if (today != day) { day = today; blocked.set(0); pages.set(0) }
+        c.incrementAndGet()
+        _state.value = _state.value.copy(blockedToday = blocked.get(), pagesToday = pages.get())
+    }
+
+    private fun errorPage(host: String, reason: String?) = """<!doctype html><meta charset="utf-8"><title>Tarcza</title>
+        <body style="font-family:sans-serif;background:#0B0E12;color:#E8EDF2;padding:40px">
+        <h2 style="color:#FF8A8A">Tarcza zatrzymała połączenie z $host</h2>
+        <p>Certyfikat serwera jest nieprawidłowy albo ktoś podszywa się pod tę stronę. Tarcza nie przepuszcza takich połączeń.</p>
+        <p style="color:#8B97A6;font-family:monospace">${reason.orEmpty().replace("<", "&lt;").take(300)}</p></body>"""
+
+    /** Test działania: połączenie przez serwer Tarczy z prawdziwym uzgadnianiem TLS z jej certyfikatem (bez sieci). */
+    fun selfTest(host: String = sites().firstOrNull() ?: "wp.pl"): Result<String> = runCatching {
+        val port = _state.value.port.takeIf { _state.value.running } ?: error("Serwer filtrowania nie działa")
+        val caCert = ca.cert ?: error("Brak certyfikatu")
+        val trust = java.security.KeyStore.getInstance("PKCS12").apply { load(null, null); setCertificateEntry("ca", caCert) }
+        val tmf = javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm()).apply { init(trust) }
+        val ctx = SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }
+        Socket().use { s ->
+            s.connect(InetSocketAddress("127.0.0.1", port), 3_000)
+            s.soTimeout = 5_000
+            s.getOutputStream().write("CONNECT $host:443 HTTP/1.1\r\nHost: $host:443\r\n\r\n".toByteArray())
+            val inp = BufferedInputStream(s.getInputStream())
+            val head = Http.readResponseHead(inp) ?: error("Brak odpowiedzi")
+            require(head.status == 200) { "CONNECT: ${head.status}" }
+            val tls = ctx.socketFactory.createSocket(s, "127.0.0.1", port, true) as SSLSocket
+            tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS"; serverNames = listOf(SNIHostName(host)) }
+            tls.startHandshake()
+            tls.outputStream.write("GET /__tarcza__/ping HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
+            val r = Http.readResponseHead(BufferedInputStream(tls.inputStream)) ?: error("Brak odpowiedzi TLS")
+            require(r.status == 200) { "HTTP ${r.status}" }
+            "Połączenie z $host przez Tarczę: certyfikat zaakceptowany, filtr odpowiada"
+        }
+    }
+
+    companion object {
+        val PORTS = (8899 downTo 8890).toList()
+
+        /** Strony z dużą liczbą reklam podawanych z własnych domen (DNS ich nie zatrzyma). */
+        val DEFAULT_SITES = setOf(
+            "wp.pl", "wpimg.pl", "o2.pl", "money.pl", "pudelek.pl", "abczdrowie.pl", "dobreprogramy.pl", "fotoblogia.pl",
+            "komorkomania.pl", "gadzetomania.pl", "autokult.pl", "parenting.pl", "kafeteria.pl", "benchmark.pl",
+            "onet.pl", "interia.pl", "gazeta.pl", "plotek.pl", "sport.pl", "tvn24.pl", "fakt.pl", "se.pl", "natemat.pl",
+        )
+
+        private const val GH = "https://raw.githubusercontent.com"
+        val CATALOG = listOf(
+            WebList("majkiit_abp", "Polskie Filtry", "$GH/MajkiIT/polish-ads-filter/master/polish-adblock-filters/adblock.txt", true, "reklamy na polskich stronach, także wp.pl"),
+            WebList("easylist", "EasyList", "$GH/easylist/easylist/gh-pages/easylist.txt", true, "reklamy — lista światowa"),
+            WebList("easyprivacy", "EasyPrivacy", "$GH/easylist/easylist/gh-pages/easyprivacy.txt", true, "trackery i statystyki"),
+            WebList("pl_cookies", "Polskie Filtry RODO-Ciasteczkowe", "$GH/MajkiIT/polish-ads-filter/master/cookies_filters/adblock_cookies.txt", true, "okienka zgody na ciasteczka"),
+            WebList("pl_social", "Polskie Filtry Społecznościowe", "$GH/MajkiIT/polish-ads-filter/master/adblock_social_filters/adblock_social_list.txt", false, "przyciski i wtyczki serwisów społecznościowych"),
+            WebList("pl_annoy", "Polskie Filtry Irytujące", "$GH/FiltersHeroes/PolishAnnoyanceFilters/master/PPB.txt", false, "wyskakujące okna, newslettery, „czytaj też”"),
+        )
+    }
+}
+
+/** Minimalny HTTP/1.1 do serwera pośredniczącego: nagłówki, długość treści, kodowanie „chunked”. */
+object Http {
+    class Head(var first: String, val headers: MutableList<Pair<String, String>>) {
+        val method get() = first.substringBefore(' ')
+        var target: String
+            get() = first.split(' ').getOrElse(1) { "" }
+            set(v) { val p = first.split(' ').toMutableList(); if (p.size > 1) p[1] = v; first = p.joinToString(" ") }
+        val status get() = first.split(' ').getOrNull(1)?.toIntOrNull() ?: 0
+        fun header(name: String) = headers.firstOrNull { it.first.equals(name, true) }?.second
+        fun remove(name: String) { headers.removeAll { it.first.equals(name, true) } }
+        fun set(name: String, value: String) { remove(name); headers += name to value }
+        fun bytes(): ByteArray = buildString {
+            append(first).append("\r\n")
+            headers.forEach { (k, v) -> append(k).append(": ").append(v).append("\r\n") }
+            append("\r\n")
+        }.toByteArray(Charsets.ISO_8859_1)
+    }
+
+    private fun readLine(i: InputStream): String? {
+        val b = ByteArrayOutputStream()
+        while (true) {
+            val c = i.read()
+            if (c < 0) return if (b.size() == 0) null else b.toString(Charsets.ISO_8859_1)
+            if (c == '\n'.code) return b.toString(Charsets.ISO_8859_1).trimEnd('\r')
+            b.write(c)
+            if (b.size() > 65_536) error("Za długi wiersz")
+        }
+    }
+
+    fun readHead(i: InputStream): Head? {
+        var first = readLine(i) ?: return null
+        while (first.isEmpty()) first = readLine(i) ?: return null
+        val headers = mutableListOf<Pair<String, String>>()
+        while (true) {
+            val l = readLine(i) ?: break
+            if (l.isEmpty()) break
+            val c = l.indexOf(':')
+            if (c > 0) headers += l.substring(0, c).trim() to l.substring(c + 1).trim()
+            if (headers.size > 200) error("Za dużo nagłówków")
+        }
+        return Head(first, headers)
+    }
+
+    fun readResponseHead(i: InputStream): Head? {
+        while (true) {
+            val h = readHead(i) ?: return null
+            // 100 Continue — pomijamy i czekamy na właściwą odpowiedź.
+            if (h.status == 100) continue
+            return h
+        }
+    }
+
+    private fun hasBody(h: Head, isRequest: Boolean, method: String?): Boolean = when {
+        isRequest -> h.header("content-length")?.toLongOrNull()?.let { it > 0 } == true || h.header("transfer-encoding")?.contains("chunked", true) == true
+        method == "HEAD" || h.status in 100..199 || h.status == 204 || h.status == 304 -> false
+        else -> true
+    }
+
+    /** Przekazuje treść komunikatu bez zmian (także „chunked” — bajt w bajt). */
+    fun copyBody(i: InputStream, o: OutputStream, h: Head, isRequest: Boolean, method: String? = null) {
+        if (!hasBody(h, isRequest, method)) return
+        when {
+            h.header("transfer-encoding")?.contains("chunked", true) == true -> chunked(i, o, null)
+            h.header("content-length") != null -> copyN(i, o, h.header("content-length")!!.toLong())
+            !isRequest -> i.copyTo(o) // do zamknięcia połączenia
+        }
+    }
+
+    fun closeDelimited(h: Head, method: String?) = hasBody(h, false, method) &&
+        h.header("content-length") == null && h.header("transfer-encoding")?.contains("chunked", true) != true
+
+    fun skipBody(i: InputStream, h: Head, isRequest: Boolean) = copyBody(i, OutputStream.nullOutputStream(), h, isRequest)
+
+    /** Cała treść (rozkodowane „chunked”), maks. 16 MB; null = za duża / błąd. */
+    fun readBody(i: InputStream, h: Head, method: String?): ByteArray? = runCatching {
+        val b = ByteArrayOutputStream()
+        if (!hasBody(h, false, method)) return@runCatching b.toByteArray()
+        when {
+            h.header("transfer-encoding")?.contains("chunked", true) == true -> chunked(i, OutputStream.nullOutputStream(), b)
+            h.header("content-length") != null -> copyN(i, b, h.header("content-length")!!.toLong())
+            else -> i.copyTo(b)
+        }
+        require(b.size() <= 16 * 1024 * 1024)
+        b.toByteArray()
+    }.getOrNull()
+
+    private fun copyN(i: InputStream, o: OutputStream, n: Long) {
+        var left = n
+        val buf = ByteArray(32 * 1024)
+        while (left > 0) {
+            val r = i.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+            if (r < 0) break
+            o.write(buf, 0, r)
+            left -= r
+        }
+    }
+
+    /** „chunked”: [raw] dostaje bajty bez zmian, [decoded] — samą treść. */
+    private fun chunked(i: InputStream, raw: OutputStream, decoded: OutputStream?) {
+        while (true) {
+            val line = readLine(i) ?: return
+            raw.write((line + "\r\n").toByteArray(Charsets.ISO_8859_1))
+            val size = line.substringBefore(';').trim().toLongOrNull(16) ?: return
+            if (size == 0L) {
+                while (true) {
+                    val t = readLine(i) ?: return
+                    raw.write((t + "\r\n").toByteArray(Charsets.ISO_8859_1))
+                    if (t.isEmpty()) return
+                }
+            }
+            copyN(i, if (decoded != null) TeeOut(raw, decoded) else raw, size)
+            val crlf = readLine(i) ?: return
+            raw.write((crlf + "\r\n").toByteArray(Charsets.ISO_8859_1))
+        }
+    }
+
+    private class TeeOut(val a: OutputStream, val b: OutputStream) : OutputStream() {
+        override fun write(x: Int) { a.write(x); b.write(x) }
+        override fun write(x: ByteArray, off: Int, len: Int) { a.write(x, off, len); b.write(x, off, len) }
+    }
+
+    fun writeSimple(o: OutputStream, code: Int, reason: String, body: String, type: String = "text/plain; charset=utf-8", keepAlive: Boolean = false, cache: Boolean = false) {
+        val b = body.toByteArray(Charsets.UTF_8)
+        val h = buildString {
+            append("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${b.size}\r\n")
+            append(if (cache) "Cache-Control: max-age=3600\r\n" else "Cache-Control: no-store\r\n")
+            append(if (keepAlive) "Connection: keep-alive\r\n" else "Connection: close\r\n")
+            append("\r\n")
+        }
+        o.write(h.toByteArray(Charsets.ISO_8859_1))
+        o.write(b)
+        o.flush()
+    }
+}

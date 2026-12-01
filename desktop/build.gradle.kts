@@ -25,6 +25,7 @@ dependencies {
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
     implementation(libs.org.json)
+    implementation(libs.bouncycastle.pkix)
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(kotlin("test"))
 }

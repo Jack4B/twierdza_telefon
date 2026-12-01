@@ -64,6 +64,13 @@ fun main(args: Array<String>) = application {
                 model.blocker.start()
                 model.protectionOn = true
             }
+            // Filtrowanie stron: serwer wstaje z Tarczą; PAC wskazuje faktyczny port (mógł się zmienić).
+            if (model.web.enabled()) {
+                model.web.rebuild()
+                if (model.web.start() && !WinWeb.pacConfigured(model.web.pacUrl)) WinWeb.setPac(model.web.pacUrl)
+            } else {
+                WinWeb.clearPac()
+            }
             model.blocker.refresh(all = false)
             model.changed()
         }
@@ -72,7 +79,12 @@ fun main(args: Array<String>) = application {
     fun quit() {
         scope.launch {
             // Wyjście przy włączonej ochronie: najpierw DNS Windows z powrotem, żeby internet działał bez Tarczy.
-            withContext(Dispatchers.IO) { if (WinDns.systemUsesTarcza()) WinDns.disable() }
+            withContext(Dispatchers.IO) {
+                if (WinDns.systemUsesTarcza()) WinDns.disable()
+                // Bez Tarczy przeglądarka i tak łączy się bezpośrednio (PAC „; DIRECT”), ale sprzątamy.
+                WinWeb.clearPac()
+                model.web.stop()
+            }
             model.blocker.stop()
             exitApplication()
         }

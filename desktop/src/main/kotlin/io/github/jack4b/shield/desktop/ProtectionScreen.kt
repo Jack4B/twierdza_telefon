@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mail
@@ -60,6 +61,7 @@ fun ProtectionScreen(m: AppModel) {
         }
         when (page) {
             Page.DIAGNOSTICS -> DiagnosticsPage(m)
+            Page.WEB -> WebPage(m)
             Page.SERVICES -> ServicesPage(m)
             Page.LINK_RULES -> LinkRulesPage(m)
             Page.MESSAGE_RULES -> MessageRulesPage(m)
@@ -72,13 +74,14 @@ fun ProtectionScreen(m: AppModel) {
     @Suppress("UNUSED_VARIABLE") val rev = m.revision
     ScreenHeader("Ochrona", "moduły · reguły · ustawienia")
     val modules = m.modules()
-    val icons = listOf(Icons.Rounded.FilterList, Icons.Rounded.GppMaybe, Icons.Rounded.Lock, Icons.Rounded.PowerSettingsNew)
+    val icons = listOf(Icons.Rounded.FilterList, Icons.Rounded.GppMaybe, Icons.Rounded.Lock, Icons.Rounded.Language, Icons.Rounded.PowerSettingsNew)
     modules.chunked(2).forEachIndexed { row, pair ->
         TileRow {
+            if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f).fillMaxHeight())
             pair.forEachIndexed { col, mod ->
                 val i = row * 2 + col
                 ModuleTile(mod, icons[i], Modifier.weight(1f).fillMaxHeight(), onClick = {
-                    when (i) { 0 -> m.go(Screen.NETWORK); 1 -> { m.networkTab = 2; m.go(Screen.NETWORK) }; 2 -> m.openPage(Page.DNS); else -> {} }
+                    when (i) { 0 -> m.go(Screen.NETWORK); 1 -> { m.networkTab = 2; m.go(Screen.NETWORK) }; 2 -> m.openPage(Page.DNS); 3 -> m.openPage(Page.WEB); else -> {} }
                 }) {
                     when (i) {
                         0 -> TechSwitch(m.protectionOn, enabled = !m.busy) { m.setProtection(it) }
@@ -90,7 +93,8 @@ fun ProtectionScreen(m: AppModel) {
                                 m.io { if (enable) m.blocker.refresh(all = false) else m.blocker.rebuild(); m.changed(if (enable) "Bazy zagrożeń włączone" else "Bazy zagrożeń wyłączone") }
                             }
                         }
-                        3 -> if (WinDns.isWindows) TechSwitch(m.autostart) { WinDns.setAutostart(it); m.autostart = WinDns.autostartEnabled(); m.changed() }
+                        3 -> TechSwitch(m.web.enabled(), enabled = !m.webBusy) { m.setWeb(it) }
+                        4 -> if (WinDns.isWindows) TechSwitch(m.autostart) { WinDns.setAutostart(it); m.autostart = WinDns.autostartEnabled(); m.changed() }
                         else -> {}
                     }
                 }

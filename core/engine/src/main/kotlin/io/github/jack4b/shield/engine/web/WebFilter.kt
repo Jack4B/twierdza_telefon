@@ -120,8 +120,9 @@ class WebFilter private constructor(
         }
 
         private fun cosmeticMarker(line: String): String? {
-            // Wyrażenie regularne w regule sieciowej może zawierać „##” — reguła regex zaczyna się od „/” albo „@@/”.
-            if (line.startsWith("/") || line.startsWith("@@/")) return null
+            // Reguła kosmetyczna nigdy nie zaczyna się od „/” ani „@@” (domena tak nie wygląda), a sieciowa z „##”
+            // w wyrażeniu regularnym — tak.
+            if (line.startsWith("/") || line.startsWith("@@")) return null
             return listOf("#@#", "##", "#?#", "#@?#", "#$#", "#@$#", "#%#", "#@%#", "\$\$", "\$@\$").firstOrNull { it in line }
         }
 
@@ -149,8 +150,11 @@ class WebFilter private constructor(
             val exception = line.startsWith("@@")
             var body = if (exception) line.drop(2) else line
             var options = ""
-            val isRegex = body.startsWith('/') && body.lastIndexOf('/') > 0
-            val dollar = if (isRegex) body.indexOf('$', body.lastIndexOf('/')) else body.lastIndexOf('$')
+            // Wyrażenie regularne to „/…/” (ewentualnie z opcjami po „$”), a nie każdy wzorzec zaczynający się od „/”
+            // (`/p/tm.js?`, `/gpt.js${'$'}script` to zwykłe ścieżki — pomyłka blokowała całe strony).
+            val lastSlash = body.lastIndexOf('/')
+            val isRegex = body.startsWith('/') && lastSlash > 1 && (lastSlash == body.length - 1 || body[lastSlash + 1] == '$')
+            val dollar = if (isRegex) body.indexOf('$', lastSlash) else body.lastIndexOf('$')
             if (dollar >= 0) {
                 options = body.substring(dollar + 1)
                 body = body.substring(0, dollar)
