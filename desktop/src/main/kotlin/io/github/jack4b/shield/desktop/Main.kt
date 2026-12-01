@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -79,20 +81,84 @@ private val Muted = Color(0xFF8A94A3)
 
 private val appVersion: String = Store::class.java.`package`?.implementationVersion ?: System.getProperty("jpackage.app-version") ?: "dev"
 
-fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = "Tarcza", state = rememberWindowState(width = 980.dp, height = 760.dp)) {
+fun main(args: Array<String>) = application {
+    val store = remember { Store() }
+    val blocker = remember { Blocker(store) }
+    val scope = rememberCoroutineScope()
+    var visible by remember { mutableStateOf("--minimized" !in args) }
+    var tab by remember { mutableIntStateOf(0) }
+    // Ochrona „włączona” = serwer DNS Tarczy działa i Windows (zgoda przez UAC) kieruje do niego zapytania.
+    // Źródło prawdy to sam Windows (czy DNS wskazuje na Tarczę), nie zapisana flaga — kopia z telefonu ma własne „enabled”.
+    var protectionOn by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            blocker.refresh(all = false)
+            // Serwer startuje zawsze, gdy Windows nadal wskazuje na Tarczę — inaczej internet by nie działał.
+            if (WinDns.systemUsesTarcza()) {
+                blocker.start()
+                protectionOn = true
+            }
+        }
+    }
+
+    fun setProtection(on: Boolean) {
+        busy = true
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                if (on) {
+                    blocker.start()
+                    if (blocker.state.value.running && (WinDns.systemUsesTarcza() || WinDns.enable())) {
+                        protectionOn = true
+                        // Po restarcie komputera Windows nadal pyta 127.0.0.1 — Tarcza musi wtedy wstać sama.
+                        if (!WinDns.autostartEnabled()) WinDns.setAutostart(true)
+                    }
+                } else {
+                    if (!WinDns.systemUsesTarcza() || WinDns.disable()) {
+                        blocker.stop()
+                        protectionOn = false
+                    }
+                }
+            }
+            busy = false
+        }
+    }
+
+    fun quit() {
+        scope.launch {
+            // Wyjście przy włączonej ochronie: najpierw DNS Windows z powrotem, żeby internet działał bez Tarczy.
+            withContext(Dispatchers.IO) { if (WinDns.systemUsesTarcza()) WinDns.disable() }
+            blocker.stop()
+            exitApplication()
+        }
+    }
+
+    Tray(
+        icon = androidx.compose.ui.graphics.painter.ColorPainter(if (protectionOn) Accent else Muted),
+        tooltip = if (protectionOn) "Tarcza — ochrona aktywna" else "Tarcza — ochrona wyłączona",
+        onAction = { visible = true },
+        menu = {
+            Item("Otwórz Tarczę", onClick = { visible = true })
+            Item(if (protectionOn) "Wyłącz ochronę" else "Włącz ochronę", onClick = { setProtection(!protectionOn) })
+            Item("Wstrzymaj na 1 godz.", onClick = { blocker.pause(60) })
+            Separator()
+            Item("Zakończ (przywróć DNS)", onClick = { quit() })
+        },
+    )
+
+    // Zamknięcie okna chowa Tarczę do zasobnika — ochrona działa dalej (jak AdGuard).
+    Window(onCloseRequest = { visible = false }, visible = visible, title = "Tarcza", state = rememberWindowState(width = 1040.dp, height = 780.dp)) {
         MaterialTheme(
             colorScheme = darkColorScheme(
                 primary = Accent, onPrimary = Color(0xFF00201B), background = Color(0xFF0B0E12),
                 surface = Color(0xFF12161C), surfaceVariant = Color(0xFF1A2029), outline = Color(0xFF232A34),
             ),
         ) {
-            val store = remember { Store() }
-            var tab by remember { mutableIntStateOf(0) }
             Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                 Row {
                     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                        listOf("Link", "Wiadomość", "Plik", "Reguły", "Kopia").forEachIndexed { i, label ->
+                        listOf("Ochrona", "Dziennik", "Listy", "Reguły", "Sprawdź", "Kopia", "Ustawienia").forEachIndexed { i, label ->
                             NavigationRailItem(selected = tab == i, onClick = { tab = i }, icon = { Text(label.take(1)) }, label = { Text(label) })
                         }
                     }
@@ -101,16 +167,34 @@ fun main() = application {
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         when (tab) {
-                            0 -> LinkTab(store)
-                            1 -> MessageTab(store)
-                            2 -> FileTab(store)
-                            3 -> RulesTab(store)
-                            else -> BackupTab(store)
+                            0 -> ProtectionTab(blocker, protectionOn, busy, ::setProtection) { tab = 2 }
+                            1 -> LogTab(blocker)
+                            2 -> ListsTab(blocker)
+                            3 -> { BlockerRules(blocker); RulesTab(store) }
+                            4 -> CheckTab(store)
+                            5 -> BackupTab(store) { blocker.rebuild() }
+                            else -> SettingsTab(blocker) { protectionOn = WinDns.systemUsesTarcza() }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Sprawdź — link, wiadomość albo plik (jak pole „Sprawdź” w telefonie). */
+@Composable
+private fun CheckTab(store: Store) {
+    var mode by remember { mutableIntStateOf(0) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Link", "Wiadomość", "Plik").forEachIndexed { i, label ->
+            androidx.compose.material3.FilterChip(selected = mode == i, onClick = { mode = i }, label = { Text(label) })
+        }
+    }
+    when (mode) {
+        0 -> LinkTab(store)
+        1 -> MessageTab(store)
+        else -> FileTab(store)
     }
 }
 
@@ -332,7 +416,7 @@ private fun Chips(items: List<Pair<String, String>>, onRemove: (String) -> Unit)
 
 // ---------------------------------------------------------------- Kopia zapasowa
 @Composable
-private fun BackupTab(store: Store) {
+private fun BackupTab(store: Store, onImported: () -> Unit = {}) {
     var message by remember { mutableStateOf<String?>(null) }
     var askPassword by remember { mutableStateOf<String?>(null) }
     var exportDialog by remember { mutableStateOf(false) }
@@ -352,7 +436,7 @@ private fun BackupTab(store: Store) {
         Button(onClick = {
             pickFile("Wczytaj kopię Tarczy", save = false)?.let { f ->
                 val text = f.readText()
-                if (Crypto.isEncrypted(text)) askPassword = text else runImport(store, text, null) { message = it; refresh++ }
+                if (Crypto.isEncrypted(text)) askPassword = text else runImport(store, text, null) { message = it; refresh++; onImported() }
             }
         }) { Text("Wczytaj kopię z telefonu…") }
         OutlinedButton(onClick = { exportDialog = true }) { Text("Zapisz kopię dla telefonu…") }
@@ -368,7 +452,7 @@ private fun BackupTab(store: Store) {
     askPassword?.let { text ->
         PasswordDialog("Kopia zaszyfrowana", "Podaj hasło ustawione przy zapisie kopii.", confirm = "Wczytaj", onDismiss = { askPassword = null }) { pwd ->
             askPassword = null
-            runImport(store, text, pwd) { message = it; refresh++ }
+            runImport(store, text, pwd) { message = it; refresh++; onImported() }
         }
     }
     if (exportDialog) {

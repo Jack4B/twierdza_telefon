@@ -105,15 +105,28 @@ class Store(private val file: File = defaultFile()) {
         save()
     }
 
-    private fun stringSet(key: String): Set<String> {
-        val v = doc.optJSONObject("settings")?.optJSONObject(key)?.optJSONArray("v") ?: return emptySet()
-        return (0 until v.length()).map { v.getString(it) }.toSet()
+    private fun stringSet(key: String): Set<String> = ss("settings", key) ?: emptySet()
+
+    private fun setStringSet(key: String, value: Set<String>) = setSs("settings", key, value, persist = false)
+
+    // ---------- Ustawienia w formacie PrefsJson telefonu: {"klucz": {"t": typ, "v": wartość}} ----------
+    private fun entry(section: String, key: String): JSONObject? = doc.optJSONObject(section)?.optJSONObject(key)
+
+    private fun put(section: String, key: String, type: String, value: Any, persist: Boolean = true) {
+        val sec = doc.optJSONObject(section) ?: JSONObject().also { doc.put(section, it) }
+        sec.put(key, JSONObject().put("t", type).put("v", value))
+        if (persist) save()
     }
 
-    private fun setStringSet(key: String, value: Set<String>) {
-        val settings = doc.optJSONObject("settings") ?: JSONObject().also { doc.put("settings", it) }
-        settings.put(key, JSONObject().put("t", "ss").put("v", JSONArray(value.sorted())))
-    }
+    fun ss(section: String, key: String): Set<String>? =
+        entry(section, key)?.optJSONArray("v")?.let { v -> (0 until v.length()).map { v.getString(it) }.toSet() }
+    fun setSs(section: String, key: String, value: Set<String>, persist: Boolean = true) = put(section, key, "ss", JSONArray(value.sorted()), persist)
+    fun str(section: String, key: String): String? = entry(section, key)?.optString("v")?.takeIf { it.isNotEmpty() }
+    fun setStr(section: String, key: String, value: String) = put(section, key, "s", value)
+    fun bool(section: String, key: String): Boolean? = entry(section, key)?.takeIf { it.has("v") }?.optBoolean("v")
+    fun setBool(section: String, key: String, value: Boolean) = put(section, key, "b", value)
+    fun long(section: String, key: String): Long? = entry(section, key)?.takeIf { it.has("v") }?.optLong("v")
+    fun setLong(section: String, key: String, value: Long) = put(section, key, "l", value)
 
     // ---------- Reguły wiadomości (messageRules: KEYWORD / TRUSTED_SENDER) ----------
     fun messageRules(type: String): List<String> {
