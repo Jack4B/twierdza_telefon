@@ -29,6 +29,23 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+// Test zgodności kopii: prawdziwe BackupCrypto z aplikacji na Androida (czysty JVM) wkompilowane do testów Windows.
+// Jedyna zmiana: teksty z zasobów Androida (AppText.get(R.string.x)) → "x". Logika szyfrowania — bajt w bajt ta sama.
+val phoneBackupCrypto by tasks.registering {
+    val src = rootProject.file("app/src/main/java/io/github/jack4b/shield/data/backup/BackupCrypto.kt")
+    val out = layout.buildDirectory.dir("generated/phoneBackupCrypto")
+    inputs.file(src)
+    outputs.dir(out)
+    doLast {
+        val text = src.readText().replace(
+            Regex("""io\.github\.jack4b\.shield\.data\.AppText\.get\(io\.github\.jack4b\.shield\.R\.string\.(\w+)\)"""), "\"$1\"",
+        )
+        check("AppText" !in text && "R.string" !in text) { "BackupCrypto.kt z telefonu odwołuje się do Androida — zaktualizuj phoneBackupCrypto" }
+        out.get().file("BackupCrypto.kt").asFile.apply { parentFile.mkdirs() }.writeText(text)
+    }
+}
+kotlin.sourceSets.named("test") { kotlin.srcDir(phoneBackupCrypto) }
+
 // Czcionki jak w telefonie (Space Grotesk, JetBrains Mono — OFL 1.1) — z zasobów aplikacji, bez kopii w repozytorium.
 tasks.processResources {
     from(rootProject.file("app/src/main/res/font")) { into("font") }
