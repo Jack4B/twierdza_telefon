@@ -33,7 +33,7 @@ enum class Screen(val label: String, val icon: ImageVector) {
 }
 
 /** Podstrony Ochrony (jak `SettingsSection` w telefonie). */
-enum class Page(val title: String) { SERVICES("Serwisy zewnętrzne"), LINK_RULES("Reguły linków"), MESSAGE_RULES("Reguły wiadomości"), DNS("Serwer DNS"), BACKUP("Kopia zapasowa"), ABOUT("O aplikacji") }
+enum class Page(val title: String) { DIAGNOSTICS("Test działania"), SERVICES("Serwisy zewnętrzne"), LINK_RULES("Reguły linków"), MESSAGE_RULES("Reguły wiadomości"), DNS("Serwer DNS"), BACKUP("Kopia zapasowa"), ABOUT("O aplikacji") }
 
 /** Co przekazać do ekranu Sprawdź z pola na Starcie (jak `QuickInput` w telefonie). */
 sealed interface CheckRequest {
@@ -57,6 +57,28 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
     var message by mutableStateOf<String?>(null)
     var explainHost by mutableStateOf<String?>(null)
     var autostart by mutableStateOf(false)
+    var diagnostics by mutableStateOf<List<CheckResult>?>(null)
+    var diagnosticsRunning by mutableStateOf(false)
+
+    fun runDiagnostics() {
+        if (diagnosticsRunning) return
+        diagnosticsRunning = true
+        io {
+            diagnostics = runCatching { Diagnostics.run(this) }.getOrElse { listOf(CheckResult("Test działania", CheckState.FAIL, it.message ?: it.toString())) }
+            diagnosticsRunning = false
+        }
+    }
+
+    fun applyFix(f: Fix) {
+        if (f == Fix.ENABLE) { setProtection(true); return }
+        diagnosticsRunning = true
+        io {
+            val msg = runCatching { Diagnostics.fix(this, f) }.getOrElse { it.message ?: "Nie udało się" }
+            diagnosticsRunning = false
+            changed(msg)
+            runDiagnostics()
+        }
+    }
 
     /** Zmiana konfiguracji (listy, reguły, klucze) → ekrany czytają ją od nowa. */
     var revision by mutableIntStateOf(0)
@@ -86,13 +108,32 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
         io {
             if (on) {
                 blocker.start()
-                if (blocker.state.value.running && (WinDns.systemUsesTarcza() || WinDns.enable())) {
-                    protectionOn = true
-                    // Po restarcie komputera Windows nadal pyta 127.0.0.1 — Tarcza musi wtedy wstać sama.
-                    if (!WinDns.autostartEnabled()) WinDns.setAutostart(true)
-                    message = "Ochrona włączona — Windows pyta teraz Tarczę o każdą domenę"
-                } else if (blocker.state.value.running) {
-                    message = "Nie zmieniono DNS Windows — potwierdź okno administratora"
+                val st = blocker.state.value
+                when {
+                    // Dotąd błąd startu serwera (np. zajęty port 53) był niewidoczny — przełącznik po cichu wracał.
+                    !st.running -> message = st.error ?: "Serwer DNS Tarczy nie wystartował"
+                    WinDns.enable(blocker.boundV4 ?: "127.0.0.1", blocker.boundV6) -> {
+                        protectionOn = true
+                        WinDns.flush()
+                        // Po restarcie komputera Windows nadal pyta Tarczę — Tarcza musi wtedy wstać sama.
+                        if (!WinDns.autostartEnabled()) WinDns.setAutostart(true)
+                        // Od razu sprawdź, czy zapytania Windows naprawdę docierają.
+                        val before = blocker.testHits.get()
+                        WinDns.resolve("e${System.currentTimeMillis() % 1_000_000}.${Blocker.TEST_DOMAIN}")
+                        if (blocker.testHits.get() > before) {
+                            message = "Ochrona włączona — Windows pyta teraz Tarczę o każdą domenę"
+                        } else {
+                            message = "DNS ustawiony, ale zapytania Windows nie docierają do Tarczy — zobacz Test działania"
+                            diagnostics = null
+                            page = Page.DIAGNOSTICS
+                            screen = Screen.PROTECTION
+                        }
+                    }
+                    WinDns.isWindows -> {
+                        blocker.stop()
+                        message = "Nie zmieniono DNS Windows — potwierdź okno administratora (szczegóły: Ochrona → Test działania)"
+                    }
+                    else -> protectionOn = true
                 }
             } else {
                 if (!WinDns.systemUsesTarcza() || WinDns.disable()) {

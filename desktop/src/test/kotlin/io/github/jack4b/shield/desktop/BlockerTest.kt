@@ -55,11 +55,27 @@ class BlockerTest {
     }
 
     @Test
-    fun `serwer DNS odpowiada przez UDP`() {
+    fun `domena testowa i DoH przegladarek nie trafiaja do statystyk`() {
         val b = blocker()
+        val r = b.answer(query("x1.${Blocker.TEST_DOMAIN}"))!!
+        assertEquals("0.0.0.0", Blocker.firstA(r))
+        assertEquals(1, b.testHits.get())
+        assertEquals(3, b.answer(query("chrome.cloudflare-dns.com"))!![3].toInt() and 0x0F, "DoH przeglądarki → NXDOMAIN")
+        assertEquals(1, b.dohAttempts.get())
+        assertEquals(0, b.state.value.todayQueries, "test i DoH nie liczą się jako zapytania")
+        b.setBlockBrowserDoh(false)
+        b.setUpstream(Upstream.QUAD9)
+    }
+
+    @Test
+    fun `serwer DNS odpowiada przez UDP`() {
+        val dir = Files.createTempDirectory("tarcza").toFile()
+        val b = Blocker(Store(File(dir, "t.json")), File(dir, "lists"), port = 25353)
         b.start()
         try {
             assertTrue(b.state.value.running, b.state.value.error ?: "")
+            val r = b.queryLocal("srv.${Blocker.TEST_DOMAIN}")
+            assertEquals("0.0.0.0", r?.let { Blocker.firstA(it) }, "zapytanie przez UDP do ${b.boundV4}")
         } finally {
             b.stop()
         }

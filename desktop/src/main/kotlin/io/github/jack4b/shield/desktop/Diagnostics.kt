@@ -1,0 +1,202 @@
+package io.github.jack4b.shield.desktop
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.jack4b.shield.engine.dns.DnsQuery
+
+enum class CheckState(val status: Status, val label: String) { PASS(Status.ON, "ok"), WARN(Status.WARN, "uwaga"), FAIL(Status.DANGER, "błąd"), INFO(Status.OFF, "info") }
+
+/** Naprawa jednym kliknięciem (jak `Fix` w Teście działania telefonu). */
+enum class Fix(val label: String) {
+    ENABLE("Włącz ochronę"), START_SERVER("Uruchom serwer"), REAPPLY_DNS("Ustaw DNS ponownie"), FLUSH("Wyczyść pamięć DNS"),
+    DOWNLOAD("Pobierz listy"), RESUME("Wznów"), BLOCK_DOH("Blokuj DoH przeglądarek"), AUTOSTART("Włącz autostart"),
+}
+
+data class CheckResult(val title: String, val state: CheckState, val detail: String, val fix: Fix? = null)
+
+/**
+ * Test działania na Windows — sprawdza zachowanie, nie flagi: listy → serwer DNS Tarczy odpowiada (zapytanie wprost)
+ * → karty sieciowe wskazują na Tarczę → **resolver Windows faktycznie pyta Tarczę** (unikalna domena testowa, licznik
+ * trafień) → przeglądarki nie omijają Tarczy szyfrowanym DNS → serwer DoH odpowiada.
+ */
+object Diagnostics {
+    fun run(m: AppModel): List<CheckResult> {
+        val b = m.blocker
+        val s = b.state.value
+        val out = mutableListOf<CheckResult>()
+
+        // 1. listy
+        out += if (s.domains > 1) CheckResult("Listy filtrów", CheckState.PASS, "${fmt(s.domains)} domen z ${b.enabledLists().count { b.listFile(it).exists() }} pobranych list")
+        else CheckResult("Listy filtrów", CheckState.FAIL, "Żadna lista nie jest pobrana — nie ma czego blokować.", Fix.DOWNLOAD)
+
+        // 2. serwer DNS Tarczy
+        if (!s.running) {
+            out += CheckResult("Serwer DNS Tarczy", CheckState.FAIL, s.error ?: "Serwer nie działa.", if (m.protectionOn) Fix.START_SERVER else Fix.ENABLE)
+        } else {
+            val t0 = System.nanoTime()
+            val r = b.queryLocal("srv.${Blocker.TEST_DOMAIN}")
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            out += if (r != null && Blocker.firstA(r) == "0.0.0.0") {
+                CheckResult("Serwer DNS Tarczy", CheckState.PASS, "Słucha na ${b.boundV4}${b.boundV6?.let { " i $it" } ?: ""}, odpowiada w $ms ms.")
+            } else {
+                CheckResult("Serwer DNS Tarczy", CheckState.FAIL, "Nie odpowiada na ${b.boundV4}:53 — zapora albo inny program przejmuje zapytania.", Fix.START_SERVER)
+            }
+        }
+
+        if (!WinDns.isWindows) {
+            out += CheckResult("Windows", CheckState.INFO, "Pozostałe testy działają tylko na Windows.")
+            return out
+        }
+
+        // 3. karty sieciowe
+        val adapters = WinDns.adapters()
+        val v4 = adapters.filter { it.family == "IPv4" }
+        val bypass = adapters.filter { it.bypasses }
+        out += when {
+            adapters.isEmpty() -> CheckResult("DNS kart sieciowych", CheckState.WARN, "Nie udało się odczytać ustawień kart (PowerShell).")
+            v4.none { it.usesTarcza } -> CheckResult(
+                "DNS kart sieciowych", CheckState.FAIL,
+                "Żadna karta nie pyta Tarczy:\n" + adapters.joinToString("\n") { "${it.name} ${it.family}: ${it.servers.joinToString().ifEmpty { "automatycznie (DHCP)" }}" },
+                if (m.protectionOn) Fix.REAPPLY_DNS else Fix.ENABLE,
+            )
+            bypass.isNotEmpty() -> CheckResult(
+                "DNS kart sieciowych", CheckState.WARN,
+                "Te karty pytają inny serwer i omijają Tarczę:\n" + bypass.joinToString("\n") { "${it.name} ${it.family}: ${it.servers.joinToString()}" },
+                Fix.REAPPLY_DNS,
+            )
+            else -> CheckResult("DNS kart sieciowych", CheckState.PASS, adapters.filter { it.servers.isNotEmpty() }.joinToString("\n") { "${it.name} ${it.family}: ${it.servers.joinToString()}" })
+        }
+
+        // 4. czy Windows naprawdę pyta Tarczę (unikalna nazwa — bez pamięci podręcznej)
+        if (s.running) {
+            val before = b.testHits.get()
+            val name = "w${System.currentTimeMillis() % 1_000_000}.${Blocker.TEST_DOMAIN}"
+            val answer = WinDns.resolve(name)
+            val reached = b.testHits.get() > before
+            out += when {
+                reached && "0.0.0.0" in answer -> CheckResult("Windows pyta Tarczę", CheckState.PASS, "Zapytanie systemowe trafiło do Tarczy i zostało zablokowane — tak jak reklamy.")
+                reached -> CheckResult("Windows pyta Tarczę", CheckState.WARN, "Zapytanie dotarło, ale Windows dostał inną odpowiedź ($answer) — inny serwer odpowiedział szybciej.", Fix.REAPPLY_DNS)
+                else -> CheckResult(
+                    "Windows pyta Tarczę", CheckState.FAIL,
+                    "Zapytanie nie dotarło do Tarczy (odpowiedź: ${answer.ifEmpty { "brak" }}). Windows pyta inny serwer — np. VPN, druga karta albo zasady DNS.",
+                    if (m.protectionOn) Fix.REAPPLY_DNS else Fix.ENABLE,
+                )
+            }
+        }
+
+        // 5. przeglądarki z własnym szyfrowanym DNS
+        val browsers = WinDns.browsers()
+        val secure = browsers.filter { it.mode == "secure" }
+        val custom = browsers.filter { it.mode != "secure" && it.mode != "off" && it.provider != null }
+        out += when {
+            secure.isNotEmpty() -> CheckResult(
+                "Szyfrowany DNS w przeglądarce", CheckState.FAIL,
+                secure.joinToString("\n") { "${it.browser}: zawsze własny DNS (${it.provider ?: "?"}) — omija Tarczę." } +
+                    "\nWyłącz: Ustawienia → Prywatność i bezpieczeństwo → Bezpieczeństwo → „Używaj bezpiecznego DNS” (Firefox: Prywatność → DNS przez HTTPS → Wyłączone).",
+            )
+            custom.isNotEmpty() && !b.blockBrowserDoh() -> CheckResult(
+                "Szyfrowany DNS w przeglądarce", CheckState.WARN,
+                custom.joinToString("\n") { "${it.browser}: ${it.provider}" } + "\nWłącz blokadę DoH przeglądarek — wrócą do DNS systemu.", Fix.BLOCK_DOH,
+            )
+            !b.blockBrowserDoh() -> CheckResult("Szyfrowany DNS w przeglądarce", CheckState.WARN, "Blokada DoH przeglądarek jest wyłączona — Chrome i Edge mogą omijać Tarczę.", Fix.BLOCK_DOH)
+            else -> CheckResult(
+                "Szyfrowany DNS w przeglądarce", CheckState.PASS,
+                (if (browsers.isEmpty()) "Nie znaleziono ustawień przeglądarek." else browsers.joinToString(", ") { "${it.browser}: ${modeText(it.mode)}" }) +
+                    (if (b.dohAttempts.get() > 0) "\nZablokowane próby DoH: ${b.dohAttempts.get()} (ostatnio ${b.lastDohHost}) — przeglądarka wraca do Tarczy." else ""),
+            )
+        }
+
+        // 6. serwer DoH
+        if (s.running) {
+            val up = b.upstreamTest()
+            out += when {
+                up == null -> CheckResult("Serwer DNS (${b.upstream().label})", CheckState.FAIL, "Nie odpowiada ani przez DoH, ani zwykłym DNS — strony nie będą się otwierać.")
+                !up.first -> CheckResult("Serwer DNS (${b.upstream().label})", CheckState.WARN, "DoH nie odpowiada, Tarcza używa zwykłego DNS (${up.second} ms).")
+                else -> CheckResult("Serwer DNS (${b.upstream().label})", CheckState.PASS, "Szyfrowany DNS odpowiada w ${up.second} ms.")
+            }
+        }
+
+        // 7. wstrzymanie i autostart
+        if (m.protectionOn && b.paused) out += CheckResult("Wstrzymanie", CheckState.WARN, "Blokowanie wstrzymane do ${m.pausedUntilText()}.", Fix.RESUME)
+        if (m.protectionOn && !WinDns.autostartEnabled()) out += CheckResult("Start z Windows", CheckState.WARN, "Po restarcie komputera Windows nadal pyta Tarczę — bez autostartu nie będzie internetu.", Fix.AUTOSTART)
+        return out
+    }
+
+    private fun modeText(mode: String) = when (mode) {
+        "secure" -> "zawsze własny DNS"; "off" -> "wyłączony"; "automatic" -> "automatyczny"; else -> "domyślny"
+    }
+
+    /** Wykonuje naprawę; zwraca komunikat. */
+    fun fix(m: AppModel, fix: Fix): String {
+        val b = m.blocker
+        return when (fix) {
+            Fix.ENABLE -> { m.setProtection(true); "Włączam ochronę…" }
+            Fix.START_SERVER -> { b.stop(); b.start(); b.state.value.error ?: "Serwer DNS uruchomiony na ${b.boundV4}" }
+            Fix.REAPPLY_DNS -> if (WinDns.enable(b.boundV4 ?: "127.0.0.1", b.boundV6)) { WinDns.flush(); m.protectionOn = true; "DNS kart ustawiony na Tarczę" } else "Nie ustawiono — potwierdź okno administratora. Szczegóły: ${WinDns.logFile}"
+            Fix.FLUSH -> { WinDns.flush(); "Pamięć DNS Windows wyczyszczona" }
+            Fix.DOWNLOAD -> b.refresh(all = false).let { if (it.isEmpty()) "Listy pobrane" else it.joinToString("\n") }
+            Fix.RESUME -> { b.pause(0); "Blokowanie wznowione" }
+            Fix.BLOCK_DOH -> { b.setBlockBrowserDoh(true); "Blokada DoH przeglądarek włączona — uruchom przeglądarkę ponownie" }
+            Fix.AUTOSTART -> { WinDns.setAutostart(true); m.autostart = WinDns.autostartEnabled(); "Autostart włączony" }
+        }
+    }
+}
+
+@Composable
+fun DiagnosticsPage(m: AppModel) {
+    LaunchedEffect(Unit) { if (m.diagnostics == null) m.runDiagnostics() }
+    val results = m.diagnostics
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Sprawdza po kolei, czy zapytania DNS Windows naprawdę trafiają do Tarczy. Gdy coś nie działa — przycisk obok naprawia to jednym kliknięciem.",
+            color = C.textVariant, modifier = Modifier.weight(1f),
+        )
+        VGap(12)
+        TechButton("Uruchom ponownie", Icons.Rounded.Refresh, enabled = !m.diagnosticsRunning) { m.runDiagnostics() }
+    }
+    if (m.diagnosticsRunning) LinearProgressIndicator(Modifier.fillMaxWidth(), color = C.accent, trackColor = C.line)
+    if (results != null) {
+        val fails = results.count { it.state == CheckState.FAIL }
+        val warns = results.count { it.state == CheckState.WARN }
+        val st = when { fails > 0 -> Status.DANGER; warns > 0 -> Status.WARN; else -> Status.ON }
+        Tile(border = st.color.copy(alpha = 0.5f), tint = st.color) {
+            TechLabel("${st.glyph} wynik", color = st.color)
+            Text(
+                when { fails > 0 -> "Blokowanie nie działa — $fails do naprawy"; warns > 0 -> "Działa, $warns do poprawienia"; else -> "Wszystko działa" },
+                style = MaterialTheme.typography.headlineSmall, color = st.color,
+            )
+        }
+        GroupCard(
+            rows = results.map { r ->
+                {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.width(64.dp)) { Badge(r.state.label, r.state.status.color, r.state.status.container) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(r.title, style = MaterialTheme.typography.titleSmall)
+                            SelectionContainer { Text(r.detail, color = C.textVariant, style = MaterialTheme.typography.bodyMedium) }
+                        }
+                        r.fix?.let { f -> TechButton(f.label, filled = r.state == CheckState.FAIL, enabled = !m.diagnosticsRunning) { m.applyFix(f) } }
+                    }
+                }
+            },
+        )
+        TechLabel("domena testowa: ${Blocker.TEST_DOMAIN} · dziennik zmiany dns: ${WinDns.logFile.absolutePath}")
+    }
+    @Suppress("unused") val q = DnsQuery.TYPE_A
+}

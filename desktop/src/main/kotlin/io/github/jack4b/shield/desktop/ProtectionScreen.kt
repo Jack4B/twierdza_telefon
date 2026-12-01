@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mail
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Upload
@@ -58,6 +59,7 @@ fun ProtectionScreen(m: AppModel) {
             }
         }
         when (page) {
+            Page.DIAGNOSTICS -> DiagnosticsPage(m)
             Page.SERVICES -> ServicesPage(m)
             Page.LINK_RULES -> LinkRulesPage(m)
             Page.MESSAGE_RULES -> MessageRulesPage(m)
@@ -109,6 +111,7 @@ fun ProtectionScreen(m: AppModel) {
     val keys = listOf("virustotal", "kaspersky_opentip", "koodous").count { m.store.apiKey(it) != null }
     GroupCard(
         rows = listOf(
+            { SettingsRow(Icons.Rounded.MonitorHeart, Page.DIAGNOSTICS.title, "czy zapytania Windows trafiają do Tarczy · naprawa 1 kliknięciem") { m.diagnostics = null; m.openPage(Page.DIAGNOSTICS) } },
             { SettingsRow(Icons.Rounded.Cloud, Page.SERVICES.title, "$keys z 3 kluczy · CIRCL bez klucza") { m.openPage(Page.SERVICES) } },
             { SettingsRow(Icons.Rounded.Link, Page.LINK_RULES.title, "${m.store.domains(true).size} zaufanych · ${m.store.domains(false).size} zablokowanych") { m.openPage(Page.LINK_RULES) } },
             { SettingsRow(Icons.Rounded.Mail, Page.MESSAGE_RULES.title, "${m.store.messageRules("KEYWORD").size} słów · ${m.store.messageRules("TRUSTED_SENDER").size} zaufanych nadawców") { m.openPage(Page.MESSAGE_RULES) } },
@@ -249,6 +252,11 @@ private fun DnsPage(m: AppModel) {
     SectionHeader("zablokowane domeny")
     GroupCard(
         rows = listOf(
+            {
+                ListRow("Blokuj szyfrowany DNS przeglądarek", "Chrome, Edge i Firefox z własnym DoH omijają Tarczę. Zablokowany serwer DoH = przeglądarka wraca do DNS systemu, czyli do Tarczy.") {
+                    TechSwitch(m.blocker.blockBrowserDoh()) { m.blocker.setBlockBrowserDoh(it); m.changed() }
+                }
+            },
             {
                 ListRow("Odpowiadaj „domena nie istnieje” (NXDOMAIN)", "Domyślnie 0.0.0.0 — przeglądarka od razu dostaje pustą odpowiedź. NXDOMAIN pomaga, gdy aplikacja ponawia zapytania.") {
                     TechSwitch(m.blocker.nxdomain()) { m.blocker.setNxdomain(it); m.changed() }

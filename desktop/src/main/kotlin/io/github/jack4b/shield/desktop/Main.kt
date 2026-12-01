@@ -172,7 +172,7 @@ private fun Sidebar(m: AppModel) {
         }
         Spacer(Modifier.weight(1f))
         val st = when {
-            s.error != null && m.protectionOn -> Status.DANGER
+            s.error != null -> Status.DANGER
             !m.protectionOn -> Status.OFF
             m.blocker.paused -> Status.WARN
             else -> Status.ON

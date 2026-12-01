@@ -1,52 +1,140 @@
 package io.github.jack4b.shield.desktop
 
+import org.json.JSONObject
+import java.io.File
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
+/** DNS jednej karty sieciowej (rodzina: IPv4 / IPv6). */
+data class AdapterDns(val name: String, val family: String, val servers: List<String>) {
+    val usesTarcza: Boolean get() = servers.isNotEmpty() && servers.all { WinDns.isTarczaAddress(it) }
+    val bypasses: Boolean get() = servers.any { !WinDns.isTarczaAddress(it) }
+}
+
+/** Ustawienie szyfrowanego DNS w przeglądarce — gdy włączone na stałe, przeglądarka omija Tarczę. */
+data class BrowserDns(val browser: String, val mode: String, val provider: String?)
+
 /**
- * Windows: kierowanie DNS systemu na Tarczę (127.0.0.1 / ::1) i z powrotem. Zmiana adresów DNS kart sieciowych
+ * Windows: kierowanie DNS systemu na Tarczę (adres pętli zwrotnej) i z powrotem. Zmiana adresów DNS kart sieciowych
  * wymaga uprawnień administratora — PowerShell uruchamiany jest przez UAC (`Start-Process -Verb RunAs`), raz na
- * włączenie i raz na wyłączenie. Wyłączenie przywraca DNS z DHCP (`-ResetServerAddresses`).
+ * włączenie i raz na wyłączenie. Wyłączenie przywraca DNS z DHCP (`-ResetServerAddresses`). Odczyty (Test działania)
+ * działają bez administratora.
  */
 object WinDns {
     val isWindows: Boolean = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
+    fun isTarczaAddress(a: String) = a.startsWith("127.") || a == "::1"
+
     private fun run(vararg cmd: String, timeoutSec: Long = 60): Pair<Int, String> = runCatching {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
+        val out = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
         if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) p.destroy()
         p.exitValue() to out
     }.getOrElse { -1 to (it.message ?: "") }
 
     private fun encoded(script: String) = Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
 
+    /** PowerShell bez administratora; wynik w UTF-8. */
+    private fun ps(script: String, timeoutSec: Long = 30): Pair<Int, String> =
+        run("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
+            encoded("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $script"), timeoutSec = timeoutSec)
+
+    /** Dziennik ostatniej zmiany DNS (skrypt z uprawnieniami administratora zapisuje tu błędy). */
+    val logFile: File get() = File(System.getProperty("java.io.tmpdir"), "tarcza-dns.log")
+
     /** Skrypt z uprawnieniami administratora (okno UAC). Zwraca true, gdy użytkownik zgodził się i skrypt się wykonał. */
     private fun elevated(script: String): Boolean {
-        val inner = "-NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded(script)}"
+        val log = logFile.absolutePath.replace("'", "''")
+        val wrapped = "\$ErrorActionPreference = 'Continue'; & { $script } *>&1 | Out-File -Encoding utf8 -FilePath '$log'; exit 0"
+        val inner = "-NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded(wrapped)}"
         val outer = "try { \$p = Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '$inner'; exit \$p.ExitCode } catch { exit 1223 }"
         return run("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", outer, timeoutSec = 120).first == 0
     }
 
+    /** Aktywne karty (bez pętli zwrotnej). */
     private const val ADAPTERS = "Get-NetAdapter | Where-Object { \$_.Status -eq 'Up' -and \$_.InterfaceDescription -notmatch 'Loopback' }"
 
-    /** Kieruje DNS wszystkich aktywnych kart sieciowych na Tarczę. */
-    fun enable(): Boolean = isWindows && elevated(
-        "$ADAPTERS | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ServerAddresses ('127.0.0.1','::1') }; Clear-DnsClientCache; exit 0",
-    )
+    /** Kieruje DNS wszystkich aktywnych kart na Tarczę: IPv4 na [v4], IPv6 na [v6] (gdy brak — IPv6 też na [v4]). */
+    fun enable(v4: String = "127.0.0.1", v6: String? = "::1"): Boolean {
+        if (!isWindows) return false
+        val servers = listOfNotNull(v4, v6).joinToString(",") { "'$it'" }
+        val ok = elevated(
+            "$ADAPTERS | ForEach-Object { " +
+                "Write-Output (\"karta: \" + \$_.Name); " +
+                "Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ServerAddresses ($servers) }; " +
+                "Clear-DnsClientCache; Get-DnsClientServerAddress | Format-Table -AutoSize | Out-String -Width 200",
+        )
+        return ok && systemUsesTarcza()
+    }
 
     /** Przywraca DNS z DHCP (stan sprzed Tarczy dla typowej sieci domowej). */
     fun disable(): Boolean = isWindows && elevated(
-        "Get-NetAdapter | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ResetServerAddresses }; Clear-DnsClientCache; exit 0",
+        "Get-NetAdapter | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ResetServerAddresses }; Clear-DnsClientCache",
     )
 
-    /** Czy któraś aktywna karta używa Tarczy jako DNS (bez uprawnień administratora). */
-    fun systemUsesTarcza(): Boolean {
-        if (!isWindows) return false
-        val (code, out) = run(
-            "powershell", "-NoProfile", "-Command",
-            "$ADAPTERS | ForEach-Object { (Get-DnsClientServerAddress -InterfaceIndex \$_.ifIndex).ServerAddresses } | Select-Object -Unique",
+    /** DNS aktywnych kart (bez administratora). */
+    fun adapters(): List<AdapterDns> {
+        if (!isWindows) return emptyList()
+        val (code, out) = ps(
+            "$ADAPTERS | ForEach-Object { \$a = \$_; Get-DnsClientServerAddress -InterfaceIndex \$a.ifIndex | ForEach-Object { " +
+                "\$a.Name + '|' + \$(if (\$_.AddressFamily -eq 2) { 'IPv4' } else { 'IPv6' }) + '|' + (\$_.ServerAddresses -join ',') } }",
         )
-        return code == 0 && out.lines().any { it.trim() == "127.0.0.1" || it.trim() == "::1" }
+        if (code != 0) return emptyList()
+        return out.lines().mapNotNull { l ->
+            val p = l.trim().split('|')
+            if (p.size < 3) null else AdapterDns(p[0], p[1], p[2].split(',').map { it.trim() }.filter { it.isNotEmpty() })
+        }
+    }
+
+    /** Czy któraś aktywna karta używa Tarczy jako DNS (bez uprawnień administratora). */
+    fun systemUsesTarcza(): Boolean = adapters().any { it.family == "IPv4" && it.usesTarcza }
+
+    /** Zapytanie przez resolver Windows (tak jak przeglądarka) — zwraca adresy albo komunikat błędu. */
+    fun resolve(name: String): String {
+        if (!isWindows) return "nie Windows"
+        val (_, out) = ps("try { (Resolve-DnsName -Name '$name' -Type A -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop | Where-Object { \$_.IPAddress }).IPAddress -join ',' } catch { 'BŁĄD: ' + \$_.Exception.Message }", 20)
+        return out.trim()
+    }
+
+    fun flush() {
+        if (isWindows) run("ipconfig", "/flushdns", timeoutSec = 15)
+    }
+
+    /** Proces, który trzyma port UDP (np. „svchost.exe (PID 3200)”), albo null. */
+    fun portOwner(port: Int): String? {
+        if (!isWindows) return null
+        val (_, out) = ps(
+            "Get-NetUDPEndpoint -LocalPort $port -ErrorAction SilentlyContinue | ForEach-Object { " +
+                "\$p = Get-Process -Id \$_.OwningProcess -ErrorAction SilentlyContinue; " +
+                "\$s = (Get-CimInstance Win32_Service -Filter \"ProcessId=\$(\$_.OwningProcess)\" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name) -join ','; " +
+                "\$_.LocalAddress + ' ' + \$p.ProcessName + ' (PID ' + \$_.OwningProcess + \$(if (\$s) { ', usługa ' + \$s } else { '' }) + ')' } | Select-Object -Unique",
+        )
+        val own = ProcessHandle.current().pid()
+        return out.lines().map { it.trim() }.filter { it.isNotEmpty() && "PID $own" !in it }.takeIf { it.isNotEmpty() }?.joinToString("; ")
+    }
+
+    /** Ustawienia „bezpiecznego DNS” w Chrome, Edge, Brave i Firefoksie (pliki profilu użytkownika). */
+    fun browsers(): List<BrowserDns> {
+        val local = System.getenv("LOCALAPPDATA") ?: return emptyList()
+        val out = mutableListOf<BrowserDns>()
+        listOf(
+            "Chrome" to "Google\\Chrome\\User Data", "Edge" to "Microsoft\\Edge\\User Data",
+            "Brave" to "BraveSoftware\\Brave-Browser\\User Data", "Opera" to "..\\Roaming\\Opera Software\\Opera Stable",
+        ).forEach { (name, dir) ->
+            val f = File(File(local, dir), "Local State")
+            if (!f.exists()) return@forEach
+            val doh = runCatching { JSONObject(f.readText()).optJSONObject("dns_over_https") }.getOrNull()
+            out += BrowserDns(name, doh?.optString("mode")?.ifEmpty { null } ?: "automatic", doh?.optString("templates")?.ifEmpty { null })
+        }
+        System.getenv("APPDATA")?.let { roaming ->
+            File(roaming, "Mozilla\\Firefox\\Profiles").listFiles()?.forEach { prof ->
+                val prefs = File(prof, "prefs.js").takeIf { it.exists() }?.readText() ?: return@forEach
+                val mode = Regex("\"network\\.trr\\.mode\",\\s*(\\d)").find(prefs)?.groupValues?.get(1)
+                val uri = Regex("\"network\\.trr\\.uri\",\\s*\"([^\"]+)\"").find(prefs)?.groupValues?.get(1)
+                out += BrowserDns("Firefox (${prof.name.substringAfter('.')})", when (mode) { "2" -> "automatic"; "3" -> "secure"; "5" -> "off"; else -> "default" }, uri)
+            }
+        }
+        return out
     }
 
     // ---------------- autostart (HKCU\…\Run — bez uprawnień administratora) ----------------

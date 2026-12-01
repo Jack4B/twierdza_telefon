@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -48,14 +49,14 @@ fun StartScreen(m: AppModel) {
     val active = modules.count { it.status == Status.ON }
     val paused = m.protectionOn && m.blocker.paused
     val status = when {
-        s.error != null && m.protectionOn -> Status.DANGER
+        s.error != null -> Status.DANGER
         !m.protectionOn -> Status.OFF
         paused || active < modules.size -> Status.WARN
         else -> Status.ON
     }
 
     ScreenHeader("Tarcza", "windows · ${fmtShort(s.domains)} domen w listach") {
-        TechButton("Zdarzenia", Icons.Rounded.FilterList) { m.go(Screen.EVENTS) }
+        TechButton("Test działania", Icons.Rounded.MonitorHeart) { m.diagnostics = null; m.openPage(Page.DIAGNOSTICS) }
     }
 
     // ---- stan
@@ -82,7 +83,7 @@ fun StartScreen(m: AppModel) {
                 )
                 Text(
                     when {
-                        s.error != null && m.protectionOn -> s.error!!
+                        s.error != null -> s.error!!
                         !m.protectionOn -> "Włącz, a reklamy, trackery i niebezpieczne strony znikną z każdej przeglądarki i aplikacji."
                         paused -> "Filtr przepuszcza wszystko do ${m.pausedUntilText()}."
                         active < modules.size -> "Do włączenia: " + modules.filter { it.status != Status.ON }.joinToString(", ") { it.title }

@@ -228,20 +228,77 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     }
 
     // ---------------- serwer DNS ----------------
+    /** Adres IPv4, na którym słucha serwer (127.0.0.1, a gdy zajęty — inny adres pętli zwrotnej). */
+    @Volatile var boundV4: String? = null
+        private set
+    @Volatile var boundV6: String? = null
+        private set
+
+    /** Zapytania testowe (Test działania) i próby szyfrowanego DNS przeglądarek. */
+    val testHits = AtomicLong()
+    val dohAttempts = AtomicLong()
+    @Volatile var lastDohHost: String? = null
+        private set
+
+    private fun bind(addr: String): DatagramSocket? = runCatching {
+        DatagramSocket(null as java.net.SocketAddress?).apply {
+            reuseAddress = false
+            bind(InetSocketAddress(InetAddress.getByName(addr), this@Blocker.port))
+        }
+    }.getOrNull()
+
     @Synchronized
     fun start() {
         if (sockets.isNotEmpty()) return
         rebuild()
-        val errors = mutableListOf<String>()
-        for (addr in listOf("127.0.0.1", "::1")) {
-            runCatching { DatagramSocket(InetSocketAddress(InetAddress.getByName(addr), port)) }
-                .onSuccess { s -> sockets += s; Thread({ serve(s) }, "tarcza-dns-$addr").apply { isDaemon = true }.start() }
-                .onFailure { errors += "$addr:$port — ${it.message}" }
+        // 127.0.0.1:53 bywa zajęty (udostępnianie internetu, Hyper-V / WSL, Docker) — wtedy inny adres 127.x,
+        // Windows i tak pyta adres ustawiony przez Tarczę ([WinDns.enable] dostaje faktyczny adres).
+        val v4 = V4_CANDIDATES.firstNotNullOfOrNull { a -> bind(a)?.let { a to it } }
+        val v6 = bind("::1")
+        boundV4 = v4?.first
+        boundV6 = if (v6 != null) "::1" else null
+        listOfNotNull(v4?.second, v6).forEach { s ->
+            sockets += s
+            Thread({ serve(s) }, "tarcza-dns-${s.localAddress.hostAddress}").apply { isDaemon = true }.start()
         }
         _state.value = _state.value.copy(
-            running = sockets.isNotEmpty(),
-            error = if (sockets.isEmpty()) "Nie można uruchomić serwera DNS (${errors.joinToString()}). Port $port może zajmować inny program." else null,
+            running = v4 != null,
+            error = if (v4 == null) {
+                v6?.let { runCatching { it.close() } }
+                sockets.clear()
+                val owner = WinDns.portOwner(port)
+                "Port $port jest zajęty${owner?.let { " przez: $it" } ?: ""} — serwer DNS Tarczy nie może wystartować."
+            } else {
+                null
+            },
         )
+    }
+
+    /** Zapytanie wprost do serwera Tarczy (Test działania): odpowiedź albo null, gdy nie odpowiada w 2 s. */
+    fun queryLocal(name: String, type: Int = DnsQuery.TYPE_A): ByteArray? {
+        val addr = boundV4 ?: return null
+        return runCatching {
+            DatagramSocket().use { s ->
+                s.soTimeout = 2_000
+                val q = buildQuery(name, type)
+                s.send(DatagramPacket(q, q.size, InetAddress.getByName(addr), port))
+                val buf = ByteArray(1500)
+                val p = DatagramPacket(buf, buf.size)
+                s.receive(p)
+                buf.copyOf(p.length)
+            }
+        }.getOrNull()
+    }
+
+    /** Czas zapytania o example.com przez szyfrowany DNS (ms) albo null, gdy serwer DoH nie odpowiada. */
+    fun upstreamTest(): Pair<Boolean, Long>? {
+        val q = buildQuery("example.com", DnsQuery.TYPE_A)
+        val u = upstream()
+        val doh = if (u == Upstream.CUSTOM) customDoh() else u.doh
+        val t0 = System.nanoTime()
+        doh?.let { dohQuery(it, q) }?.let { return true to (System.nanoTime() - t0) / 1_000_000 }
+        val t1 = System.nanoTime()
+        return forward(q, "example.com")?.let { false to (System.nanoTime() - t1) / 1_000_000 }
     }
 
     @Synchronized
@@ -267,6 +324,17 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     internal fun answer(data: ByteArray): ByteArray? {
         val q = DnsQuery.parse(data) ?: return forward(data, null)
         val host = q.name.lowercase().trimEnd('.')
+        // Test działania: zawsze blokowana, bez statystyk — sprawdza, czy Windows pyta Tarczę.
+        if (host == TEST_DOMAIN || host.endsWith(".$TEST_DOMAIN")) {
+            testHits.incrementAndGet()
+            return q.blockedResponse()
+        }
+        // Szyfrowany DNS przeglądarek (Chrome, Edge, Firefox) omijałby Tarczę — blokada, przeglądarka wraca do DNS systemu.
+        if (blockBrowserDoh() && host != ownDohHost() && DOH_HOSTS.any { host == it || host.endsWith(".$it") }) {
+            dohAttempts.incrementAndGet()
+            lastDohHost = host
+            return q.blockedResponse(nxdomain = true)
+        }
         val decision = if (paused && host != FIREFOX_CANARY) null else filter.decide(host)
         val block = decision?.verdict == DnsVerdict.BLOCK
         val reason = decision?.reason.orEmpty()
@@ -279,6 +347,15 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
         // Kanarek Firefoksa to sprawa techniczna — nie liczy się jako blokada.
         if (host != FIREFOX_CANARY) record(host, kind, reason)
         return if (block) q.blockedResponse(nxdomain = nxdomain() || host == FIREFOX_CANARY) else forward(data, host)
+    }
+
+    fun blockBrowserDoh() = store.bool("adblock", "block_browser_doh") ?: true
+    fun setBlockBrowserDoh(v: Boolean) = store.setBool("adblock", "block_browser_doh", v)
+
+    private fun ownDohHost(): String? {
+        val u = upstream()
+        val doh = if (u == Upstream.CUSTOM) customDoh() else u.doh
+        return doh?.let { runCatching { URI(it).host?.lowercase() }.getOrNull() }
     }
 
     /** Liczba domen pobranej i włączonej listy (null = nie wczytana). */
@@ -436,6 +513,30 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
 
     companion object {
         const val FIREFOX_CANARY = "use-application-dns.net"
+        const val TEST_DOMAIN = "tarcza-test.example.com"
+        val V4_CANDIDATES = listOf("127.0.0.1", "127.0.53.53", "127.53.0.1")
+
+        /** Serwery DoH używane przez przeglądarki same z siebie — jak `BrowserDoh` w telefonie. */
+        val DOH_HOSTS = listOf(
+            "dns.google", "dns.google.com", "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com",
+            "dns.quad9.net", "dns9.quad9.net", "doh.opendns.com", "dns.nextdns.io", "doh.cleanbrowsing.org", "dns.adguard-dns.com",
+            "doh.dns.sb", "dns.controld.com", "doh.mullvad.net", "dns.mullvad.net", "freedns.controld.com", "doh.libredns.gr",
+        )
+
+        /** Zapytanie DNS (RD=1) o [name]. */
+        fun buildQuery(name: String, type: Int): ByteArray {
+            val id = (System.nanoTime() and 0xFFFF).toInt()
+            val labels = name.trimEnd('.').split('.').flatMap { listOf(it.length.toByte()) + it.toByteArray().toList() }
+            return byteArrayOf((id ushr 8).toByte(), id.toByte(), 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0) +
+                labels.toByteArray() + byteArrayOf(0, (type ushr 8).toByte(), type.toByte(), 0, 1)
+        }
+
+        /** Pierwszy adres IPv4 z odpowiedzi (do sprawdzenia „0.0.0.0”). */
+        fun firstA(resp: ByteArray): String? = if (resp.size >= 4 && resp.size > 16) {
+            resp.copyOfRange(resp.size - 4, resp.size).joinToString(".") { (it.toInt() and 0xFF).toString() }
+        } else {
+            null
+        }
         const val SECURITY = "Bezpieczeństwo"
     }
 }
