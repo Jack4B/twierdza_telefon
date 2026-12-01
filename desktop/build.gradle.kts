@@ -7,9 +7,8 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
-// Wersja jak w aplikacji na Androida (jedno źródło: app/build.gradle.kts).
-val appVersion: String = Regex("versionName = \"([0-9.]+)\"")
-    .find(rootProject.file("app/build.gradle.kts").readText())?.groupValues?.get(1) ?: "1.0.0"
+// Wersja Windows niezależna od Androida (desktop/version.txt) — zmiana tylko w Windows nie wymaga nowego APK.
+val appVersion: String = rootProject.file("desktop/version.txt").readText().trim()
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
