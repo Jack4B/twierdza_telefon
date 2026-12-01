@@ -1,0 +1,374 @@
+package io.github.jack4b.shield.desktop
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GppMaybe
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mail
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import io.github.jack4b.shield.engine.link.Domains
+
+val appVersion: String = Store::class.java.`package`?.implementationVersion ?: System.getProperty("jpackage.app-version") ?: "dev"
+
+@Composable
+fun ProtectionScreen(m: AppModel) {
+    val page = m.page
+    if (page != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") { m.page = null }
+            Column {
+                TechLabel("ochrona")
+                Text(page.title, style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+        when (page) {
+            Page.SERVICES -> ServicesPage(m)
+            Page.LINK_RULES -> LinkRulesPage(m)
+            Page.MESSAGE_RULES -> MessageRulesPage(m)
+            Page.DNS -> DnsPage(m)
+            Page.BACKUP -> BackupPage(m)
+            Page.ABOUT -> AboutPage(m)
+        }
+        return
+    }
+    @Suppress("UNUSED_VARIABLE") val rev = m.revision
+    ScreenHeader("Ochrona", "moduły · reguły · ustawienia")
+    val modules = m.modules()
+    val icons = listOf(Icons.Rounded.FilterList, Icons.Rounded.GppMaybe, Icons.Rounded.Lock, Icons.Rounded.PowerSettingsNew)
+    modules.chunked(2).forEachIndexed { row, pair ->
+        TileRow {
+            pair.forEachIndexed { col, mod ->
+                val i = row * 2 + col
+                ModuleTile(mod, icons[i], Modifier.weight(1f).fillMaxHeight(), onClick = {
+                    when (i) { 0 -> m.go(Screen.NETWORK); 1 -> { m.networkTab = 2; m.go(Screen.NETWORK) }; 2 -> m.openPage(Page.DNS); else -> {} }
+                }) {
+                    when (i) {
+                        0 -> TechSwitch(m.protectionOn, enabled = !m.busy) { m.setProtection(it) }
+                        1 -> {
+                            val sec = m.blocker.allLists().filter { it.group == Blocker.SECURITY }
+                            val on = sec.any { it.id in m.blocker.enabledLists() }
+                            TechSwitch(on) { enable ->
+                                sec.filter { it.defaultOn || !enable }.forEach { m.blocker.setList(it.id, enable) }
+                                m.io { if (enable) m.blocker.refresh(all = false) else m.blocker.rebuild(); m.changed(if (enable) "Bazy zagrożeń włączone" else "Bazy zagrożeń wyłączone") }
+                            }
+                        }
+                        3 -> if (WinDns.isWindows) TechSwitch(m.autostart) { WinDns.setAutostart(it); m.autostart = WinDns.autostartEnabled(); m.changed() }
+                        else -> {}
+                    }
+                }
+            }
+        }
+    }
+
+    SectionHeader("sprawdzanie")
+    TileRow {
+        ActionTile(Icons.Rounded.Link, "Sprawdź link", Modifier.weight(1f).fillMaxHeight(), subtitle = "${m.store.domains(true).size + m.store.domains(false).size} reguł") { m.check = CheckRequest.Link(""); m.go(Screen.CHECK) }
+        ActionTile(Icons.Rounded.Mail, "Sprawdź wiadomość", Modifier.weight(1f).fillMaxHeight(), subtitle = "${m.store.messageRules("KEYWORD").size} słów") { m.check = CheckRequest.Message(""); m.go(Screen.CHECK) }
+        ActionTile(Icons.Rounded.FolderOpen, "Sprawdź plik", Modifier.weight(1f).fillMaxHeight(), subtitle = "${Online.sourceCount(m.store, true)} źródła online") {
+            pickFile("Wybierz plik do sprawdzenia", save = false)?.let { m.check = CheckRequest.FileCheck(it); m.go(Screen.CHECK) }
+        }
+    }
+
+    SectionHeader("ustawienia")
+    val keys = listOf("virustotal", "kaspersky_opentip", "koodous").count { m.store.apiKey(it) != null }
+    GroupCard(
+        rows = listOf(
+            { SettingsRow(Icons.Rounded.Cloud, Page.SERVICES.title, "$keys z 3 kluczy · CIRCL bez klucza") { m.openPage(Page.SERVICES) } },
+            { SettingsRow(Icons.Rounded.Link, Page.LINK_RULES.title, "${m.store.domains(true).size} zaufanych · ${m.store.domains(false).size} zablokowanych") { m.openPage(Page.LINK_RULES) } },
+            { SettingsRow(Icons.Rounded.Mail, Page.MESSAGE_RULES.title, "${m.store.messageRules("KEYWORD").size} słów · ${m.store.messageRules("TRUSTED_SENDER").size} zaufanych nadawców") { m.openPage(Page.MESSAGE_RULES) } },
+            { SettingsRow(Icons.Rounded.Dns, Page.DNS.title, "${m.blocker.upstream().label} · ${if (m.blocker.nxdomain()) "NXDOMAIN" else "0.0.0.0"}") { m.openPage(Page.DNS) } },
+            { SettingsRow(Icons.Rounded.Backup, Page.BACKUP.title, if (m.store.fromPhone) "wczytano kopię z telefonu" else "zgodna z telefonem, także szyfrowana") { m.openPage(Page.BACKUP) } },
+            { SettingsRow(Icons.Rounded.Info, Page.ABOUT.title, "wersja $appVersion · GPL-3.0") { m.openPage(Page.ABOUT) } },
+        ),
+    )
+}
+
+@Composable
+private fun ModuleTile(mod: Module, icon: ImageVector, modifier: Modifier, onClick: () -> Unit, action: @Composable () -> Unit) {
+    Tile(modifier, border = if (mod.status == Status.WARN) C.warn.copy(alpha = 0.5f) else C.line, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TechLabel(
+                "${mod.status.glyph} " + when (mod.status) { Status.ON -> "wł."; Status.WARN -> "uwaga"; else -> "wył." },
+                Modifier.weight(1f), color = mod.status.color,
+            )
+            action()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, null, tint = C.accent, modifier = Modifier.size(22.dp))
+            Text(mod.title, style = MaterialTheme.typography.titleLarge)
+        }
+        Text(mod.line, style = T.value, color = C.textVariant)
+    }
+}
+
+@Composable
+private fun SettingsRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) =
+    ListRow(title, subtitle, icon, onClick = onClick) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.muted) }
+
+// ================================================================ podstrony
+
+private data class Service(val id: String?, val name: String, val what: String, val sends: String, val keyUrl: String, val optional: Boolean = false)
+
+private val services = listOf(
+    Service("virustotal", "VirusTotal", "Linki i pliki — ponad 70 silników antywirusowych.", "wysyła: adres bez trackerów albo skrót SHA-256 pliku", "https://www.virustotal.com/gui/my-apikey"),
+    Service("kaspersky_opentip", "Kaspersky OpenTIP", "Pliki — reputacja skrótu (~2 000 zapytań dziennie).", "wysyła: skrót SHA-256 pliku", "https://opentip.kaspersky.com/"),
+    Service("koodous", "Koodous", "Aplikacje Android (APK) — działa też bez klucza.", "wysyła: skrót SHA-256 pliku APK", "https://developer.koodous.com/", optional = true),
+    Service(null, "CIRCL hashlookup", "Znane, powszechne pliki (np. systemowe) — bez klucza.", "wysyła: skrót SHA-256 pliku", "https://hashlookup.circl.lu/"),
+)
+
+@Composable
+private fun ServicesPage(m: AppModel) {
+    @Suppress("UNUSED_VARIABLE") val rev = m.revision
+    Text("Zapytania idą tylko po kliknięciu „Sprawdź online”. Klucze są zapisane w profilu Windows (%APPDATA%\\Tarcza) i trafiają do kopii tylko przy zapisie z hasłem.", color = C.textVariant)
+    services.forEach { s ->
+        val saved = s.id?.let { m.store.apiKey(it) }
+        var value by remember(s.id, m.revision) { mutableStateOf(saved.orEmpty()) }
+        val st = when { s.id == null || saved != null -> Status.ON; s.optional -> Status.ACCENT; else -> Status.OFF }
+        Tile {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    TechLabel("${st.glyph} " + when { s.id == null -> "gotowy · bez klucza"; saved != null -> "gotowy · klucz zapisany"; s.optional -> "działa bez klucza"; else -> "brak klucza" }, color = st.color)
+                    Text(s.name, style = MaterialTheme.typography.titleLarge)
+                }
+                TechButton(if (s.id == null) "Strona" else "Gdzie wziąć klucz", Icons.Rounded.Link) { openUrl(s.keyUrl) }
+            }
+            Text(s.what, color = C.textVariant)
+            TechLabel(s.sends)
+            if (s.id != null) {
+                TechField(value, { value = it }, "Klucz API", mono = true, password = true) {
+                    TechButton(if (saved != null && saved == value.trim()) "Zapisany" else "Zapisz", Icons.Rounded.Check, filled = saved != value.trim() && value.isNotBlank()) {
+                        m.store.setApiKey(s.id, value); m.changed(if (value.isBlank()) "Usunięto klucz ${s.name}" else "Zapisano klucz ${s.name}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkRulesPage(m: AppModel) {
+    @Suppress("UNUSED_VARIABLE") val rev = m.revision
+    var domain by remember { mutableStateOf("") }
+    val d = Domains.normalizeUserDomain(domain)
+    Text("Zaufane domeny są zawsze bezpieczne, zablokowane — zawsze niebezpieczne (z subdomenami). Te same reguły co w telefonie — przenosisz je kopią.", color = C.textVariant)
+    TechField(domain, { domain = it }, "Domena albo adres", mono = true, leading = Icons.Rounded.Add) {
+        TechButton("Ufaj", Icons.Rounded.Check, enabled = d != null) { m.store.setDomain(d!!, true); domain = ""; m.changed("Zaufana: $d") }
+        TechButton("Blokuj", Icons.Rounded.Block, filled = true, color = C.danger, enabled = d != null) { m.store.setDomain(d!!, false); domain = ""; m.changed("Zablokowana: $d") }
+    }
+    TileRow {
+        RuleList("zaufane", m.store.domains(true), C.safe, Modifier.weight(1f)) { m.store.removeDomain(it); m.changed() }
+        RuleList("zablokowane", m.store.domains(false), C.danger, Modifier.weight(1f)) { m.store.removeDomain(it); m.changed() }
+    }
+}
+
+@Composable
+private fun MessageRulesPage(m: AppModel) {
+    @Suppress("UNUSED_VARIABLE") val rev = m.revision
+    var keyword by remember { mutableStateOf("") }
+    var sender by remember { mutableStateOf("") }
+    Text("Słowo kluczowe w treści = silny sygnał oszustwa. Zaufany nadawca nie jest oceniany.", color = C.textVariant)
+    TileRow {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TechField(keyword, { keyword = it }, "Słowo albo fraza", leading = Icons.Rounded.Add, onSubmit = { m.store.addMessageRule("KEYWORD", keyword); keyword = ""; m.changed() }) {
+                TechButton("Dodaj", enabled = keyword.isNotBlank()) { m.store.addMessageRule("KEYWORD", keyword); keyword = ""; m.changed() }
+            }
+            RuleList("słowa kluczowe", m.store.messageRules("KEYWORD").toSet(), C.danger, Modifier.fillMaxWidth()) { m.store.removeMessageRule("KEYWORD", it); m.changed() }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TechField(sender, { sender = it }, "Nadawca (numer albo nazwa)", mono = true, leading = Icons.Rounded.Add, onSubmit = { m.store.addMessageRule("TRUSTED_SENDER", sender); sender = ""; m.changed() }) {
+                TechButton("Dodaj", enabled = sender.isNotBlank()) { m.store.addMessageRule("TRUSTED_SENDER", sender); sender = ""; m.changed() }
+            }
+            RuleList("zaufani nadawcy", m.store.messageRules("TRUSTED_SENDER").toSet(), C.safe, Modifier.fillMaxWidth()) { m.store.removeMessageRule("TRUSTED_SENDER", it); m.changed() }
+        }
+    }
+}
+
+@Composable
+private fun DnsPage(m: AppModel) {
+    @Suppress("UNUSED_VARIABLE") val rev = m.revision
+    var custom by remember { mutableStateOf(m.blocker.customDoh().orEmpty()) }
+    Text("Zapytania, których Tarcza nie blokuje, idą szyfrowanym DNS (DoH) do wybranego serwera — operator ani sieć Wi-Fi nie widzą, jakie strony odwiedzasz. Gdy serwer nie odpowiada, Tarcza pyta go zwykłym DNS.", color = C.textVariant)
+    SectionHeader("serwer dns")
+    GroupCard(
+        rows = Upstream.entries.filter { it != Upstream.CUSTOM }.map<Upstream, @Composable () -> Unit> { u ->
+            {
+                ListRow(u.label, u.doh, onClick = { m.blocker.setUpstream(u); m.changed("Serwer DNS: ${u.label}") }) {
+                    RadioButton(m.blocker.upstream() == u, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = C.accent))
+                }
+            }
+        } + listOf<@Composable () -> Unit>(
+            {
+                Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Własny adres DoH", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        RadioButton(m.blocker.upstream() == Upstream.CUSTOM, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = C.accent))
+                    }
+                    TechField(custom, { custom = it }, "https://…/dns-query", mono = true) {
+                        TechButton("Użyj", enabled = custom.trim().startsWith("https://")) { m.blocker.setUpstream(Upstream.CUSTOM, custom); m.changed("Serwer DNS: własny") }
+                    }
+                }
+            },
+        ),
+    )
+    SectionHeader("zablokowane domeny")
+    GroupCard(
+        rows = listOf(
+            {
+                ListRow("Odpowiadaj „domena nie istnieje” (NXDOMAIN)", "Domyślnie 0.0.0.0 — przeglądarka od razu dostaje pustą odpowiedź. NXDOMAIN pomaga, gdy aplikacja ponawia zapytania.") {
+                    TechSwitch(m.blocker.nxdomain()) { m.blocker.setNxdomain(it); m.changed() }
+                }
+            },
+        ),
+    )
+}
+
+@Composable
+private fun BackupPage(m: AppModel) {
+    var askPassword by remember { mutableStateOf<String?>(null) }
+    var exportDialog by remember { mutableStateOf(false) }
+    @Suppress("UNUSED_VARIABLE") val rev = m.revision
+    val s = m.store.summary()
+    Text("Ten sam format co w telefonie (Ochrona → Kopia zapasowa), także szyfrowana hasłem. Reguły linków, słowa kluczowe, listy i domeny blokera przechodzą w obie strony.", color = C.textVariant)
+    Tile {
+        TechLabel(if (m.store.fromPhone) "● dane z kopii telefonu" else "○ dane tylko z tego komputera", color = if (m.store.fromPhone) C.safe else C.muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            listOf("reguły połączeń" to s.callRules, "reguły wiadomości" to s.messageRules, "ustawienia telefonu" to s.settings, "klucze api" to s.apiKeys).forEach { (l, v) ->
+                Column {
+                    Text(v.toString(), style = T.number)
+                    TechLabel(l)
+                }
+            }
+        }
+    }
+    TileRow {
+        ActionTile(Icons.Rounded.Download, "Wczytaj kopię z telefonu", Modifier.weight(1f).fillMaxHeight()) {
+            pickFile("Wczytaj kopię Tarczy", save = false)?.let { f ->
+                val text = f.readText()
+                if (Crypto.isEncrypted(text)) askPassword = text else runImport(m, text, null)
+            }
+        }
+        ActionTile(Icons.Rounded.Upload, "Zapisz kopię dla telefonu", Modifier.weight(1f).fillMaxHeight()) { exportDialog = true }
+    }
+    if (!m.store.fromPhone) {
+        Text("Nie wczytano kopii z telefonu: zapisana kopia nie zawiera ustawień, więc przywrócenie w telefonie ich nie zmieni — dopisze tylko reguły i klucze.", color = C.muted, style = MaterialTheme.typography.bodySmall)
+    }
+    askPassword?.let { text ->
+        PasswordDialog("Kopia zaszyfrowana", "Podaj hasło ustawione przy zapisie kopii.", confirm = "Wczytaj", onDismiss = { askPassword = null }) { pwd ->
+            askPassword = null
+            runImport(m, text, pwd)
+        }
+    }
+    if (exportDialog) {
+        PasswordDialog(
+            "Zapisz kopię", "Z hasłem (min. 8 znaków) kopia jest szyfrowana i zawiera klucze API. Bez hasła — jawny plik bez kluczy.",
+            confirm = "Zapisz", allowEmpty = true, onDismiss = { exportDialog = false },
+        ) { pwd ->
+            exportDialog = false
+            val out = runCatching { m.store.exportBackup(pwd, appVersion) }.getOrElse { m.message = it.message; return@PasswordDialog }
+            pickFile("Zapisz kopię Tarczy", save = true, suggested = "tarcza-kopia-windows.json")?.let { f ->
+                f.writeText(out)
+                m.message = "Zapisano: ${f.name}. W telefonie: Ochrona → Kopia zapasowa → Przywróć."
+            }
+            pwd?.fill(' ')
+        }
+    }
+}
+
+private fun runImport(m: AppModel, text: String, pwd: CharArray?) {
+    val r = runCatching { m.store.importBackup(text, pwd) }
+    pwd?.fill(' ')
+    m.blocker.rebuild()
+    m.changed(r.fold({ "Wczytano: ${it.messageRules} reguł wiadomości, ${it.apiKeys} kluczy API, ustawienia blokera" }, { it.message ?: "Nie udało się wczytać kopii" }))
+    if (r.isSuccess) m.io { m.blocker.refresh(all = false); m.changed() }
+}
+
+@Composable
+private fun AboutPage(m: AppModel) {
+    Tile {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Logo(56)
+            Column {
+                Text("Tarcza dla Windows", style = MaterialTheme.typography.headlineSmall)
+                TechLabel("wersja $appVersion · gpl-3.0-or-later · bez telemetrii")
+            }
+        }
+        Text("Bloker reklam i zagrożeń dla całego systemu (lokalny serwer DNS) oraz sprawdzanie linków, wiadomości i plików tym samym silnikiem co aplikacja na telefon. Bez konta, bez reklam, dane tylko na tym komputerze.", color = C.textVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TechButton("Kod źródłowy", Icons.Rounded.Link) { openUrl("https://github.com/Jack4B/twierdza_telefon") }
+            TechButton("Folder danych", Icons.Rounded.FolderOpen) { runCatching { java.awt.Desktop.getDesktop().open(Store.defaultFile().parentFile.apply { mkdirs() }) } }
+        }
+    }
+    if (WinDns.isWindows) Tile(border = C.warn.copy(alpha = 0.4f)) {
+        TechLabel("▲ gdy internet nie działa", color = C.warn)
+        Text("Np. Tarcza została zamknięta przy włączonej ochronie. Przywraca DNS kart sieciowych z DHCP (okno administratora).", color = C.textVariant)
+        TechButton("Przywróć DNS Windows", Icons.Rounded.RestartAlt) {
+            m.io {
+                val ok = WinDns.disable()
+                if (ok) { m.blocker.stop(); m.protectionOn = false }
+                m.changed(if (ok) "DNS Windows przywrócony (DHCP)" else "Nie przywrócono — potwierdź okno administratora")
+            }
+        }
+    }
+}
+
+@Composable
+fun PasswordDialog(title: String, text: String, confirm: String, allowEmpty: Boolean = false, onDismiss: () -> Unit, onConfirm: (CharArray?) -> Unit) {
+    var pwd by remember { mutableStateOf("") }
+    val ok = (allowEmpty && pwd.isEmpty()) || pwd.length >= 8 || (!allowEmpty && pwd.isNotEmpty())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.tile,
+        title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(text, color = C.textVariant)
+                TechField(pwd, { pwd = it }, "Hasło", password = true, leading = Icons.Rounded.Lock)
+            }
+        },
+        confirmButton = { TechButton(confirm, filled = true, enabled = ok) { onConfirm(pwd.takeIf { it.isNotEmpty() }?.toCharArray()) } },
+        dismissButton = { TechButton("Anuluj", onClick = onDismiss) },
+    )
+}
+
+fun pickFile(title: String, save: Boolean, suggested: String? = null): java.io.File? {
+    val d = java.awt.FileDialog(null as java.awt.Frame?, title, if (save) java.awt.FileDialog.SAVE else java.awt.FileDialog.LOAD)
+    suggested?.let { d.file = it }
+    d.isVisible = true
+    return d.file?.let { java.io.File(d.directory, it) }
+}

@@ -30,6 +30,11 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+// Czcionki jak w telefonie (Space Grotesk, JetBrains Mono — OFL 1.1) — z zasobów aplikacji, bez kopii w repozytorium.
+tasks.processResources {
+    from(rootProject.file("app/src/main/res/font")) { into("font") }
+}
+
 compose.desktop {
     application {
         mainClass = "io.github.jack4b.shield.desktop.MainKt"
@@ -37,7 +42,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi)
             packageName = "Tarcza"
             packageVersion = appVersion
-            description = "Tarcza – sprawdzanie linków, wiadomości i plików"
+            description = "Tarcza – bloker reklam i zagrożeń, sprawdzanie linków, wiadomości i plików"
             vendor = "Jack4B"
             copyright = "GPL-3.0-or-later"
             licenseFile.set(rootProject.file("LICENSE"))
@@ -48,6 +53,7 @@ compose.desktop {
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
+                iconFile.set(project.file("icons/tarcza.ico"))
                 // Stały identyfikator — nowa wersja instalatora aktualizuje poprzednią zamiast instalować obok.
                 upgradeUuid = "3f2c9b7e-6a41-4d8e-9c55-1b7e2f0a8d34"
             }

@@ -33,6 +33,12 @@ Builds:
     subdir: app
     gradle:
       - yes
+  - versionName: 1.3.1
+    versionCode: 50
+    commit: v1.3.1
+    subdir: app
+    gradle:
+      - yes
 
 # Powtarzalny build: F-Droid buduje sam, porównuje z APK z GitHuba i publikuje go z podpisem autora
 # (sprawdzone dla 1.0.0: apksigcopier compare → identyczne, JDK 17 na GitHubie i JDK 21 lokalnie).
@@ -41,5 +47,5 @@ AllowedAPKSigningKeys: 167567d26fb8b276b131157d1adc97abbdc7ff3dee5b39f25e102d7d7
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.3.0
-CurrentVersionCode: 49
+CurrentVersion: 1.3.1
+CurrentVersionCode: 50

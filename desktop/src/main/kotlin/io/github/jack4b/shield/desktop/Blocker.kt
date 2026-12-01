@@ -62,7 +62,15 @@ enum class Upstream(val label: String, val doh: String?, val udp: String) {
     CUSTOM("Własny adres DoH", null, "9.9.9.9"),
 }
 
-data class LogEntry(val id: Long, val time: LocalTime, val host: String, val blocked: Boolean, val reason: String)
+/** Rodzaj blokady — jak liczniki na Starcie telefonu: reklamy i trackery, zagrożenia (bazy bezpieczeństwa), Twoje reguły. */
+enum class BlockKind { NONE, AD, THREAT, RULE }
+
+data class LogEntry(val id: Long, val date: LocalDate, val time: LocalTime, val host: String, val kind: BlockKind, val reason: String) {
+    val blocked: Boolean get() = kind != BlockKind.NONE
+}
+
+/** Jeden dzień statystyk (plik `stats/<data>.json`). */
+data class DayStat(val date: LocalDate, val queries: Long, val blocked: Long, val threats: Long)
 
 data class BlockerState(
     val running: Boolean = false,
@@ -70,6 +78,8 @@ data class BlockerState(
     val domains: Int = 0,
     val todayQueries: Long = 0,
     val todayBlocked: Long = 0,
+    val todayThreats: Long = 0,
+    val todayRules: Long = 0,
     val hourly: List<Int> = List(24) { 0 },
     val top: List<Pair<String, Int>> = emptyList(),
     val log: List<LogEntry> = emptyList(),
@@ -85,6 +95,12 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     val state: StateFlow<BlockerState> = _state
 
     @Volatile private var filter = DnsFilter()
+    @Volatile private var security = DomainSet.EMPTY
+    @Volatile private var perList: Map<String, DomainSet> = emptyMap()
+    private val statsDir = File(dir.parentFile ?: dir, "stats")
+    private val threats = AtomicLong()
+    private val rules = AtomicLong()
+    private val saver = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "tarcza-stats").apply { isDaemon = true } }
     private val sockets = mutableListOf<DatagramSocket>()
     private val pool = Executors.newFixedThreadPool(16) { r -> Thread(r, "tarcza-dns").apply { isDaemon = true } }
     private val ids = AtomicLong()
@@ -94,6 +110,11 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     private val queries = AtomicLong()
     private val blockedCount = AtomicLong()
     @Volatile private var day = LocalDate.now()
+
+    init {
+        loadToday()
+        saver.scheduleWithFixedDelay({ runCatching { saveToday() } }, 30, 30, java.util.concurrent.TimeUnit.SECONDS)
+    }
 
     // ---------------- konfiguracja (sekcja `adblock` kopii — te same klucze co w telefonie) ----------------
     fun enabledLists(): Set<String> = store.ss("adblock", "lists") ?: Catalog.defaults
@@ -186,13 +207,19 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
         val on = enabledLists()
         val blocked = DomainSet.Builder()
         val allowed = DomainSet.Builder()
+        val sec = DomainSet.Builder()
+        val sets = mutableMapOf<String, DomainSet>()
         allLists().filter { it.id in on }.forEach { l ->
             val f = listFile(l.id)
             if (f.exists()) runCatching { FilterListParser.parse(f.readText()) }.getOrNull()?.let { r ->
                 blocked.addAll(r.blocked)
                 allowed.addAll(r.allowed)
+                if (l.group == SECURITY) sec.addAll(r.blocked)
+                sets[l.id] = DomainSet.Builder().addAll(r.blocked).build()
             }
         }
+        perList = sets
+        security = sec.build()
         // Firefox: kanarek DoH → bez szyfrowania omijającego Tarczę (jak w telefonie).
         blocked.add(FIREFOX_CANARY)
         val b = blocked.build()
@@ -221,6 +248,7 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     fun stop() {
         sockets.forEach { runCatching { it.close() } }
         sockets.clear()
+        runCatching { saveToday() }
         _state.value = _state.value.copy(running = false)
     }
 
@@ -241,8 +269,38 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
         val host = q.name.lowercase().trimEnd('.')
         val decision = if (paused && host != FIREFOX_CANARY) null else filter.decide(host)
         val block = decision?.verdict == DnsVerdict.BLOCK
-        record(host, block, decision?.reason.orEmpty())
+        val reason = decision?.reason.orEmpty()
+        val kind = when {
+            !block -> BlockKind.NONE
+            reason.startsWith("Twoja lista") -> BlockKind.RULE
+            security.matches(host) -> BlockKind.THREAT
+            else -> BlockKind.AD
+        }
+        // Kanarek Firefoksa to sprawa techniczna — nie liczy się jako blokada.
+        if (host != FIREFOX_CANARY) record(host, kind, reason)
         return if (block) q.blockedResponse(nxdomain = nxdomain() || host == FIREFOX_CANARY) else forward(data, host)
+    }
+
+    /** Liczba domen pobranej i włączonej listy (null = nie wczytana). */
+    fun listDomains(id: String): Int? = perList[id]?.size
+
+    /** Nazwa bazy bezpieczeństwa zawierającej domenę (do oceny linków na ekranie Sprawdź). */
+    fun securitySource(host: String): String? {
+        val h = host.lowercase().trimEnd('.')
+        if (!security.matches(h)) return null
+        val names = allLists().associate { it.id to it.name }
+        return allLists().filter { it.group == SECURITY }.firstOrNull { perList[it.id]?.matches(h) == true }?.let { names[it.id] } ?: "Bazy zagrożeń"
+    }
+
+    /** „Dlaczego zablokowana?” — wszystkie źródła blokady domeny (scalony filtr nie pamięta pochodzenia). */
+    fun explain(host: String): List<String> {
+        val h = host.lowercase().trimEnd('.')
+        val out = mutableListOf<String>()
+        DomainSet.Builder().addAll(userAllowed()).build().matchedSuffix(h)?.let { out += "Twoja reguła „zezwól”: $it" }
+        DomainSet.Builder().addAll(userBlocked()).build().matchedSuffix(h)?.let { out += "Twoja reguła „blokuj”: $it" }
+        val names = allLists().associate { it.id to it.name }
+        perList.forEach { (id, set) -> set.matchedSuffix(h)?.let { out += "Lista ${names[id] ?: id}: $it" } }
+        return out
     }
 
     private fun forward(data: ByteArray, host: String?): ByteArray? {
@@ -281,29 +339,103 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     }.getOrNull()
 
     @Synchronized
-    private fun record(host: String, blocked: Boolean, reason: String) {
+    private fun record(host: String, kind: BlockKind, reason: String) {
         val today = LocalDate.now()
         if (today != day) {
+            saveToday()
             day = today
-            queries.set(0); blockedCount.set(0); topToday.clear(); hourly.fill(0)
+            queries.set(0); blockedCount.set(0); threats.set(0); rules.set(0); topToday.clear(); hourly.fill(0)
         }
         queries.incrementAndGet()
+        val blocked = kind != BlockKind.NONE
+        if (kind == BlockKind.THREAT) threats.incrementAndGet()
+        if (kind == BlockKind.RULE) rules.incrementAndGet()
         if (blocked) {
             blockedCount.incrementAndGet()
             hourly[LocalTime.now().hour]++
             if (topToday.size < 5_000 || topToday.containsKey(host)) topToday.merge(host, 1, Int::plus)
         }
-        log.addFirst(LogEntry(ids.incrementAndGet(), LocalTime.now(), host, blocked, reason))
+        log.addFirst(LogEntry(ids.incrementAndGet(), today, LocalTime.now(), host, kind, reason))
         while (log.size > 500) log.removeLast()
         // Odświeżanie stanu dla UI co najwyżej co ~250 ms wystarczy — tu po prostu po każdym zapytaniu.
+        publish()
+    }
+
+    private fun publish() {
         _state.value = _state.value.copy(
-            todayQueries = queries.get(), todayBlocked = blockedCount.get(), hourly = hourly.toList(),
+            todayQueries = queries.get(), todayBlocked = blockedCount.get(), todayThreats = threats.get(), todayRules = rules.get(),
+            hourly = hourly.toList(),
             top = topToday.entries.sortedByDescending { it.value }.take(10).map { it.key to it.value },
             log = log.toList(),
         )
     }
 
+    // ---------------- statystyki dni (jak pliki dzienne blokera w telefonie) ----------------
+    private fun dayFile(d: LocalDate) = File(statsDir, "$d.json")
+
+    @Synchronized
+    fun saveToday() {
+        if (queries.get() == 0L) return
+        statsDir.mkdirs()
+        val top = org.json.JSONObject()
+        topToday.entries.sortedByDescending { it.value }.take(300).forEach { top.put(it.key, it.value) }
+        val j = org.json.JSONObject().put("queries", queries.get()).put("blocked", blockedCount.get())
+            .put("threats", threats.get()).put("rules", rules.get()).put("hourly", org.json.JSONArray(hourly.toList())).put("top", top)
+        val tmp = File(statsDir, "$day.tmp")
+        tmp.writeText(j.toString())
+        dayFile(day).delete()
+        tmp.renameTo(dayFile(day))
+        // Starsze niż 90 dni — usuwane.
+        statsDir.listFiles()?.filter { f -> f.name.removeSuffix(".json").let { n -> runCatching { LocalDate.parse(n) }.getOrNull()?.isBefore(day.minusDays(90)) == true } }?.forEach { it.delete() }
+    }
+
+    private fun readDay(d: LocalDate): org.json.JSONObject? = runCatching { org.json.JSONObject(dayFile(d).readText()) }.getOrNull()
+
+    @Synchronized
+    private fun loadToday() {
+        val j = readDay(day) ?: return
+        queries.set(j.optLong("queries")); blockedCount.set(j.optLong("blocked"))
+        threats.set(j.optLong("threats")); rules.set(j.optLong("rules"))
+        j.optJSONArray("hourly")?.let { a -> for (i in 0 until minOf(24, a.length())) hourly[i] = a.optInt(i) }
+        j.optJSONObject("top")?.let { t -> t.keys().forEach { k -> topToday[k] = t.optInt(k) } }
+        publish()
+    }
+
+    /** Ostatnie [days] dni, od najstarszego; dziś — na żywo. */
+    fun history(days: Int = 7): List<DayStat> = (days - 1 downTo 0).map { back ->
+        val d = LocalDate.now().minusDays(back.toLong())
+        if (d == day) DayStat(d, queries.get(), blockedCount.get(), threats.get())
+        else readDay(d)?.let { DayStat(d, it.optLong("queries"), it.optLong("blocked"), it.optLong("threats")) } ?: DayStat(d, 0, 0, 0)
+    }
+
+    /** Najczęściej blokowane w ostatnich [days] dniach (dziś na żywo). */
+    fun topDomains(days: Int): List<Pair<String, Int>> {
+        if (days <= 1) return topToday.entries.sortedByDescending { it.value }.map { it.key to it.value }
+        val sum = HashMap<String, Int>(topToday)
+        for (back in 1 until days) readDay(LocalDate.now().minusDays(back.toLong()))?.optJSONObject("top")?.let { t ->
+            t.keys().forEach { k -> sum.merge(k, t.optInt(k), Int::plus) }
+        }
+        return sum.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+
+    /** Licznik od początku: suma zapisanych dni + dziś, z datą pierwszego dnia. */
+    fun lifetime(): Pair<Long, LocalDate?> {
+        var total = blockedCount.get()
+        var first: LocalDate? = if (total > 0) day else null
+        statsDir.listFiles()?.forEach { f ->
+            val d = runCatching { LocalDate.parse(f.name.removeSuffix(".json")) }.getOrNull() ?: return@forEach
+            if (d == day) return@forEach
+            val b = readDay(d)?.optLong("blocked") ?: 0
+            if (b > 0) {
+                total += b
+                if (first == null || d.isBefore(first)) first = d
+            }
+        }
+        return total to first
+    }
+
     companion object {
         const val FIREFOX_CANARY = "use-application-dns.net"
+        const val SECURITY = "Bezpieczeństwo"
     }
 }

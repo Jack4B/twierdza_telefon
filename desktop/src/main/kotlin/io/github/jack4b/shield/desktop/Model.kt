@@ -1,0 +1,178 @@
+package io.github.jack4b.shield.desktop
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SpaceDashboard
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.jack4b.shield.engine.link.CompositeDomainReputation
+import io.github.jack4b.shield.engine.link.DomainReputation
+import io.github.jack4b.shield.engine.link.InMemoryDomainReputation
+import io.github.jack4b.shield.engine.link.LinkAnalyzer
+import io.github.jack4b.shield.engine.link.ReputationHit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.format.DateTimeFormatter
+
+/** Ekrany paska bocznego — te same nazwy co dolny pasek telefonu (bez Połączeń, z osobnym Sprawdź). */
+enum class Screen(val label: String, val icon: ImageVector) {
+    START("Start", Icons.Rounded.SpaceDashboard),
+    EVENTS("Zdarzenia", Icons.AutoMirrored.Rounded.List),
+    NETWORK("Sieć", Icons.AutoMirrored.Rounded.ShowChart),
+    CHECK("Sprawdź", Icons.Rounded.Search),
+    PROTECTION("Ochrona", Icons.Rounded.Shield),
+}
+
+/** Podstrony Ochrony (jak `SettingsSection` w telefonie). */
+enum class Page(val title: String) { SERVICES("Serwisy zewnętrzne"), LINK_RULES("Reguły linków"), MESSAGE_RULES("Reguły wiadomości"), DNS("Serwer DNS"), BACKUP("Kopia zapasowa"), ABOUT("O aplikacji") }
+
+/** Co przekazać do ekranu Sprawdź z pola na Starcie (jak `QuickInput` w telefonie). */
+sealed interface CheckRequest {
+    data class Link(val text: String) : CheckRequest
+    data class Message(val text: String) : CheckRequest
+    data class FileCheck(val file: File) : CheckRequest
+}
+
+/** Moduł ochrony na Windows — 4 segmenty paska stanu na Starcie. */
+data class Module(val title: String, val status: Status, val line: String)
+
+/** Stan aplikacji współdzielony przez ekrany. */
+class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope) {
+    var screen by mutableStateOf(Screen.START)
+    var page by mutableStateOf<Page?>(null)
+    var networkTab by mutableIntStateOf(0)
+    var eventsFilter by mutableIntStateOf(0)
+    var check by mutableStateOf<CheckRequest?>(null)
+    var protectionOn by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+    var message by mutableStateOf<String?>(null)
+    var explainHost by mutableStateOf<String?>(null)
+    var autostart by mutableStateOf(false)
+
+    /** Zmiana konfiguracji (listy, reguły, klucze) → ekrany czytają ją od nowa. */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    fun changed(msg: String? = null) {
+        revision++
+        msg?.let { message = it }
+    }
+
+    fun go(s: Screen) {
+        screen = s
+        page = null
+    }
+
+    fun openPage(p: Page) {
+        screen = Screen.PROTECTION
+        page = p
+    }
+
+    fun io(block: suspend () -> Unit) = scope.launch { withContext(Dispatchers.IO) { block() } }
+
+    /** Włącza / wyłącza ochronę: serwer DNS + DNS Windows (UAC). Stan = to, co faktycznie ustawione w Windows. */
+    fun setProtection(on: Boolean) {
+        if (busy) return
+        busy = true
+        io {
+            if (on) {
+                blocker.start()
+                if (blocker.state.value.running && (WinDns.systemUsesTarcza() || WinDns.enable())) {
+                    protectionOn = true
+                    // Po restarcie komputera Windows nadal pyta 127.0.0.1 — Tarcza musi wtedy wstać sama.
+                    if (!WinDns.autostartEnabled()) WinDns.setAutostart(true)
+                    message = "Ochrona włączona — Windows pyta teraz Tarczę o każdą domenę"
+                } else if (blocker.state.value.running) {
+                    message = "Nie zmieniono DNS Windows — potwierdź okno administratora"
+                }
+            } else {
+                if (!WinDns.systemUsesTarcza() || WinDns.disable()) {
+                    blocker.stop()
+                    protectionOn = false
+                    message = "Ochrona wyłączona — DNS Windows przywrócony"
+                } else {
+                    message = "Nie przywrócono DNS — potwierdź okno administratora"
+                }
+            }
+            autostart = WinDns.autostartEnabled()
+            busy = false
+        }
+    }
+
+    fun pause(minutes: Int) {
+        blocker.pause(minutes)
+        changed(if (minutes > 0) "Blokowanie wstrzymane na ${minutes / 60} godz." else "Blokowanie wznowione")
+    }
+
+    fun allow(host: String) {
+        blocker.setUserRule(host, block = false)
+        changed("Zezwolono: $host")
+    }
+
+    fun block(host: String) {
+        blocker.setUserRule(host, block = true)
+        changed("Zablokowano: $host")
+    }
+
+    // ---------------------------------------------------------------- moduły (4 segmenty jak w telefonie)
+
+    fun modules(): List<Module> {
+        val on = blocker.enabledLists()
+        val sec = blocker.allLists().filter { it.group == Blocker.SECURITY && it.id in on }
+        val secReady = sec.count { blocker.listFile(it.id).exists() }
+        val ads = blocker.allLists().filter { it.group != Blocker.SECURITY && it.id in on }
+        val paused = blocker.paused
+        return listOf(
+            Module(
+                "Bloker reklam",
+                when { !protectionOn -> Status.OFF; paused -> Status.WARN; else -> Status.ON },
+                when {
+                    !protectionOn -> "wyłączony"
+                    paused -> "wstrzymany do ${pausedUntilText()}"
+                    else -> "${ads.size} list · ${fmt(blocker.state.value.todayBlocked)} dziś"
+                },
+            ),
+            Module(
+                "Bazy zagrożeń",
+                when { sec.isEmpty() -> Status.OFF; secReady < sec.size || !protectionOn -> Status.WARN; else -> Status.ON },
+                when {
+                    sec.isEmpty() -> "wyłączone"
+                    secReady < sec.size -> "pobrane $secReady z ${sec.size}"
+                    else -> sec.joinToString(" · ") { it.name.substringBefore(" —").substringBefore(" (") }
+                },
+            ),
+            Module(
+                "Szyfrowany DNS",
+                if (protectionOn) Status.ON else Status.OFF,
+                "${blocker.upstream().label.substringBefore(" (")} · DoH",
+            ),
+            Module("Start z Windows", if (autostart) Status.ON else Status.OFF, if (autostart) "w zasobniku po zalogowaniu" else "wyłączony"),
+        )
+    }
+
+    fun pausedUntilText(): String = java.time.Instant.ofEpochMilli(blocker.pausedUntil()).atZone(java.time.ZoneId.systemDefault())
+        .toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
+
+    // ---------------------------------------------------------------- Sprawdź link: reguły użytkownika + bazy bezpieczeństwa blokera
+
+    fun linkAnalyzer(): LinkAnalyzer = LinkAnalyzer(
+        CompositeDomainReputation(
+            listOf(
+                InMemoryDomainReputation(
+                    blocked = store.domains(false).associateWith { "Twoja reguła" },
+                    trusted = store.domains(true).associateWith { "Twoja reguła" },
+                ),
+                DomainReputation { host, _ -> blocker.securitySource(host)?.let { ReputationHit.Blocked(it) } },
+            ),
+        ),
+    )
+}

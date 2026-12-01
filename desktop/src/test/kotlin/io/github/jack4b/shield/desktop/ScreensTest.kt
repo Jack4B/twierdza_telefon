@@ -1,38 +1,70 @@
 package io.github.jack4b.shield.desktop
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
+import io.github.jack4b.shield.engine.dns.DnsQuery
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 
-/** Każdy ekran składa się bez wyjątku (render poza ekranem, bez okna). */
+/** Każdy ekran składa się bez wyjątku; zrzuty (1180×840) w `desktop/build/screens` do przeglądu wyglądu. */
 class ScreensTest {
-    private fun render(name: String, content: @Composable () -> Unit) {
-        ImageComposeScene(1000, 1400) {
-            MaterialTheme(colorScheme = darkColorScheme()) { Column { content() } }
-        }.use { scene ->
-            scene.render()
+    private fun query(name: String): ByteArray {
+        val labels = name.split('.').flatMap { listOf(it.length.toByte()) + it.toByteArray().toList() }
+        return byteArrayOf(0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0) + labels.toByteArray() + byteArrayOf(0, 0, DnsQuery.TYPE_A.toByte(), 0, 1)
+    }
+
+    private fun model(): AppModel {
+        val dir = Files.createTempDirectory("tarcza").toFile()
+        val store = Store(File(dir, "tarcza.json"))
+        val b = Blocker(store, File(dir, "lists"), port = 0)
+        store.setSs("adblock", "lists", setOf("majkiit_ads", "cert_polska", "hagezi_light"))
+        b.listFile("majkiit_ads").apply { parentFile.mkdirs() }.writeText("0.0.0.0 ads.wp.pl\n0.0.0.0 doubleclick.net\n0.0.0.0 gemius.pl\n")
+        b.listFile("hagezi_light").writeText("googlesyndication.com\nscorecardresearch.com\n")
+        b.listFile("cert_polska").writeText("inpost-doplata.top\nolx-platnosc.shop\n")
+        b.rebuild()
+        b.setUserRule("tiktok.com", block = true)
+        repeat(40) { b.answer(query("ads.wp.pl")) }
+        repeat(25) { b.answer(query("securepubads.g.doubleclick.net")) }
+        repeat(12) { b.answer(query("gemius.pl")) }
+        repeat(8) { b.answer(query("pagead2.googlesyndication.com")) }
+        repeat(2) { b.answer(query("inpost-doplata.top")) }
+        b.answer(query("www.tiktok.com"))
+        b.answer(query("sb.scorecardresearch.com"))
+        store.setDomain("mbank.pl", true)
+        store.addMessageRule("KEYWORD", "fotowoltaika")
+        return AppModel(store, b, CoroutineScope(Dispatchers.Unconfined)).apply { protectionOn = true; autostart = true }
+    }
+
+    private fun shot(name: String, m: AppModel) {
+        ImageComposeScene(1180, 840, Density(1f)) { ShieldTheme { AppContent(m) } }.use { scene ->
+            scene.render(0)
+            scene.render(500_000_000)
             val img = scene.render(1_000_000_000)
             File("build/screens").mkdirs()
-            File("build/screens/$name.png").writeBytes(org.jetbrains.skia.EncodedImageFormat.PNG.let { img.encodeToData(it)!!.bytes })
+            File("build/screens/$name.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
     }
 
     @Test
-    fun `ekrany blokera`() {
-        val dir = Files.createTempDirectory("tarcza").toFile()
-        val store = Store(File(dir, "tarcza.json"))
-        val b = Blocker(store, File(dir, "lists"), port = 0)
-        render("ochrona-wyl") { ProtectionTab(b, protectionOn = false, busy = false, onToggle = {}, onOpenLists = {}) }
-        render("ochrona-wl") { ProtectionTab(b, protectionOn = true, busy = false, onToggle = {}, onOpenLists = {}) }
-        render("dziennik") { LogTab(b) }
-        render("listy") { ListsTab(b) }
-        render("reguly") { BlockerRules(b) }
-        render("ustawienia") { SettingsTab(b) {} }
+    fun `wszystkie ekrany`() {
+        val m = model()
+        shot("1-start", m)
+        m.go(Screen.EVENTS); shot("2-zdarzenia", m)
+        m.go(Screen.NETWORK); shot("3-siec", m)
+        m.networkTab = 1; shot("3b-domeny", m)
+        m.networkTab = 2; shot("3c-listy", m)
+        m.networkTab = 3; shot("3d-reguly", m)
+        m.check = CheckRequest.Link("http://inpost-doplata.top/pl/paczka.apk?utm_source=sms"); m.go(Screen.CHECK); shot("4-sprawdz-link", m)
+        m.check = CheckRequest.Message("Twoja paczka czeka. Dopłać 1,99 zł w ciągu 24h: http://inpost-doplata.top/pl"); m.go(Screen.CHECK); shot("4b-sprawdz-wiadomosc", m)
+        m.go(Screen.PROTECTION); shot("5-ochrona", m)
+        Page.entries.forEach { p -> m.openPage(p); shot("5-${p.name.lowercase()}", m) }
+        m.explainHost = "ads.wp.pl"; m.go(Screen.START); shot("6-dlaczego", m)
+        m.explainHost = null
+        m.protectionOn = false; shot("1b-start-wylaczona", m)
     }
 }

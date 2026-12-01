@@ -44,12 +44,14 @@ class BlockerTest {
         b.setNxdomain(true)
         assertEquals(3, b.answer(query("ads.example.pl"))!![3].toInt() and 0x0F)
         b.setUserRule("ads.example.pl", block = false)
-        assertEquals(2, b.state.value.todayBlocked, "zezwolona domena idzie do serwera nadrzędnego")
+        assertEquals(1, b.state.value.todayBlocked, "kanarek Firefoksa nie liczy się jako blokada")
         b.answer(query("ads.example.pl"))
-        assertEquals(2, b.state.value.todayBlocked)
+        assertEquals(1, b.state.value.todayBlocked, "zezwolona domena idzie do serwera nadrzędnego")
         b.setUserRule("moja-blokada.pl", block = true)
         b.answer(query("www.moja-blokada.pl"))
-        assertEquals(3, b.state.value.todayBlocked)
+        assertEquals(2, b.state.value.todayBlocked)
+        assertEquals(1, b.state.value.todayRules)
+        assertEquals(BlockKind.RULE, b.state.value.log.first().kind)
     }
 
     @Test

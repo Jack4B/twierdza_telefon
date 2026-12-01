@@ -1,127 +1,71 @@
 package io.github.jack4b.shield.desktop
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import io.github.jack4b.shield.engine.link.Domains
-import io.github.jack4b.shield.engine.link.LinkAnalyzer
-import io.github.jack4b.shield.engine.link.LinkReport
-import io.github.jack4b.shield.engine.link.Verdict
-import io.github.jack4b.shield.engine.message.MessageAnalyzer
-import io.github.jack4b.shield.engine.scan.FileReputation
-import io.github.jack4b.shield.engine.scan.FileSource
-import io.github.jack4b.shield.engine.scan.FileVerdict
-import io.github.jack4b.shield.engine.scan.SourceLevel
-import io.github.jack4b.shield.engine.scan.SourceResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.awt.Desktop
-import java.awt.FileDialog
-import java.awt.Frame
-import java.io.File
-import java.net.URI
 
 /**
- * Tarcza na Windowsa (1.2.0): sprawdzanie linków, wiadomości i plików tym samym silnikiem co telefon
- * + kopia zapasowa w tym samym formacie. Bez funkcji, które wymagają Androida (VPN, filtr połączeń, powiadomienia).
+ * Tarcza na Windowsa: bloker reklam i zagrożeń dla całego systemu (lokalny serwer DNS) + sprawdzanie linków, wiadomości
+ * i plików tym samym silnikiem co telefon. Wygląd techniczny jak w aplikacji (paleta grafit + morski, Space Grotesk,
+ * JetBrains Mono, kafelki z obramowaniem), ekrany jak dolny pasek telefonu: Start, Zdarzenia, Sieć, Sprawdź, Ochrona.
  */
-private val Accent = Color(0xFF5ED6C3)
-private val Danger = Color(0xFFFF6B6B)
-private val Warn = Color(0xFFFFC857)
-private val Safe = Color(0xFF6BD68A)
-private val Muted = Color(0xFF8A94A3)
-
-private val appVersion: String = Store::class.java.`package`?.implementationVersion ?: System.getProperty("jpackage.app-version") ?: "dev"
-
 fun main(args: Array<String>) = application {
-    val store = remember { Store() }
-    val blocker = remember { Blocker(store) }
     val scope = rememberCoroutineScope()
+    val model = remember { Store().let { store -> AppModel(store, Blocker(store), scope) } }
     var visible by remember { mutableStateOf("--minimized" !in args) }
-    var tab by remember { mutableIntStateOf(0) }
-    // Ochrona „włączona” = serwer DNS Tarczy działa i Windows (zgoda przez UAC) kieruje do niego zapytania.
-    // Źródło prawdy to sam Windows (czy DNS wskazuje na Tarczę), nie zapisana flaga — kopia z telefonu ma własne „enabled”.
-    var protectionOn by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            blocker.refresh(all = false)
-            // Serwer startuje zawsze, gdy Windows nadal wskazuje na Tarczę — inaczej internet by nie działał.
+            model.autostart = WinDns.autostartEnabled()
+            // Źródło prawdy to Windows: gdy DNS nadal wskazuje na Tarczę, serwer musi wstać — inaczej internet by nie działał.
             if (WinDns.systemUsesTarcza()) {
-                blocker.start()
-                protectionOn = true
+                model.blocker.start()
+                model.protectionOn = true
             }
-        }
-    }
-
-    fun setProtection(on: Boolean) {
-        busy = true
-        scope.launch {
-            withContext(Dispatchers.IO) {
-                if (on) {
-                    blocker.start()
-                    if (blocker.state.value.running && (WinDns.systemUsesTarcza() || WinDns.enable())) {
-                        protectionOn = true
-                        // Po restarcie komputera Windows nadal pyta 127.0.0.1 — Tarcza musi wtedy wstać sama.
-                        if (!WinDns.autostartEnabled()) WinDns.setAutostart(true)
-                    }
-                } else {
-                    if (!WinDns.systemUsesTarcza() || WinDns.disable()) {
-                        blocker.stop()
-                        protectionOn = false
-                    }
-                }
-            }
-            busy = false
+            model.blocker.refresh(all = false)
+            model.changed()
         }
     }
 
@@ -129,376 +73,117 @@ fun main(args: Array<String>) = application {
         scope.launch {
             // Wyjście przy włączonej ochronie: najpierw DNS Windows z powrotem, żeby internet działał bez Tarczy.
             withContext(Dispatchers.IO) { if (WinDns.systemUsesTarcza()) WinDns.disable() }
-            blocker.stop()
+            model.blocker.stop()
             exitApplication()
         }
     }
 
+    val trayIcon = remember(model.protectionOn) { ShieldPainter(if (model.protectionOn) C.accent else C.muted) }
     Tray(
-        icon = androidx.compose.ui.graphics.painter.ColorPainter(if (protectionOn) Accent else Muted),
-        tooltip = if (protectionOn) "Tarcza — ochrona aktywna" else "Tarcza — ochrona wyłączona",
+        icon = trayIcon,
+        tooltip = if (model.protectionOn) "Tarcza — ochrona aktywna" else "Tarcza — ochrona wyłączona",
         onAction = { visible = true },
         menu = {
             Item("Otwórz Tarczę", onClick = { visible = true })
-            Item(if (protectionOn) "Wyłącz ochronę" else "Włącz ochronę", onClick = { setProtection(!protectionOn) })
-            Item("Wstrzymaj na 1 godz.", onClick = { blocker.pause(60) })
+            Item(if (model.protectionOn) "Wyłącz ochronę" else "Włącz ochronę", onClick = { model.setProtection(!model.protectionOn) })
+            if (model.protectionOn) Item(if (model.blocker.paused) "Wznów blokowanie" else "Wstrzymaj na 1 godz.", onClick = { model.pause(if (model.blocker.paused) 0 else 60) })
             Separator()
             Item("Zakończ (przywróć DNS)", onClick = { quit() })
         },
     )
 
     // Zamknięcie okna chowa Tarczę do zasobnika — ochrona działa dalej (jak AdGuard).
-    Window(onCloseRequest = { visible = false }, visible = visible, title = "Tarcza", state = rememberWindowState(width = 1040.dp, height = 780.dp)) {
-        MaterialTheme(
-            colorScheme = darkColorScheme(
-                primary = Accent, onPrimary = Color(0xFF00201B), background = Color(0xFF0B0E12),
-                surface = Color(0xFF12161C), surfaceVariant = Color(0xFF1A2029), outline = Color(0xFF232A34),
-            ),
-        ) {
-            Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-                Row {
-                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                        listOf("Ochrona", "Dziennik", "Listy", "Reguły", "Sprawdź", "Kopia", "Ustawienia").forEachIndexed { i, label ->
-                            NavigationRailItem(selected = tab == i, onClick = { tab = i }, icon = { Text(label.take(1)) }, label = { Text(label) })
-                        }
-                    }
+    Window(
+        onCloseRequest = { visible = false }, visible = visible, title = "Tarcza",
+        icon = remember { ShieldPainter(C.accent, C.accentContainer) },
+        state = rememberWindowState(size = DpSize(1180.dp, 840.dp)),
+    ) {
+        window.minimumSize = java.awt.Dimension(900, 640)
+        ShieldTheme { AppContent(model) }
+    }
+}
+
+@Composable
+fun AppContent(m: AppModel) {
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize()) {
+            Sidebar(m)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                val scroll = rememberScrollState()
+                LaunchedEffect(m.screen, m.page) { scroll.scrollTo(0) }
+                Box(Modifier.fillMaxSize().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                        Modifier.widthIn(max = 1040.dp).fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        when (tab) {
-                            0 -> ProtectionTab(blocker, protectionOn, busy, ::setProtection) { tab = 2 }
-                            1 -> LogTab(blocker)
-                            2 -> ListsTab(blocker)
-                            3 -> { BlockerRules(blocker); RulesTab(store) }
-                            4 -> CheckTab(store)
-                            5 -> BackupTab(store) { blocker.rebuild() }
-                            else -> SettingsTab(blocker) { protectionOn = WinDns.systemUsesTarcza() }
+                        when (m.screen) {
+                            Screen.START -> StartScreen(m)
+                            Screen.EVENTS -> EventsScreen(m)
+                            Screen.NETWORK -> NetworkScreen(m)
+                            Screen.CHECK -> CheckScreen(m)
+                            Screen.PROTECTION -> ProtectionScreen(m)
                         }
                     }
                 }
+                VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 4.dp))
             }
         }
-    }
-}
-
-/** Sprawdź — link, wiadomość albo plik (jak pole „Sprawdź” w telefonie). */
-@Composable
-private fun CheckTab(store: Store) {
-    var mode by remember { mutableIntStateOf(0) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Link", "Wiadomość", "Plik").forEachIndexed { i, label ->
-            androidx.compose.material3.FilterChip(selected = mode == i, onClick = { mode = i }, label = { Text(label) })
+        m.message?.let { msg ->
+            LaunchedEffect(msg) { delay(5_000); if (m.message == msg) m.message = null }
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).widthIn(max = 640.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(C.tileHigh).border(1.dp, C.line, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(msg, modifier = Modifier.weight(1f, fill = false))
+                Text("OK", color = C.accent, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable { m.message = null })
+            }
         }
-    }
-    when (mode) {
-        0 -> LinkTab(store)
-        1 -> MessageTab(store)
-        else -> FileTab(store)
+        m.explainHost?.let { ExplainDialog(m, it) }
     }
 }
 
+/** Pasek boczny — odpowiednik dolnego paska telefonu + mały stan ochrony na dole. */
 @Composable
-private fun Title(text: String, subtitle: String) {
-    Text(text, style = MaterialTheme.typography.headlineSmall)
-    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Muted)
-}
-
-@Composable
-private fun VerdictCard(title: String, color: Color, lines: List<String>, extra: @Composable () -> Unit = {}) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth(),
+private fun Sidebar(m: AppModel) {
+    val s by m.blocker.state.collectAsState()
+    Column(
+        Modifier.width(232.dp).fillMaxHeight().background(C.tile).border(1.dp, C.line).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = color)
-            lines.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
-            extra()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 18.dp, top = 4.dp)) {
+            Logo(40)
+            Column {
+                Text("Tarcza", style = MaterialTheme.typography.titleLarge)
+                TechLabel("windows · $appVersion")
+            }
         }
-    }
-}
-
-private fun fmt(template: String, detail: String?) =
-    if ('%' in template) runCatching { String.format(template, detail ?: "") }.getOrDefault(template) else listOfNotNull(template, detail).joinToString(": ")
-
-private fun verdictTitle(v: Verdict) = when (v) {
-    Verdict.DANGEROUS -> "Niebezpieczny" to Danger
-    Verdict.SUSPICIOUS -> "Podejrzany" to Warn
-    Verdict.SAFE -> "Nic groźnego nie wykryto" to Safe
-    Verdict.UNKNOWN -> "Nie można ocenić" to Muted
-}
-
-private fun openUrl(url: String) = runCatching { Desktop.getDesktop().browse(URI(url)) }
-
-// ---------------------------------------------------------------- Link
-@Composable
-private fun LinkTab(store: Store) {
-    var input by remember { mutableStateOf("") }
-    var report by remember { mutableStateOf<LinkReport?>(null) }
-    var online by remember { mutableStateOf<SourceResult?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    Title("Sprawdź link", "Offline: podszywanie się pod marki, homografy, podejrzane domeny, przekierowania, trackery.")
-    OutlinedTextField(input, { input = it }, label = { Text("Adres albo tekst z linkiem") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-    Button(onClick = { report = LinkAnalyzer().analyze(input.trim()); online = null }) { Text("Sprawdź") }
-    report?.let { r ->
-        val host = r.registrableDomain
-        val rule = when {
-            store.domains(true).any { host == it || host.endsWith(".$it") } -> "Twoja reguła: zaufana domena" to Safe
-            store.domains(false).any { host == it || host.endsWith(".$it") } -> "Twoja reguła: zablokowana domena" to Danger
-            else -> null
+        Screen.entries.forEach { sc ->
+            val sel = m.screen == sc
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (sel) C.accentContainer else C.tile)
+                    .clickable(role = Role.Tab) { m.go(sc) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Icon(sc.icon, null, tint = if (sel) C.accent else C.textVariant, modifier = Modifier.size(22.dp))
+                Text(sc.label, color = if (sel) C.accent else C.text, style = MaterialTheme.typography.titleSmall)
+            }
         }
-        val (title, color) = rule ?: verdictTitle(r.verdict)
-        VerdictCard(
-            "$title · ${r.score} pkt", color,
-            r.findings.map { fmt(Texts.finding[it.code.name] ?: it.code.name, it.detail) },
+        Spacer(Modifier.weight(1f))
+        val st = when {
+            s.error != null && m.protectionOn -> Status.DANGER
+            !m.protectionOn -> Status.OFF
+            m.blocker.paused -> Status.WARN
+            else -> Status.ON
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.bg).border(1.dp, st.color.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .clickable { m.go(Screen.START) }.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            SelectionContainer { Text(r.cleanedUrl, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, color = Muted) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { store.setDomain(host, true); report = r.copy() }) { Text("Ufaj $host") }
-                OutlinedButton(onClick = { store.setDomain(host, false); report = r.copy() }) { Text("Blokuj $host") }
-                if (store.apiKey("virustotal") != null) {
-                    Button(enabled = !busy, onClick = {
-                        busy = true
-                        scope.launch { online = Online.checkUrl(r.cleanedUrl, store); busy = false }
-                    }) { Text(if (busy) "Sprawdzam…" else "VirusTotal") }
-                }
-            }
-            online?.let { SourceLine(it) }
+            TechLabel("${st.glyph} " + when (st) { Status.ON -> "ochrona aktywna"; Status.WARN -> "wstrzymana"; Status.DANGER -> "błąd dns"; else -> "ochrona wyłączona" }, color = st.color)
+            Text("${fmt(s.todayBlocked)} zablokowanych dziś", style = T.value, color = C.textVariant)
         }
     }
 }
-
-// ---------------------------------------------------------------- Wiadomość
-@Composable
-private fun MessageTab(store: Store) {
-    var sender by remember { mutableStateOf("") }
-    var text by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf<io.github.jack4b.shield.engine.message.MessageReport?>(null) }
-    Title("Sprawdź wiadomość", "SMS, e-mail albo wiadomość z komunikatora — wzorce oszustw po polsku i angielsku.")
-    OutlinedTextField(sender, { sender = it }, label = { Text("Nadawca (opcjonalnie)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(text, { text = it }, label = { Text("Treść wiadomości") }, minLines = 5, modifier = Modifier.fillMaxWidth())
-    Button(onClick = {
-        result = MessageAnalyzer().analyze(sender.ifBlank { null }, text, store.messageRules("KEYWORD"), store.messageRules("TRUSTED_SENDER").toSet())
-    }) { Text("Sprawdź") }
-    result?.let { r ->
-        val (title, color) = verdictTitle(r.verdict)
-        VerdictCard(
-            "$title · ${r.score} pkt", color,
-            r.findings.map { fmt(Texts.signal[it.signal.name] ?: it.signal.name, it.detail) } +
-                r.links.map { "Link ${it.registrableDomain}: ${verdictTitle(it.verdict).first.lowercase()}" },
-        )
-    }
-}
-
-// ---------------------------------------------------------------- Plik
-@Composable
-private fun FileTab(store: Store) {
-    var file by remember { mutableStateOf<File?>(null) }
-    var sha by remember { mutableStateOf<String?>(null) }
-    var results by remember { mutableStateOf<List<SourceResult>?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    Title("Sprawdź plik", "Liczony jest skrót SHA-256 — do serwisów idzie tylko skrót, nigdy sam plik.")
-    Button(onClick = {
-        pickFile("Wybierz plik do sprawdzenia", save = false)?.let { f ->
-            file = f; sha = null; results = null; busy = true
-            scope.launch { sha = withContext(Dispatchers.IO) { Online.sha256(f) }; busy = false }
-        }
-    }) { Text("Wybierz plik…") }
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    val f = file
-    val h = sha
-    if (f != null && h != null) {
-        val apk = f.name.substringAfterLast('.').lowercase() in setOf("apk", "apks", "xapk", "apkm")
-        Text("${f.name} · ${"%.1f".format(f.length() / 1_048_576.0)} MB", style = MaterialTheme.typography.titleMedium)
-        SelectionContainer { Text(h, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, color = Muted) }
-        Button(enabled = !busy, onClick = {
-            busy = true
-            scope.launch { results = Online.checkFile(h, apk, store); busy = false }
-        }) { Text("Sprawdź online (${Online.sourceCount(store, apk)})") }
-        results?.let { list ->
-            val (title, color) = when (FileReputation.combine(list)) {
-                FileVerdict.DANGEROUS -> "Groźny plik — nie otwieraj, usuń go" to Danger
-                FileVerdict.SUSPICIOUS -> "Podejrzany plik" to Warn
-                FileVerdict.KNOWN_GOOD -> "Znany, powszechny plik" to Safe
-                FileVerdict.CLEAN -> "Nic nie wykryto" to Safe
-                FileVerdict.UNKNOWN -> "Nikt nie zna tego pliku — to nie znaczy, że jest bezpieczny" to Muted
-            }
-            VerdictCard(title, color, emptyList()) { list.forEach { SourceLine(it) } }
-        }
-    }
-}
-
-@Composable
-private fun SourceLine(r: SourceResult) {
-    val color = when (r.level) {
-        SourceLevel.MALICIOUS -> Danger
-        SourceLevel.SUSPICIOUS -> Warn
-        SourceLevel.CLEAN, SourceLevel.KNOWN_GOOD -> Safe
-        else -> Muted
-    }
-    val name = when (r.source) {
-        FileSource.VIRUSTOTAL -> "VirusTotal"; FileSource.OPENTIP -> "Kaspersky"; FileSource.KOODOUS -> "Koodous"
-        FileSource.CIRCL -> "CIRCL"; FileSource.LOCAL -> "Baza lokalna"
-    }
-    val level = when {
-        r.source == FileSource.VIRUSTOTAL && r.engines > 0 -> "${r.detections} / ${r.engines} silników"
-        r.level == SourceLevel.MALICIOUS -> "złośliwy"
-        r.level == SourceLevel.SUSPICIOUS -> "podejrzany"
-        r.level == SourceLevel.CLEAN -> "nic nie wykrył"
-        r.level == SourceLevel.KNOWN_GOOD -> "znany, powszechny plik"
-        r.level == SourceLevel.UNKNOWN -> "nie zna pliku"
-        else -> "błąd"
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(name, fontFamily = FontFamily.Monospace, color = Muted, modifier = Modifier.width(110.dp))
-        Text(listOfNotNull(level, r.detail).joinToString(" · "), color = color, modifier = Modifier.weight(1f))
-        r.reportUrl?.let { url -> TextButton(onClick = { openUrl(url) }) { Text("Raport") } }
-    }
-}
-
-// ---------------------------------------------------------------- Reguły i klucze
-@Composable
-private fun RulesTab(store: Store) {
-    var refresh by remember { mutableIntStateOf(0) }
-    var domain by remember { mutableStateOf("") }
-    var keyword by remember { mutableStateOf("") }
-    Title("Reguły i klucze", "Te same reguły co w telefonie — przenosisz je kopią zapasową.")
-    key(refresh) {
-        Text("Twoje reguły domen", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(domain, { domain = it }, label = { Text("Domena albo adres") }, singleLine = true, modifier = Modifier.weight(1f))
-            listOf(true to "Ufaj", false to "Blokuj").forEach { (trusted, label) ->
-                OutlinedButton(onClick = {
-                    Domains.normalizeUserDomain(domain)?.let { store.setDomain(it, trusted); domain = ""; refresh++ }
-                }) { Text(label) }
-            }
-        }
-        Chips(store.domains(true).map { "✓ $it" to it } + store.domains(false).map { "✕ $it" to it }) { store.removeDomain(it); refresh++ }
-
-        Text("Słowa kluczowe w wiadomościach", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(keyword, { keyword = it }, label = { Text("Słowo albo fraza") }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { store.addMessageRule("KEYWORD", keyword); keyword = ""; refresh++ }) { Text("Dodaj") }
-        }
-        Chips(store.messageRules("KEYWORD").map { it to it }) { store.removeMessageRule("KEYWORD", it); refresh++ }
-
-        Text("Klucze API", style = MaterialTheme.typography.titleMedium)
-        Text("Zapisane w profilu Windows (%APPDATA%\\Tarcza). Do kopii trafiają tylko przy zapisie z hasłem.", color = Muted, style = MaterialTheme.typography.bodySmall)
-        listOf("virustotal" to "VirusTotal", "kaspersky_opentip" to "Kaspersky OpenTIP", "koodous" to "Koodous (opcjonalnie)").forEach { (id, label) ->
-            var value by remember(id) { mutableStateOf(store.apiKey(id).orEmpty()) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(value, { value = it }, label = { Text(label) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { store.setApiKey(id, value); refresh++ }) { Text(if (store.apiKey(id) == value.trim() && value.isNotBlank()) "Zapisany" else "Zapisz") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun key(k: Int, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
-
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun Chips(items: List<Pair<String, String>>, onRemove: (String) -> Unit) {
-    if (items.isEmpty()) {
-        Text("Brak", color = Muted)
-        return
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items.forEach { (label, value) ->
-            InputChip(selected = false, onClick = { onRemove(value) }, label = { Text(label) }, trailingIcon = { Icon(Icons.Rounded.Close, "Usuń") })
-        }
-    }
-}
-
-// ---------------------------------------------------------------- Kopia zapasowa
-@Composable
-private fun BackupTab(store: Store, onImported: () -> Unit = {}) {
-    var message by remember { mutableStateOf<String?>(null) }
-    var askPassword by remember { mutableStateOf<String?>(null) }
-    var exportDialog by remember { mutableStateOf(false) }
-    var refresh by remember { mutableIntStateOf(0) }
-    Title("Kopia zapasowa", "Ten sam format co w telefonie (Ochrona → Kopia zapasowa) — także szyfrowana hasłem.")
-    key(refresh) {
-        val s = store.summary()
-        VerdictCard(
-            if (store.fromPhone) "Dane z kopii telefonu" else "Dane tylko z tego komputera", Accent,
-            listOf(
-                "Reguły połączeń: ${s.callRules}", "Reguły wiadomości: ${s.messageRules}",
-                "Ustawienia telefonu: ${s.settings}", "Klucze API: ${s.apiKeys}",
-            ),
-        )
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = {
-            pickFile("Wczytaj kopię Tarczy", save = false)?.let { f ->
-                val text = f.readText()
-                if (Crypto.isEncrypted(text)) askPassword = text else runImport(store, text, null) { message = it; refresh++; onImported() }
-            }
-        }) { Text("Wczytaj kopię z telefonu…") }
-        OutlinedButton(onClick = { exportDialog = true }) { Text("Zapisz kopię dla telefonu…") }
-    }
-    if (!store.fromPhone) {
-        Text(
-            "Nie wczytano kopii z telefonu: zapisana kopia nie zawiera ustawień, więc przywrócenie w telefonie ich nie zmieni — dopisze tylko reguły wiadomości i klucze.",
-            color = Muted, style = MaterialTheme.typography.bodySmall,
-        )
-    }
-    message?.let { Text(it, color = Accent) }
-
-    askPassword?.let { text ->
-        PasswordDialog("Kopia zaszyfrowana", "Podaj hasło ustawione przy zapisie kopii.", confirm = "Wczytaj", onDismiss = { askPassword = null }) { pwd ->
-            askPassword = null
-            runImport(store, text, pwd) { message = it; refresh++; onImported() }
-        }
-    }
-    if (exportDialog) {
-        PasswordDialog(
-            "Zapisz kopię", "Z hasłem (min. 8 znaków) kopia jest szyfrowana i zawiera klucze API. Bez hasła — jawny plik bez kluczy.",
-            confirm = "Zapisz", allowEmpty = true, onDismiss = { exportDialog = false },
-        ) { pwd ->
-            exportDialog = false
-            val out = runCatching { store.exportBackup(pwd, appVersion) }.getOrElse { message = it.message; return@PasswordDialog }
-            pickFile("Zapisz kopię Tarczy", save = true, suggested = "tarcza-kopia-windows.json")?.let { f ->
-                f.writeText(out)
-                message = "Zapisano: ${f.absolutePath}. W telefonie: Ochrona → Kopia zapasowa → Przywróć."
-            }
-            pwd?.fill(' ')
-        }
-    }
-}
-
-private fun runImport(store: Store, text: String, pwd: CharArray?, done: (String) -> Unit) {
-    val r = runCatching { store.importBackup(text, pwd) }
-    pwd?.fill(' ')
-    done(r.fold({ "Wczytano: ${it.messageRules} reguł wiadomości, ${it.callRules} reguł połączeń, ${it.apiKeys} kluczy API." }, { it.message ?: "Nie udało się wczytać kopii" }))
-}
-
-@Composable
-private fun PasswordDialog(title: String, text: String, confirm: String, allowEmpty: Boolean = false, onDismiss: () -> Unit, onConfirm: (CharArray?) -> Unit) {
-    var pwd by remember { mutableStateOf("") }
-    val ok = (allowEmpty && pwd.isEmpty()) || pwd.length >= 8 || (!allowEmpty && pwd.isNotEmpty())
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text)
-                OutlinedTextField(pwd, { pwd = it }, label = { Text("Hasło") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            }
-        },
-        confirmButton = { TextButton(enabled = ok, onClick = { onConfirm(pwd.takeIf { it.isNotEmpty() }?.toCharArray()) }) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
-    )
-}
-
-private fun pickFile(title: String, save: Boolean, suggested: String? = null): File? {
-    val d = FileDialog(null as Frame?, title, if (save) FileDialog.SAVE else FileDialog.LOAD)
-    suggested?.let { d.file = it }
-    d.isVisible = true
-    return d.file?.let { File(d.directory, it) }
-}
-

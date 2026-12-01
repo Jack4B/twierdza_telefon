@@ -1,6 +1,6 @@
 package io.github.jack4b.shield.desktop
 
-// Wygenerowane z app/src/main/res/values-pl/strings.xml (LinkTexts / MessageTexts) — te same opisy co w telefonie.
+// WYGENEROWANE przez docs/desktop-texts.py z app/src/main/res/values-pl/strings.xml — nie edytuj ręcznie.
 internal object Texts {
     val finding: Map<String, String> = mapOf(
         "BLOCKLISTED" to "Na liście niebezpiecznych stron",
@@ -21,6 +21,25 @@ internal object Texts {
         "TRACKERS_REMOVED" to "Usunięto trackery",
         "REDIRECT_UNWRAPPED" to "Rozpakowano przekierowanie",
     )
+    val findingText: Map<String, String> = mapOf(
+        "BLOCKLISTED" to "Domena jest na liście: %s.",
+        "ALLOWLISTED" to "Domena jest na Twojej liście zaufanych (%s).",
+        "DANGEROUS_SCHEME" to "Link typu „%s:” może uruchomić kod lub otworzyć lokalne dane. Nie otwieraj go.",
+        "MIXED_SCRIPT" to "„%s” miesza alfabety (np. łaciński i cyrylicę). To klasyczna sztuczka podszywania się.",
+        "NON_LATIN_HOST" to "„%s” używa znaków spoza alfabetu łacińskiego — może udawać znaną stronę.",
+        "INTERNATIONAL_HOST" to "Adres zawiera znaki spoza ASCII: „%s”. Zwykle to nic złego.",
+        "IP_ADDRESS" to "Prawdziwe firmy prawie nigdy nie wysyłają linków do gołego adresu IP (%s).",
+        "USERINFO" to "Część przed „@” („%s”) to przynęta — otworzy się strona zapisana po „@”.",
+        "BRAND_IMPERSONATION" to "Adres zawiera „%s”, ale nie należy do oficjalnej domeny tej marki.",
+        "SUSPICIOUS_TLD" to "Domeny %s są często używane w oszustwach.",
+        "URL_SHORTENER" to "Skracacz (%s) ukrywa docelowy adres. Otwieraj ostrożnie.",
+        "NOT_HTTPS" to "Połączenie nie jest szyfrowane (http). Nie wpisuj tu haseł ani danych karty.",
+        "NON_STANDARD_PORT" to "Link używa portu %s — rzadko spotykane na zwykłych stronach.",
+        "DEEP_SUBDOMAINS" to "Adres ma %s poziomy subdomen — tak często ukrywa się prawdziwą domenę.",
+        "EXECUTABLE_DOWNLOAD" to "Link prowadzi do pliku %s. Instalowanie aplikacji z linków w wiadomościach to częsty sposób infekcji.",
+        "TRACKERS_REMOVED" to "Parametry śledzące: %s. „Otwórz” użyje oczyszczonego adresu.",
+        "REDIRECT_UNWRAPPED" to "Link prowadził przez %s — oceniamy prawdziwy cel, bez otwierania czegokolwiek.",
+    )
     val signal: Map<String, String> = mapOf(
         "USER_KEYWORD" to "Twoje słowo kluczowe",
         "DANGEROUS_LINK" to "Niebezpieczny link",
@@ -35,5 +54,20 @@ internal object Texts {
         "INVESTMENT" to "Inwestycje i szybki zysk",
         "BRAND_FROM_PHONE_NUMBER" to "Firma pisząca ze zwykłego numeru",
         "PARCEL" to "Temat: przesyłka",
+    )
+    val signalText: Map<String, String> = mapOf(
+        "USER_KEYWORD" to "Zawiera „%s” z Twojej listy słów.",
+        "DANGEROUS_LINK" to "Link do %s wygląda na oszustwo. Nie otwieraj go.",
+        "SUSPICIOUS_LINK" to "Link do %s ma cechy phishingu.",
+        "CREDENTIALS_REQUEST" to "Nikt uczciwy nie prosi o kod BLIK, PIN ani hasło w wiadomości.",
+        "ACCOUNT_THREAT" to "Straszenie blokadą to typowy sposób na wywołanie paniki.",
+        "FAMILY_NEW_NUMBER" to "Zadzwoń na stary numer tej osoby, zanim cokolwiek wyślesz.",
+        "APP_INSTALL" to "Aplikacje instaluj tylko ze sklepu, nigdy z linku w wiadomości.",
+        "PAYMENT_REQUEST" to "Kurierzy i urzędy nie proszą o drobne dopłaty przez link.",
+        "URGENCY" to "„Pilne”, „w ciągu 24 h” — pośpiech ma odebrać czas na zastanowienie.",
+        "PRIZE" to "Niespodziewana nagroda to zwykle przynęta.",
+        "INVESTMENT" to "Gwarantowany zysk nie istnieje.",
+        "BRAND_FROM_PHONE_NUMBER" to "Wiadomość podaje się za %s, ale przyszła z prywatnego numeru.",
+        "PARCEL" to "Sam temat jest neutralny, ale wzmacnia inne sygnały.",
     )
 }
