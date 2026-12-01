@@ -97,3 +97,42 @@ class PhoneBackupCompatTest {
         assertEquals("k", plain.getJSONObject("apiKeys").getString("virustotal"))
     }
 }
+
+class BackupFileAndSecretsTest {
+    private val plain = """{"format":"tarcza-backup","version":1,"messageRules":[],"apiKeys":{"virustotal":"tajny-klucz"}}"""
+
+    @Test
+    fun `zaszyfrowana kopia rozpoznana takze z BOM i w UTF-16`() {
+        val enc = io.github.jack4b.shield.data.backup.BackupCrypto.encrypt(plain, "Haslo-123456".toCharArray(), iterations = 10_000)
+        val bom = File.createTempFile("kopia", ".json").apply { writeBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + enc.toByteArray()) }
+        val utf16 = File.createTempFile("kopia", ".json").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + enc.toByteArray(Charsets.UTF_16LE)) }
+        for (f in listOf(bom, utf16)) {
+            val text = Crypto.readFile(f)
+            assertTrue(Crypto.isEncrypted(text), "rozpoznana: ${f.name}")
+            val s = Store(File.createTempFile("tarcza", ".json").apply { delete() })
+            s.importBackup(text, "Haslo-123456".toCharArray())
+            assertEquals("tajny-klucz", s.apiKey("virustotal"))
+        }
+        // Surowy tekst z BOM (bez readFile) też rozpoznany.
+        assertTrue(Crypto.isEncrypted("﻿" + enc))
+    }
+
+    /** Udaje DPAPI: „szyfruje” odwracając bajty — wystarczy, by sprawdzić, że klucz nie trafia jawnie na dysk. */
+    private object FakeDpapi : SecretProtector {
+        override fun protect(plain: ByteArray) = plain.reversedArray()
+        override fun unprotect(data: ByteArray) = data.reversedArray()
+    }
+
+    @Test
+    fun `klucze API na dysku tylko zaszyfrowane, po ponownym uruchomieniu wracaja`() {
+        val f = File.createTempFile("tarcza", ".json").apply { delete() }
+        val s = Store(f, FakeDpapi)
+        s.setApiKey("virustotal", "tajny-klucz")
+        assertFalse("tajny-klucz" in f.readText(), "klucz nie leży jawnie w pliku")
+        assertTrue("_apiKeysDpapi" in f.readText())
+        assertEquals("tajny-klucz", Store(f, FakeDpapi).apiKey("virustotal"), "po ponownym uruchomieniu")
+        // Kopia z hasłem nadal zawiera klucz (zaszyfrowany hasłem), znacznik DPAPI nie trafia do kopii.
+        val exported = io.github.jack4b.shield.data.backup.BackupCrypto.decrypt(Store(f, FakeDpapi).exportBackup("Haslo-123456".toCharArray(), "t"), "Haslo-123456".toCharArray())
+        assertTrue("tajny-klucz" in exported && "_apiKeysDpapi" !in exported)
+    }
+}

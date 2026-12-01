@@ -21,15 +21,18 @@ object WinWeb {
         p.exitValue() to out
     }.getOrElse { -1 to (it.message ?: "") }
 
-    private fun ps(script: String): Pair<Int, String> = run(
-        "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
-        Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE)), timeoutSec = 60,
-    )
+    private fun ps(script: String): Pair<Int, String> = WinDns.ps(script, timeoutSec = 60)
 
     // ---------------- certyfikat
 
-    fun certInstalled(thumbprint: String?): Boolean =
-        thumbprint != null && WinDns.isWindows && ps("Test-Path 'Cert:\\CurrentUser\\Root\\$thumbprint'").second.trim().equals("True", true)
+    /** Czy certyfikat jest w magazynie zaufanych (użytkownika albo komputera) — dwa niezależne sprawdzenia. */
+    fun certInstalled(thumbprint: String?): Boolean {
+        if (thumbprint == null || !WinDns.isWindows) return false
+        val viaPs = ps(
+            "(Test-Path 'Cert:\\CurrentUser\\Root\\$thumbprint') -or (Test-Path 'Cert:\\LocalMachine\\Root\\$thumbprint')",
+        ).second.lines().any { it.trim().equals("True", true) }
+        return viaPs || run("certutil", "-user", "-store", "Root", thumbprint, timeoutSec = 30).first == 0
+    }
 
     /** Dodaje certyfikat (Windows pyta użytkownika). true = dodany. */
     fun installCert(der: File, thumbprint: String?): Boolean {

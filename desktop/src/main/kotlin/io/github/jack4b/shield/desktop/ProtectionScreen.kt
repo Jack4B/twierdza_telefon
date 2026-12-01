@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -291,7 +290,7 @@ private fun BackupPage(m: AppModel) {
     TileRow {
         ActionTile(Icons.Rounded.Download, "Wczytaj kopię z telefonu", Modifier.weight(1f).fillMaxHeight()) {
             pickFile("Wczytaj kopię Tarczy", save = false)?.let { f ->
-                val text = f.readText()
+                val text = runCatching { Crypto.readFile(f) }.getOrElse { m.message = "Nie udało się odczytać pliku: ${it.message}"; return@let }
                 if (Crypto.isEncrypted(text)) askPassword = text else runImport(m, text, null)
             }
         }
@@ -359,23 +358,36 @@ private fun AboutPage(m: AppModel) {
     }
 }
 
+/**
+ * Pytanie o hasło **na stronie**, nie w oknie dialogowym — na Windows okno otwierane zaraz po systemowym wyborze
+ * pliku potrafiło się nie pokazać (zgłoszenie: „przy zaszyfrowanej kopii nie mam pytania o hasło”).
+ * Przy zapisie ([allowEmpty]) hasło trzeba powtórzyć, jak w telefonie.
+ */
 @Composable
 fun PasswordDialog(title: String, text: String, confirm: String, allowEmpty: Boolean = false, onDismiss: () -> Unit, onConfirm: (CharArray?) -> Unit) {
     var pwd by remember { mutableStateOf("") }
-    val ok = (allowEmpty && pwd.isEmpty()) || pwd.length >= 8 || (!allowEmpty && pwd.isNotEmpty())
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = C.tile,
-        title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(text, color = C.textVariant)
-                TechField(pwd, { pwd = it }, "Hasło", password = true, leading = Icons.Rounded.Lock)
+    var again by remember { mutableStateOf("") }
+    val ok = when {
+        allowEmpty -> pwd.isEmpty() || (pwd.length >= 8 && pwd == again)
+        else -> pwd.isNotEmpty()
+    }
+    val submit = { if (ok) onConfirm(pwd.takeIf { it.isNotEmpty() }?.toCharArray()) }
+    Tile(border = C.accent.copy(alpha = 0.6f), tint = C.accent) {
+        TechLabel("● $title", color = C.accent)
+        Text(text, color = C.textVariant)
+        TechField(pwd, { pwd = it }, "Hasło", password = true, leading = Icons.Rounded.Lock, onSubmit = if (allowEmpty) null else submit)
+        if (allowEmpty && pwd.isNotEmpty()) {
+            TechField(again, { again = it }, "Powtórz hasło", password = true, leading = Icons.Rounded.Lock, onSubmit = submit)
+            when {
+                pwd.length < 8 -> TechLabel("hasło: co najmniej 8 znaków", color = C.warn)
+                again.isNotEmpty() && again != pwd -> TechLabel("hasła się różnią", color = C.danger)
             }
-        },
-        confirmButton = { TechButton(confirm, filled = true, enabled = ok) { onConfirm(pwd.takeIf { it.isNotEmpty() }?.toCharArray()) } },
-        dismissButton = { TechButton("Anuluj", onClick = onDismiss) },
-    )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TechButton(if (allowEmpty && pwd.isEmpty()) "$confirm bez hasła (bez kluczy API)" else confirm, filled = true, enabled = ok, onClick = submit)
+            TechButton("Anuluj", onClick = onDismiss)
+        }
+    }
 }
 
 fun pickFile(title: String, save: Boolean, suggested: String? = null): java.io.File? {

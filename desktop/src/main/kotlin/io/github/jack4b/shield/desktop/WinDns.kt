@@ -35,9 +35,20 @@ object WinDns {
     private fun encoded(script: String) = Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
 
     /** PowerShell bez administratora; wynik w UTF-8. */
-    private fun ps(script: String, timeoutSec: Long = 30): Pair<Int, String> =
-        run("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
-            encoded("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $script"), timeoutSec = timeoutSec)
+    /**
+     * PowerShell bez administratora; wynik tylko ze standardowego wyjścia. Strumień błędów jest odrzucany: PowerShell
+     * w tle wypisuje tam komunikaty postępu w formacie CLIXML (np. przy pierwszym ładowaniu modułu certyfikatów) —
+     * doklejone do wyniku zamieniały „True” w śmieci (zgłoszenie: certyfikat dodany, a Tarcza pisała, że go nie ma).
+     */
+    internal fun ps(script: String, timeoutSec: Long = 30): Pair<Int, String> = runCatching {
+        val p = ProcessBuilder(
+            "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
+            encoded("\$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $script"),
+        ).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val out = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) p.destroy()
+        p.exitValue() to out
+    }.getOrElse { -1 to (it.message ?: "") }
 
     /** Dziennik ostatniej zmiany DNS (skrypt z uprawnieniami administratora zapisuje tu błędy). */
     val logFile: File get() = File(System.getProperty("java.io.tmpdir"), "tarcza-dns.log")

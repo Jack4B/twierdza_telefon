@@ -23,7 +23,25 @@ object Crypto {
     const val FORMAT = "tarcza-backup-encrypted"
     private const val AAD = "$FORMAT/1"
 
-    fun isEncrypted(text: String) = runCatching { JSONObject(text).optString("format") == FORMAT }.getOrDefault(false)
+    /** Rozpoznaje kopię zaszyfrowaną także wtedy, gdy plik ma śmieci na początku (BOM, spacje) — po treści. */
+    fun isEncrypted(text: String) = clean(text).let { t ->
+        runCatching { JSONObject(t).optString("format") == FORMAT }.getOrDefault(false) || "\"$FORMAT\"" in t
+    }
+
+    /** Tekst kopii bez znacznika BOM i białych znaków na brzegach (Notatnik zapisuje UTF-8 z BOM). */
+    fun clean(text: String) = text.trimStart('\uFEFF', '\uFFFE').trim()
+
+    /** Odczyt pliku kopii: UTF-8 (z BOM i bez), UTF-16 LE/BE z BOM. */
+    fun readFile(f: File): String {
+        val b = f.readBytes()
+        val text = when {
+            b.size >= 2 && b[0] == 0xFF.toByte() && b[1] == 0xFE.toByte() -> String(b, 2, b.size - 2, Charsets.UTF_16LE)
+            b.size >= 2 && b[0] == 0xFE.toByte() && b[1] == 0xFF.toByte() -> String(b, 2, b.size - 2, Charsets.UTF_16BE)
+            b.size >= 3 && b[0] == 0xEF.toByte() && b[1] == 0xBB.toByte() && b[2] == 0xBF.toByte() -> String(b, 3, b.size - 3, Charsets.UTF_8)
+            else -> String(b, Charsets.UTF_8)
+        }
+        return clean(text)
+    }
 
     fun encrypt(plain: String, password: CharArray, iterations: Int = 310_000): String {
         val random = SecureRandom()
@@ -39,7 +57,7 @@ object Crypto {
     }
 
     fun decrypt(text: String, password: CharArray): String {
-        val j = JSONObject(text)
+        val j = JSONObject(clean(text))
         val iterations = j.getInt("iterations")
         require(j.optInt("version") == 1 && iterations in 10_000..10_000_000) { "Nieobsługiwana albo uszkodzona kopia" }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -71,14 +89,39 @@ object Crypto {
  * przechodzi w obie strony. Klucze API są w tym pliku jawnie (chroni je konto Windows); do kopii trafiają tylko
  * przy zapisie z hasłem — jak w telefonie.
  */
-class Store(private val file: File = defaultFile()) {
+/**
+ * Szyfrowanie kluczy API na dysku — odpowiednik Android Keystore w telefonie. Na Windows: DPAPI konta użytkownika
+ * (`CryptProtectData`) — plik skopiowany na inny komputer albo czytany z innego konta nie odda kluczy. Poza Windows
+ * (testy) — bez zmian.
+ */
+interface SecretProtector {
+    fun protect(plain: ByteArray): ByteArray?
+    fun unprotect(data: ByteArray): ByteArray?
+
+    object Dpapi : SecretProtector {
+        private val entropy = "Tarcza/api-keys/1".toByteArray()
+        private val available = System.getProperty("os.name").orEmpty().startsWith("Windows", true)
+        override fun protect(plain: ByteArray) = if (!available) null else runCatching { com.sun.jna.platform.win32.Crypt32Util.cryptProtectData(plain, entropy, 0, "Tarcza", null) }.getOrNull()
+        override fun unprotect(data: ByteArray) = if (!available) null else runCatching { com.sun.jna.platform.win32.Crypt32Util.cryptUnprotectData(data, entropy, 0, null) }.getOrNull()
+    }
+}
+
+class Store(private val file: File = defaultFile(), private val secrets: SecretProtector = SecretProtector.Dpapi) {
     var doc: JSONObject = load()
         private set
 
     /** Dokument pochodzi z kopii telefonu — wtedy zawiera pełne ustawienia i można je odesłać z powrotem. */
     val fromPhone: Boolean get() = doc.optJSONObject(META)?.optBoolean("fromPhone") == true
 
-    private fun load(): JSONObject = runCatching { JSONObject(file.readText()) }.getOrNull()?.takeIf { it.optString("format") == FORMAT } ?: empty()
+    private fun load(): JSONObject {
+        val j = runCatching { JSONObject(file.readText()) }.getOrNull()?.takeIf { it.optString("format") == FORMAT } ?: return empty()
+        // Klucze API zaszyfrowane DPAPI → do pamięci (jawnie tylko w pamięci, jak w telefonie po odszyfrowaniu z Keystore).
+        j.optString(PROTECTED_KEYS).takeIf { it.isNotEmpty() }?.let { b64 ->
+            j.remove(PROTECTED_KEYS)
+            secrets.unprotect(java.util.Base64.getDecoder().decode(b64))?.let { j.put("apiKeys", JSONObject(String(it, Charsets.UTF_8))) }
+        }
+        return j
+    }
 
     private fun empty() = JSONObject().put("format", FORMAT).put("version", 1)
         .put("callRules", JSONArray()).put("messageRules", JSONArray())
@@ -86,7 +129,15 @@ class Store(private val file: File = defaultFile()) {
     fun save() {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(doc.toString(2))
+        val out = JSONObject(doc.toString())
+        // Na dysk klucze API tylko zaszyfrowane (DPAPI); gdy szyfrowanie niedostępne (poza Windows) — jak dotąd.
+        out.optJSONObject("apiKeys")?.takeIf { it.length() > 0 }?.let { keys ->
+            secrets.protect(keys.toString().toByteArray(Charsets.UTF_8))?.let { enc ->
+                out.remove("apiKeys")
+                out.put(PROTECTED_KEYS, java.util.Base64.getEncoder().encodeToString(enc))
+            }
+        }
+        tmp.writeText(out.toString(2))
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
     }
 
@@ -168,8 +219,8 @@ class Store(private val file: File = defaultFile()) {
 
     /** Wczytuje kopię z telefonu (jawną albo szyfrowaną) i zastępuje nią dane na tym komputerze. */
     fun importBackup(text: String, password: CharArray?): Summary {
-        val plain = if (Crypto.isEncrypted(text)) Crypto.decrypt(text, password ?: throw PasswordRequiredException()) else text
-        val j = JSONObject(plain)
+        val plain = if (Crypto.isEncrypted(text)) Crypto.decrypt(text, password ?: throw PasswordRequiredException()) else Crypto.clean(text)
+        val j = runCatching { JSONObject(plain) }.getOrElse { throw IllegalArgumentException("To nie jest plik kopii Tarczy (nie da się odczytać JSON)") }
         require(j.optString("format") == FORMAT) { "To nie jest kopia Tarczy" }
         require(j.optInt("version") == 1) { "Kopia z nowszej wersji Tarczy" }
         // Klucze zapisane na tym komputerze zostają, gdy kopia ich nie ma (jawna kopia z telefonu nie zawiera kluczy).
@@ -203,6 +254,7 @@ class Store(private val file: File = defaultFile()) {
 
     companion object {
         const val FORMAT = "tarcza-backup"
+        private const val PROTECTED_KEYS = "_apiKeysDpapi"
         private const val META = "_desktop"
         private const val TRUSTED = "link_trusted_domains"
         private const val BLOCKED = "link_blocked_domains"
