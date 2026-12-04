@@ -1,0 +1,3 @@
+• In-app update checker in Settings (Protection → Updates): checks official GitHub Android releases on demand only (no background checks).
+• APK download with progress bar, automatic SHA-256 checksum & signing certificate verification before opening the Android package installer.
+• Direct shortcuts to Updates and source code in About.

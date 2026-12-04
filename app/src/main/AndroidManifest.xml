@@ -29,6 +29,8 @@
         tools:ignore="QueryAllPackagesPermission" />
     <!-- Skaner: przycisk "Odinstaluj" przy wykrytej aplikacji (systemowe okno potwierdzenia). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Aktualizacje w Ustawieniach: przekazanie zweryfikowanego APK z GitHub Releases do instalatora systemu (wyłącznie na żądanie). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Tylko okno systemowe "Zezwól na działanie w tle" na żądanie z Testu działania (Message Shield, skan nowych aplikacji). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -256,5 +258,15 @@
         <receiver
             android:name=".feature.messages.MessageActionReceiver"
             android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.update_provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_file_paths" />
+        </provider>
     </application>
 </manifest>

@@ -181,6 +181,7 @@ fun SettingsContent(
                     Triple(R.string.onb_perm_notifications, stringResource(R.string.set_t_notifications), onOpenNotifications),
                     Triple(R.string.set_appearance, "$theme · $pal", { onOpenSection(SettingsSection.APPEARANCE) }),
                     Triple(R.string.set_backup, stringResource(R.string.prot_backup_sub), { onOpenSection(SettingsSection.BACKUP) }),
+                    Triple(R.string.set_updates, stringResource(R.string.set_updates_sub, BuildConfig.VERSION_NAME), { onOpenSection(SettingsSection.UPDATES) }),
                     Triple(R.string.set_about, "v" + BuildConfig.VERSION_NAME, { onOpenSection(SettingsSection.ABOUT) }),
                 )
                 io.github.jack4b.shield.ui.components.GroupCard {
@@ -351,6 +352,9 @@ fun SettingsContent(
           if (section == SettingsSection.BACKUP) {
             backup?.let { slot -> item { slot() } }
           }
+          if (section == SettingsSection.UPDATES) {
+            item { UpdateSection() }
+          }
           if (section == SettingsSection.ABOUT) {
             item { SectionHeader(stringResource(R.string.set_privacy)) }
             item {
@@ -373,6 +377,7 @@ fun SettingsContent(
 
             item { SectionHeader(stringResource(R.string.set_about)) }
             item {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
                 SettingsCard {
                     ListRow(
                         title = stringResource(R.string.set_version, BuildConfig.VERSION_NAME),
@@ -382,10 +387,17 @@ fun SettingsContent(
                     )
                     Divider()
                     ListRow(
+                        title = stringResource(R.string.set_updates),
+                        subtitle = stringResource(R.string.upd_check_sub),
+                        leading = { IconBubble(Icons.Rounded.Cloud, size = 40) },
+                        modifier = Modifier.clickable { onOpenSection(SettingsSection.UPDATES) },
+                    )
+                    Divider()
+                    ListRow(
                         title = stringResource(R.string.set_source),
-                        subtitle = "github.com/jack4b/twierdza_telefon",
+                        subtitle = "github.com/Jack4B/twierdza_telefon",
                         leading = { IconBubble(Icons.Rounded.Code, size = 40) },
-                        trailing = null,
+                        modifier = Modifier.clickable { io.github.jack4b.shield.feature.links.UrlOpener.open(ctx, io.github.jack4b.shield.data.update.AppUpdater.REPO_URL) },
                     )
                 }
             }
@@ -399,6 +411,7 @@ enum class SettingsSection(@androidx.annotation.StringRes val title: Int) {
     SERVICES(R.string.set_services),
     APPEARANCE(R.string.set_appearance),
     BACKUP(R.string.set_backup),
+    UPDATES(R.string.set_updates),
     ABOUT(R.string.set_about),
 }
 

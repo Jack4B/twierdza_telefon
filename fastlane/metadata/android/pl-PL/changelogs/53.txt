@@ -1,0 +1,3 @@
+• Mechanizm aktualizacji aplikacji w Ustawieniach (Ochrona → Aktualizacje): sprawdzanie wydań Androida z GitHub Releases wyłącznie na żądanie użytkownika (zero zapytań w tle).
+• Pobieranie APK z paskiem postępu, automatyczna weryfikacja sumy SHA-256 i certyfikatu podpisu przed uruchomieniem instalatora Androida.
+• Klikalne skróty do aktualizacji i kodu źródłowego w „O aplikacji”.
