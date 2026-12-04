@@ -36,18 +36,28 @@ class ShieldCallScreeningService : CallScreeningService() {
             return
         }
         scope.launch {
-            val (number, decision) = try {
+            val result = try {
                 withTimeout(SCREENING_TIMEOUT_MS) { screen(details) }
             } catch (e: Exception) {
                 Log.w(TAG, "Screening nieudany — przepuszczam połączenie", e)
-                null to CallDecision(Decision.ALLOW, DecisionReason.NO_MATCH)
+                ScreenResult(null, CallDecision(Decision.ALLOW, DecisionReason.NO_MATCH), null)
             }
-            respondToCall(details, decision.toResponse())
-            if (decision.isBlocked) record(number, decision) else if (number != null) identify(number, decision)
+            respondToCall(details, result.decision.toResponse())
+            if (result.decision.isBlocked) {
+                record(result.number, result.decision)
+            } else if (result.number != null) {
+                identify(result.number, result.decision, result.live)
+            }
         }
     }
 
-    private suspend fun screen(details: Call.Details): Pair<String?, CallDecision> {
+    private data class ScreenResult(
+        val number: String?,
+        val decision: CallDecision,
+        val live: io.github.jack4b.shield.engine.call.CombinedCallReputation?,
+    )
+
+    private suspend fun screen(details: Call.Details): ScreenResult {
         val container = applicationContext.appContainer
         val settings = container.settingsRepository.settings.first()
         val policy = settings.callPolicy
@@ -63,9 +73,22 @@ class ShieldCallScreeningService : CallScreeningService() {
             verification = verificationOf(details),
             recentAttempts = number?.let { container.callShieldRepository.recentAttempts(it, policy.repeatedWindowMinutes) } ?: 0,
             homeCountryCode = home,
+            neighborSpamCount = number?.let { container.feedRepository.neighborSpamCount(it) } ?: 0,
         )
         val rules = container.callShieldRepository.currentRules()
-        return number to container.callScreeningEngine.evaluate(call, rules, policy)
+        val offlineDecision = container.callScreeningEngine.evaluate(call, rules, policy)
+
+        // Sprawdzanie na żywo tylko dla numerów spoza kontaktów, które przeszły reguły lokalne (opt-in).
+        if (number != null && offlineDecision.reason == DecisionReason.NO_MATCH && policy.liveLookup) {
+            val live = runCatching { container.callLookupService.lookupLive(number) }.getOrNull()
+            if (live != null && live.isSpam && policy.liveLookupBlock) {
+                val blocked = if (policy.blockAction == io.github.jack4b.shield.engine.call.BlockAction.REJECT) Decision.REJECT else Decision.SILENCE
+                val verdict = live.toVerdict()
+                return ScreenResult(number, CallDecision(blocked, DecisionReason.REPUTATION, reputation = verdict), live)
+            }
+            return ScreenResult(number, offlineDecision, live)
+        }
+        return ScreenResult(number, offlineDecision, null)
     }
 
     private fun record(number: String?, decision: CallDecision) {
@@ -79,16 +102,21 @@ class ShieldCallScreeningService : CallScreeningService() {
         }
     }
 
-    /** „Kto dzwoni” dla nieznanych numerów, które przeszły (nie kontakt, nie zaufany). Lokalnie, bez sieci. */
-    private fun identify(number: String, decision: CallDecision) {
+    /** „Kto dzwoni” dla nieznanych numerów, które przeszły (nie kontakt, nie zaufany). */
+    private fun identify(
+        number: String,
+        decision: CallDecision,
+        live: io.github.jack4b.shield.engine.call.CombinedCallReputation?,
+    ) {
         if (decision.reason != DecisionReason.NO_MATCH && decision.reason != DecisionReason.REPEATED_CALL) return
         val container = applicationContext.appContainer
         container.applicationScope.launch(Dispatchers.IO) {
             if (!container.settingsRepository.settings.first().callerId) return@launch
             val home = container.countryCodeProvider.current()
             val info = io.github.jack4b.shield.engine.call.PhoneNumberInfo.describe(number, home)
-            val reputation = runCatching { container.feedRepository.numberReputation.lookup(number) }.getOrNull()
-            container.callNotifier.notifyCallerId(number, info, reputation)
+            val reputation = live?.toVerdict()
+                ?: runCatching { container.feedRepository.numberReputation.lookup(number) }.getOrNull()
+            container.callNotifier.notifyCallerId(number, info, reputation, live?.comments?.firstOrNull())
         }
     }
 
@@ -120,6 +148,6 @@ class ShieldCallScreeningService : CallScreeningService() {
 
     private companion object {
         const val TAG = "CallShield"
-        const val SCREENING_TIMEOUT_MS = 3_000L
+        const val SCREENING_TIMEOUT_MS = 3_800L
     }
 }

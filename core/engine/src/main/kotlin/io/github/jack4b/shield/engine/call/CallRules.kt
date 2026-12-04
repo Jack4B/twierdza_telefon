@@ -34,8 +34,13 @@ enum class BlockAction {
 /** Wynik weryfikacji STIR/SHAKEN (Android 11+). */
 enum class Verification { PASSED, FAILED, NOT_VERIFIED }
 
-/** Wynik bazy reputacji numerów (np. PhoneBlock). */
-data class ReputationVerdict(val source: String, val spam: Boolean, val votes: Int = 0)
+/** Wynik bazy reputacji numerów (np. PhoneBlock, OdebraćTelefon.pl, Nieznany-Numer.pl, Tellows). */
+data class ReputationVerdict(
+    val source: String,
+    val spam: Boolean,
+    val votes: Int = 0,
+    val category: String? = null,
+)
 
 fun interface NumberReputation {
     /** [number] znormalizowany. Implementacje offline (lokalna kopia bazy) lub na żądanie. */

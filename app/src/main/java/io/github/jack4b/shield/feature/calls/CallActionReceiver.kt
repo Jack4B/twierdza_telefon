@@ -7,6 +7,7 @@ import android.widget.Toast
 import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.engine.call.PhoneNumbers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -23,6 +24,16 @@ class CallActionReceiver : BroadcastReceiver() {
             try {
                 val text = if (intent.action == ACTION_BLOCK) {
                     container.callShieldRepository.blockNumber(number)
+                    val settings = container.settingsRepository.settings.first()
+                    val cached = container.callLookupService.cached(number)
+                    container.callLookupService.recordConfirmedSpam(
+                        number = number,
+                        source = cached?.primarySource ?: "Lokalna blokada",
+                        votes = cached?.totalReports?.coerceAtLeast(5) ?: 5,
+                        category = cached?.primaryCategory,
+                        comments = cached?.comments.orEmpty(),
+                        autoReportPublic = settings.callPolicy.autoReportSpam,
+                    )
                     context.getString(io.github.jack4b.shield.R.string.cm_blocked, PhoneNumbers.format(number))
                 } else {
                     container.callShieldRepository.unblock(number)

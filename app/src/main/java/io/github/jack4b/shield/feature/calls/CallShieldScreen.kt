@@ -84,6 +84,11 @@ data class CallShieldActions(
     val onPackAction: (BlockAction) -> Unit = {},
     val onSilenceForeign: (Boolean) -> Unit = {},
     val onContactsOnly: (Boolean) -> Unit = {},
+    val onNeighborPools: (Boolean) -> Unit = {},
+    val onLiveLookup: (Boolean) -> Unit = {},
+    val onLiveLookupBlock: (Boolean) -> Unit = {},
+    val onAutoReportSpam: (Boolean) -> Unit = {},
+    val onCallSource: (io.github.jack4b.shield.data.services.ExternalService, Boolean) -> Unit = { _, _ -> },
     val onNotifications: (Boolean) -> Unit = {},
     val onCallerId: (Boolean) -> Unit = {},
     val onOpenRules: () -> Unit = {},
@@ -124,6 +129,11 @@ fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory:
                 viewModel.setContactsOnly(enabled)
                 if (enabled && !access.contactsGranted) access.requestContacts()
             },
+            onNeighborPools = viewModel::setNeighborPools,
+            onLiveLookup = viewModel::setLiveLookup,
+            onLiveLookupBlock = viewModel::setLiveLookupBlock,
+            onAutoReportSpam = viewModel::setAutoReportSpam,
+            onCallSource = viewModel::setCallSource,
             onNotifications = { enabled ->
                 viewModel.setNotifications(enabled)
                 if (enabled && !access.notificationsGranted) access.requestNotifications()
@@ -294,6 +304,13 @@ fun CallShieldContent(
                             onCheckedChange = actions.onSilenceForeign,
                             icon = Icons.Rounded.Public,
                         )
+                        SwitchRow(
+                            title = stringResource(R.string.calls_pool_title),
+                            subtitle = stringResource(R.string.calls_pool_desc),
+                            checked = policy.blockNeighborPools,
+                            onCheckedChange = actions.onNeighborPools,
+                            icon = Icons.Rounded.SupportAgent,
+                        )
                         GroupItem(Modifier.padding(Spacing.l)) {
                             Text(stringResource(R.string.calls_26), style = MaterialTheme.typography.titleMedium)
                             val options = listOf(BlockAction.SILENCE to stringResource(R.string.calls_3), BlockAction.REJECT to stringResource(R.string.calls_2))
@@ -312,6 +329,55 @@ fun CallShieldContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                }
+
+                item { SectionHeader(stringResource(R.string.calls_pl_section)) }
+                item {
+                    val callSources = listOf(
+                        io.github.jack4b.shield.data.services.ExternalService.ODEBRAC_TELEFON,
+                        io.github.jack4b.shield.data.services.ExternalService.NIEZNANY_NUMER,
+                        io.github.jack4b.shield.data.services.ExternalService.TELLOWS,
+                        io.github.jack4b.shield.data.services.ExternalService.PHONEBLOCK,
+                    )
+                    GroupCard {
+                        SwitchRow(
+                            title = stringResource(R.string.calls_live_title),
+                            subtitle = stringResource(R.string.calls_live_desc),
+                            checked = policy.liveLookup,
+                            onCheckedChange = actions.onLiveLookup,
+                            icon = Icons.Rounded.Shield,
+                        )
+                        if (policy.liveLookup) {
+                            GroupDivider()
+                            SwitchRow(
+                                title = stringResource(R.string.calls_live_block_title),
+                                subtitle = stringResource(R.string.calls_live_block_desc),
+                                checked = policy.liveLookupBlock,
+                                onCheckedChange = actions.onLiveLookupBlock,
+                                icon = Icons.Rounded.PhoneLocked,
+                            )
+                            callSources.forEach { svc ->
+                                GroupDivider()
+                                SwitchRow(
+                                    title = svc.displayName,
+                                    subtitle = stringResource(svc.description),
+                                    checked = svc in state.serviceConsent,
+                                    onCheckedChange = { actions.onCallSource(svc, it) },
+                                    icon = Icons.Rounded.Public,
+                                )
+                            }
+                        }
+                        GroupDivider()
+                        SwitchRow(
+                            title = stringResource(R.string.calls_autoreport_title),
+                            subtitle = stringResource(
+                                if (state.hasPhoneBlockKey) R.string.calls_autoreport_desc else R.string.calls_autoreport_nokey,
+                            ),
+                            checked = policy.autoReportSpam,
+                            onCheckedChange = actions.onAutoReportSpam,
+                            icon = Icons.Rounded.GppMaybe,
+                        )
                     }
                 }
 

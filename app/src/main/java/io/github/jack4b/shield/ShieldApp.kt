@@ -90,8 +90,13 @@ class AppContainer(context: Context) {
         CallShieldRepository(database.callRules(), database.screenedCalls())
     }
 
-    // PhoneBlock: reputacja numerów z lokalnej kopii listy (bez zapytań przy połączeniu).
+    // PhoneBlock + lokalna baza potwierdzonego spamu (bez zapytań przy połączeniu, chyba że włączono liveLookup).
     val callScreeningEngine: CallScreeningEngine by lazy { CallScreeningEngine(feedRepository.numberReputation) }
+    val callLookupService: io.github.jack4b.shield.data.calls.CallLookupService by lazy {
+        io.github.jack4b.shield.data.calls.CallLookupService(
+            context.applicationContext, settingsRepository, apiKeyStore, feedRepository,
+        )
+    }
     val countryCodeProvider = CountryCodeProvider(context.applicationContext)
     val callNotifier = CallNotifier(context.applicationContext)
 

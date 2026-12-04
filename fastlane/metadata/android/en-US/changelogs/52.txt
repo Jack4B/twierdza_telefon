@@ -1,0 +1,4 @@
+• Polish call spam databases: OdebraćTelefon.pl, Nieznany-Numer.pl, Tellows.pl & k-anonymous PhoneBlock Live (opt-in during calls, non-contacts only, 7-day cache).
+• Reputation & user comments card in Calls (“Check Polish databases”) with 1-tap pool blocking and PhoneBlock reporting.
+• Confirmed spam automatically saved to the phone’s offline DB + optional auto-reporting to PhoneBlock.
+• Call-center number pool (/1000) heuristic and offline Polish UKE VoIP carrier pool hints.

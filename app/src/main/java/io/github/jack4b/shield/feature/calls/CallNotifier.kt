@@ -42,7 +42,8 @@ class CallNotifier(private val context: Context) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val reason = CallTexts.reason(context.resources, decision.reason, decision.rule?.kind, decision.rule?.value, decision.reputation?.source)
+        val baseReason = CallTexts.reason(context.resources, decision.reason, decision.rule?.kind, decision.rule?.value, decision.reputation?.source)
+        val reason = listOfNotNull(decision.reputation?.category?.takeIf(String::isNotBlank), baseReason).joinToString(" · ")
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_shield)
             .setContentTitle("${CallTexts.decision(context.resources, decision.decision)}: ${CallTexts.number(context.resources, number)}")
@@ -70,9 +71,14 @@ class CallNotifier(private val context: Context) {
 
     /**
      * „Kto dzwoni”: nieznany numer, który Tarcza przepuściła — identyfikacja offline (rodzaj, region/kraj,
-     * zgłoszenia PhoneBlock) i akcje Zablokuj / Zaufaj. Zostaje po rozmowie (do 3 godz.), tapnięcie → Menedżer połączeń.
+     * pula UKE) oraz wynik z polskich baz / PhoneBlock, z akcjami Zablokuj / Zaufaj.
      */
-    fun notifyCallerId(number: String, info: io.github.jack4b.shield.engine.call.NumberInfo, reputation: io.github.jack4b.shield.engine.call.ReputationVerdict?) {
+    fun notifyCallerId(
+        number: String,
+        info: io.github.jack4b.shield.engine.call.NumberInfo,
+        reputation: io.github.jack4b.shield.engine.call.ReputationVerdict?,
+        commentSnippet: String? = null,
+    ) {
         if (!canNotify()) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
@@ -86,8 +92,10 @@ class CallNotifier(private val context: Context) {
         val r = context.resources
         val id = CALLER_ID_BASE + Math.floorMod(number.hashCode(), 1000)
         val details = listOfNotNull(
+            reputation?.category?.takeIf(String::isNotBlank),
             CallTexts.info(r, info),
             reputation?.takeIf { it.votes > 0 }?.let { r.getQuantityString(R.plurals.cm_votes, it.votes, it.votes, it.source) },
+            commentSnippet?.takeIf(String::isNotBlank)?.let { "„$it”" },
         ).joinToString(" · ")
         val open = PendingIntent.getActivity(
             context, id,
@@ -105,7 +113,10 @@ class CallNotifier(private val context: Context) {
                 .putExtra(CallActionReceiver.EXTRA_NOTIFICATION_ID, id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val warn = info.kind == io.github.jack4b.shield.engine.call.NumberInfo.Kind.PREMIUM || (reputation?.votes ?: 0) > 0
+        val warn = info.kind == io.github.jack4b.shield.engine.call.NumberInfo.Kind.PREMIUM ||
+            info.voipPool ||
+            (reputation?.votes ?: 0) > 0 ||
+            reputation?.spam == true
         val builder = NotificationCompat.Builder(context, CALLER_ID_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_shield)
             .setContentTitle(r.getString(if (warn) R.string.cid_title_warn else R.string.cid_title, CallTexts.number(r, number)))

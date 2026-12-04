@@ -1,6 +1,6 @@
 package io.github.jack4b.shield.engine.call
 
-/** Co wiadomo o numerze bez internetu: rodzaj, region (strefa numeracyjna PL), kraj. */
+/** Co wiadomo o numerze bez internetu: rodzaj, region (strefa numeracyjna PL), kraj, pierwotna pula UKE. */
 data class NumberInfo(
     val kind: Kind,
     /** Miasto strefy numeracyjnej dla polskich numerów stacjonarnych (np. „Warszawa”). */
@@ -9,6 +9,10 @@ data class NumberInfo(
     val countryIso: String? = null,
     /** Kod kraju bez „+” (np. „225”). */
     val countryCode: String? = null,
+    /** Pierwotna pula operatora wg UKE (np. „3S / VoIP”, „Play”) — przydatne dla pul call-center. */
+    val carrierHint: String? = null,
+    /** Czy numer należy do znanej puli VoIP / call-center wg UKE. */
+    val voipPool: Boolean = false,
 ) {
     enum class Kind {
         MOBILE,
@@ -31,8 +35,7 @@ data class NumberInfo(
 
 /**
  * Identyfikacja numeru offline — plan numeracji PL (UKE: strefy numeracyjne, zakresy komórkowe,
- * 39 VoIP, 70x, 800/801/804) i kody krajów ITU-T E.164. Bez operatora: przenośność numerów
- * sprawia, że przydział zakresu nie mówi, w jakiej sieci numer jest dziś.
+ * 39 VoIP, 70x, 800/801/804, charakterystyczne pule VoIP/call-center) i kody krajów ITU-T E.164.
  */
 object PhoneNumberInfo {
 
@@ -51,13 +54,14 @@ object PhoneNumberInfo {
         if (n.length != 9) return NumberInfo(NumberInfo.Kind.UNKNOWN, countryCode = "48")
         val two = n.take(2)
         val three = n.take(3)
+        val pool = PolishUkeCarriers.lookup(n)
         return when {
             three == "800" -> NumberInfo(NumberInfo.Kind.TOLL_FREE, countryCode = "48")
             three == "801" || three == "804" -> NumberInfo(NumberInfo.Kind.SHARED_COST, countryCode = "48")
             three in PREMIUM -> NumberInfo(NumberInfo.Kind.PREMIUM, countryCode = "48")
-            two == "39" -> NumberInfo(NumberInfo.Kind.VOIP, countryCode = "48")
-            two in MOBILE -> NumberInfo(NumberInfo.Kind.MOBILE, countryCode = "48")
-            two in AREAS -> NumberInfo(NumberInfo.Kind.LANDLINE, region = AREAS[two], countryCode = "48")
+            two == "39" -> NumberInfo(NumberInfo.Kind.VOIP, countryCode = "48", carrierHint = pool?.operator, voipPool = true)
+            two in MOBILE -> NumberInfo(NumberInfo.Kind.MOBILE, countryCode = "48", carrierHint = pool?.operator, voipPool = pool?.voipOrBulk == true)
+            two in AREAS -> NumberInfo(NumberInfo.Kind.LANDLINE, region = AREAS[two], countryCode = "48", carrierHint = pool?.operator, voipPool = pool?.voipOrBulk == true)
             else -> NumberInfo(NumberInfo.Kind.UNKNOWN, countryCode = "48")
         }
     }

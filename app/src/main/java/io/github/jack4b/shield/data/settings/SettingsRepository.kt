@@ -114,6 +114,10 @@ class SettingsRepository(context: Context) {
         p[CALL_PACK_ACTION] = next.packAction.name
         p[CALL_SILENCE_FOREIGN] = next.silenceForeign
         p[CALL_CONTACTS_ONLY] = next.contactsOnly
+        p[CALL_NEIGHBOR_POOLS] = next.blockNeighborPools
+        p[CALL_LIVE_LOOKUP] = next.liveLookup
+        p[CALL_LIVE_LOOKUP_BLOCK] = next.liveLookupBlock
+        p[CALL_AUTO_REPORT_SPAM] = next.autoReportSpam
     }
 
     suspend fun setCallNotifications(enabled: Boolean) = store.edit { it[CALL_NOTIFICATIONS] = enabled }
@@ -184,6 +188,10 @@ class SettingsRepository(context: Context) {
         packAction = p[CALL_PACK_ACTION]?.let { runCatching { BlockAction.valueOf(it) }.getOrNull() } ?: BlockAction.SILENCE,
         silenceForeign = p[CALL_SILENCE_FOREIGN] ?: false,
         contactsOnly = p[CALL_CONTACTS_ONLY] ?: false,
+        blockNeighborPools = p[CALL_NEIGHBOR_POOLS] ?: true,
+        liveLookup = p[CALL_LIVE_LOOKUP] ?: false,
+        liveLookupBlock = p[CALL_LIVE_LOOKUP_BLOCK] ?: true,
+        autoReportSpam = p[CALL_AUTO_REPORT_SPAM] ?: false,
     )
 
     private companion object {
@@ -206,6 +214,10 @@ class SettingsRepository(context: Context) {
         val CALL_PACK_ACTION = stringPreferencesKey("call_pack_action")
         val CALL_SILENCE_FOREIGN = booleanPreferencesKey("call_silence_foreign")
         val CALL_CONTACTS_ONLY = booleanPreferencesKey("call_contacts_only")
+        val CALL_NEIGHBOR_POOLS = booleanPreferencesKey("call_neighbor_pools")
+        val CALL_LIVE_LOOKUP = booleanPreferencesKey("call_live_lookup")
+        val CALL_LIVE_LOOKUP_BLOCK = booleanPreferencesKey("call_live_lookup_block")
+        val CALL_AUTO_REPORT_SPAM = booleanPreferencesKey("call_auto_report_spam")
         val MESSAGE_ENABLED = booleanPreferencesKey("message_enabled")
         val MESSAGE_SCOPE = stringPreferencesKey("message_scope")
         val MESSAGE_STORE_TEXT = booleanPreferencesKey("message_store_text")

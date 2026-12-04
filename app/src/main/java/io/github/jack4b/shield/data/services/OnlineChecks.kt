@@ -190,6 +190,10 @@ object KeyTester {
                 Http.request("https://developer.koodous.com/apks/$EMPTY_SHA256/", headers = mapOf("Authorization" to "Token $key")).code,
                 ok = setOf(200, 404),
             )
+            ExternalService.TELLOWS -> {
+                val r = Http.request("https://www.tellows.pl/basic/num/732202060?json=1&partner=tarcza&apikey=$key")
+                if (r.code == 200 && "\"score\"" in r.body) KeyTestResult.Valid else classify(r.code, ok = emptySet())
+            }
             else -> KeyTestResult.Failed(AppText.get(R.string.oc_no_key_test))
         }
     } catch (e: IOException) {

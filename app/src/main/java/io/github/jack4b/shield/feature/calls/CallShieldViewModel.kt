@@ -19,25 +19,40 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
+import io.github.jack4b.shield.data.secrets.ApiKeyStore
+import io.github.jack4b.shield.data.services.ExternalService
+
 data class CallShieldUiState(
     val policy: CallPolicy = CallPolicy(),
     val notifications: Boolean = true,
     val callerId: Boolean = true,
     val ruleCount: Int = 0,
     val blockedToday: Int = 0,
+    val serviceConsent: Set<ExternalService> = emptySet(),
+    val hasPhoneBlockKey: Boolean = false,
 )
 
 class CallShieldViewModel(
     private val settings: SettingsRepository,
     repository: CallShieldRepository,
+    apiKeyStore: ApiKeyStore,
 ) : ViewModel() {
 
     val uiState: StateFlow<CallShieldUiState> = combine(
         settings.settings,
         repository.rules,
         repository.blockedSince(startOfToday()),
-    ) { s, rules, today ->
-        CallShieldUiState(s.callPolicy, s.callNotifications, s.callerId, rules.size, today)
+        apiKeyStore.savedKeys,
+    ) { s, rules, today, keys ->
+        CallShieldUiState(
+            policy = s.callPolicy,
+            notifications = s.callNotifications,
+            callerId = s.callerId,
+            ruleCount = rules.size,
+            blockedToday = today,
+            serviceConsent = s.serviceConsent,
+            hasPhoneBlockKey = ExternalService.PHONEBLOCK in keys,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallShieldUiState())
 
     fun setEnabled(enabled: Boolean) = update { it.copy(enabled = enabled) }
@@ -50,6 +65,26 @@ class CallShieldViewModel(
     fun setPackAction(action: BlockAction) = update { it.copy(packAction = action) }
     fun setSilenceForeign(enabled: Boolean) = update { it.copy(silenceForeign = enabled) }
     fun setContactsOnly(enabled: Boolean) = update { it.copy(contactsOnly = enabled, allowContacts = it.allowContacts || enabled) }
+    fun setNeighborPools(enabled: Boolean) = update { it.copy(blockNeighborPools = enabled) }
+    fun setLiveLookup(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.updateCallPolicy { it.copy(liveLookup = enabled) }
+            if (enabled) {
+                // Jeśli nie wybrano jeszcze żadnego źródła połączeń, włącz domyślne darmowe polskie bazy.
+                val current = uiState.value.serviceConsent
+                if (current.none { it.checksCalls }) {
+                    settings.setServiceConsent(ExternalService.ODEBRAC_TELEFON, true)
+                    settings.setServiceConsent(ExternalService.NIEZNANY_NUMER, true)
+                }
+            }
+        }
+    }
+    fun setLiveLookupBlock(enabled: Boolean) = update { it.copy(liveLookupBlock = enabled) }
+    fun setAutoReportSpam(enabled: Boolean) = update { it.copy(autoReportSpam = enabled) }
+    fun setCallSource(service: ExternalService, enabled: Boolean) {
+        viewModelScope.launch { settings.setServiceConsent(service, enabled) }
+    }
+
     fun setCallerId(enabled: Boolean) {
         viewModelScope.launch { settings.setCallerId(enabled) }
     }
@@ -66,7 +101,7 @@ class CallShieldViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
-                CallShieldViewModel(c.settingsRepository, c.callShieldRepository)
+                CallShieldViewModel(c.settingsRepository, c.callShieldRepository, c.apiKeyStore)
             }
         }
     }

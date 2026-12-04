@@ -253,6 +253,44 @@ enum class ExternalService(
         note = R.string.svc_phoneblock_note,
         downloadable = true,
     ),
+    ODEBRAC_TELEFON(
+        id = "odebractelefon",
+        displayName = "OdebraćTelefon.pl",
+        description = R.string.svc_odebrac_description,
+        area = ServiceArea.CALLS,
+        kind = ServiceKind.NUMBERS,
+        keyRequirement = KeyRequirement.NONE,
+        host = "odebractelefon.pl",
+        dataSent = R.string.svc_call_online_datasent,
+        note = R.string.svc_odebrac_note,
+        downloadable = false,
+    ),
+    NIEZNANY_NUMER(
+        id = "nieznany_numer",
+        displayName = "Nieznany-Numer.pl",
+        description = R.string.svc_nieznany_description,
+        area = ServiceArea.CALLS,
+        kind = ServiceKind.NUMBERS,
+        keyRequirement = KeyRequirement.NONE,
+        host = "nieznany-numer.pl",
+        dataSent = R.string.svc_call_online_datasent,
+        note = R.string.svc_nieznany_note,
+        downloadable = false,
+    ),
+    TELLOWS(
+        id = "tellows",
+        displayName = "Tellows.pl",
+        description = R.string.svc_tellows_description,
+        area = ServiceArea.CALLS,
+        kind = ServiceKind.NUMBERS,
+        keyRequirement = KeyRequirement.OPTIONAL,
+        host = "tellows.pl",
+        dataSent = R.string.svc_call_online_datasent,
+        keyUrl = "https://www.tellows.pl/",
+        keyHint = R.string.svc_tellows_keyhint,
+        note = R.string.svc_tellows_note,
+        downloadable = false,
+    ),
     ;
 
     val acceptsKey: Boolean get() = keyRequirement != KeyRequirement.NONE
@@ -262,6 +300,8 @@ enum class ExternalService(
     val checksLinks: Boolean get() = kind == ServiceKind.ONLINE && area != ServiceArea.FILES
     /** Sprawdza pliki po skrócie SHA-256 (Skaner). VirusTotal robi jedno i drugie. */
     val checksFiles: Boolean get() = kind == ServiceKind.ONLINE && (area == ServiceArea.FILES || this == VIRUSTOTAL)
+    /** Sprawdza numery telefonów (polskie bazy opinii i PhoneBlock). */
+    val checksCalls: Boolean get() = kind == ServiceKind.NUMBERS
 
     companion object {
         fun fromId(id: String): ExternalService? = entries.firstOrNull { it.id == id }

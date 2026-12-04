@@ -150,6 +150,8 @@ data class CallManagerActions(
     val onCopy: (String) -> Unit = {},
     val onSearchWeb: (String) -> Unit = {},
     val onPhoneBlock: (String) -> Unit = {},
+    val onLookupPolish: (String) -> Unit = {},
+    val onQuickReport: (String, io.github.jack4b.shield.engine.call.CombinedCallReputation) -> Unit = { _, _ -> },
     val onGrantLog: () -> Unit = {},
     val onOpenCallShield: () -> Unit = {},
 )
@@ -180,11 +182,7 @@ fun CallManagerScreen(focusInput: Boolean, number: String?, onOpenRules: () -> U
                 }
                 is CallManagerEvent.AlreadyBlocked -> snackbar.showSnackbar(strings.getString(R.string.cm_already_blocked))
                 is CallManagerEvent.Trusted, is CallManagerEvent.Unblocked -> {
-                    val (number, result) = when (e) {
-                        is CallManagerEvent.Trusted -> e.number to e.result
-                        is CallManagerEvent.Unblocked -> e.number to e.result
-                        else -> return@collect
-                    }
+                    val (number, result) = if (e is CallManagerEvent.Trusted) e.number to e.result else (e as CallManagerEvent.Unblocked).number to e.result
                     val text = strings.getString(if (e is CallManagerEvent.Trusted) R.string.cm_trusted else R.string.cm_unblocked, PhoneNumbers.format(number))
                     val r = snackbar.showSnackbar(text, strings.getString(R.string.action_undo))
                     if (r == SnackbarResult.ActionPerformed) vm.undoUnblock(result)
@@ -242,6 +240,8 @@ fun CallManagerScreen(focusInput: Boolean, number: String?, onOpenRules: () -> U
             onRemoveTrust = vm::removeTrust,
             onReport = vm::report,
             onPhoneBlock = vm::checkPhoneBlock,
+            onLookupPolish = vm::lookupPolish,
+            onQuickReport = vm::quickReport,
             onCall = { number -> runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))) } },
             onCopy = { number ->
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(number, number))
@@ -325,7 +325,7 @@ fun CallManagerContent(
             verticalArrangement = Arrangement.spacedBy(Spacing.tileGap),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            item { NumberCheck(actions, focusInput, initialInput, onReport = { reportFor = it }) }
+            item { NumberCheck(actions, focusInput, initialInput, state.lookups, onReport = { reportFor = it }) }
             if (!shieldActive) {
                 item { ShieldOffRow(actions.onOpenCallShield) }
             }
@@ -352,6 +352,7 @@ fun CallManagerContent(
                     items(visible.take(shown), key = { it.key }) { caller ->
                         CallerRow(
                             caller = caller,
+                            lookupState = caller.number?.let { state.lookups[it] },
                             expanded = expanded == caller.key,
                             onToggle = { expanded = if (expanded == caller.key) null else caller.key },
                             actions = actions,
@@ -378,7 +379,13 @@ private const val CallLogReaderDays = io.github.jack4b.shield.data.calls.CallLog
 /** Pole „Sprawdź lub zablokuj numer” z oceną na żywo i akcjami. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NumberCheck(actions: CallManagerActions, focus: Boolean, initial: String, onReport: (String) -> Unit) {
+private fun NumberCheck(
+    actions: CallManagerActions,
+    focus: Boolean,
+    initial: String,
+    lookups: Map<String, CallLookupUiState>,
+    onReport: (String) -> Unit,
+) {
     var text by rememberSaveable(initial) { mutableStateOf(initial) }
     var result by remember { mutableStateOf<Caller?>(null) }
     val focusRequester = remember { FocusRequester() }
@@ -418,6 +425,7 @@ private fun NumberCheck(actions: CallManagerActions, focus: Boolean, initial: St
                 Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     Verdict(r)
                     NumberActions(r, actions, onReport, prefix = { actions.onBlockPrefix(text) })
+                    PolishLookupSection(r.number, lookups[r.number], actions)
                 }
             }
         } else if (text.isNotBlank()) {
@@ -638,7 +646,14 @@ private fun LogPermissionCard(onGrant: () -> Unit) {
 /** Wiersz numeru: kto, ile razy, kiedy, stan; tapnięcie rozwija akcje. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, actions: CallManagerActions, onReport: (String) -> Unit) {
+private fun CallerRow(
+    caller: Caller,
+    lookupState: CallLookupUiState?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    actions: CallManagerActions,
+    onReport: (String) -> Unit,
+) {
     val visual = caller.visual()
     val title = caller.name ?: CallTexts.number(res(), caller.number)
     val tone = caller.tag?.tone
@@ -698,9 +713,147 @@ private fun CallerRow(caller: Caller, expanded: Boolean, onToggle: () -> Unit, a
                     val number = caller.number
                     if (number != null) {
                         NumberActions(caller, actions, onReport)
+                        PolishLookupSection(number, lookupState, actions)
                     } else {
                         Text(stringResource(R.string.cm_hidden_tip), style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(onClick = actions.onOpenCallShield) { Text(stringResource(R.string.cm_hidden_setting)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Przycisk „Sprawdź w polskich bazach” oraz karta zbiorczego wyniku z komentarzami użytkowników. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PolishLookupSection(
+    number: String,
+    lookupState: CallLookupUiState?,
+    actions: CallManagerActions,
+) {
+    val s = ShieldTheme.status
+    val scheme = MaterialTheme.colorScheme
+    when (lookupState) {
+        null -> OutlinedButton(
+            onClick = { actions.onLookupPolish(number) },
+            shape = MaterialTheme.shapes.medium,
+            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Rounded.PersonSearch, null, Modifier.size(18.dp))
+            Text(" " + stringResource(R.string.cm_pl_check))
+        }
+        CallLookupUiState.Loading -> Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = scheme.surfaceContainerHighest,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(stringResource(R.string.cm_pl_checking), style = MaterialTheme.typography.labelLarge, color = scheme.primary)
+                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+        is CallLookupUiState.Done -> {
+            val rep = lookupState.reputation
+            val statusColor = when (rep.level) {
+                io.github.jack4b.shield.engine.call.CallVerdictLevel.SPAM -> s.danger
+                io.github.jack4b.shield.engine.call.CallVerdictLevel.SUSPICIOUS -> s.suspicious
+                io.github.jack4b.shield.engine.call.CallVerdictLevel.SAFE -> s.safe
+                io.github.jack4b.shield.engine.call.CallVerdictLevel.NEUTRAL -> s.unknown
+            }
+            val headline = when (rep.level) {
+                io.github.jack4b.shield.engine.call.CallVerdictLevel.SPAM ->
+                    rep.primaryCategory?.let { stringResource(R.string.cm_pl_verdict_spam_cat, it) } ?: stringResource(R.string.cm_pl_verdict_spam)
+                io.github.jack4b.shield.engine.call.CallVerdictLevel.SUSPICIOUS ->
+                    rep.primaryCategory?.let { stringResource(R.string.cm_pl_verdict_susp_cat, it) } ?: stringResource(R.string.cm_pl_verdict_susp)
+                io.github.jack4b.shield.engine.call.CallVerdictLevel.SAFE -> stringResource(R.string.cm_pl_verdict_safe)
+                io.github.jack4b.shield.engine.call.CallVerdictLevel.NEUTRAL ->
+                    stringResource(if (rep.sources.isEmpty()) R.string.cm_pl_no_response else R.string.cm_pl_verdict_neutral)
+            }
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = scheme.surfaceContainerHighest,
+                border = androidx.compose.foundation.BorderStroke(1.dp, statusColor.content.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TechLabel(stringResource(R.string.cm_pl_card_label), color = statusColor.content)
+                            Text(headline, style = MaterialTheme.typography.titleSmall, color = statusColor.content)
+                        }
+                        TextButton(onClick = { actions.onLookupPolish(number) }) {
+                            Text(stringResource(R.string.cm_pl_refresh))
+                        }
+                    }
+                    if (rep.isSpam) {
+                        Text(
+                            stringResource(R.string.cm_pl_saved_local),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.primary,
+                        )
+                    }
+                    rep.sources.forEach { src ->
+                        val srcColor = when (src.level) {
+                            io.github.jack4b.shield.engine.call.CallVerdictLevel.SPAM -> s.danger.content
+                            io.github.jack4b.shield.engine.call.CallVerdictLevel.SUSPICIOUS -> s.suspicious.content
+                            io.github.jack4b.shield.engine.call.CallVerdictLevel.SAFE -> s.safe.content
+                            io.github.jack4b.shield.engine.call.CallVerdictLevel.NEUTRAL -> ShieldTheme.muted
+                        }
+                        val detail = buildList {
+                            src.score?.let { add(stringResource(R.string.cm_pl_score, it)) }
+                            if (src.negativeCount > 0) add(stringResource(R.string.cm_pl_neg_count, src.negativeCount))
+                            else if (src.positiveCount > 0) add(stringResource(R.string.cm_pl_pos_count, src.positiveCount))
+                            if (src.searches >= 10) add(stringResource(R.string.cm_pl_searches, src.searches))
+                            src.category?.let(::add)
+                            if (isEmpty()) add(stringResource(R.string.cm_pl_no_reports))
+                        }.joinToString(" · ")
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(src.sourceName, style = MaterialTheme.typography.labelMedium, color = scheme.onSurface)
+                            Text(detail, style = MaterialTheme.typography.bodySmall, color = srcColor)
+                        }
+                    }
+                    if (rep.comments.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TechLabel(stringResource(R.string.cm_pl_comments_label))
+                            rep.comments.take(3).forEach { comment ->
+                                Text(
+                                    "„$comment”",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (rep.isWarning) {
+                        val pool = io.github.jack4b.shield.engine.call.CallScreeningEngine.neighborPoolPrefix(number)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            if (pool != null) {
+                                OutlinedButton(
+                                    onClick = { actions.onBlockPrefix(pool) },
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = Spacing.m, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(R.string.cm_pl_block_pool, CallTexts.prefix(pool)))
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = { actions.onQuickReport(number, rep) },
+                                shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(horizontal = Spacing.m, vertical = 4.dp),
+                            ) {
+                                Text(stringResource(R.string.cm_pl_report_public))
+                            }
+                        }
                     }
                 }
             }

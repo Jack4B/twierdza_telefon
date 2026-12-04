@@ -29,6 +29,7 @@ object CallTexts {
         DecisionReason.HIDDEN_NUMBER -> r.getString(R.string.cr_hidden_number)
         DecisionReason.CONTACTS_ONLY -> r.getString(R.string.cr_contacts_only)
         DecisionReason.REPUTATION -> r.getString(R.string.cr_reputation) + (reputationSource?.let { " " + r.getString(R.string.paren, it) } ?: "")
+        DecisionReason.NEIGHBOR_POOL -> r.getString(R.string.cr_neighbor_pool, ruleValue?.let(::prefix).orEmpty())
         DecisionReason.PREFIX_PACK -> when (ruleValue?.let(PrefixPack::forPrefix)) {
             PrefixPack.PL_VOIP -> r.getString(R.string.cr_pl_voip)
             PrefixPack.PL_PREMIUM -> r.getString(R.string.cr_pl_premium)
@@ -45,9 +46,9 @@ object CallTexts {
 
     fun reason(r: Resources, call: ScreenedCall): String = reason(r, call.reason, call.ruleKind, call.ruleValue, call.reputationSource)
 
-    /** „Komórkowy”, „Stacjonarny · Warszawa”, „Zagraniczny · Wybrzeże Kości Słoniowej (+225)”… — identyfikacja offline. */
+    /** „Komórkowy”, „Stacjonarny · Warszawa”, „Komórkowy · pula 3S / VoIP”, „Zagraniczny · …” — identyfikacja offline. */
     fun info(r: Resources, info: io.github.jack4b.shield.engine.call.NumberInfo): String {
-        return when (info.kind) {
+        val base = when (info.kind) {
             io.github.jack4b.shield.engine.call.NumberInfo.Kind.MOBILE -> r.getString(R.string.nt_mobile)
             io.github.jack4b.shield.engine.call.NumberInfo.Kind.LANDLINE -> info.region?.let { r.getString(R.string.nt_landline_region, it) } ?: r.getString(R.string.nt_landline)
             io.github.jack4b.shield.engine.call.NumberInfo.Kind.VOIP -> r.getString(R.string.nt_voip)
@@ -58,12 +59,18 @@ object CallTexts {
             io.github.jack4b.shield.engine.call.NumberInfo.Kind.DOMESTIC -> r.getString(R.string.nt_domestic)
             io.github.jack4b.shield.engine.call.NumberInfo.Kind.FOREIGN -> r.getString(
                 R.string.nt_foreign,
-                info.countryIso?.let { java.util.Locale("", it.uppercase()).getDisplayCountry(r.configuration.locales[0]) }?.takeIf { it.isNotBlank() }
+                info.countryIso?.let { java.util.Locale.Builder().setRegion(it.uppercase()).build().getDisplayCountry(r.configuration.locales[0]) }?.takeIf { it.isNotBlank() }
                     ?: r.getString(R.string.nt_unknown_country),
                 info.countryCode.orEmpty(),
             )
             io.github.jack4b.shield.engine.call.NumberInfo.Kind.SATELLITE -> r.getString(R.string.nt_satellite, info.countryCode.orEmpty())
             io.github.jack4b.shield.engine.call.NumberInfo.Kind.UNKNOWN -> r.getString(R.string.nt_unknown)
+        }
+        // Dla znanych hurtowych pul VoIP/call-center pokazujemy od razu etykietę puli UKE.
+        return if (info.voipPool && !info.carrierHint.isNullOrBlank() && info.kind != io.github.jack4b.shield.engine.call.NumberInfo.Kind.VOIP) {
+            r.getString(R.string.nt_uke_pool, base, info.carrierHint)
+        } else {
+            base
         }
     }
 

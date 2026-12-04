@@ -225,6 +225,13 @@ interface NumberReputationDao {
     @Query("SELECT * FROM number_reputation WHERE number = :number LIMIT 1")
     fun find(number: String): NumberReputationEntity?
 
+    /** Liczy inne numery spamowe z tej samej puli /1000 (do heurystyki call-center). */
+    @Query("SELECT COUNT(*) FROM number_reputation WHERE number LIKE :prefix || '%' AND number != :exclude AND votes >= :minVotes")
+    fun countNeighbors(prefix: String, exclude: String, minVotes: Int): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: NumberReputationEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<NumberReputationEntity>)
 

@@ -1,0 +1,4 @@
+• Polskie bazy spamu telefonicznego: OdebraćTelefon.pl, Nieznany-Numer.pl, Tellows.pl i k-anonimowy PhoneBlock Live (opcjonalnie na żywo, tylko spoza kontaktów, pamięć 7 dni).
+• Karta opinii i komentarzy w Połączeniach („Sprawdź w polskich bazach”) z blokadą puli i zgłoszeniem 1 tapnięciem.
+• Zapis potwierdzonego spamu w lokalnej bazie telefonu + opcjonalne zgłaszanie do publicznej bazy PhoneBlock.
+• Ochrona przed pulami call-center (/1000) oraz podpowiedzi pul VoIP wg tablic UKE (offline).

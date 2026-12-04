@@ -152,12 +152,47 @@ class FeedRepository(
 
     /**
      * Reputacja numerów dla Call Shield — blokujące zapytanie do lokalnej tabeli (usługa filtrowania
-     * działa poza wątkiem głównym). Numer dzwoniącego nigdy nie opuszcza telefonu.
+     * działa poza wątkiem głównym). Obsługuje zarówno bazę PhoneBlock, jak i numery potwierdzone
+     * lokalnie z polskich baz opinii lub zgłoszeń użytkownika.
      */
     val numberReputation = NumberReputation { number ->
-        if (FeedSource.PHONEBLOCK !in enabledSources) return@NumberReputation null
         val entry = numbers?.find(number) ?: return@NumberReputation null
-        ReputationVerdict(ExternalService.PHONEBLOCK.displayName, spam = entry.votes >= MIN_PHONEBLOCK_VOTES, votes = entry.votes)
+        if (entry.source == FeedSource.PHONEBLOCK.name) {
+            if (FeedSource.PHONEBLOCK !in enabledSources) return@NumberReputation null
+            ReputationVerdict(
+                source = ExternalService.PHONEBLOCK.displayName,
+                spam = entry.votes >= MIN_PHONEBLOCK_VOTES,
+                votes = entry.votes,
+                category = entry.rating,
+            )
+        } else {
+            ReputationVerdict(
+                source = entry.source,
+                spam = entry.votes >= MIN_PHONEBLOCK_VOTES,
+                votes = entry.votes,
+                category = entry.rating,
+            )
+        }
+    }
+
+    /** Zapisuje potwierdzony spam w lokalnej bazie telefonu (działa offline przy kolejnych połączeniach i zasila ochronę puli /1000). */
+    suspend fun saveConfirmedSpam(number: String, source: String, votes: Int, category: String?) {
+        val dao = numbers ?: return
+        val effectiveVotes = votes.coerceAtLeast(MIN_PHONEBLOCK_VOTES)
+        withContext(Dispatchers.IO) {
+            val existing = dao.find(number)
+            // Nie nadpisujemy silniejszego wpisu PhoneBlock słabszym lokalnym, ale aktualizujemy głosy/kategorię.
+            val mergedVotes = maxOf(existing?.votes ?: 0, effectiveVotes)
+            val mergedSource = if (existing != null && existing.source == FeedSource.PHONEBLOCK.name) existing.source else source
+            val mergedCategory = category?.takeIf(String::isNotBlank) ?: existing?.rating
+            dao.upsert(NumberReputationEntity(number, mergedSource, mergedVotes, mergedCategory))
+        }
+    }
+
+    /** Liczba innych numerów spamowych w lokalnej bazie z tego samego bloku /1000. */
+    fun neighborSpamCount(number: String): Int {
+        val pool = io.github.jack4b.shield.engine.call.CallScreeningEngine.neighborPoolPrefix(number) ?: return 0
+        return runCatching { numbers?.countNeighbors(pool, number, MIN_PHONEBLOCK_VOTES) ?: 0 }.getOrDefault(0)
     }
 
     suspend fun update(source: FeedSource, apiKey: String?): FeedUpdateResult = withContext(Dispatchers.IO) {

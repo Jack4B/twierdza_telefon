@@ -52,6 +52,7 @@ enum class CallerTag(@StringRes val label: Int, val tone: Tone) {
     BLOCKED(R.string.cm_tag_blocked, Tone.DANGER),
     BLOCKED_PREFIX(R.string.cm_tag_blocked_prefix, Tone.DANGER),
     SPAM(R.string.cm_tag_spam, Tone.DANGER),
+    POOL(R.string.cm_tag_pool, Tone.WARN),
     REPORTED(R.string.cm_tag_reported, Tone.WARN),
     PREMIUM(R.string.cm_tag_premium, Tone.WARN),
     WANGIRI(R.string.cm_tag_wangiri, Tone.WARN),
@@ -79,6 +80,7 @@ object CallManagerLogic {
         policy: CallPolicy,
         engine: CallScreeningEngine,
         reputation: NumberReputation,
+        neighborCount: (String) -> Int = { 0 },
     ): List<Caller> {
         val groups = LinkedHashMap<String, MutableList<Pair<String?, LoggedCall>>>()
         calls.sortedByDescending { it.timestamp }.forEach { call ->
@@ -88,7 +90,7 @@ object CallManagerLogic {
         return groups.values.map { list ->
             val (number, latest) = list.first()
             val name = list.firstNotNullOfOrNull { it.second.name }
-            evaluate(number, name, homeCountryCode, rules, policy, engine, reputation).copy(
+            evaluate(number, name, homeCountryCode, rules, policy, engine, reputation, neighborCount).copy(
                 last = latest.timestamp,
                 lastType = latest.type,
                 count = list.size,
@@ -106,9 +108,15 @@ object CallManagerLogic {
         policy: CallPolicy,
         engine: CallScreeningEngine,
         reputation: NumberReputation,
+        neighborCount: (String) -> Int = { 0 },
     ): Caller {
         val decision = engine.evaluate(
-            IncomingCall(number = number, isContact = name != null, homeCountryCode = homeCountryCode),
+            IncomingCall(
+                number = number,
+                isContact = name != null,
+                homeCountryCode = homeCountryCode,
+                neighborSpamCount = number?.let { runCatching { neighborCount(it) }.getOrDefault(0) } ?: 0,
+            ),
             rules,
             policy.copy(enabled = true),
         )
@@ -122,6 +130,7 @@ object CallManagerLogic {
             DecisionReason.ALLOW_RULE -> CallerTag.TRUSTED
             DecisionReason.BLOCK_RULE -> if (d.rule?.kind == RuleKind.PREFIX) CallerTag.BLOCKED_PREFIX else CallerTag.BLOCKED
             DecisionReason.REPUTATION -> CallerTag.SPAM
+            DecisionReason.NEIGHBOR_POOL -> CallerTag.POOL
             DecisionReason.PREFIX_PACK -> when (d.rule?.value?.let(PrefixPack::forPrefix)) {
                 PrefixPack.PL_VOIP -> CallerTag.VOIP
                 PrefixPack.PL_PREMIUM -> CallerTag.PREMIUM

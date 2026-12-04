@@ -34,6 +34,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+import io.github.jack4b.shield.engine.call.CombinedCallReputation
+import kotlinx.coroutines.flow.update
+
+sealed interface CallLookupUiState {
+    data object Loading : CallLookupUiState
+    data class Done(val reputation: CombinedCallReputation) : CallLookupUiState
+}
+
 data class CallManagerUiState(
     /** Zgoda na odczyt rejestru połączeń. */
     val permission: Boolean = false,
@@ -42,6 +50,8 @@ data class CallManagerUiState(
     /** Call Shield włączony w ustawieniach (rola sprawdzana osobno na ekranie). */
     val shieldEnabled: Boolean = true,
     val homeCountryCode: String = PhoneNumbers.DEFAULT_COUNTRY_CODE,
+    /** Wyniki sprawdzeń w polskich bazach (w tym z lokalnego cache). */
+    val lookups: Map<String, CallLookupUiState> = emptyMap(),
 )
 
 sealed interface CallManagerEvent {
@@ -67,19 +77,25 @@ class CallManagerViewModel(
 
     private val log = MutableStateFlow<List<LoggedCall>?>(null)
     private val permission = MutableStateFlow(CallLogReader.hasPermission(context))
+    private val lookups = MutableStateFlow<Map<String, CallLookupUiState>>(emptyMap())
+    private val refreshTick = MutableStateFlow(0)
     private val _events = Channel<CallManagerEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
     val uiState: StateFlow<CallManagerUiState> = combine(
-        log, permission, c.settingsRepository.settings, c.callShieldRepository.rules,
-    ) { calls, perm, settings, rules ->
+        log, permission, c.settingsRepository.settings, c.callShieldRepository.rules, combine(lookups, refreshTick) { l, _ -> l },
+    ) { calls, perm, settings, rules, lookupMap ->
         val home = c.countryCodeProvider.current()
         CallManagerUiState(
             permission = perm,
             loaded = calls != null,
-            callers = CallManagerLogic.build(calls.orEmpty(), home, rules, settings.callPolicy, c.callScreeningEngine, c.feedRepository.numberReputation),
+            callers = CallManagerLogic.build(
+                calls.orEmpty(), home, rules, settings.callPolicy,
+                c.callScreeningEngine, c.feedRepository.numberReputation, c.feedRepository::neighborSpamCount,
+            ),
             shieldEnabled = settings.callPolicy.enabled,
             homeCountryCode = home,
+            lookups = lookupMap,
         )
     }.mapLatest { it }.flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallManagerUiState(permission = permission.value))
@@ -93,19 +109,41 @@ class CallManagerViewModel(
         }
     }
 
-    /** Ocena wpisanego numeru — kontakt, reguły, PhoneBlock, zestawy prefiksów. */
+    /** Ocena wpisanego numeru — kontakt, reguły, lokalna baza, pula /1000, zestawy prefiksów. */
     suspend fun check(text: String): Caller? = withContext(Dispatchers.IO) {
         val home = c.countryCodeProvider.current()
         val number = PhoneNumbers.normalize(text, home) ?: return@withContext null
         val settings = c.settingsRepository.settings.first()
+        c.callLookupService.cached(number)?.let { cached ->
+            lookups.update { if (number in it) it else it + (number to CallLookupUiState.Done(cached)) }
+        }
         CallManagerLogic.evaluate(
             number, Contacts.name(context, text), home, c.callShieldRepository.currentRules(),
-            settings.callPolicy, c.callScreeningEngine, c.feedRepository.numberReputation,
+            settings.callPolicy, c.callScreeningEngine, c.feedRepository.numberReputation, c.feedRepository::neighborSpamCount,
         )
+    }
+
+    /** Sprawdza numer równolegle w polskich bazach opinii (i PhoneBlock) — potwierdzony spam zapisuje w lokalnej bazie telefonu. */
+    fun lookupPolish(number: String) = launch {
+        lookups.update { it + (number to CallLookupUiState.Loading) }
+        val result = c.callLookupService.lookupManual(number, forceRefresh = true)
+        lookups.update { it + (number to CallLookupUiState.Done(result)) }
+        if (result.isSpam) refreshTick.update { it + 1 }
     }
 
     fun block(number: String) = launch {
         val rule = c.callShieldRepository.blockNumber(number)
+        val settings = c.settingsRepository.settings.first()
+        val cached = (lookups.value[number] as? CallLookupUiState.Done)?.reputation ?: c.callLookupService.cached(number)
+        c.callLookupService.recordConfirmedSpam(
+            number = number,
+            source = cached?.primarySource ?: "Lokalna blokada",
+            votes = cached?.totalReports?.coerceAtLeast(5) ?: 5,
+            category = cached?.primaryCategory,
+            comments = cached?.comments.orEmpty(),
+            autoReportPublic = settings.callPolicy.autoReportSpam,
+        )
+        refreshTick.update { it + 1 }
         _events.send(if (rule != null) CallManagerEvent.Blocked(number, rule) else CallManagerEvent.AlreadyBlocked(number))
     }
 
@@ -139,14 +177,27 @@ class CallManagerViewModel(
     fun restoreRule(rule: CallRule) = launch { c.callShieldRepository.restoreRule(rule) }
 
     fun report(number: String, category: SpamCategory) = launch {
+        // Zawsze zapisujemy potwierdzone zgłoszenie w lokalnej bazie telefonu (chroni offline i pulę /1000).
+        c.feedRepository.saveConfirmedSpam(number, ExternalService.PHONEBLOCK.displayName, votes = 5, category = context.getString(category.label))
+        refreshTick.update { it + 1 }
         val key = c.apiKeyStore.get(ExternalService.PHONEBLOCK)
         _events.send(CallManagerEvent.Reported(number, reporter.report(key, number, category)))
+    }
+
+    /** 1-tap zgłoszenie potwierdzonego spamu z polskich baz do publicznej bazy PhoneBlock. */
+    fun quickReport(number: String, reputation: CombinedCallReputation) {
+        report(number, c.callLookupService.suggestCategory(reputation))
     }
 
     /** Anonimowe sprawdzenie w PhoneBlock (wysyłany tylko fragment skrótu numeru) — na żądanie. */
     fun checkPhoneBlock(number: String) = launch {
         val key = c.apiKeyStore.get(ExternalService.PHONEBLOCK)
-        _events.send(CallManagerEvent.PhoneBlockChecked(number, lookup.check(key, number)))
+        val res = lookup.check(key, number)
+        if (res is io.github.jack4b.shield.data.services.PhoneBlockCheck.Listed && !res.whitelisted && res.votes >= io.github.jack4b.shield.data.feeds.FeedRepository.MIN_PHONEBLOCK_VOTES) {
+            c.feedRepository.saveConfirmedSpam(number, ExternalService.PHONEBLOCK.displayName, res.votes, res.rating)
+            refreshTick.update { it + 1 }
+        }
+        _events.send(CallManagerEvent.PhoneBlockChecked(number, res))
     }
 
     private fun launch(block: suspend () -> Unit) = viewModelScope.launch { block() }
