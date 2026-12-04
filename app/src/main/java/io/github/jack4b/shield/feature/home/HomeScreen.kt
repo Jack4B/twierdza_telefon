@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.feature.home
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -100,6 +101,7 @@ fun HomeScreen(
     onOpenCallManager: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val statsVm: HomeStatsViewModel = viewModel(factory = HomeStatsViewModel.Factory)
@@ -115,6 +117,7 @@ fun HomeScreen(
         onOpenScanner = onOpenScanner,
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenAdblock = onOpenAdblock,
+        onQuickEnableAdblock = { runCatching { context.startActivity(io.github.jack4b.shield.feature.adblock.VpnResumeActivity.intent(context)) } },
         onScanQr = onScanQr,
         onOpenRules = onOpenRules,
         onPauseAdblock = viewModel::pauseAdblock,
@@ -128,9 +131,9 @@ fun HomeScreen(
 }
 
 /**
- * Start (0.32, wygląd techniczny): nagłówek z marką i stanem baz, kafelek stanu z paskiem modułów,
- * jedno pole „Sprawdź link, numer lub SMS”, aktywność dnia z wykresem 7 dni, 4 liczniki i szybkie akcje.
- * Przełączniki modułów są w zakładce Ochrona — tu tylko to, co potrzebne na co dzień.
+ * Start (1.4.0): nagłówek z marką i stanem baz, kafelek stanu z animowanym pierścieniem ochrony i paskiem modułów,
+ * jedno pole „Sprawdź link, numer lub SMS”, aktywność dnia z wykresem Béziera 7 dni i oszczędzonym transferem,
+ * 4 liczniki i szybkie akcje.
  */
 @Composable
 fun HomeContent(
@@ -142,6 +145,7 @@ fun HomeContent(
     onOpenScanner: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenAdblock: () -> Unit = {},
+    onQuickEnableAdblock: (() -> Unit)? = null,
     onScanQr: () -> Unit = {},
     onOpenRules: () -> Unit = {},
     onPauseAdblock: () -> Unit = {},
@@ -151,12 +155,13 @@ fun HomeContent(
     onOpenCallManager: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
     stats: HomeStats = HomeStats(),
-    @Suppress("UNUSED_PARAMETER") animate: Boolean = true,
+    animate: Boolean = true,
 ) {
     val home = HomeActions(
         onScanQr = onScanQr,
         onPauseAdblock = onPauseAdblock,
         onResumeAdblock = onResumeAdblock,
+        onQuickEnableAdblock = onQuickEnableAdblock,
         onOpenAdblock = onOpenAdblock,
         onOpenScanner = onOpenScanner,
         onOpenRules = onOpenRules,
@@ -189,13 +194,24 @@ fun HomeContent(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                StatusTile(state, onClick = if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }))
+                StatusTile(
+                    state = state,
+                    animate = animate,
+                    onClick = if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }),
+                )
             }
             item { UniversalCheck(onCheck = check, onScanQr = onScanQr) }
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
-            item { ActivityTile(stats, onClick = onOpenHistory) }
+            item {
+                val savedBytes = if (state.savedBytesToday > 0L) {
+                    state.savedBytesToday
+                } else {
+                    io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(stats.today.ads.toLong())
+                }
+                ActivityTile(stats, savedBytes, onClick = onOpenHistory)
+            }
             item { Counters(state, stats.today, onOpenCallManager, onOpenHistory, onOpenNetwork) }
             item { SectionHeader(stringResource(R.string.qa_title)) }
             item { QuickActions(state, home, onSelfTest = onOpenDiagnostics) }
@@ -250,33 +266,50 @@ private fun StartHeader(subtitle: String, onSelfTest: () -> Unit) {
 }
 
 /**
- * Kafelek stanu: etykieta (● aktywna / ▲ niepełna / ○ wyłączona), krótki werdykt, liczba aktywnych modułów
- * i pasek segmentów. Tapnięcie → Test działania (naprawa jednym dotknięciem) albo włączenie ochrony linków.
+ * Kafelek stanu (1.4.0): zamiast zielonego tła używa akcentu palety (domyślnie szafir + ametystowy błysk)
+ * z animowanym pierścieniem ochrony (ProtectionRing) i paskiem segmentów.
  */
 @Composable
-private fun StatusTile(state: HomeUiState, onClick: () -> Unit) {
+private fun StatusTile(state: HomeUiState, animate: Boolean, onClick: () -> Unit) {
     val s = ShieldTheme.status
+    val scheme = MaterialTheme.colorScheme
     val total = state.availableCount
     val active = state.activeCount
     val full = active == total && total > 0
-    val color = when {
-        full -> s.safe
-        active > 0 -> s.suspicious
-        else -> s.danger
+    val accent = when {
+        full -> scheme.primary
+        active > 0 -> s.suspicious.content
+        else -> s.danger.content
     }
-    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val secondaryAccent = when {
+        full -> scheme.tertiary
+        active > 0 -> s.suspicious.content
+        else -> s.danger.content
+    }
+    val glowContainer = when {
+        full -> scheme.primaryContainer
+        active > 0 -> s.suspicious.container
+        else -> s.danger.container
+    }
+    val surface = scheme.surfaceContainer
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, if (full) accent.copy(alpha = 0.45f) else scheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
-                .background(Brush.linearGradient(0f to color.container.copy(alpha = 0.6f), 0.6f to surface))
-                .padding(horizontal = Spacing.l, vertical = 14.dp),
+                .background(
+                    Brush.linearGradient(
+                        0f to glowContainer.copy(alpha = 0.72f),
+                        0.55f to surface,
+                        1f to if (full) scheme.tertiaryContainer.copy(alpha = 0.25f) else surface,
+                    ),
+                )
+                .padding(horizontal = Spacing.l, vertical = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TechLabel(
@@ -287,13 +320,13 @@ private fun StatusTile(state: HomeUiState, onClick: () -> Unit) {
                             else -> R.string.start_state_off
                         },
                     ),
-                    color = color.content,
+                    color = accent,
                     modifier = Modifier.weight(1f),
                 )
                 TechLabel(stringResource(R.string.start_modules))
             }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         stringResource(
                             when {
@@ -312,44 +345,121 @@ private fun StatusTile(state: HomeUiState, onClick: () -> Unit) {
                             stringResource(R.string.cc_missing, state.missingModules.map { stringResource(it) }.joinToString(", "))
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                     )
                     if (!full) {
                         Text(
                             stringResource(if (active > 0) R.string.cc_fix else R.string.cc_enable_links),
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = scheme.primary,
                         )
                     }
                 }
-                val muted = ShieldTheme.muted
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = color.content)) { append(active.toString()) }
-                        withStyle(SpanStyle(color = muted)) { append("/$total") }
-                    },
-                    style = TechType.number.copy(fontSize = 30.sp, lineHeight = 34.sp),
-                    maxLines = 1,
-                    softWrap = false,
+                ProtectionRing(
+                    active = active,
+                    total = total,
+                    accent = accent,
+                    secondaryAccent = secondaryAccent,
+                    animate = animate && full,
                 )
             }
-            SegmentBar(total = total, active = active, color = color.content)
+            SegmentBar(total = total, active = active, startColor = accent, endColor = secondaryAccent)
         }
     }
 }
 
-/** Pasek z segmentem na każdy moduł (aktywne w kolorze stanu). */
+/** Animowany pierścień ochrony z delikatnym impulsem „oddechu” przy pełnej ochronie. */
 @Composable
-private fun SegmentBar(total: Int, active: Int, color: androidx.compose.ui.graphics.Color) {
+private fun ProtectionRing(
+    active: Int,
+    total: Int,
+    accent: androidx.compose.ui.graphics.Color,
+    secondaryAccent: androidx.compose.ui.graphics.Color,
+    animate: Boolean,
+) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-        repeat(total) { i ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(6.dp)
-                    .background(if (i < active) color else track, RoundedCornerShape(3.dp)),
+    val muted = ShieldTheme.muted
+    val pulse = if (animate) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "ring")
+        val p by transition.animateFloat(
+            initialValue = 0.16f,
+            targetValue = 0.36f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(2_200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "glow",
+        )
+        p
+    } else {
+        0.22f
+    }
+    val fraction = if (total <= 0) 0f else (active.toFloat() / total).coerceIn(0f, 1f)
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(66.dp)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 5.5.dp.toPx()
+            val inset = stroke / 2f + 3.dp.toPx()
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            if (fraction > 0f) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to accent.copy(alpha = pulse),
+                        1f to androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                    radius = size.minDimension / 2f,
+                )
+            }
+            drawArc(
+                color = track,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
+            if (fraction > 0f) {
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(accent, secondaryAccent, accent)),
+                    startAngle = -90f,
+                    sweepAngle = 360f * fraction,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = accent)) { append(active.toString()) }
+                withStyle(SpanStyle(color = muted)) { append("/$total") }
+            },
+            style = TechType.number.copy(fontSize = 16.sp, lineHeight = 20.sp),
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/** Pasek z segmentem na każdy moduł (aktywne z gradientem palety). */
+@Composable
+private fun SegmentBar(
+    total: Int,
+    active: Int,
+    startColor: androidx.compose.ui.graphics.Color,
+    endColor: androidx.compose.ui.graphics.Color,
+) {
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+        repeat(total) { i ->
+            val mod = if (i < active) {
+                Modifier.background(Brush.horizontalGradient(listOf(startColor, endColor)), RoundedCornerShape(3.dp))
+            } else {
+                Modifier.background(track, RoundedCornerShape(3.dp))
+            }
+            Box(Modifier.weight(1f).height(6.dp).then(mod))
         }
     }
 }
@@ -425,9 +535,9 @@ private fun FieldButton(icon: ImageVector, description: String, accent: Boolean,
     }
 }
 
-/** „Zatrzymane · dziś”: suma, porównanie ze średnią z poprzednich dni i wykres 7 dni. */
+/** „Zatrzymane · dziś”: suma, trend, szacowany oszczędzony transfer i płynny wykres Béziera 7 dni. */
 @Composable
-private fun ActivityTile(stats: HomeStats, onClick: () -> Unit) {
+private fun ActivityTile(stats: HomeStats, savedBytesToday: Long, onClick: () -> Unit) {
     val total = stats.today.total
     val trend = stats.trendPercent()
     val trendText = when {
@@ -446,57 +556,90 @@ private fun ActivityTile(stats: HomeStats, onClick: () -> Unit) {
     ) {
         BoxWithConstraints(Modifier.padding(horizontal = 14.dp, vertical = Spacing.m)) {
             val numbers: @Composable (Modifier) -> Unit = { m ->
-                Column(m) {
+                Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     TechLabel(stringResource(R.string.start_stopped_today))
                     Text(fmt(total), style = TechType.number.copy(fontSize = 32.sp, lineHeight = 38.sp), maxLines = 1, softWrap = false)
                     Text(trendText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (savedBytesToday > 0L) {
+                        val formatted = io.github.jack4b.shield.engine.dns.DataSaved.formatBytes(savedBytesToday)
+                        Text(
+                            stringResource(R.string.start_saved_today, formatted),
+                            style = TechType.value,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
             if (fits(maxWidth, 300.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     numbers(Modifier.weight(1f))
-                    Sparkline(stats.days, Modifier.width(140.dp).height(52.dp))
+                    Sparkline(stats.days, Modifier.width(142.dp).height(60.dp))
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     numbers(Modifier)
-                    Sparkline(stats.days, Modifier.fillMaxWidth().height(52.dp))
+                    Sparkline(stats.days, Modifier.fillMaxWidth().height(56.dp))
                 }
             }
         }
     }
 }
 
-/** Linia z wypełnieniem: wartości dzienne (najstarszy → dziś). */
+/** Płynna krzywa Béziera z pionowym gradientem i poświatą końcowego punktu (7 dni). */
 @Composable
 private fun Sparkline(values: List<Int>, modifier: Modifier) {
-    val color = MaterialTheme.colorScheme.primary
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
     val track = MaterialTheme.colorScheme.outlineVariant
     val description = stringResource(R.string.start_spark_desc, values.joinToString(", "))
     Canvas(modifier.semantics { contentDescription = description }) {
-        val stroke = 2.dp.toPx()
-        if (values.size < 2) {
-            drawLine(track, androidx.compose.ui.geometry.Offset(0f, size.height - stroke), androidx.compose.ui.geometry.Offset(size.width, size.height - stroke), stroke)
-            return@Canvas
-        }
+        val stroke = 2.2.dp.toPx()
+        // Delikatna linia bazowa
+        drawLine(
+            track.copy(alpha = 0.55f),
+            androidx.compose.ui.geometry.Offset(0f, size.height - stroke),
+            androidx.compose.ui.geometry.Offset(size.width, size.height - stroke),
+            1.dp.toPx(),
+        )
+        if (values.size < 2) return@Canvas
         val max = values.max().coerceAtLeast(1)
-        val step = size.width / (values.size - 1)
-        val top = stroke
-        val usable = size.height - stroke * 2
-        val points = values.mapIndexed { i, v -> androidx.compose.ui.geometry.Offset(i * step, top + usable * (1f - v / max.toFloat())) }
+        val pad = stroke * 2.5f
+        val step = (size.width - pad * 2) / (values.size - 1)
+        val usable = size.height - pad * 2
+        val points = values.mapIndexed { i, v ->
+            androidx.compose.ui.geometry.Offset(pad + i * step, pad + usable * (1f - v / max.toFloat()))
+        }
         val line = Path().apply {
             moveTo(points.first().x, points.first().y)
-            points.drop(1).forEach { lineTo(it.x, it.y) }
+            for (i in 0 until points.lastIndex) {
+                val p0 = points[i]
+                val p1 = points[i + 1]
+                val cx = (p0.x + p1.x) / 2f
+                cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+            }
         }
         val fill = Path().apply {
             addPath(line)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
+            lineTo(points.last().x, size.height)
+            lineTo(points.first().x, size.height)
             close()
         }
-        drawPath(fill, color.copy(alpha = 0.12f))
-        drawPath(line, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(color, radius = stroke * 1.6f, center = points.last())
+        drawPath(
+            fill,
+            Brush.verticalGradient(
+                0f to primary.copy(alpha = 0.28f),
+                0.8f to tertiary.copy(alpha = 0.06f),
+                1f to androidx.compose.ui.graphics.Color.Transparent,
+            ),
+        )
+        drawPath(
+            line,
+            Brush.horizontalGradient(listOf(primary, tertiary)),
+            style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        val end = points.last()
+        drawCircle(tertiary.copy(alpha = 0.25f), radius = stroke * 3.4f, center = end)
+        drawCircle(tertiary, radius = stroke * 1.5f, center = end)
     }
 }
 
@@ -511,6 +654,11 @@ private fun Counters(
 ) {
     val s = ShieldTheme.status
     val muted = ShieldTheme.muted
+    val savedBytes = if (state.savedBytesToday > 0L) {
+        state.savedBytesToday
+    } else {
+        io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(today.ads.toLong())
+    }
     val tiles: List<@Composable (Modifier) -> Unit> = listOf(
         { m ->
             CounterTile(
@@ -533,14 +681,19 @@ private fun Counters(
         { m ->
             CounterTile(
                 stringResource(R.string.stats_cell_ads), compact(today.ads),
-                stringResource(
-                    when {
-                        state.adblockOn && state.adblockPaused -> R.string.start_cap_ads_paused
-                        state.adblockOn -> R.string.start_cap_ads
-                        else -> R.string.start_cap_ads_off
-                    },
-                ),
-                if (state.adblockOn && !state.adblockPaused) MaterialTheme.colorScheme.primary else muted, onOpenNetwork, m,
+                when {
+                    state.adblockStandby -> stringResource(R.string.vpn_standby_short)
+                    state.adblockOn && state.adblockPaused -> stringResource(R.string.start_cap_ads_paused)
+                    state.adblockOn && savedBytes > 0L -> stringResource(R.string.start_cap_ads_saved, io.github.jack4b.shield.engine.dns.DataSaved.formatBytes(savedBytes))
+                    state.adblockOn -> stringResource(R.string.start_cap_ads)
+                    else -> stringResource(R.string.start_cap_ads_off)
+                },
+                when {
+                    state.adblockStandby -> s.suspicious.content
+                    state.adblockOn && !state.adblockPaused -> MaterialTheme.colorScheme.primary
+                    else -> muted
+                },
+                onOpenNetwork, m,
             )
         },
     )

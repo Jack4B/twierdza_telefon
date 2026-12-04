@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.map
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
+/** Paleta akcentu (1.4.0): domyślnie Szafir (bez zieleni), do wyboru także Ametyst, Bursztyn i klasyczny Morski. */
+enum class ThemePalette { SAPPHIRE, AMETHYST, EMBER, TEAL }
+
 /** Z których aplikacji Message Shield czyta powiadomienia. */
 enum class MessageScope {
     /** Aplikacje SMS i popularne komunikatory (domyślnie). */
@@ -29,6 +32,7 @@ enum class MessageScope {
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val themePalette: ThemePalette = ThemePalette.SAPPHIRE,
     val dynamicColor: Boolean = false,
     val linkShieldEnabled: Boolean = true,
     /** Serwisy, na których zapytania użytkownik wyraził zgodę. */
@@ -73,6 +77,7 @@ class SettingsRepository(context: Context) {
     val settings: Flow<AppSettings> = store.data.map { p ->
         AppSettings(
             themeMode = p[THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
+            themePalette = p[THEME_PALETTE]?.let { runCatching { ThemePalette.valueOf(it) }.getOrNull() } ?: ThemePalette.SAPPHIRE,
             dynamicColor = p[DYNAMIC_COLOR] ?: false,
             linkShieldEnabled = p[LINK_SHIELD] ?: true,
             serviceConsent = p[SERVICE_CONSENT].orEmpty().mapNotNull { ExternalService.fromId(it) }.toSet(),
@@ -157,6 +162,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) = store.edit { it[THEME_MODE] = mode.name }
 
+    suspend fun setThemePalette(palette: ThemePalette) = store.edit { it[THEME_PALETTE] = palette.name }
+
     suspend fun setDynamicColor(enabled: Boolean) = store.edit { it[DYNAMIC_COLOR] = enabled }
 
     suspend fun setLinkShieldEnabled(enabled: Boolean) = store.edit { it[LINK_SHIELD] = enabled }
@@ -181,6 +188,7 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val LINK_SHIELD = booleanPreferencesKey("link_shield_enabled")
         val SERVICE_CONSENT = stringSetPreferencesKey("service_consent")

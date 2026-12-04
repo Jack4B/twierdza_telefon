@@ -31,6 +31,7 @@ object CallTexts {
         DecisionReason.REPUTATION -> r.getString(R.string.cr_reputation) + (reputationSource?.let { " " + r.getString(R.string.paren, it) } ?: "")
         DecisionReason.PREFIX_PACK -> when (ruleValue?.let(PrefixPack::forPrefix)) {
             PrefixPack.PL_VOIP -> r.getString(R.string.cr_pl_voip)
+            PrefixPack.PL_PREMIUM -> r.getString(R.string.cr_pl_premium)
             else -> r.getString(R.string.cr_wangiri) + (ruleValue?.let { " ($it…)" } ?: "") + r.getString(R.string.cr_dont_call_back)
         }
         DecisionReason.FOREIGN_NUMBER -> r.getString(R.string.cr_foreign_number)

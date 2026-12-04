@@ -10,10 +10,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
 import io.github.jack4b.shield.data.settings.ThemeMode
+import io.github.jack4b.shield.data.settings.ThemePalette
 
 @Composable
 fun ShieldTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
+    palette: ThemePalette = ThemePalette.SAPPHIRE,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -26,8 +28,8 @@ fun ShieldTheme(
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> ShieldDarkColors
-        else -> ShieldLightColors
+        dark -> darkSchemeFor(palette)
+        else -> lightSchemeFor(palette)
     }
     CompositionLocalProvider(
         LocalStatusColors provides if (dark) DarkStatusColors else LightStatusColors,

@@ -177,9 +177,10 @@ internal object Patterns {
             r("\\b(install|download)\\w*\\b.{0,30}\\b(app|application|apk|file)\\b"),
         ),
         MessageSignal.PAYMENT_REQUEST to listOf(
-            r("\\b(doplat\\w*|doplac\\w*|niedoplat\\w*|oplat\\w* (celn\\w*|manipulacyjn\\w*|za dostaw\\w*)|zaleg\\w* (platnos\\w*|oplat\\w*|rachun\\w*))"),
+            r("\\b(doplat\\w*|doplac\\w*|niedoplat\\w*|oplat\\w* (celn\\w*|manipulacyjn\\w*|za dostaw\\w*|drogow\\w*)|zaleg\\w* (platnos\\w*|oplat\\w*|rachun\\w*|mandat\\w*))"),
             r("\\b(uregulu\\w*|oplac\\w*)\\b.{0,30}\\b\\d+[,.]\\d{2} ?(zl|pln)\\b"),
-            r("\\b(customs (fee|charge)|redelivery fee|unpaid (toll|bill|invoice|balance)|outstanding (balance|payment)|settle (your|the) (balance|payment))"),
+            r("\\b(kupujacy oplacil|odbierz srodki|potwierdz odbior (pieniedzy|srodkow|platnosci)|mandat karny|nieoplacon\\w* (mandat|przejazd|e-toll))\\b"),
+            r("\\b(customs (fee|charge)|redelivery fee|unpaid (toll|bill|invoice|balance|fine)|outstanding (balance|payment)|settle (your|the) (balance|payment))"),
             r("\\b(pay|settle)\\b.{0,30}([$£€] ?\\d+[.,]\\d{2}|\\d+[.,]\\d{2} ?(usd|eur|gbp))"),
         ),
         MessageSignal.URGENCY to listOf(
@@ -187,8 +188,8 @@ internal object Patterns {
             r("\\b(urgent|immediately|final (notice|warning|reminder)|within (24|48) ?(h|hours)|act now|expires today)\\b"),
         ),
         MessageSignal.PRIZE to listOf(
-            r("\\b(wygral\\w*|wygrana|nagrod\\w*|gratulacje|zwrot (podatku|srodkow|pieniedzy)|darmow\\w* (bon|kupon|iphone))\\b"),
-            r("\\b(you (have )?won|congratulations|tax refund|refund (is )?(due|pending|available)|free (gift|iphone|voucher))\\b"),
+            r("\\b(wygral\\w*|wygrana|nagrod\\w*|gratulacje|zwrot (podatku|srodkow|pieniedzy|z zus|z nfz)|darmow\\w* (bon|kupon|iphone)|zaglosuj na (moja |mojego )?(cork\\w*|wnuczk\\w*|syn\\w*|dzieck\\w*))\\b"),
+            r("\\b(you (have )?won|congratulations|tax refund|refund (is )?(due|pending|available)|free (gift|iphone|voucher)|vote for my (daughter|son|child))\\b"),
         ),
         MessageSignal.INVESTMENT to listOf(
             r("\\b(inwestycj\\w*|kryptowalut\\w*|bitcoin\\w*|gwarantowan\\w* zysk\\w*|zarabiaj\\w*|pasywn\\w* dochod\\w*)\\b"),
@@ -201,5 +202,5 @@ internal object Patterns {
     )
 
     /** Marki, pod które najczęściej podszywają się oszuści w SMS-ach. */
-    val BRAND = r("\\b(inpost|dpd|dhl|poczta polska|pocztex|orlen paczka|allegro|olx|vinted|pko|mbank|santander|pekao|ing|millennium|alior|pge|tauron|enea|energa|mobywatel|epuap|urzad skarbowy|netflix|revolut|usps|royal mail|evri|fedex|hermes|amazon|paypal|hmrc|irs|apple|microsoft|chase|wells fargo|barclays|hsbc|lloyds|natwest)\\b")
+    val BRAND = r("\\b(inpost|dpd|dhl|gls|poczta polska|pocztex|orlen paczka|allegro|olx|vinted|pko|mbank|santander|pekao|ing|millennium|alior|velobank|bnp paribas|pge|tauron|enea|energa|pgnig|mobywatel|epuap|zus|nfz|e-toll|urzad skarbowy|netflix|revolut|usps|royal mail|evri|fedex|hermes|amazon|paypal|hmrc|irs|apple|microsoft|chase|wells fargo|barclays|hsbc|lloyds|natwest)\\b")
 }

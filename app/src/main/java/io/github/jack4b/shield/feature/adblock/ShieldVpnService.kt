@@ -6,7 +6,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -14,6 +17,7 @@ import android.system.OsConstants
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import io.github.jack4b.shield.MainActivity
 import io.github.jack4b.shield.R
 import io.github.jack4b.shield.appContainer
@@ -22,7 +26,10 @@ import io.github.jack4b.shield.data.adblock.DnsUpstream
 import io.github.jack4b.shield.data.adblock.DohClient
 import io.github.jack4b.shield.data.adblock.QueryLogEntry
 import io.github.jack4b.shield.data.adblock.VpnStatus
+import io.github.jack4b.shield.engine.dns.DataSaved
+import io.github.jack4b.shield.engine.dns.DnsDecision
 import io.github.jack4b.shield.engine.dns.DnsQuery
+import io.github.jack4b.shield.engine.dns.DnsResponse
 import io.github.jack4b.shield.engine.dns.DnsVerdict
 import io.github.jack4b.shield.engine.dns.IpUdpPacket
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -37,6 +45,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -50,7 +59,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Bloker reklam: VPN „tylko DNS”. Do tunelu trafiają wyłącznie zapytania do wirtualnego serwera DNS
  * Tarczy — reszta ruchu omija VPN (bez wpływu na prędkość i baterię, bez podsłuchu HTTPS).
- * Zablokowane domeny dostają 0.0.0.0 / :: (albo NXDOMAIN), dozwolone idą do wybranego serwera DNS.
+ * Zablokowane domeny (oraz trackery ukryte za CNAME cloaking) dostają 0.0.0.0 / :: (albo NXDOMAIN),
+ * dozwolone idą do wybranego serwera DNS (domyślnie szyfrowany Quad9 DoH).
+ *
+ * Gdy użytkownik włączy inny VPN, usługa przechodzi w stan gotowości ([VpnStatus.STANDBY]) z zamkniętym
+ * tunelem (0 CPU) i po rozłączeniu tamtego VPN automatycznie wznawia blokowanie (albo podaje 1-tap
+ * powiadomienie, jeśli system wymaga ponownego kliknięcia „OK”).
  */
 class ShieldVpnService : VpnService() {
 
@@ -63,18 +77,26 @@ class ShieldVpnService : VpnService() {
     @Volatile private var settings = AdblockSettings()
     @Volatile private var upstreams: List<InetAddress> = emptyList()
     private var watchers: Job? = null
+    private var standbyJob: Job? = null
+    private var activeNetCallback: ConnectivityManager.NetworkCallback? = null
+    private var standbyVpnCallback: ConnectivityManager.NetworkCallback? = null
 
     private val container get() = applicationContext.appContainer
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                standbyJob?.cancel()
+                unregisterStandbyCallback()
                 scope.launch { container.adblockRepository.setEnabled(false) }
                 shutdown()
                 return START_NOT_STICKY
             }
             else -> if (!running.get()) {
-                // Od razu powiadomienie pierwszoplanowe (start z widżetu/kafelka przez startForegroundService).
+                standbyJob?.cancel()
+                unregisterStandbyCallback()
+                NotificationManagerCompat.from(this).cancel(RESUME_NOTIFICATION_ID)
+                // Od razu powiadomienie pierwszoplanowe (start z widżetu/kafelka/boot przez startForegroundService).
                 runCatching { showNotification(initial = true) }
                 scope.launch { start() }
             }
@@ -102,15 +124,14 @@ class ShieldVpnService : VpnService() {
         refreshSchedules()
         runtime.update { it.copy(status = VpnStatus.ON, startedAt = System.currentTimeMillis()) }
         showNotification(initial = true)
+        registerActiveNetworkCallback()
         runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
         watchSettings()
     }
 
     private fun establish(): Boolean {
         val runtime = container.adblockRuntime
-        val underlying = underlyingNetworkInfo()
-        upstreams = resolveUpstreams(settings.upstream, underlying.first)
-        runtime.update { it.copy(privateDnsBypass = underlying.second) }
+        refreshUnderlyingNetwork()
         val builder = Builder()
             .setSession(getString(R.string.vpn_session))
             .setMtu(1500)
@@ -137,6 +158,43 @@ class ShieldVpnService : VpnService() {
         running.set(true)
         reader = Thread({ loop(fd) }, "tarcza-dns").also { it.start() }
         return true
+    }
+
+    private fun refreshUnderlyingNetwork() {
+        val underlying = underlyingNetworkInfo()
+        upstreams = resolveUpstreams(settings.upstream, underlying.first)
+        container.adblockRuntime.update { it.copy(privateDnsBypass = underlying.second) }
+    }
+
+    /** Śledzi zmiany sieci pod spodem (Wi-Fi ↔ LTE/5G), aby DNS systemowy i stan Prywatnego DNS były zawsze aktualne. */
+    private fun registerActiveNetworkCallback() {
+        unregisterActiveNetworkCallback()
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val req = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = refreshUnderlyingNetwork()
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = refreshUnderlyingNetwork()
+            override fun onLost(network: Network) = refreshUnderlyingNetwork()
+        }
+        runCatching {
+            cm.registerNetworkCallback(req, cb)
+            activeNetCallback = cb
+        }
+    }
+
+    private fun unregisterActiveNetworkCallback() {
+        val cb = activeNetCallback ?: return
+        activeNetCallback = null
+        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+    }
+
+    private fun unregisterStandbyCallback() {
+        val cb = standbyVpnCallback ?: return
+        standbyVpnCallback = null
+        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
     }
 
     /** Zmiany ustawień: reguły → przebudowa filtra; aplikacje / serwer DNS → ponowne zestawienie tunelu. */
@@ -195,7 +253,7 @@ class ShieldVpnService : VpnService() {
     private fun restartTunnel() {
         closeTunnel()
         cache.clear()
-        settings = settings.copy() // bieżące
+        settings = settings.copy()
         if (establish()) container.adblockRuntime.update { it.copy(status = VpnStatus.ON) }
     }
 
@@ -227,7 +285,7 @@ class ShieldVpnService : VpnService() {
             return
         }
         // Właściciel zapytania — ustalany OD RAZU, zanim odpowiemy: po odpowiedzi systemowy resolver
-        // zamyka gniazdo i Android nie zna już aplikacji (wcześniej dlatego było dużo „Nieznanej aplikacji”).
+        // zamyka gniazdo i Android nie zna już aplikacji.
         val blockedApps = s.effectiveBlockedApps()
         val quiet = if (s.isPaused()) emptyList() else quietRules
         val needOwner = blockedApps.isNotEmpty() || quiet.isNotEmpty() || s.logEnabled || s.statsEnabled || s.appAllowed.isNotEmpty()
@@ -257,23 +315,50 @@ class ShieldVpnService : VpnService() {
         val decision = decide(query.name, s, owner?.pkg)
         val blocked = decision?.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)
-        if (blocked) runtime.domainCounter.record(decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
-        val wantStats = blocked && s.statsEnabled
-        if (s.logEnabled || wantStats) {
-            pool.execute {
-                if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, blocked, decision?.reason.orEmpty(), owner?.label, owner?.pkg))
-                if (wantStats) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), decision?.reason?.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name)
-            }
-        }
         if (blocked) {
+            val d = decision!!
+            val domainKey = d.reason.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name
+            runtime.domainCounter.record(domainKey)
+            val wantStats = s.statsEnabled
+            if (s.logEnabled || wantStats) {
+                pool.execute {
+                    if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, d.reason, owner?.label, owner?.pkg))
+                    if (wantStats) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), domainKey)
+                }
+            }
             runtime.blocked.incrementAndGet()
             write(output, packet.reply(query.blockedResponse(nxdomain = s.nxdomain)))
             return
         }
         pool.execute {
             val ttl = settings.cacheSeconds
-            val answer = (if (ttl > 0) cache.get(query) else null) ?: forward(query.raw)?.also { if (ttl > 0) cache.put(query, it, ttl) }
-            if (answer != null) write(output, packet.reply(answer))
+            val cached = if (ttl > 0) cache.get(query) else null
+            val answer = cached ?: forward(query.raw)
+            if (answer == null) return@execute
+
+            // Ochrona przed CNAME cloaking: jeśli odpowiedź przekierowuje na zablokowany tracker (np. eulerian.net), blokujemy.
+            val uncloak = s.cnameUncloaking && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInApp(owner?.pkg, query.name)
+            val cloakedTarget = if (uncloak) {
+                DnsResponse.extractCnames(answer).firstOrNull { cname ->
+                    decide(cname, s, owner?.pkg)?.verdict == DnsVerdict.BLOCK
+                }
+            } else {
+                null
+            }
+            if (cloakedTarget != null) {
+                runtime.blocked.incrementAndGet()
+                runtime.markBlocked()
+                runtime.domainCounter.record(cloakedTarget)
+                val reason = "CNAME → $cloakedTarget"
+                if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, reason, owner?.label, owner?.pkg))
+                if (s.statsEnabled) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), cloakedTarget)
+                write(output, packet.reply(query.blockedResponse(nxdomain = s.nxdomain)))
+                return@execute
+            }
+
+            if (cached == null && ttl > 0) cache.put(query, answer, ttl)
+            if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, false, decision?.reason.orEmpty(), owner?.label, owner?.pkg))
+            write(output, packet.reply(answer))
         }
     }
 
@@ -296,20 +381,20 @@ class ShieldVpnService : VpnService() {
     /**
      * Kolejność: tryb rodzinny (działa też przy wstrzymaniu) > wstrzymanie > Twoje „zezwól” > harmonogram > listy.
      */
-    private fun decide(name: String, s: AdblockSettings, pkg: String? = null): io.github.jack4b.shield.engine.dns.DnsDecision? {
+    private fun decide(name: String, s: AdblockSettings, pkg: String? = null): DnsDecision? {
         if (s.family.enabled) {
             val sets = container.adblockRepository.categorySets
             s.family.categories.firstOrNull { sets[it]?.matches(name) == true }?.let {
-                return io.github.jack4b.shield.engine.dns.DnsDecision(DnsVerdict.BLOCK, getString(R.string.vpn_family_reason, getString(it.label)))
+                return DnsDecision(DnsVerdict.BLOCK, getString(R.string.vpn_family_reason, getString(it.label)))
             }
         }
         if (s.isPaused()) return null
         // Zezwolenie tylko w tej aplikacji (np. twimg.com dla X) — reszta telefonu dalej blokuje.
-        if (s.isAllowedInApp(pkg, name)) return io.github.jack4b.shield.engine.dns.DnsDecision(DnsVerdict.ALLOW, getString(R.string.vpn_app_allowed))
+        if (s.isAllowedInApp(pkg, name)) return DnsDecision(DnsVerdict.ALLOW, getString(R.string.vpn_app_allowed), userAllowed = true)
         val d = container.adblockRepository.filter.decide(name)
-        if (d.verdict == DnsVerdict.ALLOW && !d.reason.startsWith("Twoja lista dozwolonych")) {
+        if (d.verdict == DnsVerdict.ALLOW && !d.userAllowed) {
             activeRules.firstOrNull { (_, sets) -> sets.any { it.matches(name) } }?.let { (ruleName, _) ->
-                return io.github.jack4b.shield.engine.dns.DnsDecision(DnsVerdict.BLOCK, "Harmonogram: $ruleName")
+                return DnsDecision(DnsVerdict.BLOCK, getString(R.string.vpn_reason_schedule, ruleName))
             }
         }
         return d
@@ -440,20 +525,34 @@ class ShieldVpnService : VpnService() {
             )
         }
         val s = settings
+        val status = container.adblockRuntime.state.value.status
+        val isStandby = status == VpnStatus.STANDBY
         val today = container.adblockRuntime.today.value
-        val paused = s.isPaused()
+        val paused = !isStandby && s.isPaused()
         val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
         val schedules = container.adblockRuntime.activeSchedules.value
         val title = when {
+            isStandby -> getString(R.string.vpn_title_standby)
             paused -> getString(R.string.vpn_title_paused, time.format(java.util.Date(s.pausedUntil)))
             schedules.isNotEmpty() -> getString(R.string.vpn_title_on) + " · " + schedules.joinToString()
             s.family.enabled -> getString(R.string.vpn_title_on) + " · " + getString(R.string.vpn_title_family)
             else -> getString(R.string.vpn_title_on)
         }
         val lifetime = container.adblockLifetime.state.value.blocked
-        val text = (if (s.notificationStats) getString(R.string.vpn_text_stats, fmt(today.blockedSum), fmt(today.totalSum)) else getString(R.string.vpn_text_plain)) +
-            (if (s.notificationStats && lifetime > 0) " · " + getString(R.string.vpn_text_lifetime, fmtLong(lifetime)) else "") +
-            (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · " + getString(R.string.vpn_text_temp, it) } ?: "")
+        val savedToday = DataSaved.formatBytes(
+            DataSaved.estimateBytesForDomains(container.adblockRuntime.domainsToday.value, today.blockedSum.toLong()),
+        )
+        val text = if (isStandby) {
+            getString(R.string.vpn_text_standby)
+        } else {
+            (if (s.notificationStats) {
+                getString(R.string.vpn_text_stats_saved, fmt(today.blockedSum), savedToday, fmt(today.totalSum))
+            } else {
+                getString(R.string.vpn_text_plain)
+            }) +
+                (if (s.notificationStats && lifetime > 0) " · " + getString(R.string.vpn_text_lifetime, fmtLong(lifetime)) else "") +
+                (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · " + getString(R.string.vpn_text_temp, it) } ?: "")
+        }
         if (!initial && text + title == lastNotificationText) return
         lastNotificationText = text + title
 
@@ -471,12 +570,14 @@ class ShieldVpnService : VpnService() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openAppIntent(log = false))
-        // Tryb rodzinny z PIN-em: z powiadomienia nie da się wstrzymać ani wyłączyć.
-        if (!s.family.locked) {
-            if (paused) builder.addAction(0, getString(R.string.action_resume), broadcast(AdblockActionReceiver.ACTION_RESUME, 3))
-            else builder.addAction(0, getString(R.string.ab_9), broadcast(AdblockActionReceiver.ACTION_PAUSE, 1))
+        if (!isStandby) {
+            // Tryb rodzinny z PIN-em: z powiadomienia nie da się wstrzymać ani wyłączyć.
+            if (!s.family.locked) {
+                if (paused) builder.addAction(0, getString(R.string.action_resume), broadcast(AdblockActionReceiver.ACTION_RESUME, 3))
+                else builder.addAction(0, getString(R.string.ab_9), broadcast(AdblockActionReceiver.ACTION_PAUSE, 1))
+            }
+            builder.addAction(0, getString(R.string.net_tab_log), openAppIntent(log = true))
         }
-        builder.addAction(0, getString(R.string.net_tab_log), openAppIntent(log = true))
         if (!s.family.locked) builder.addAction(0, getString(R.string.ab_10), broadcast(AdblockActionReceiver.ACTION_STOP, 2))
         val n = builder.build()
         if (initial) {
@@ -493,6 +594,31 @@ class ShieldVpnService : VpnService() {
         }
         @Suppress("MissingPermission")
         runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, n) }
+    }
+
+    /** Gdy inny VPN się rozłączył, a system wymaga 1-tap potwierdzenia zgody VPN — pokaż szybkie powiadomienie. */
+    private fun showResumeNeededNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(RESUME_CHANNEL, getString(R.string.ch_adblock_resume), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = getString(R.string.ch_adblock_resume_desc)
+            },
+        )
+        val resumePi = PendingIntent.getActivity(
+            this, 9, VpnResumeActivity.intent(this),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(this, RESUME_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_shield)
+            .setContentTitle(getString(R.string.vpn_resume_notif_title))
+            .setContentText(getString(R.string.vpn_resume_notif_text))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(resumePi)
+            .addAction(0, getString(R.string.vpn_resume_action), resumePi)
+            .build()
+        @Suppress("MissingPermission")
+        runCatching { NotificationManagerCompat.from(this).notify(RESUME_NOTIFICATION_ID, n) }
     }
 
     private fun fmt(n: Int) = "%,d".format(n).replace(',', '\u00A0')
@@ -538,6 +664,9 @@ class ShieldVpnService : VpnService() {
 
     private fun shutdown() {
         watchers?.cancel()
+        standbyJob?.cancel()
+        unregisterActiveNetworkCallback()
+        unregisterStandbyCallback()
         saveDayStats()
         runCatching { saveDayReport() }
         closeTunnel()
@@ -548,14 +677,107 @@ class ShieldVpnService : VpnService() {
         stopSelf()
     }
 
-    /** Inny VPN przejął tunel albo użytkownik odebrał zgodę w ustawieniach systemu. */
+    /**
+     * Inny VPN przejął tunel albo użytkownik odebrał zgodę w ustawieniach systemu.
+     * Zamiast bezpowrotnie wyłączać bloker, sprawdzamy czy aktywny jest inny VPN — jeśli tak, usługa
+     * przechodzi w lekki stan gotowości ([VpnStatus.STANDBY]) i wznawia blokowanie natychmiast po jego rozłączeniu.
+     */
     override fun onRevoke() {
-        scope.launch { container.adblockRepository.setEnabled(false) }
-        container.adblockRuntime.update { it.copy(error = getString(R.string.vpn_err_revoked)) }
-        shutdown()
+        watchers?.cancel()
+        unregisterActiveNetworkCallback()
+        saveDayStats()
+        runCatching { saveDayReport() }
+        closeTunnel()
+
+        if (!settings.autoResumeAfterVpn) {
+            scope.launch { container.adblockRepository.setEnabled(false) }
+            container.adblockRuntime.update { it.copy(error = getString(R.string.vpn_err_revoked)) }
+            shutdown()
+            return
+        }
+
+        standbyJob?.cancel()
+        standbyJob = scope.launch { standbyAndWatch() }
+    }
+
+    private suspend fun standbyAndWatch() {
+        val runtime = container.adblockRuntime
+        runtime.update { it.copy(status = VpnStatus.STANDBY, error = null) }
+        showNotification(initial = true)
+        runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
+
+        // Android czasem wywołuje onRevoke() ułamek sekundy zanim zarejestruje interfejs nowego VPN.
+        var otherActive = false
+        repeat(10) {
+            if (hasOtherVpn(this)) {
+                otherActive = true
+                return@repeat
+            }
+            delay(250)
+        }
+
+        if (!otherActive) {
+            // Brak innego VPN: albo chwilowe zerwanie (zgoda nadal jest), albo ręczne odebranie zgody w ustawieniach.
+            if (VpnService.prepare(this) == null) {
+                start()
+            } else {
+                container.adblockRepository.setEnabled(false)
+                runtime.update { it.copy(error = getString(R.string.vpn_err_revoked)) }
+                shutdown()
+            }
+            return
+        }
+
+        // Obserwujemy inny VPN (0 CPU, tunel zamknięty) — powiadomienie z kanału onLost albo bezpieczny check co 5 s.
+        val lostSignal = Channel<Unit>(Channel.CONFLATED)
+        val cm = getSystemService(ConnectivityManager::class.java)
+        if (cm != null) {
+            val req = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                .build()
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onLost(network: Network) {
+                    lostSignal.trySend(Unit)
+                }
+            }
+            runCatching {
+                cm.registerNetworkCallback(req, cb)
+                standbyVpnCallback = cb
+            }
+        }
+
+        try {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                // Czekaj na sygnał rozłączenia albo sprawdzaj co 5 s (zabezpieczenie na OEM-y).
+                withTimeoutOrNull(5_000) { lostSignal.receive() }
+                if (!hasOtherVpn(this)) {
+                    // Krótka pauza na wypadek przełączania serwera przez drugi VPN.
+                    delay(1_500)
+                    if (!hasOtherVpn(this)) break
+                }
+            }
+        } finally {
+            unregisterStandbyCallback()
+        }
+
+        if (!kotlinx.coroutines.currentCoroutineContext().isActive) return
+        // Inny VPN rozłączony! Jeśli mamy zgodę — startujemy całkowicie automatycznie; jeśli system wymaga „OK” — 1-tap powiadomienie.
+        if (VpnService.prepare(this) == null) {
+            start()
+        } else {
+            // Zostawiamy enabled = true, żeby otwarcie Tarczy / 1-tap powiadomienie natychmiast wznowiło ochronę.
+            showResumeNeededNotification()
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID)
+            runtime.update { it.copy(status = VpnStatus.OFF, error = null) }
+            runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
+        unregisterActiveNetworkCallback()
+        unregisterStandbyCallback()
         closeTunnel()
         pool.shutdownNow()
         scope.cancel()
@@ -577,11 +799,22 @@ class ShieldVpnService : VpnService() {
         const val ACTION_STOP = "io.github.jack4b.shield.adblock.STOP"
         private const val CHANNEL = "adblock_status"
         private const val OLD_CHANNEL = "adblock"
+        private const val RESUME_CHANNEL = "adblock_resume"
         private const val NOTIFICATION_ID = 7_007
+        const val RESUME_NOTIFICATION_ID = 7_008
         private val FALLBACK = listOf(InetAddress.getByAddress(byteArrayOf(9, 9, 9, 9)))
 
+        /** Czy w systemie działa obecnie jakikolwiek aktywny interfejs VPN (inny niż zamknięty tunel Tarczy). */
+        fun hasOtherVpn(context: Context): Boolean {
+            val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+            @Suppress("DEPRECATION")
+            return cm.allNetworks.any { n ->
+                cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            }
+        }
+
         fun start(context: Context) {
-            context.startService(Intent(context, ShieldVpnService::class.java))
+            ContextCompat.startForegroundService(context, Intent(context, ShieldVpnService::class.java))
         }
 
         fun stop(context: Context) {

@@ -160,6 +160,8 @@ class AdblockViewModel(
     fun setBlockBrowserDoh(v: Boolean) = launch { repo.setBlockBrowserDoh(v) }
     fun setIpv6(v: Boolean) = launch { repo.setIpv6(v) }
     fun setAutostart(v: Boolean) = launch { repo.setAutostart(v) }
+    fun setAutoResumeAfterVpn(v: Boolean) = launch { repo.setAutoResumeAfterVpn(v) }
+    fun setCnameUncloaking(v: Boolean) = launch { repo.setCnameUncloaking(v) }
     fun setAutoRefresh(v: Boolean) = launch { repo.setAutoRefresh(v) }
     fun setNotificationStats(v: Boolean) = launch { repo.setNotificationStats(v) }
     fun setCacheSeconds(v: Int) = launch { repo.setCacheSeconds(v) }

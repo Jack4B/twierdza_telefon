@@ -176,7 +176,9 @@ class DnsQuery private constructor(val raw: ByteArray, val id: Int, val name: St
 
     companion object {
         const val TYPE_A = 1
+        const val TYPE_CNAME = 5
         const val TYPE_AAAA = 28
+        const val TYPE_HTTPS = 65
 
         fun parse(data: ByteArray): DnsQuery? {
             if (data.size < 17) return null
@@ -201,3 +203,83 @@ class DnsQuery private constructor(val raw: ByteArray, val id: Int, val name: St
         }
     }
 }
+
+/**
+ * Parser sekcji odpowiedzi DNS na potrzeby ochrony przed CNAME cloaking (maskowaniem trackerów pod subdomeną
+ * odwiedzanej strony, np. metrics.strona.pl → CNAME → tracker.adtech.net). Obsługuje kompresję nazw (RFC 1035).
+ */
+object DnsResponse {
+    /** Wyciąga wszystkie docelowe nazwy z rekordów CNAME w sekcji odpowiedzi pakietu DNS. */
+    fun extractCnames(data: ByteArray): List<String> {
+        if (data.size < 12) return emptyList()
+        val flags = IpUdpPacket.u16(data, 2)
+        if (flags and 0x8000 == 0) return emptyList() // nie odpowiedź
+        val qdCount = IpUdpPacket.u16(data, 4)
+        val anCount = IpUdpPacket.u16(data, 6)
+        if (anCount == 0 || anCount > 128) return emptyList()
+
+        var pos = 12
+        repeat(qdCount) {
+            pos = skipName(data, pos)
+            if (pos < 0 || pos + 4 > data.size) return emptyList()
+            pos += 4 // QTYPE + QCLASS
+        }
+
+        val cnames = mutableListOf<String>()
+        repeat(anCount) {
+            pos = skipName(data, pos)
+            if (pos < 0 || pos + 10 > data.size) return cnames
+            val type = IpUdpPacket.u16(data, pos)
+            val rdLen = IpUdpPacket.u16(data, pos + 8)
+            val rdataStart = pos + 10
+            val rdataEnd = rdataStart + rdLen
+            if (rdataEnd > data.size) return cnames
+            if (type == DnsQuery.TYPE_CNAME) {
+                readName(data, rdataStart)?.takeIf { it.isNotEmpty() }?.let { cnames += it }
+            }
+            pos = rdataEnd
+        }
+        return cnames
+    }
+
+    private fun skipName(data: ByteArray, start: Int): Int {
+        var i = start
+        var steps = 0
+        while (i < data.size && steps++ < 128) {
+            val len = data[i].toInt() and 0xFF
+            if (len == 0) return i + 1
+            if (len and 0xC0 == 0xC0) return if (i + 2 <= data.size) i + 2 else -1
+            if (len and 0xC0 != 0) return -1
+            i += 1 + len
+        }
+        return -1
+    }
+
+    private fun readName(data: ByteArray, start: Int): String? {
+        val sb = StringBuilder()
+        var i = start
+        var jumps = 0
+        var labels = 0
+        while (i < data.size && labels++ < 128) {
+            val len = data[i].toInt() and 0xFF
+            when {
+                len == 0 -> return sb.toString()
+                len and 0xC0 == 0xC0 -> {
+                    if (i + 1 >= data.size || ++jumps > 16) return null
+                    val ptr = ((len and 0x3F) shl 8) or (data[i + 1].toInt() and 0xFF)
+                    if (ptr >= data.size) return null
+                    i = ptr
+                }
+                len and 0xC0 != 0 -> return null
+                else -> {
+                    if (i + 1 + len > data.size || sb.length + len > 253) return null
+                    if (sb.isNotEmpty()) sb.append('.')
+                    for (k in 1..len) sb.append((data[i + k].toInt() and 0xFF).toChar().lowercaseChar())
+                    i += 1 + len
+                }
+            }
+        }
+        return null
+    }
+}
+

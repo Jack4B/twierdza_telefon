@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
@@ -113,6 +114,7 @@ fun SettingsScreen(
         autoRefresh = { AutoRefreshCardConnected(state.settings) },
         backup = { BackupSection() },
         onThemeMode = viewModel::setThemeMode,
+        onThemePalette = viewModel::setThemePalette,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
     )
@@ -137,6 +139,7 @@ fun SettingsContent(
     autoRefresh: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
     onThemeMode: (ThemeMode) -> Unit,
+    onThemePalette: (io.github.jack4b.shield.data.settings.ThemePalette) -> Unit = {},
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
 ) {
@@ -172,10 +175,11 @@ fun SettingsContent(
                         ThemeMode.SYSTEM -> R.string.theme_system
                     },
                 )
+                val pal = stringResource(paletteLabelRes(settings.themePalette))
                 val rows = listOf(
                     Triple(R.string.set_services, pluralStringResource(R.plurals.prot_keys, state.savedKeys.size, state.savedKeys.size), { onOpenSection(SettingsSection.SERVICES) }),
                     Triple(R.string.onb_perm_notifications, stringResource(R.string.set_t_notifications), onOpenNotifications),
-                    Triple(R.string.set_appearance, theme, { onOpenSection(SettingsSection.APPEARANCE) }),
+                    Triple(R.string.set_appearance, "$theme · $pal", { onOpenSection(SettingsSection.APPEARANCE) }),
                     Triple(R.string.set_backup, stringResource(R.string.prot_backup_sub), { onOpenSection(SettingsSection.BACKUP) }),
                     Triple(R.string.set_about, "v" + BuildConfig.VERSION_NAME, { onOpenSection(SettingsSection.ABOUT) }),
                 )
@@ -289,6 +293,57 @@ fun SettingsContent(
                             modifier = Modifier.clickable { onDynamicColor(!settings.dynamicColor) },
                         )
                     }
+                    Divider()
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Text(stringResource(R.string.set_palette), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.set_palette_text),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val tiles: List<@Composable (Modifier) -> Unit> = io.github.jack4b.shield.data.settings.ThemePalette.entries.map { pal ->
+                            { m ->
+                                val selected = settings.themePalette == pal && !settings.dynamicColor
+                                val (c1, c2) = io.github.jack4b.shield.ui.theme.paletteSwatches(pal)
+                                androidx.compose.material3.Surface(
+                                    selected = selected,
+                                    onClick = {
+                                        if (settings.dynamicColor) onDynamicColor(false)
+                                        onThemePalette(pal)
+                                    },
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        if (selected) 1.5.dp else 1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    ),
+                                    modifier = m,
+                                ) {
+                                    androidx.compose.foundation.layout.Row(
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                        modifier = Modifier.padding(horizontal = Spacing.m, vertical = 10.dp),
+                                    ) {
+                                        androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+                                            drawCircle(color = c1)
+                                            drawArc(
+                                                color = c2,
+                                                startAngle = -45f,
+                                                sweepAngle = 180f,
+                                                useCenter = true,
+                                            )
+                                        }
+                                        Text(
+                                            stringResource(paletteLabelRes(pal)),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        TileGrid(tiles, columns = 2)
+                    }
                 }
             }
 
@@ -394,12 +449,13 @@ private fun ModuleGrid(
             ModuleTile(
                 Icons.Rounded.Block, stringResource(R.string.module_adblock),
                 when {
+                    m.adblockStandby -> stringResource(R.string.vpn_standby_short)
                     m.adblockOn && m.adblockPaused -> stringResource(R.string.mod_adblock_paused)
                     m.adblockOn -> stringResource(R.string.mod_adblock_on, compact(m.adblockBlockedToday))
                     else -> stringResource(R.string.prot_adblock_off)
                 },
                 when {
-                    m.adblockOn && m.adblockPaused -> ModuleState.WARN
+                    m.adblockStandby || (m.adblockOn && m.adblockPaused) -> ModuleState.WARN
                     m.adblockOn -> ModuleState.ON
                     else -> ModuleState.OFF
                 },
@@ -484,4 +540,12 @@ fun serviceStatus(service: ExternalService, hasKey: Boolean, consent: Boolean, f
         consent -> StatusVisual(stringResource(R.string.status_active), Icons.Rounded.Cloud, s.safe)
         else -> StatusVisual(stringResource(R.string.status_off), Icons.Rounded.CloudOff, s.suspicious)
     }
+}
+
+@androidx.annotation.StringRes
+private fun paletteLabelRes(palette: io.github.jack4b.shield.data.settings.ThemePalette): Int = when (palette) {
+    io.github.jack4b.shield.data.settings.ThemePalette.SAPPHIRE -> R.string.pal_sapphire
+    io.github.jack4b.shield.data.settings.ThemePalette.AMETHYST -> R.string.pal_amethyst
+    io.github.jack4b.shield.data.settings.ThemePalette.EMBER -> R.string.pal_ember
+    io.github.jack4b.shield.data.settings.ThemePalette.TEAL -> R.string.pal_teal
 }

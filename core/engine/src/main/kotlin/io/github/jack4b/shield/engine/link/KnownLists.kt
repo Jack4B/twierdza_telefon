@@ -10,7 +10,7 @@ internal object KnownLists {
         "bit.ly", "bitly.com", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly",
         "cutt.ly", "shorturl.at", "rb.gy", "t.ly", "tiny.cc", "s.id", "v.gd", "qr.ae", "lnkd.in", "trib.al",
         "shorturl.com", "short.io", "bl.ink", "clck.ru", "u.to", "x.co", "urlz.fr", "y2u.be", "surl.li",
-        "tiny.pl", "skr.pl", "linkd.pl",
+        "tiny.pl", "skr.pl", "linkd.pl", "bit.do", "snip.ly", "qrco.de", "wa.link", "a.co", "amzn.eu",
     )
 
     /** TLD nieproporcjonalnie często nadużywane (raporty Spamhaus / Interisle). */
@@ -18,6 +18,7 @@ internal object KnownLists {
         "zip", "mov", "top", "xyz", "click", "icu", "cfd", "sbs", "rest", "cyou", "lol", "quest", "monster",
         "buzz", "tk", "ml", "ga", "cf", "gq", "work", "support", "live", "shop", "online", "site", "fun",
         "bond", "pics", "beauty", "hair", "mom", "autos", "boats", "yachts", "makeup", "skin", "today",
+        "vip", "cc", "lat", "cam", "xin", "fit", "bid",
     )
 
     /** Rozszerzenia, których nie powinno się pobierać z linków w SMS/wiadomościach. */
@@ -29,6 +30,7 @@ internal object KnownLists {
      */
     val BRANDS: Map<String, Set<String>> = mapOf(
         "inpost" to setOf("inpost.pl", "inpost.eu", "inpost.co.uk", "inpost.it", "inpost.es", "inpost.fr"),
+        "paczkomat" to setOf("inpost.pl", "inpost.eu", "paczkomaty.pl"),
         "allegro" to setOf("allegro.pl", "allegrolokalnie.pl", "allegro.cz", "allegro.sk", "allegro.hu", "allegro.tech"),
         "olx" to setOf("olx.pl", "olx.ua", "olx.ro", "olx.pt", "olx.bg", "olx.kz", "olxgroup.com"),
         "vinted" to setOf("vinted.pl", "vinted.com", "vinted.fr", "vinted.de", "vinted.co.uk"),
@@ -40,17 +42,31 @@ internal object KnownLists {
         "millennium" to setOf("bankmillennium.pl"),
         "aliorbank" to setOf("aliorbank.pl"),
         "ingbank" to setOf("ing.pl", "ing.com"),
+        "velobank" to setOf("velobank.pl"),
+        "bnpparibas" to setOf("bnpparibas.pl", "bnpparibas.com"),
+        "creditagricole" to setOf("credit-agricole.pl", "credit-agricole.com"),
+        "nestbank" to setOf("nestbank.pl"),
         "revolut" to setOf("revolut.com", "revolut.me"),
         "blik" to setOf("blik.com"),
         "pocztapolska" to setOf("poczta-polska.pl", "pocztapolska.pl", "envelo.pl"),
         "dpd" to setOf("dpd.com", "dpd.pl", "dpdgroup.com"),
         "dhl" to setOf("dhl.com", "dhl.pl", "dhl.de", "dhlparcel.pl"),
+        "gls" to setOf("gls-group.eu", "gls-poland.com", "gls-group.com"),
+        "fedex" to setOf("fedex.com"),
         "orlen" to setOf("orlen.pl", "orlenpaczka.pl"),
         "mobywatel" to setOf("gov.pl", "mobywatel.gov.pl"),
         "epuap" to setOf("gov.pl", "epuap.gov.pl"),
         "podatki" to setOf("gov.pl", "podatki.gov.pl"),
+        "zus" to setOf("zus.pl", "gov.pl"),
+        "etoll" to setOf("etoll.gov.pl", "gov.pl"),
         "pge" to setOf("pge.pl", "gkpge.pl", "pge-obrot.pl"),
         "tauron" to setOf("tauron.pl"),
+        "energa" to setOf("energa.pl"),
+        "enea" to setOf("enea.pl"),
+        "pgnig" to setOf("pgnig.pl", "orlen.pl"),
+        "biedronka" to setOf("biedronka.pl", "home.biedronka.pl"),
+        "zabka" to setOf("zabka.pl"),
+        "mediaexpert" to setOf("mediaexpert.pl"),
         "netflix" to setOf("netflix.com"),
         "paypal" to setOf("paypal.com", "paypal.me", "paypalobjects.com"),
         "apple" to setOf("apple.com", "icloud.com", "apple.news"),
@@ -65,6 +81,7 @@ internal object KnownLists {
         ),
         "amazon" to setOf("amazon.com", "amazon.pl", "amazon.de", "amazon.co.uk", "amazonaws.com", "amzn.to"),
         "binance" to setOf("binance.com"),
+        "booking" to setOf("booking.com"),
     )
 
     /**

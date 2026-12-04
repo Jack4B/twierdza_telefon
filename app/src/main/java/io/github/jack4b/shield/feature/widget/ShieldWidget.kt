@@ -27,32 +27,38 @@ class ShieldWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, ShieldWidget::class.java))
             if (ids.isEmpty()) return
             val c = context.appContainer
-            val vpnOn = c.adblockRuntime.state.value.status == VpnStatus.ON
+            val status = c.adblockRuntime.state.value.status
+            val vpnOn = status == VpnStatus.ON
+            val standby = status == VpnStatus.STANDBY
             val blocked = c.adblockRuntime.today.value.blockedSum
             val modules = 1 + (if (CallScreeningRole.isHeld(context)) 1 else 0) + (if (NotificationAccess.isGranted(context)) 1 else 0) + (if (vpnOn) 1 else 0)
             val views = RemoteViews(context.packageName, R.layout.widget_status)
             views.setTextViewText(R.id.widget_title, context.getString(if (modules >= 3) R.string.widget_protected else R.string.widget_partial))
             views.setTextViewText(
                 R.id.widget_subtitle,
-                if (vpnOn) context.getString(R.string.widget_on_text, "%,d".format(blocked).replace(',', '\u00A0'), modules) else context.getString(R.string.widget_off_text, modules),
+                when {
+                    standby -> context.getString(R.string.widget_standby_text)
+                    vpnOn -> context.getString(R.string.widget_on_text, "%,d".format(blocked).replace(',', '\u00A0'), modules)
+                    else -> context.getString(R.string.widget_off_text, modules)
+                },
             )
-            views.setInt(R.id.widget_icon, "setColorFilter", if (modules >= 3) 0xFF62D9A2.toInt() else 0xFFF2B35B.toInt())
-            views.setTextViewText(R.id.widget_button, context.getString(if (vpnOn) R.string.widget_btn_on else R.string.widget_btn_off))
+            views.setInt(R.id.widget_icon, "setColorFilter", if (modules >= 3) 0xFF63A0FF.toInt() else 0xFFF2B84B.toInt())
+            views.setTextViewText(R.id.widget_button, context.getString(if (vpnOn || standby) R.string.widget_btn_on else R.string.widget_btn_off))
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE,
             )
             views.setOnClickPendingIntent(R.id.widget_root, open)
             val toggle = when {
-                vpnOn -> PendingIntent.getBroadcast(
+                vpnOn || standby -> PendingIntent.getBroadcast(
                     context, 1, Intent(context, AdblockActionReceiver::class.java).setAction(AdblockActionReceiver.ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
                 )
-                // Zgoda na VPN jest — start od razu (usługa pierwszoplanowa); inaczej ekran blokera ze zgodą.
+                // Zgoda na VPN jest — start od razu (usługa pierwszoplanowa); inaczej 1-tap zgoda VpnResumeActivity.
                 VpnService.prepare(context) == null -> PendingIntent.getForegroundService(
                     context, 2, Intent(context, ShieldVpnService::class.java), PendingIntent.FLAG_IMMUTABLE,
                 )
                 else -> PendingIntent.getActivity(
-                    context, 3, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_ADBLOCK, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    context, 3, io.github.jack4b.shield.feature.adblock.VpnResumeActivity.intent(context),
                     PendingIntent.FLAG_IMMUTABLE,
                 )
             }

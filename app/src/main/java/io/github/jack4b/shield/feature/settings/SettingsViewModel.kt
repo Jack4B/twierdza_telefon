@@ -40,6 +40,7 @@ class SettingsViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     fun setThemeMode(mode: ThemeMode) = launch { repository.setThemeMode(mode) }
+    fun setThemePalette(palette: io.github.jack4b.shield.data.settings.ThemePalette) = launch { repository.setThemePalette(palette) }
     fun setDynamicColor(enabled: Boolean) = launch { repository.setDynamicColor(enabled) }
     fun setLinkShieldEnabled(enabled: Boolean) = launch { linkShieldToggle.setEnabled(enabled) }
 

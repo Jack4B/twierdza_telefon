@@ -141,19 +141,25 @@ internal fun WeekCard(week: List<DayReport>) {
                 else Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { numbers.forEach { it(Modifier.fillMaxWidth()) } }
             }
             val totalColor = MaterialTheme.colorScheme.outlineVariant
-            val blockedColor = s.danger.content
+            val blockedTop = MaterialTheme.colorScheme.primary
+            val blockedBottom = MaterialTheme.colorScheme.tertiary
+            val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             val max = (week.maxOfOrNull { it.total } ?: 0).coerceAtLeast(1)
             val weekDesc = stringResource(R.string.chart_week_desc, blocked, total)
-            Canvas(Modifier.fillMaxWidth().height(110.dp).semantics { contentDescription = weekDesc }) {
+            Canvas(Modifier.fillMaxWidth().height(112.dp).semantics { contentDescription = weekDesc }) {
+                val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                drawLine(gridColor, Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                drawLine(gridColor, Offset(0f, size.height - 0.5.dp.toPx()), Offset(size.width, size.height - 0.5.dp.toPx()), strokeWidth = 1.dp.toPx())
                 val slot = size.width / 7f
                 val bar = slot * 0.55f
                 val r = CornerRadius(bar / 4, bar / 4)
+                val blockedBrush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(blockedTop, blockedBottom))
                 week.forEachIndexed { i, d ->
                     val x = i * slot + (slot - bar) / 2
                     val th = size.height * d.total / max
                     val bh = size.height * d.blocked / max
                     if (th > 0) drawRoundRect(totalColor, Offset(x, size.height - th), Size(bar, th), r)
-                    if (bh > 0) drawRoundRect(blockedColor, Offset(x, size.height - bh), Size(bar, bh), r)
+                    if (bh > 0) drawRoundRect(blockedBrush, Offset(x, size.height - bh), Size(bar, bh), r)
                 }
             }
             Row(Modifier.fillMaxWidth()) {

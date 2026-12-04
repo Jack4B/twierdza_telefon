@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicInteger
 
-enum class VpnStatus { OFF, STARTING, ON, ERROR }
+enum class VpnStatus { OFF, STARTING, ON, STANDBY, ERROR }
 
 data class VpnState(
     val status: VpnStatus = VpnStatus.OFF,
@@ -71,6 +71,15 @@ class AdblockRuntime {
         val h = now.get(java.util.Calendar.HOUR_OF_DAY)
         dayTotal[h]++
         if (blocked) dayBlocked[h]++
+    }
+
+    /** Dolicza blokadę wykrytą dopiero po odpowiedzi DNS (CNAME cloaking), bez dublowania [dayTotal]. */
+    @Synchronized
+    fun markBlocked(now: java.util.Calendar = java.util.Calendar.getInstance()) {
+        val d = now.get(java.util.Calendar.YEAR) * 1000 + now.get(java.util.Calendar.DAY_OF_YEAR)
+        if (d != day) { day = d; dayTotal = IntArray(24); dayBlocked = IntArray(24) }
+        val h = now.get(java.util.Calendar.HOUR_OF_DAY)
+        dayBlocked[h]++
     }
 
     /** Publikuje statystyki dnia (co sekundę z usługi). */

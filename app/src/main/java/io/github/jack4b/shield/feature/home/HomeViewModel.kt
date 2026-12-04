@@ -44,10 +44,13 @@ data class HomeUiState(
     val signatures: Int = 0,
     /** Bloker reklam (VPN) — moduł opcjonalny, nie wlicza się do „Jesteś chroniony”. */
     val adblockOn: Boolean = false,
+    val adblockStandby: Boolean = false,
     val adblockPaused: Boolean = false,
     /** Tryb rodzinny z PIN-em — wstrzymanie blokera tylko przez jego ekran. */
     val adblockLocked: Boolean = false,
     val adblockBlockedToday: Int = 0,
+    /** Szacowany zaoszczędzony transfer dziś (w bajtach) z zablokowanych reklam/trackerów. */
+    val savedBytesToday: Long = 0L,
     /** Ostatnio zatrzymane (połączenia, wiadomości, linki) — najnowsze na górze. */
     val recent: List<RecentItem> = emptyList(),
 ) {
@@ -122,12 +125,14 @@ class HomeViewModel(
     }
 
     private val withAdblock = if (adblock != null && adblockRepo != null) {
-        combine(base, adblock.state, adblock.today, adblockRepo.settings) { b, v, today, s ->
+        combine(base, adblock.state, adblock.today, adblock.domainsToday, adblockRepo.settings) { b, v, today, domains, s ->
             b.copy(
                 adblockOn = v.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON,
+                adblockStandby = v.status == io.github.jack4b.shield.data.adblock.VpnStatus.STANDBY,
                 adblockPaused = s.isPaused(),
                 adblockLocked = s.family.locked,
                 adblockBlockedToday = today.blockedSum,
+                savedBytesToday = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForDomains(domains, today.blockedSum.toLong()),
             )
         }
     } else {

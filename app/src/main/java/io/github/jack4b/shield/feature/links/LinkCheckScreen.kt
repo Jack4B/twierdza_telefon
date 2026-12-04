@@ -68,6 +68,7 @@ fun LinkCheckScreen(
     openerDialog()
     val actions = LinkActions(
         onOpen = { opener.open(it) },
+        onOpenClean = { context.startActivity(CleanWebActivity.intent(context, it)) },
         onOpenWith = { opener.openWith(it) },
         onShare = { UrlOpener.share(context, it) },
         onCopy = { UrlOpener.copy(context, it) },

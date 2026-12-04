@@ -62,6 +62,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             blockBrowserDoh = p[DOH] ?: true,
             ipv6 = p[IPV6] ?: true,
             autostart = p[AUTOSTART] ?: true,
+            autoResumeAfterVpn = p[AUTO_RESUME_VPN] ?: true,
+            cnameUncloaking = p[CNAME_UNCLOAKING] ?: true,
             autoRefresh = p[AUTOREFRESH] ?: true,
             notificationStats = p[NOTIF_STATS] ?: true,
             cacheSeconds = p[CACHE] ?: 60,
@@ -156,6 +158,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun setBlockBrowserDoh(v: Boolean) = store.edit { it[DOH] = v }
     suspend fun setIpv6(v: Boolean) = store.edit { it[IPV6] = v }
     suspend fun setAutostart(v: Boolean) = store.edit { it[AUTOSTART] = v }
+    suspend fun setAutoResumeAfterVpn(v: Boolean) = store.edit { it[AUTO_RESUME_VPN] = v }
+    suspend fun setCnameUncloaking(v: Boolean) = store.edit { it[CNAME_UNCLOAKING] = v }
     suspend fun setAutoRefresh(v: Boolean) = store.edit { it[AUTOREFRESH] = v }
     suspend fun setNotificationStats(v: Boolean) = store.edit { it[NOTIF_STATS] = v }
     suspend fun setEncryptedDns(v: Boolean) = store.edit { it[ENCRYPTED_DNS] = v }
@@ -463,8 +467,60 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         ).also(filterRef::set)
     }
 
+    /**
+     * Buduje lekki filtr kosmetyczny i sieciowy ([io.github.jack4b.shield.engine.web.WebFilter]) dla wbudowanego
+     * trybu „Otwórz czysto” (wycinanie ramek reklamowych, banerów i nakładek cookies z pobranych list ABP + bazowe reguły).
+     */
+    suspend fun buildWebFilter(): io.github.jack4b.shield.engine.web.WebFilter = withContext(Dispatchers.Default) {
+        val s = current()
+        val builder = io.github.jack4b.shield.engine.web.WebFilter.Builder()
+        // Uniwersalne reguły kosmetyczne (wycinają puste ramki reklamowe, boksy sponsorowane i nakładki).
+        UNIVERSAL_COSMETIC_RULES.forEach(builder::addLine)
+        for (id in s.lists) {
+            if (id in COSMETIC_CAPABLE_LISTS || id.startsWith("custom_")) {
+                val f = file(id)
+                if (f.exists() && f.length() <= 12L * 1024 * 1024) {
+                    runCatching { f.bufferedReader().useLines { lines -> lines.forEach(builder::addLine) } }
+                }
+            }
+        }
+        builder.build()
+    }
+
     companion object {
         private const val MAX_BYTES = 32L * 1024 * 1024
+        private val COSMETIC_CAPABLE_LISTS = setOf("majkiit_abp", "easylist", "easyprivacy", "adguard_dns")
+        private val UNIVERSAL_COSMETIC_RULES = listOf(
+            "##iframe[src*=\"doubleclick.net\"]",
+            "##iframe[src*=\"googlesyndication.com\"]",
+            "##iframe[id^=\"google_ads_iframe\"]",
+            "##ins.adsbygoogle",
+            "##.adsbygoogle",
+            "##[id^=\"div-gpt-ad\"]",
+            "##[data-ad-slot]",
+            "##[data-google-query-id]",
+            "##.ad-slot",
+            "##.ad-banner",
+            "##.ad-container",
+            "##.ad-wrapper",
+            "##.ads-container",
+            "##.advertisement",
+            "##.sponsored-content",
+            "##.taboola-container",
+            "##[id^=\"taboola-\"]",
+            "##.OUTBRAIN",
+            "##[data-widget-id^=\"AR_\"]",
+            "##.reklama",
+            "##.reklama-box",
+            "##[id*=\"reklama\"]",
+            "##[class*=\"ad-placeholder\"]",
+            "##.cookie-banner",
+            "##.cookie-notice",
+            "###onetrust-consent-sdk",
+            "###didomi-host",
+            "###cmpbox",
+            "###qc-cmp2-container",
+        )
         private val ENABLED = booleanPreferencesKey("enabled")
         private val PAUSED = longPreferencesKey("paused_until")
         private val EXCLUDED = stringSetPreferencesKey("excluded_apps")
@@ -482,6 +538,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val DOH = booleanPreferencesKey("block_browser_doh")
         private val IPV6 = booleanPreferencesKey("ipv6")
         private val AUTOSTART = booleanPreferencesKey("autostart")
+        private val AUTO_RESUME_VPN = booleanPreferencesKey("auto_resume_after_vpn")
+        private val CNAME_UNCLOAKING = booleanPreferencesKey("cname_uncloaking")
         private val AUTOREFRESH = booleanPreferencesKey("auto_refresh")
         private val NOTIF_STATS = booleanPreferencesKey("notification_stats")
         private val CACHE = androidx.datastore.preferences.core.intPreferencesKey("cache_seconds")

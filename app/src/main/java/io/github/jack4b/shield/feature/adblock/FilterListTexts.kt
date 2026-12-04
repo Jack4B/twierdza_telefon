@@ -15,6 +15,9 @@ object FilterListTexts {
         "hagezi_gambling" -> R.string.fl_hagezi_gambling
         "hagezi_nsfw" -> R.string.fl_hagezi_nsfw
         "hagezi_social" -> R.string.fl_hagezi_social
+        "hagezi_native_oppo" -> R.string.fl_hagezi_native_oppo
+        "hagezi_native_xiaomi" -> R.string.fl_hagezi_native_xiaomi
+        "hagezi_native_samsung" -> R.string.fl_hagezi_native_samsung
         else -> null
     }
 
@@ -31,8 +34,12 @@ object FilterListTexts {
         "stevenblack" -> R.string.fl_stevenblack_text
         "onehosts_lite" -> R.string.fl_onehosts_lite_text
         "oisd_small" -> R.string.fl_oisd_small_text
+        "oisd_big" -> R.string.fl_oisd_big_text
         "peter_lowe" -> R.string.fl_peter_lowe_text
         "easyprivacy" -> R.string.fl_easyprivacy_text
+        "hagezi_native_oppo" -> R.string.fl_hagezi_native_oppo_text
+        "hagezi_native_xiaomi" -> R.string.fl_hagezi_native_xiaomi_text
+        "hagezi_native_samsung" -> R.string.fl_hagezi_native_samsung_text
         "hagezi_fake" -> R.string.fl_hagezi_fake_text
         "hagezi_gambling" -> R.string.fl_hagezi_gambling_text
         "hagezi_nsfw" -> R.string.fl_hagezi_nsfw_text

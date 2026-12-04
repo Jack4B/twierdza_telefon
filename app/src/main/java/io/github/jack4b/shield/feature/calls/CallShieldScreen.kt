@@ -281,6 +281,13 @@ fun CallShieldContent(
                             icon = Icons.Rounded.SupportAgent,
                         )
                         SwitchRow(
+                            title = stringResource(R.string.calls_premium_title),
+                            subtitle = stringResource(R.string.calls_premium_desc),
+                            checked = PrefixPack.PL_PREMIUM in policy.prefixPacks,
+                            onCheckedChange = { actions.onPack(PrefixPack.PL_PREMIUM, it) },
+                            icon = Icons.Rounded.PhoneMissed,
+                        )
+                        SwitchRow(
                             title = stringResource(R.string.calls_24),
                             subtitle = stringResource(R.string.calls_25),
                             checked = policy.silenceForeign,

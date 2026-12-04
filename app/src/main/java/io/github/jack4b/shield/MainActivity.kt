@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val restoreRequest = remember { mutableStateOf(false) }
             LaunchedEffect(onboarded) { if (onboarded == false) markOnboardedIfAlreadySetUp() }
-            ShieldTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
+            ShieldTheme(themeMode = settings.themeMode, palette = settings.themePalette, dynamicColor = settings.dynamicColor) {
                 when (onboarded) {
                     null -> androidx.compose.foundation.layout.Box(
                         androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background),
@@ -75,6 +75,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeAdblockIfNeeded()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -112,10 +117,11 @@ class MainActivity : ComponentActivity() {
         if (hasFeeds || hasRole || hasAccess) c.settingsRepository.setOnboardingDone(true)
     }
 
-    /** Bloker był włączony (np. przed restartem telefonu), zgoda na VPN nadal jest — uruchom ponownie. */
+    /** Bloker był włączony (np. przed restartem telefonu albo innym VPN), zgoda na VPN nadal jest — uruchom ponownie. */
     private fun resumeAdblockIfNeeded() {
         val c = appContainer
         if (c.adblockRuntime.state.value.status != io.github.jack4b.shield.data.adblock.VpnStatus.OFF) return
+        if (io.github.jack4b.shield.feature.adblock.ShieldVpnService.hasOtherVpn(this)) return
         c.applicationScope.launch {
             if (c.adblockRepository.current().enabled && android.net.VpnService.prepare(this@MainActivity) == null) {
                 runCatching { io.github.jack4b.shield.feature.adblock.ShieldVpnService.start(this@MainActivity) }

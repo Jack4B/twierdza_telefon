@@ -210,7 +210,7 @@ internal fun TodayCard(today: DayStats, footer: String? = null) {
             HourChart(today)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                 Legend(MaterialTheme.colorScheme.outlineVariant, stringResource(R.string.legend_queries))
-                Legend(s.danger.content, stringResource(R.string.entry_blocked))
+                Legend(MaterialTheme.colorScheme.primary, stringResource(R.string.entry_blocked))
             }
             footer?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -236,24 +236,30 @@ internal fun Legend(color: androidx.compose.ui.graphics.Color, label: String) {
 @Composable
 private fun HourChart(today: DayStats) {
     val totalColor = MaterialTheme.colorScheme.outlineVariant
-    val blockedColor = ShieldTheme.status.danger.content
+    val blockedTop = MaterialTheme.colorScheme.primary
+    val blockedBottom = MaterialTheme.colorScheme.tertiary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     val max = (today.total.maxOrNull() ?: 0).coerceAtLeast(1)
     val chartDesc = stringResource(R.string.chart_day_desc, today.blockedSum, today.totalSum)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(96.dp).semantics {
+            Modifier.fillMaxWidth().height(98.dp).semantics {
                 contentDescription = chartDesc
             },
         ) {
+            val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+            drawLine(gridColor, Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+            drawLine(gridColor, Offset(0f, size.height - 0.5.dp.toPx()), Offset(size.width, size.height - 0.5.dp.toPx()), strokeWidth = 1.dp.toPx())
             val slot = size.width / 24f
             val bar = slot * 0.62f
             val radius = CornerRadius(bar / 3, bar / 3)
+            val blockedBrush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(blockedTop, blockedBottom))
             for (h in 0 until 24) {
                 val x = h * slot + (slot - bar) / 2
                 val th = size.height * today.total[h] / max
                 val bh = size.height * today.blocked[h] / max
                 if (th > 0) drawRoundRect(totalColor, Offset(x, size.height - th), Size(bar, th), radius)
-                if (bh > 0) drawRoundRect(blockedColor, Offset(x, size.height - bh), Size(bar, bh), radius)
+                if (bh > 0) drawRoundRect(blockedBrush, Offset(x, size.height - bh), Size(bar, bh), radius)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -123,6 +123,8 @@ data class AdblockActions(
     val onBlockBrowserDoh: (Boolean) -> Unit = {},
     val onIpv6: (Boolean) -> Unit = {},
     val onAutostart: (Boolean) -> Unit = {},
+    val onAutoResumeAfterVpn: (Boolean) -> Unit = {},
+    val onCnameUncloaking: (Boolean) -> Unit = {},
     val onAutoRefresh: (Boolean) -> Unit = {},
     val onNotificationStats: (Boolean) -> Unit = {},
     val onCacheSeconds: (Int) -> Unit = {},
@@ -191,6 +193,8 @@ fun AdblockScreen(
             onBlockBrowserDoh = vm::setBlockBrowserDoh,
             onIpv6 = vm::setIpv6,
             onAutostart = vm::setAutostart,
+            onAutoResumeAfterVpn = vm::setAutoResumeAfterVpn,
+            onCnameUncloaking = vm::setCnameUncloaking,
             onAutoRefresh = vm::setAutoRefresh,
             onNotificationStats = vm::setNotificationStats,
             onCacheSeconds = vm::setCacheSeconds,
@@ -208,6 +212,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
     val settings = state.settings
     val vpn = state.vpn
     val on = vpn.status == VpnStatus.ON
+    val standby = vpn.status == VpnStatus.STANDBY
     val paused = on && settings.isPaused()
     val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     Scaffold(
@@ -225,7 +230,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                // Kafelek modułu (0.36): stan + przełącznik + liczby dnia, jak Filtr połączeń i Wiadomości.
+                // Kafelek modułu: stan + przełącznik + liczby dnia (z obsługą stanu gotowości przy innym VPN).
                 val starting = vpn.status == VpnStatus.STARTING
                 val error = vpn.status == VpnStatus.ERROR
                 val upstream = stringResource(settings.upstream.label)
@@ -233,6 +238,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     stateLabel = when {
                         error -> stringResource(R.string.ab_state_error)
                         starting -> stringResource(R.string.ab_state_starting)
+                        standby -> stringResource(R.string.net_state_standby)
                         paused -> stringResource(R.string.net_state_paused, time.format(Date(settings.pausedUntil)))
                         on && settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
                         on -> stringResource(R.string.net_state_on, upstream)
@@ -240,18 +246,19 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     },
                     color = when {
                         error -> s.danger
-                        paused -> s.suspicious
+                        paused || standby -> s.suspicious
                         on -> s.safe
                         else -> s.unknown
                     },
                     title = when {
                         error -> stringResource(R.string.ab_1)
                         starting -> stringResource(R.string.ab_starting)
+                        standby -> stringResource(R.string.vpn_title_standby)
                         paused -> stringResource(R.string.ab_paused_until, time.format(Date(settings.pausedUntil)))
                         on -> stringResource(R.string.ab_5)
                         else -> stringResource(R.string.status_off)
                     },
-                    checked = on || starting,
+                    checked = on || starting || standby,
                     onCheckedChange = { if (it) actions.onEnable() else actions.onDisable() },
                     switchLabel = stringResource(R.string.module_adblock),
                     stats = if (on) {
@@ -267,6 +274,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     when {
                         error -> Text(vpn.error ?: stringResource(R.string.ab_2), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         starting -> Text(stringResource(R.string.ab_3), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        standby -> Text(stringResource(R.string.vpn_text_standby), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         !on -> Text(stringResource(R.string.ab_6), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         paused -> Button(onClick = actions.onResume, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ab_8)) }
                         else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -414,10 +422,22 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         enabled = settings.upstream.doh != null || settings.upstream == DnsUpstream.CUSTOM,
                     )
                     SwitchRow(
+                        title = stringResource(R.string.ab_cname_title),
+                        subtitle = stringResource(R.string.ab_cname_desc),
+                        checked = settings.cnameUncloaking,
+                        onCheckedChange = actions.onCnameUncloaking,
+                    )
+                    SwitchRow(
                         title = stringResource(R.string.ab_38),
                         subtitle = stringResource(R.string.ab_39),
                         checked = settings.blockBrowserDoh,
                         onCheckedChange = actions.onBlockBrowserDoh,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_auto_resume_title),
+                        subtitle = stringResource(R.string.ab_auto_resume_desc),
+                        checked = settings.autoResumeAfterVpn,
+                        onCheckedChange = actions.onAutoResumeAfterVpn,
                     )
                     SwitchRow(
                         title = stringResource(R.string.ab_40),
@@ -446,7 +466,11 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     GroupItem(Modifier.padding(Spacing.l)) {
                         Text(stringResource(R.string.ab_48), style = MaterialTheme.typography.titleMedium)
                         Column(Modifier.selectableGroup()) {
-                            listOf(0 to stringResource(R.string.ab_49), 60 to "1 minuta", 300 to "5 minut").forEach { (sec, label) ->
+                            listOf(
+                                0 to stringResource(R.string.ab_49),
+                                60 to stringResource(R.string.ab_cache_1m),
+                                300 to stringResource(R.string.ab_cache_5m),
+                            ).forEach { (sec, label) ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth()

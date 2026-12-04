@@ -73,6 +73,10 @@ class LinkInterceptActivity : ComponentActivity() {
 
             val actions = LinkActions(
                 onOpen = { url -> opener.open(url) },
+                onOpenClean = { url ->
+                    startActivity(CleanWebActivity.intent(this, url))
+                    finish()
+                },
                 onOpenWith = { url -> opener.openWith(url) },
                 onShare = { UrlOpener.share(this, it) },
                 onCopy = { UrlOpener.copy(this, it) },
@@ -90,7 +94,7 @@ class LinkInterceptActivity : ComponentActivity() {
                 },
             )
 
-            ShieldTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
+            ShieldTheme(themeMode = settings.themeMode, palette = settings.themePalette, dynamicColor = settings.dynamicColor) {
                 openerDialog()
                 ModalBottomSheet(
                     onDismissRequest = { finish() },
@@ -107,11 +111,13 @@ class LinkInterceptActivity : ComponentActivity() {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                "  Tarcza · sprawdzenie linku",
+                                androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.li_sheet_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(onClick = { finish() }) { Icon(Icons.Rounded.Close, "Zamknij") }
+                            IconButton(onClick = { finish() }) {
+                                Icon(Icons.Rounded.Close, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_close))
+                            }
                         }
                         val reports = state.reports.orEmpty()
                         if (state.reports == null) {

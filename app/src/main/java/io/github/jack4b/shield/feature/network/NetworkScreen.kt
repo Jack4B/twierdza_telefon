@@ -119,6 +119,8 @@ data class NetworkData(
 
 data class NetworkActions(
     val onOpenBlocker: () -> Unit = {},
+    /** 1-tap uruchomienie blokera z karty stanu na ekranie Sieć. */
+    val onQuickEnable: (() -> Unit)? = null,
     val onOpenApp: (String) -> Unit = {},
     val onOpenSchedule: () -> Unit = {},
     val onOpenLists: () -> Unit = {},
@@ -171,6 +173,7 @@ fun NetworkScreen(
         onTab = { tab = it.ordinal },
         actions = NetworkActions(
             onOpenBlocker = onOpenBlocker,
+            onQuickEnable = { runCatching { context.startActivity(io.github.jack4b.shield.feature.adblock.VpnResumeActivity.intent(context)) } },
             onOpenApp = onOpenApp,
             onOpenSchedule = onOpenSchedule,
             onOpenLists = onOpenLists,
@@ -279,11 +282,13 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
     }
     val st = data.state
     val on = st.vpn.status == VpnStatus.ON
+    val standby = st.vpn.status == VpnStatus.STANDBY
     val paused = on && st.settings.isPaused()
     val upstream = stringResource(st.settings.upstream.label)
     TopLevelScaffold(
         title = stringResource(R.string.nav_network),
         subtitle = when {
+            standby -> stringResource(R.string.net_state_standby)
             paused -> stringResource(R.string.net_state_paused, java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(st.settings.pausedUntil)))
             on && st.settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
             on -> stringResource(R.string.net_state_on, upstream)
@@ -385,14 +390,15 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // Bloker wyłączony — duża karta z „Włącz”; działa — stan jest w nagłówku, tu od razu liczby.
-        if (state.vpn.status != VpnStatus.ON) item { BlockerStatus(state, actions.onOpenBlocker) }
+        // Bloker wyłączony lub w gotowości — karta stanu z 1-tap „Włącz bloker”.
+        if (state.vpn.status != VpnStatus.ON) item { BlockerStatus(state, actions.onQuickEnable ?: actions.onOpenBlocker, actions.onOpenBlocker) }
         val favorites = favoriteEntries(data.apps, state.settings)
         if (favorites.isNotEmpty()) {
             item { SectionHeader(stringResource(R.string.fav_title)) }
             item { FavoritesCard(favorites, state.settings, actions.apps, actions.onOpenApp) }
         }
         item { TodayCard(state.today, lifetimeText(state.lifetime)) }
+        item { DataSavedCard(state, data.week) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader(stringResource(R.string.net_9), Modifier.weight(1f))
@@ -440,6 +446,133 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
                 )
             }
         }
+    }
+}
+
+/**
+ * Karta „Oszczędzony transfer” (1.4.0): pierścień skuteczności blokowania (%) + szacowany transfer
+ * oszczędzony dziś, w 7 dni, od początku oraz zaoszczędzony czas ładowania.
+ */
+@Composable
+private fun DataSavedCard(state: AdblockUiState, week: List<DayReport>) {
+    val scheme = MaterialTheme.colorScheme
+    val todayDomains = week.lastOrNull()?.domains.orEmpty()
+    val todayBytes = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForDomains(todayDomains, state.today.blockedSum.toLong())
+    val weekBytes = week.sumOf { d ->
+        io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForDomains(d.domains, d.blocked.toLong())
+    }.coerceAtLeast(todayBytes)
+    val lifetimeBlocked = state.lifetime.blocked.coerceAtLeast(state.today.blockedSum.toLong())
+    val lifetimeBytes = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(lifetimeBlocked).coerceAtLeast(weekBytes)
+    val timeSaved = io.github.jack4b.shield.engine.dns.DataSaved.formatDuration(
+        io.github.jack4b.shield.engine.dns.DataSaved.estimateTimeSavedMs(state.today.blockedSum.toLong()),
+        polish = java.util.Locale.getDefault().language == "pl",
+    )
+    val pct = if (state.today.totalSum == 0) 0 else (state.today.blockedSum * 100 / state.today.totalSum).coerceIn(0, 100)
+    val fmtBytes = { b: Long -> io.github.jack4b.shield.engine.dns.DataSaved.formatBytes(b) }
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = scheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.primary.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            modifier = Modifier
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        0f to scheme.primaryContainer.copy(alpha = 0.45f),
+                        0.6f to scheme.surfaceContainer,
+                        1f to scheme.tertiaryContainer.copy(alpha = 0.22f),
+                    ),
+                )
+                .padding(horizontal = Spacing.l, vertical = 14.dp),
+        ) {
+            io.github.jack4b.shield.ui.components.TechLabel(
+                stringResource(R.string.net_saved_title),
+                color = scheme.primary,
+            )
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val wide = io.github.jack4b.shield.ui.components.fits(maxWidth, 300.dp)
+                val gauge: @Composable () -> Unit = {
+                    val gaugeDesc = stringResource(R.string.net_saved_gauge_desc, pct)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(84.dp).semantics { contentDescription = gaugeDesc },
+                    ) {
+                        val track = scheme.surfaceContainerHighest
+                        val c1 = scheme.primary
+                        val c2 = scheme.tertiary
+                        Canvas(Modifier.fillMaxSize()) {
+                            val stroke = 7.dp.toPx()
+                            val inset = stroke / 2f + 2.dp.toPx()
+                            val s = Size(size.width - inset * 2, size.height - inset * 2)
+                            val tl = Offset(inset, inset)
+                            drawArc(
+                                color = track,
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = tl,
+                                size = s,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                            )
+                            if (pct > 0) {
+                                drawArc(
+                                    brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(c1, c2, c1)),
+                                    startAngle = -90f,
+                                    sweepAngle = (360f * pct / 100f).coerceAtLeast(10f),
+                                    useCenter = false,
+                                    topLeft = tl,
+                                    size = s,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                                )
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$pct%", style = io.github.jack4b.shield.ui.theme.TechType.number, color = scheme.onSurface, maxLines = 1, softWrap = false)
+                            io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.net_saved_ratio))
+                        }
+                    }
+                }
+                val metrics: @Composable (Modifier) -> Unit = { m ->
+                    Column(m, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth()) {
+                            SavedMetric(stringResource(R.string.net_saved_today), fmtBytes(todayBytes), scheme.primary, Modifier.weight(1f))
+                            SavedMetric(stringResource(R.string.net_saved_week), fmtBytes(weekBytes), scheme.tertiary, Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth()) {
+                            SavedMetric(stringResource(R.string.net_saved_lifetime), fmtBytes(lifetimeBytes), scheme.onSurface, Modifier.weight(1f))
+                            SavedMetric(stringResource(R.string.net_saved_time), timeSaved, scheme.onSurfaceVariant, Modifier.weight(1f))
+                        }
+                    }
+                }
+                if (wide) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                        gauge()
+                        metrics(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                        gauge()
+                        metrics(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            Text(
+                stringResource(R.string.net_saved_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SavedMetric(label: String, value: String, color: Color, modifier: Modifier) {
+    Column(modifier) {
+        io.github.jack4b.shield.ui.components.TechLabel(label)
+        Text(value, style = io.github.jack4b.shield.ui.theme.TechType.number, color = color, maxLines = 1, softWrap = false)
     }
 }
 
@@ -497,11 +630,13 @@ private fun compactCount(n: Int): String = when {
 }
 
 @Composable
-private fun BlockerStatus(state: AdblockUiState, onOpenBlocker: () -> Unit) {
+private fun BlockerStatus(state: AdblockUiState, onEnable: () -> Unit, onOpenBlocker: () -> Unit) {
     val s = ShieldTheme.status
     val paused = state.settings.isPaused()
     val on = state.vpn.status == VpnStatus.ON
+    val standby = state.vpn.status == VpnStatus.STANDBY
     val (icon, color, title, subtitle) = when {
+        standby -> Quad(Icons.Rounded.PauseCircle, s.suspicious, stringResource(R.string.vpn_title_standby), stringResource(R.string.vpn_text_standby))
         on && paused -> Quad(Icons.Rounded.PauseCircle, s.suspicious, stringResource(R.string.net_19), stringResource(R.string.net_20))
         on -> Quad(
             Icons.Rounded.Shield, s.safe, stringResource(R.string.net_21),
@@ -511,7 +646,9 @@ private fun BlockerStatus(state: AdblockUiState, onOpenBlocker: () -> Unit) {
         else -> Quad(Icons.Rounded.ShieldMoon, s.unknown, stringResource(R.string.net_22), stringResource(R.string.net_23))
     }
     StatusCard(icon = icon, color = color, title = title, subtitle = subtitle) {
-        FilledTonalButton(onClick = onOpenBlocker) { Text(if (on) stringResource(R.string.net_7) else stringResource(R.string.net_24)) }
+        FilledTonalButton(onClick = if (on || standby) onOpenBlocker else onEnable) {
+            Text(if (on || standby) stringResource(R.string.net_7) else stringResource(R.string.net_24))
+        }
     }
 }
 

@@ -68,7 +68,7 @@ class DomainSet private constructor(private val hashes: LongArray) {
 /** Wynik decyzji filtra DNS. */
 enum class DnsVerdict { ALLOW, BLOCK }
 
-data class DnsDecision(val verdict: DnsVerdict, val reason: String)
+data class DnsDecision(val verdict: DnsVerdict, val reason: String, val userAllowed: Boolean = false)
 
 /**
  * Kolejność (pierwsza pasująca wygrywa): własne „zezwól” > własne „blokuj” > wyjątki list (@@) > listy.
@@ -82,7 +82,7 @@ class DnsFilter(
     val blockedCount: Int get() = blocked.size
 
     fun decide(host: String): DnsDecision {
-        userAllowed.matchedSuffix(host)?.let { return DnsDecision(DnsVerdict.ALLOW, "Twoja lista dozwolonych ($it)") }
+        userAllowed.matchedSuffix(host)?.let { return DnsDecision(DnsVerdict.ALLOW, "Twoja lista dozwolonych ($it)", userAllowed = true) }
         userBlocked.matchedSuffix(host)?.let { return DnsDecision(DnsVerdict.BLOCK, "Twoja lista blokowanych ($it)") }
         allowed.matchedSuffix(host)?.let { return DnsDecision(DnsVerdict.ALLOW, "Wyjątek listy ($it)") }
         blocked.matchedSuffix(host)?.let { return DnsDecision(DnsVerdict.BLOCK, it) }

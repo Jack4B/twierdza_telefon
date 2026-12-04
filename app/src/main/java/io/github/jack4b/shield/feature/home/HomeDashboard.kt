@@ -59,6 +59,7 @@ data class HomeActions(
     val onScanQr: () -> Unit = {},
     val onPauseAdblock: () -> Unit = {},
     val onResumeAdblock: () -> Unit = {},
+    val onQuickEnableAdblock: (() -> Unit)? = null,
     val onOpenAdblock: () -> Unit = {},
     val onOpenScanner: () -> Unit = {},
     val onOpenRules: () -> Unit = {},
@@ -76,6 +77,7 @@ fun QuickActions(state: HomeUiState, actions: HomeActions, onSelfTest: () -> Uni
     val blockerClick = when {
         paused -> actions.onResumeAdblock
         state.adblockOn && !state.adblockLocked -> actions.onPauseAdblock
+        !state.adblockOn && !state.adblockStandby && actions.onQuickEnableAdblock != null -> actions.onQuickEnableAdblock
         else -> actions.onOpenAdblock
     }
     val full = state.activeCount == state.availableCount && state.availableCount > 0
@@ -91,10 +93,11 @@ fun QuickActions(state: HomeUiState, actions: HomeActions, onSelfTest: () -> Uni
                     when {
                         paused -> R.string.qa_short_resume
                         state.adblockOn -> R.string.qa_short_pause
+                        state.adblockStandby -> R.string.vpn_standby_short
                         else -> R.string.qa_short_blocker
                     },
                 ),
-                accent = if (paused) a.warn.content else MaterialTheme.colorScheme.primary,
+                accent = if (paused || state.adblockStandby) a.warn.content else MaterialTheme.colorScheme.primary,
                 onClick = blockerClick,
                 modifier = m,
             )

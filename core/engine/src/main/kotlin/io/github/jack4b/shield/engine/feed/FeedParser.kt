@@ -68,7 +68,7 @@ object FeedParser {
                     FeedFormat.HOSTS -> hostsDomain(line)?.let { FeedEntries.fromDomain(it) }
                     FeedFormat.URLHAUS_CSV -> (QUOTED_URL.find(line)?.groupValues?.get(1) ?: line.split(',').firstOrNull { it.startsWith("http") })
                         ?.let { FeedEntries.fromUrl(it) }
-                    else -> null
+                    FeedFormat.URLHAUS_JSON, FeedFormat.THREATFOX_JSON -> null
                 }
             }
             .distinct()

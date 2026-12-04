@@ -145,6 +145,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Szybkie 1-tap wznowienie blokera VPN (np. z powiadomienia po rozłączeniu innego VPN). -->
+        <activity
+            android:name=".feature.adblock.VpnResumeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Shield.Translucent" />
+
+        <!-- Czysty podgląd strony z wycinaniem reklam i ramek (WebFilter + DnsFilter, bez ciasteczek po wyjściu). -->
+        <activity
+            android:name=".feature.links.CleanWebActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Shield" />
+
         <!-- Bloker reklam: VPN tylko dla DNS (nic poza zapytaniami DNS nie przechodzi przez Tarczę). -->
         <service
             android:name=".feature.adblock.ShieldVpnService"

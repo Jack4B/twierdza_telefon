@@ -20,11 +20,14 @@ enum class PrefixPack(val prefixes: List<String>) {
 
     /** Polskie numery VoIP (zakres 39) — w praktyce głównie call center i telemarketing. */
     PL_VOIP(listOf("+4839")),
+
+    /** Polskie numery o podwyższonej opłacie (70x) — kosztowne połączenia i naciągacze. */
+    PL_PREMIUM(listOf("+4870")),
     ;
 
     /** Najdłuższy pasujący prefiks; kierunek kraju użytkownika nigdy nie jest traktowany jako „podejrzany”. */
     fun match(number: String, homeCountryCode: String): String? =
-        prefixes.filter { number.startsWith(it) && (this == PL_VOIP || !it.startsWith("+$homeCountryCode")) }
+        prefixes.filter { number.startsWith(it) && (this == PL_VOIP || this == PL_PREMIUM || !it.startsWith("+$homeCountryCode")) }
             .maxByOrNull { it.length }
 
     companion object {

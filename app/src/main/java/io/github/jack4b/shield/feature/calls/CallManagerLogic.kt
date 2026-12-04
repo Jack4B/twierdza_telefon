@@ -122,7 +122,11 @@ object CallManagerLogic {
             DecisionReason.ALLOW_RULE -> CallerTag.TRUSTED
             DecisionReason.BLOCK_RULE -> if (d.rule?.kind == RuleKind.PREFIX) CallerTag.BLOCKED_PREFIX else CallerTag.BLOCKED
             DecisionReason.REPUTATION -> CallerTag.SPAM
-            DecisionReason.PREFIX_PACK -> if (d.rule?.value?.let(PrefixPack::forPrefix) == PrefixPack.PL_VOIP) CallerTag.VOIP else CallerTag.WANGIRI
+            DecisionReason.PREFIX_PACK -> when (d.rule?.value?.let(PrefixPack::forPrefix)) {
+                PrefixPack.PL_VOIP -> CallerTag.VOIP
+                PrefixPack.PL_PREMIUM -> CallerTag.PREMIUM
+                else -> CallerTag.WANGIRI
+            }
             DecisionReason.FOREIGN_NUMBER -> CallerTag.FOREIGN
             DecisionReason.HIDDEN_NUMBER -> CallerTag.HIDDEN
             DecisionReason.CONTACTS_ONLY -> CallerTag.NOT_CONTACT

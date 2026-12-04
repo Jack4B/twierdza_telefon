@@ -34,7 +34,9 @@ object BrowserDoh {
     val hosts = listOf(
         "dns.google", "dns.google.com", "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com",
         "dns.quad9.net", "dns9.quad9.net", "doh.opendns.com", "dns.nextdns.io", "doh.cleanbrowsing.org", "dns.adguard-dns.com",
-        "doh.dns.sb", "dns.controld.com", "doh.mullvad.net", "dns.mullvad.net", "freedns.controld.com", "doh.libredns.gr",
+        "dns.adguard.com", "doh.dns.sb", "dns.controld.com", "doh.mullvad.net", "dns.mullvad.net", "base.dns.mullvad.net",
+        "adblock.dns.mullvad.net", "freedns.controld.com", "doh.libredns.gr", "doh.dns.apple.com", "mask.icloud.com",
+        "mask-h2.icloud.com", "sky.rethinkdns.com", "dns.surfsharkdns.com",
     )
 }
 
@@ -66,10 +68,18 @@ object FilterCatalog {
             "$GH/badmojr/1Hosts/master/Lite/domains.wildcards", "MPL-2.0", ListCategory.ADS),
         FilterList("oisd_small", "OISD small", "Popularna lista Pi-hole — tylko pewne wpisy.",
             "https://small.oisd.nl/domainswild2", "oisd.nl", ListCategory.ADS),
+        FilterList("oisd_big", "OISD big", "Rozszerzona lista OISD — szersze blokowanie reklam i trackerów.",
+            "https://big.oisd.nl/domainswild2", "oisd.nl", ListCategory.ADS),
         FilterList("peter_lowe", "Peter Lowe", "Długo prowadzona, mała lista serwerów reklamowych (ok. 3,5 tys.).",
             "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext", "pgl.yoyo.org", ListCategory.ADS),
         FilterList("easyprivacy", "EasyPrivacy", "Trackery i analityka — reguły domenowe (ok. 47 tys.).",
             "$GH/easylist/easylist/gh-pages/easyprivacy.txt", "GPL-3.0 / CC BY-SA 3.0", ListCategory.PRIVACY),
+        FilterList("hagezi_native_oppo", "Telemetria Oppo / Realme", "Blokuje systemową telemetrię i reklamy OEM w ColorOS / Realme UI / OxygenOS (HaGeZi).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/native.oppo-realme-onlydomains.txt", "GPL-3.0", ListCategory.PRIVACY),
+        FilterList("hagezi_native_xiaomi", "Telemetria Xiaomi", "Blokuje systemową telemetrię i reklamy w MIUI / HyperOS (HaGeZi).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/native.xiaomi-onlydomains.txt", "GPL-3.0", ListCategory.PRIVACY),
+        FilterList("hagezi_native_samsung", "Telemetria Samsung", "Blokuje systemową telemetrię urządzeń Samsung (HaGeZi).",
+            "$GH/hagezi/dns-blocklists/main/wildcard/native.samsung-onlydomains.txt", "GPL-3.0", ListCategory.PRIVACY),
         FilterList("hagezi_fake", "HaGeZi Fake", "Fałszywe sklepy, oszustwa inwestycyjne i inne naciągactwa (ok. 11 tys.).",
             "$GH/hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt", "GPL-3.0", ListCategory.SECURITY, defaultOn = true),
         FilterList("hagezi_gambling", "Hazard (HaGeZi)", "Kasyna i zakłady online (ok. 110 tys.).",
@@ -147,6 +157,10 @@ data class AdblockSettings(
     val ipv6: Boolean = true,
     /** Włącz bloker po restarcie telefonu. */
     val autostart: Boolean = true,
+    /** Wznów bloker automatycznie po rozłączeniu innego VPN (stan gotowości zamiast wyłączenia). */
+    val autoResumeAfterVpn: Boolean = true,
+    /** Ochrona przed CNAME cloaking: blokuj trackery ukryte za subdomeną odwiedzanej strony. */
+    val cnameUncloaking: Boolean = true,
     /** Odświeżaj listy co 7 dni, tylko przez Wi-Fi. */
     val autoRefresh: Boolean = true,
     /** Licznik blokad w stałym powiadomieniu. */

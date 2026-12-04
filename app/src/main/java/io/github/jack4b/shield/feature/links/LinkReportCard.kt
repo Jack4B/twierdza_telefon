@@ -100,6 +100,8 @@ import io.github.jack4b.shield.ui.theme.StatusColor
 /** Akcje karty wyniku — te same w aplikacji i w arkuszu "Otwórz za pomocą". */
 data class LinkActions(
     val onOpen: (String) -> Unit = {},
+    /** Otwórz we wbudowanym czystym podglądzie bez reklam i ramek (CleanWebActivity). */
+    val onOpenClean: ((String) -> Unit)? = null,
     val onOpenWith: (String) -> Unit = {},
     val onShare: (String) -> Unit = {},
     val onCopy: (String) -> Unit = {},
@@ -197,6 +199,20 @@ fun LinkReportCard(
                 Icon(if (trackersRemoved) Icons.Rounded.CleaningServices else Icons.AutoMirrored.Rounded.OpenInNew, null)
                 Spacer(Modifier.width(Spacing.s))
                 Text(if (trackersRemoved) stringResource(R.string.lr_1) else stringResource(R.string.lr_2))
+            }
+            val openClean = actions.onOpenClean
+            val isWeb = report.cleanedUrl.startsWith("http://", true) || report.cleanedUrl.startsWith("https://", true)
+            if (openClean != null && isWeb) {
+                OutlinedButton(
+                    onClick = { openClean(report.cleanedUrl) },
+                    shape = buttonShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.VerifiedUser, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.s))
+                    Text(stringResource(R.string.lr_open_clean))
+                }
             }
         }
 

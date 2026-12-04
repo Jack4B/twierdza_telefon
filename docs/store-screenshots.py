@@ -16,7 +16,7 @@ FASTLANE = Path("fastlane/metadata/android")
 BAR_DP = 81          # NavigationBar 80 dp + linia 1 dp
 DENSITY = 3          # testy renderują w 3×
 RATIO = 2340 / 1080  # wysokość / szerokość kadru
-BACKGROUND = (15, 19, 24)  # surfaceContainerLow (tło arkuszy) — dopełnienie krótkich ekranów
+BACKGROUND = (8, 11, 18)  # tło Obsydian (#080B12) — dopełnienie krótkich ekranów
 
 # (nazwa zrzutu, czy ekran ma dolny pasek)
 SHOTS = [

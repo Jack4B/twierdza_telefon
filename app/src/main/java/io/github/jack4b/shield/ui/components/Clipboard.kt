@@ -20,16 +20,16 @@ class ClipboardAccess(val hasText: Boolean, val read: () -> String?)
 fun rememberClipboard(): ClipboardAccess {
     val context = LocalContext.current
     val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
-    var hasText by remember { mutableStateOf(clipboard.hasText()) }
+    var hasText by remember { mutableStateOf(clipboard.hasTextDescription()) }
     DisposableEffect(clipboard) {
-        val listener = ClipboardManager.OnPrimaryClipChangedListener { hasText = clipboard.hasText() }
+        val listener = ClipboardManager.OnPrimaryClipChangedListener { hasText = clipboard.hasTextDescription() }
         clipboard.addPrimaryClipChangedListener(listener)
         onDispose { clipboard.removePrimaryClipChangedListener(listener) }
     }
     return remember(hasText) { ClipboardAccess(hasText) { readClipboard(context) } }
 }
 
-private fun ClipboardManager.hasText(): Boolean =
+private fun ClipboardManager.hasTextDescription(): Boolean =
     primaryClipDescription?.let { it.hasMimeType("text/plain") || it.hasMimeType("text/html") || it.hasMimeType("text/uri-list") } == true
 
 private fun readClipboard(context: Context): String? =
