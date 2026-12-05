@@ -1803,4 +1803,26 @@
     <string name="upd_github_releases_sub">Podpisane pliki APK z sumami SHA-256 (działa również w Obtainium)</string>
     <string name="upd_verify_info_title">Weryfikacja kryptograficzna</string>
     <string name="upd_verify_info_sub">Każdy pobrany plik APK jest sprawdzany przed instalacją pod kątem sumy SHA-256 wydania oraz certyfikatu podpisu.</string>
+    <string name="bank_card_kicker">profil banki i eid</string>
+    <string name="bank_card_title">Banki, mObywatel i eID</string>
+    <string name="bank_card_status_on">● aktywny</string>
+    <string name="bank_card_status_off">○ wyłączony</string>
+    <string name="bank_card_summary_detected">Wykryto %1$d na telefonie: %2$s</string>
+    <string name="bank_card_summary_catalog">Wbudowana zgodność dla %1$d+ aplikacji bankowych, mObywatel, mojeIKP i eID (PL, UK, DE, DK, BE, EU).</string>
+    <string name="bank_card_protection_note">Bloker VPN omija te aplikacje, aby logowanie i autoryzacja (SCA) działały bez błędów. Ochrona przed phishingiem (linki, SMS, fałszywy mObywatel/mojeIKP i skan APK) działa bez zmian.</string>
+    <string name="bank_card_uk_tip">Wskazówka (rygorystyczne banki UK/EU): jeśli bank mimo pominięcia VPN nadal zgłasza problem z autoryzacją, sprawdź uprawnienie „Dostęp do powiadomień” w ustawieniach Androida.</string>
+    <string name="bank_card_expand">Zarządzaj wykrytymi (%1$d)</string>
+    <string name="bank_card_expand_info">Obsługiwane kraje i szczegóły ochrony</string>
+    <string name="bank_card_collapse">Zwiń szczegóły</string>
+    <string name="bank_card_regions">Regiony: PL (mObywatel, mojeIKP, banki) · UK · DE · DK (MitID) · BE (itsme) · EU</string>
+    <string name="bank_card_app_bypass">Omija VPN · ochrona antyphishingowa WŁ.</string>
+    <string name="bank_card_app_filtered">Filtrowana przez VPN (ręczna zmiana)</string>
+    <string name="bank_pill_auto">Bank / eID · auto</string>
+    <string name="bank_cat_bank">Bank</string>
+    <string name="bank_cat_eid">eID / Urząd</string>
+    <string name="bank_cat_payments">Płatności</string>
+    <string name="bank_cat_auth">Autoryzacja</string>
+    <string name="ab_banking_title">Profil: banki, mObywatel i eID</string>
+    <string name="ab_banking_desc">Automatycznie omijaj VPN w aplikacjach bankowych, mObywatel, mojeIKP i eID (PL, UK, DE, DK, BE, EU), aby logowanie działało pewnie przy pełnej ochronie przed phishingiem.</string>
+    <string name="neta_banking_note">Wbudowany profil Banki i eID (%1$s · %2$s). Automatycznie omija VPN dla niezawodnego logowania — ochrona przed phishingiem (linki, SMS, skan APK) pozostaje aktywna.</string>
 </resources>

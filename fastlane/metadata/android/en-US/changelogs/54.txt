@@ -1,0 +1,3 @@
+• Built-in Banking, mObywatel & eID profile: 120+ banking, payment and government apps (PL incl. mObywatel & mojeIKP, UK, DE, DK/MitID, BE/itsme, EU) automatically bypass the ad-blocker VPN tunnel so strong customer authentication (SCA) never breaks.
+• Anti-phishing stays active: added impersonation protection for mojeIKP, e-recepta, MitID, itsme and major UK/DE/DK/BE banks.
+• Prominent one-tap profile card & per-app controls in Network → Overview, Ad Blocker, and Network → Apps.

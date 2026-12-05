@@ -1,0 +1,3 @@
+• Wbudowany profil „Banki, mObywatel i eID”: ponad 120 aplikacji bankowych, płatniczych i rządowych (PL — w tym mObywatel i mojeIKP, UK, DE, DK/MitID, BE/itsme, EU) automatycznie omija tunel VPN blokera, aby autoryzacja (SCA) działała niezawodnie.
+• Pełna ochrona antyphishingowa pozostaje aktywna — dodano wykrywanie podszywania pod mojeIKP, e-recepty, MitID, itsme oraz banki UK/DE/DK/BE.
+• Nowa, widoczna karta zarządzania profilem w Sieć → Przegląd, Bloker reklam i Sieć → Aplikacje.

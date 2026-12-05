@@ -162,6 +162,8 @@ class AdblockViewModel(
     fun setAutostart(v: Boolean) = launch { repo.setAutostart(v) }
     fun setAutoResumeAfterVpn(v: Boolean) = launch { repo.setAutoResumeAfterVpn(v) }
     fun setCnameUncloaking(v: Boolean) = launch { repo.setCnameUncloaking(v) }
+    fun setExcludeBankingApps(v: Boolean) = launch { repo.setExcludeBankingApps(v) }
+    fun setBankingForceFiltered(pkg: String, forceFilter: Boolean) = launch { repo.setBankingForceFiltered(pkg, forceFilter) }
     fun setAutoRefresh(v: Boolean) = launch { repo.setAutoRefresh(v) }
     fun setNotificationStats(v: Boolean) = launch { repo.setNotificationStats(v) }
     fun setCacheSeconds(v: Int) = launch { repo.setCacheSeconds(v) }

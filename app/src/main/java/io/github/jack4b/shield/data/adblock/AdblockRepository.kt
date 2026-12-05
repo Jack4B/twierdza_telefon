@@ -82,6 +82,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                 .mapNotNull { e -> e.split('|').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
                 .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() },
             favoriteApps = p[FAVORITES].orEmpty(),
+            excludeBankingApps = p[EXCLUDE_BANKING] ?: true,
+            bankingForceFiltered = p[BANKING_FORCE_FILTERED] ?: emptySet(),
         )
     }
 
@@ -180,10 +182,31 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun setEnabled(v: Boolean) = store.edit { it[ENABLED] = v; if (!v) it[PAUSED] = 0 }
     suspend fun pauseFor(minutes: Int) = store.edit { it[PAUSED] = System.currentTimeMillis() + minutes * 60_000L }
     suspend fun resume() = store.edit { it[PAUSED] = 0 }
+    suspend fun setExcludeBankingApps(v: Boolean) = store.edit { it[EXCLUDE_BANKING] = v }
+
+    /** Ręczne wymuszenie filtrowania (lub przywrócenie pomijania) dla pojedynczej aplikacji bankowej/eID. */
+    suspend fun setBankingForceFiltered(pkg: String, forceFilter: Boolean) = store.edit {
+        val cur = it[BANKING_FORCE_FILTERED] ?: emptySet()
+        it[BANKING_FORCE_FILTERED] = if (forceFilter) cur + pkg else cur - pkg
+        if (forceFilter) {
+            it[EXCLUDED] = (it[EXCLUDED] ?: emptySet()) - pkg
+        } else {
+            it[BLOCKED_APPS] = (it[BLOCKED_APPS] ?: emptySet()) - pkg
+        }
+    }
+
     suspend fun setExcluded(pkg: String, excluded: Boolean) = store.edit {
         val cur = it[EXCLUDED] ?: emptySet()
-        it[EXCLUDED] = if (excluded) cur + pkg else cur - pkg
-        if (excluded) it[BLOCKED_APPS] = (it[BLOCKED_APPS] ?: emptySet()) - pkg
+        val isBanking = io.github.jack4b.shield.engine.apps.BankingApps.isBankingOrEid(pkg)
+        val bankingProfileOn = it[EXCLUDE_BANKING] ?: true
+        if (excluded) {
+            if (!isBanking || !bankingProfileOn) it[EXCLUDED] = cur + pkg
+            it[BLOCKED_APPS] = (it[BLOCKED_APPS] ?: emptySet()) - pkg
+            it[BANKING_FORCE_FILTERED] = (it[BANKING_FORCE_FILTERED] ?: emptySet()) - pkg
+        } else {
+            it[EXCLUDED] = cur - pkg
+            if (isBanking) it[BANKING_FORCE_FILTERED] = (it[BANKING_FORCE_FILTERED] ?: emptySet()) + pkg
+        }
     }
 
     /** Aplikacja bez internetu (wyklucza pomijanie — zablokowana musi przechodzić przez filtr). */
@@ -553,6 +576,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val BLOCKED_APPS = stringSetPreferencesKey("blocked_apps")
         private val APP_ALLOWED = stringSetPreferencesKey("app_allowed")
         private val FAVORITES = stringSetPreferencesKey("favorite_apps")
+        private val EXCLUDE_BANKING = booleanPreferencesKey("exclude_banking_apps")
+        private val BANKING_FORCE_FILTERED = stringSetPreferencesKey("banking_force_filtered")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

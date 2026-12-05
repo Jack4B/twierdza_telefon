@@ -192,14 +192,28 @@ fun NetworkAppContent(
                                 },
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        } else Text(
-                            when (mode) {
-                                AppMode.FILTERED -> stringResource(R.string.neta_4)
-                                AppMode.BYPASS -> stringResource(R.string.neta_5)
-                                AppMode.BLOCKED -> stringResource(R.string.neta_6)
-                            },
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        } else {
+                            val bankMatch = io.github.jack4b.shield.engine.apps.BankingApps.match(packageName)
+                            if (bankMatch != null) {
+                                Text(
+                                    stringResource(
+                                        R.string.neta_banking_note,
+                                        bankMatch.region.name,
+                                        stringResource(bankingCategoryLabel(bankMatch.category)),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = s.safe.content,
+                                )
+                            }
+                            Text(
+                                when (mode) {
+                                    AppMode.FILTERED -> stringResource(R.string.neta_4)
+                                    AppMode.BYPASS -> stringResource(R.string.neta_5)
+                                    AppMode.BLOCKED -> stringResource(R.string.neta_6)
+                                },
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         until?.let {
                             Text(
                                 stringResource(R.string.temp_unblocked_until, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))),

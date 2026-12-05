@@ -67,7 +67,7 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
-## Stan projektu (04.12.2026) — **wersja 1.4.0** (Android 1.4.0: redesign Szafir/Obsydian, auto-wznowienie VPN, CNAME cloaking, Clean View, Oszczędzony transfer; Windows: 1.4.1)
+## Stan projektu (05.12.2026) — **wersja 1.6.0** (Android 1.6.0: wbudowany profil Banki, mObywatel, mojeIKP i eID dla PL/UK/DE/DK/BE/EU + ochrona antyphishingowa; 1.5.1: aktualizacje w aplikacji z weryfikacją SHA-256 i podpisu; 1.5.0: polskie bazy anty-spamowe + auto-zapis do Room i PhoneBlock; 1.4.0: redesign Szafir/Obsydian, auto-wznowienie VPN, CNAME cloaking, Clean View, Oszczędzony transfer; Windows: 1.4.1)
 
 | Etap | Status |
 |------|--------|

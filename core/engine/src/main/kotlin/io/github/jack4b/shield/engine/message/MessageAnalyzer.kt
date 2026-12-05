@@ -202,5 +202,5 @@ internal object Patterns {
     )
 
     /** Marki, pod które najczęściej podszywają się oszuści w SMS-ach. */
-    val BRAND = r("\\b(inpost|dpd|dhl|gls|poczta polska|pocztex|orlen paczka|allegro|olx|vinted|pko|mbank|santander|pekao|ing|millennium|alior|velobank|bnp paribas|pge|tauron|enea|energa|pgnig|mobywatel|epuap|zus|nfz|e-toll|urzad skarbowy|netflix|revolut|usps|royal mail|evri|fedex|hermes|amazon|paypal|hmrc|irs|apple|microsoft|chase|wells fargo|barclays|hsbc|lloyds|natwest)\\b")
+    val BRAND = r("\\b(inpost|dpd|dhl|gls|poczta polska|pocztex|orlen paczka|allegro|olx|vinted|pko|mbank|santander|pekao|ing|millennium|alior|velobank|bnp paribas|pge|tauron|enea|energa|pgnig|mobywatel|mojeikp|e-recepta|pacjent\\.gov|epuap|zus|nfz|e-toll|urzad skarbowy|netflix|revolut|usps|royal mail|evri|fedex|hermes|amazon|paypal|hmrc|irs|apple|microsoft|chase|wells fargo|barclays|hsbc|lloyds|halifax|natwest|nationwide|monzo|starling|sparkasse|deutsche bank|commerzbank|mitid|danske bank|mobilepay|itsme|kbc|belfius)\\b")
 }

@@ -179,6 +179,10 @@ data class AdblockSettings(
     val appAllowed: Map<String, Set<String>> = emptyMap(),
     /** Ulubione aplikacje — szybkie przełączniki w Sieci. */
     val favoriteApps: Set<String> = emptySet(),
+    /** Automatyczne pomijanie tunelu VPN dla wbudowanego profilu aplikacji bankowych, mObywatel, mojeIKP i eID (PL/UK/EU). */
+    val excludeBankingApps: Boolean = true,
+    /** Aplikacje bankowe/eID, dla których użytkownik ręcznie wymusił filtrowanie mimo włączonego profilu. */
+    val bankingForceFiltered: Set<String> = emptySet(),
 ) {
     /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
     fun isAllowedInApp(pkg: String?, host: String): Boolean {
@@ -206,9 +210,19 @@ data class AdblockSettings(
 
     val allLists: List<FilterList> get() = FilterCatalog.builtin + customLists
 
-    /** Aplikacje omijające VPN teraz: na stałe + odblokowane na chwilę (jeszcze ważne). */
-    fun effectiveExcluded(now: Long = System.currentTimeMillis()): Set<String> =
-        excludedApps + tempExcluded.filterValues { it > now }.keys
+    /** Aplikacje omijające VPN teraz: na stałe + odblokowane na chwilę + wykryty profil bankowy/eID (jeśli włączony). */
+    fun effectiveExcluded(now: Long = System.currentTimeMillis(), installedBanking: Set<String> = emptySet()): Set<String> {
+        val banking = if (excludeBankingApps) installedBanking - bankingForceFiltered - blockedApps else emptySet()
+        return excludedApps + tempExcluded.filterValues { it > now }.keys + banking
+    }
+
+    /** Czy aplikacja omija VPN automatycznie dzięki wbudowanemu profilowi banków/eID. */
+    fun isAutoExcludedBanking(pkg: String): Boolean =
+        excludeBankingApps &&
+            io.github.jack4b.shield.engine.apps.BankingApps.isBankingOrEid(pkg) &&
+            pkg !in bankingForceFiltered &&
+            pkg !in blockedApps &&
+            pkg !in excludedApps
 
     /** Najbliższy moment, gdy kończy się tymczasowe odblokowanie (do ponownego zestawienia tunelu). */
     fun nextTempExpiry(now: Long = System.currentTimeMillis()): Long? = tempExcluded.values.filter { it > now }.minOrNull()

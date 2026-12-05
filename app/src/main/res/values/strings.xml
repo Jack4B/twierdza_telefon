@@ -1777,4 +1777,26 @@
     <string name="upd_github_releases_sub">Signed APKs with SHA-256 checksums (also works with Obtainium)</string>
     <string name="upd_verify_info_title">Cryptographic verification</string>
     <string name="upd_verify_info_sub">Every downloaded APK is checked against the release SHA-256 file and the signing certificate before installation.</string>
+    <string name="bank_card_kicker">banking &amp; eid profile</string>
+    <string name="bank_card_title">Banking, mObywatel &amp; eID</string>
+    <string name="bank_card_status_on">● active</string>
+    <string name="bank_card_status_off">○ off</string>
+    <string name="bank_card_summary_detected">%1$d detected on this phone: %2$s</string>
+    <string name="bank_card_summary_catalog">Built-in compatibility for %1$d+ banking, eID and gov apps (PL, UK, DE, DK, BE, EU) — including mObywatel &amp; mojeIKP.</string>
+    <string name="bank_card_protection_note">VPN ad-blocker bypasses these apps so bank auth (SCA) never breaks. Anti-phishing (links, SMS, e-recepta/mObywatel scams &amp; APK scan) stays active.</string>
+    <string name="bank_card_uk_tip">Tip (strict UK/EU banks): if a banking app still warns about security after bypassing VPN, check Android Notification Access or install Shield from a trusted source.</string>
+    <string name="bank_card_expand">Manage detected apps (%1$d)</string>
+    <string name="bank_card_expand_info">Supported regions &amp; protection details</string>
+    <string name="bank_card_collapse">Hide details</string>
+    <string name="bank_card_regions">Regions: PL (mObywatel, mojeIKP, banks) · UK · DE · DK (MitID) · BE (itsme) · EU</string>
+    <string name="bank_card_app_bypass">Bypasses VPN · phishing shield ON</string>
+    <string name="bank_card_app_filtered">Filtered by VPN (manual override)</string>
+    <string name="bank_pill_auto">Bank / eID · auto</string>
+    <string name="bank_cat_bank">Bank</string>
+    <string name="bank_cat_eid">eID / Gov</string>
+    <string name="bank_cat_payments">Payments</string>
+    <string name="bank_cat_auth">2FA / Auth</string>
+    <string name="ab_banking_title">Banking, mObywatel &amp; eID profile</string>
+    <string name="ab_banking_desc">Automatically bypass VPN for banking, mObywatel, mojeIKP and eID apps (PL, UK, DE, DK, BE, EU) so authentication works while phishing protection stays on.</string>
+    <string name="neta_banking_note">Built-in Banking &amp; eID profile (%1$s · %2$s). Automatically bypasses VPN for reliable sign-in while Link, Message &amp; APK anti-phishing shields remain active.</string>
 </resources>

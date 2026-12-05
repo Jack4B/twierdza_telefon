@@ -141,8 +141,9 @@ class ShieldVpnService : VpnService() {
             .setBlocking(true)
             .setConfigureIntent(openAppIntent(log = false))
         if (settings.ipv6) runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
-        // Tarcza sama nie filtruje swoich zapytań (pobieranie list), wybrane aplikacje omijają VPN.
-        (settings.effectiveExcluded() + packageName).forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
+        // Tarcza sama nie filtruje swoich zapytań (pobieranie list), wybrane aplikacje i profil bankowy/eID omijają VPN.
+        (settings.effectiveExcluded(installedBanking = installedBankingPackages()) + packageName)
+            .forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
         builder.setMetered(false)
         val fd = try {
             builder.establish()
@@ -158,6 +159,16 @@ class ShieldVpnService : VpnService() {
         running.set(true)
         reader = Thread({ loop(fd) }, "tarcza-dns").also { it.start() }
         return true
+    }
+
+    /** Pakiety bankowe, płatnicze i eID (mObywatel, mojeIKP, banki PL/UK/DE/DK/BE/EU) obecne na urządzeniu. */
+    private fun installedBankingPackages(): Set<String> {
+        val fromCatalog = container.appCatalog.apps.value?.map { it.packageName }
+        val pkgs = fromCatalog ?: runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getInstalledPackages(0).map { it.packageName }
+        }.getOrDefault(emptyList())
+        return pkgs.filterTo(HashSet()) { io.github.jack4b.shield.engine.apps.BankingApps.isBankingOrEid(it) }
     }
 
     private fun refreshUnderlyingNetwork() {
@@ -197,7 +208,7 @@ class ShieldVpnService : VpnService() {
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
     }
 
-    /** Zmiany ustawień: reguły → przebudowa filtra; aplikacje / serwer DNS → ponowne zestawienie tunelu. */
+    /** Zmiany ustawień: reguły → przebudowa filtra; aplikacje / profil bankowy / serwer DNS → ponowne zestawienie tunelu. */
     private fun watchSettings() {
         watchers?.cancel()
         watchers = scope.launch {
@@ -217,8 +228,16 @@ class ShieldVpnService : VpnService() {
                 container.adblockRepository.settings.collect { settings = it }
             }
             launch {
-                container.adblockRepository.settings
-                    .map { Triple(it.effectiveExcluded(), it.upstream, it.ipv6) }
+                kotlinx.coroutines.flow.combine(
+                    container.adblockRepository.settings,
+                    container.appCatalog.apps.map { list ->
+                        list?.asSequence()?.map { it.packageName }
+                            ?.filter(io.github.jack4b.shield.engine.apps.BankingApps::isBankingOrEid)?.toSet()
+                    },
+                ) { s, catalogBanking ->
+                    val banking = catalogBanking ?: installedBankingPackages()
+                    Triple(s.effectiveExcluded(installedBanking = banking), s.upstream, s.ipv6)
+                }
                     .distinctUntilChanged().drop(1)
                     .collect { restartTunnel() }
             }

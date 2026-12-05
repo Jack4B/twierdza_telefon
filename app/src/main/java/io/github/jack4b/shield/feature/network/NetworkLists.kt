@@ -277,6 +277,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
                 AppLineRow(
                     l, mode, settings.tempExcluded[l.packageName], max, category == AppsCategory.TRACKERS,
                     quiet = quietNow.firstOrNull { isRealPackage(l.packageName) && mode != AppMode.BYPASS && it.cuts(l.packageName, l.system) }?.name,
+                    autoBanking = settings.isAutoExcludedBanking(l.packageName),
                     onToggleInternet = if (isRealPackage(l.packageName)) {
                         { actions.apps.onMode(l.packageName, if (mode == AppMode.BLOCKED) AppMode.FILTERED else AppMode.BLOCKED) }
                     } else null,
@@ -329,6 +330,7 @@ private fun AppLineRow(
     max: Int,
     showBar: Boolean,
     quiet: String? = null,
+    autoBanking: Boolean = false,
     onToggleInternet: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -352,6 +354,7 @@ private fun AppLineRow(
                     until != null -> Pill(stringResource(R.string.unblocked_until, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(until))), s.suspicious)
                     mode == AppMode.BLOCKED -> Pill(stringResource(mode.label), s.danger)
                     quiet != null -> Pill(stringResource(R.string.netl_11), s.suspicious)
+                    autoBanking -> Pill(stringResource(R.string.bank_pill_auto), s.safe)
                     mode == AppMode.BYPASS -> Pill(stringResource(mode.label), s.suspicious)
                     else -> Unit
                 }

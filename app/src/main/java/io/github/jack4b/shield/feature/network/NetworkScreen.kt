@@ -132,6 +132,8 @@ data class NetworkActions(
     val onExplain: (DomainTarget) -> Unit = {},
     /** Ulubione aplikacje: dodaj / usuń. */
     val onFavorite: (String, Boolean) -> Unit = { _, _ -> },
+    val onExcludeBankingApps: (Boolean) -> Unit = {},
+    val onToggleBankingApp: (String, Boolean) -> Unit = { _, _ -> },
     val onStats: (Boolean) -> Unit = {},
     val onClearStats: () -> Unit = {},
     val log: LogActions = LogActions(),
@@ -183,6 +185,11 @@ fun NetworkScreen(
             onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
             onExplain = explain,
             onFavorite = { pkg, on -> scope.launch { c.adblockRepository.setFavorite(pkg, on) } },
+            onExcludeBankingApps = { on -> if (on) gate.guard { vm.setExcludeBankingApps(true) } else vm.setExcludeBankingApps(false) },
+            onToggleBankingApp = { pkg, bypass ->
+                if (bypass) gate.guard { vm.setBankingForceFiltered(pkg, false) }
+                else vm.setBankingForceFiltered(pkg, true)
+            },
             onStats = { v -> scope.launch { c.adblockRepository.setStatsEnabled(v) } },
             onClearStats = {
                 scope.launch {
@@ -252,9 +259,9 @@ internal fun rememberAppModeActions(
     )
 }
 
-internal fun modeOf(settings: io.github.jack4b.shield.data.adblock.AdblockSettings, pkg: String) = when (pkg) {
-    in settings.blockedApps -> AppMode.BLOCKED
-    in settings.excludedApps -> AppMode.BYPASS
+internal fun modeOf(settings: io.github.jack4b.shield.data.adblock.AdblockSettings, pkg: String) = when {
+    pkg in settings.blockedApps -> AppMode.BLOCKED
+    pkg in settings.excludedApps || settings.isAutoExcludedBanking(pkg) -> AppMode.BYPASS
     else -> AppMode.FILTERED
 }
 
@@ -399,6 +406,7 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         }
         item { TodayCard(state.today, lifetimeText(state.lifetime)) }
         item { DataSavedCard(state, data.week) }
+        item { BankingProfileCard(data, actions) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader(stringResource(R.string.net_9), Modifier.weight(1f))

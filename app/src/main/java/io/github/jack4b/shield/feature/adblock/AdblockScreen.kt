@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -125,6 +126,7 @@ data class AdblockActions(
     val onAutostart: (Boolean) -> Unit = {},
     val onAutoResumeAfterVpn: (Boolean) -> Unit = {},
     val onCnameUncloaking: (Boolean) -> Unit = {},
+    val onExcludeBankingApps: (Boolean) -> Unit = {},
     val onAutoRefresh: (Boolean) -> Unit = {},
     val onNotificationStats: (Boolean) -> Unit = {},
     val onCacheSeconds: (Int) -> Unit = {},
@@ -195,6 +197,7 @@ fun AdblockScreen(
             onAutostart = vm::setAutostart,
             onAutoResumeAfterVpn = vm::setAutoResumeAfterVpn,
             onCnameUncloaking = vm::setCnameUncloaking,
+            onExcludeBankingApps = { on -> if (on) gate.guard { vm.setExcludeBankingApps(true) } else vm.setExcludeBankingApps(false) },
             onAutoRefresh = vm::setAutoRefresh,
             onNotificationStats = vm::setNotificationStats,
             onCacheSeconds = vm::setCacheSeconds,
@@ -321,7 +324,14 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         onCheckedChange = actions.onSecurity,
                         icon = Icons.Rounded.Security,
                     )
-                        }
+                    SwitchRow(
+                        title = stringResource(R.string.ab_banking_title),
+                        subtitle = stringResource(R.string.ab_banking_desc),
+                        checked = settings.excludeBankingApps,
+                        onCheckedChange = actions.onExcludeBankingApps,
+                        icon = androidx.compose.material.icons.Icons.Rounded.AccountBalance,
+                    )
+                }
             }
 
             item { SectionHeader(stringResource(R.string.nav_network)) }
