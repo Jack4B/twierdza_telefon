@@ -1,0 +1,2 @@
+• Naprawiono aktualizacje w aplikacji (Ustawienia → Aktualizacje): usunięto konflikt dwóch deklaracji FileProvider w manifeście, przez który instalator Androida zgłaszał błąd analizowania pakietu.
+• Instalator aktualizacji kieruje teraz APK bezpośrednio do systemowego instalatora pakietów Androida — z pominięciem ekranu „Tarcza · skan pliku”.

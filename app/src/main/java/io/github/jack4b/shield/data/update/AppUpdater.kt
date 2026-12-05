@@ -1,7 +1,10 @@
 package io.github.jack4b.shield.data.update
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -233,15 +236,72 @@ object AppUpdater {
         runCatching { context.startActivity(intent) }
     }
 
+    const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+
+    /** Authority jedynego `FileProvider` zadeklarowanego w manifeście (`${applicationId}.files`). */
+    fun fileProviderAuthority(packageName: String): String = "$packageName.files"
+
+    /**
+     * Buduje intencję instalacji zweryfikowanego APK przez `FileProvider` (`*.files`),
+     * kierowaną bezpośrednio do systemowego instalatora pakietów (omija własny `ScanFileActivity`).
+     */
+    fun buildInstallIntent(context: Context, apkFile: File): Intent? {
+        if (!apkFile.exists()) return null
+        val uri = FileProvider.getUriForFile(context, fileProviderAuthority(context.packageName), apkFile)
+        return buildInstallIntentForUri(context, uri)
+    }
+
+    internal fun buildInstallIntentForUri(context: Context, uri: Uri): Intent {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, APK_MIME_TYPE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            clipData = ClipData.newRawUri(null, uri)
+        }
+        val targetPackage = resolveInstallerPackage(context, intent)
+        if (targetPackage != null) {
+            intent.setPackage(targetPackage)
+        }
+        return intent
+    }
+
+    /**
+     * Wybiera pakiet systemowego instalatora Androida dla intencji instalacji APK,
+     * zawsze wykluczając samą Tarczę (`ScanFileActivity`).
+     */
+    internal fun resolveInstallerPackage(context: Context, intent: Intent): String? {
+        val pm = context.packageManager
+        val handlers = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        }.getOrDefault(emptyList())
+            .mapNotNull { it.activityInfo }
+            .filter { it.packageName != context.packageName && it.packageName != "android" }
+            .distinctBy { it.packageName }
+
+        if (handlers.isEmpty()) return null
+
+        val isSystem: (ActivityInfo) -> Boolean = { ai ->
+            ((ai.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+        }
+        return handlers.firstOrNull { isSystem(it) && it.packageName.contains("packageinstaller", ignoreCase = true) }?.packageName
+            ?: handlers.firstOrNull { isSystem(it) }?.packageName
+            ?: handlers.first().packageName
+    }
+
     /** Uruchamia systemowy instalator Androida dla zweryfikowanego pliku APK przez `FileProvider`. */
     fun launchInstaller(context: Context, apkFile: File): Boolean {
-        if (!apkFile.exists()) return false
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.update_provider", apkFile)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return runCatching { context.startActivity(intent); true }.getOrDefault(false)
+        val intent = runCatching { buildInstallIntent(context, apkFile) }.getOrNull() ?: return false
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     private fun verifyApkSignatureMatchesInstalled(context: Context, apkFile: File): Boolean? = runCatching {

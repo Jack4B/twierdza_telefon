@@ -1,0 +1,2 @@
+• Fixed in-app updates (Settings → Updates): removed a duplicate FileProvider declaration in AndroidManifest that caused Android's package installer to fail parsing the downloaded APK.
+• The in-app updater now targets Android's system package installer directly, avoiding offering Shield's own "Scan file" screen for the update APK.

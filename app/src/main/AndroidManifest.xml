@@ -34,12 +34,16 @@
     <!-- Tylko okno systemowe "Zezwól na działanie w tle" na żądanie z Testu działania (Message Shield, skan nowych aplikacji). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Widoczność przeglądarek: żeby "Otwórz link" mogło ominąć samą Tarczę. -->
+    <!-- Widoczność przeglądarek i instalatora pakietów: żeby ominąć samą Tarczę. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
         </intent>
     </queries>
 
@@ -291,15 +295,5 @@
         <receiver
             android:name=".feature.messages.MessageActionReceiver"
             android:exported="false" />
-
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.update_provider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/update_file_paths" />
-        </provider>
     </application>
 </manifest>
