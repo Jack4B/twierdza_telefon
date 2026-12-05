@@ -79,7 +79,9 @@ class TrackerRadarRepository(context: Context) {
     suspend fun scanAll(includeSystem: Boolean = false, force: Boolean = false): Map<String, CachedTrackerResult> = withContext(Dispatchers.IO) {
         val pm = app.packageManager
         @Suppress("DEPRECATION")
-        val pkgs = runCatching { pm.getInstalledPackages(0) }.getOrDefault(emptyList())
+        val allInstalledPkgs = runCatching { pm.getInstalledPackages(0) }.getOrDefault(emptyList())
+        val allInstalledNames = allInstalledPkgs.mapTo(HashSet()) { it.packageName }
+        val pkgs = allInstalledPkgs
             .filter { it.packageName != app.packageName }
             .filter { p ->
                 val ai = p.applicationInfo ?: return@filter false
@@ -96,9 +98,8 @@ class TrackerRadarRepository(context: Context) {
                 if (!force && existing != null && existing.lastUpdateTime == pkgInfo.lastUpdateTime) continue
                 scanPkgInfo(pkgInfo, label)?.let { map[pkgInfo.packageName] = it }
             }
-            // Usuń odinstalowane aplikacje z cache
-            val installed = pkgs.mapTo(HashSet()) { it.packageName }
-            if (includeSystem) map.keys.retainAll(installed)
+            // Usuń odinstalowane aplikacje z cache (niezależnie od flagi includeSystem)
+            if (allInstalledNames.isNotEmpty()) map.keys.retainAll(allInstalledNames)
             _results.value = map.toMap()
             saveCache(_results.value)
             _results.value

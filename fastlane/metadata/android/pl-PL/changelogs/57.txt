@@ -1,0 +1,3 @@
+• Naprawiono błąd HTTP 404 listy „Świeże domeny phishingowe (NRD)” — przełączono na oficjalną codzienną listę HaGeZi NRD/DGA (7 dni) oraz strumieniowe parsowanie dużych list bez skoków zużycia pamięci.
+• Poprawiono wykrywanie aktywnej sieci w Public Hotspot Guard i zaporze „Tylko Wi-Fi” (gdy aktywne są jednocześnie Wi-Fi i LTE/5G), dodano filtr „Tylko Wi-Fi” w Sieć → Aplikacje oraz pełne cofanie cięższych list przy powrocie z profilu „Maks. prywatność” do „Codzienny”.
+• Poprawki logiki i UX: porównywanie ze świeżym schowkiem w Strażniku IBAN/Clipper, poprawka odświeżania i trybu Bez JS w Clean View 2.0, podgląd i poprawne uprawnienia URI w Czyszczeniu EXIF/GPS, ikony i rozwijanie w Tracker Radar oraz szybsze generowanie kodów QR.

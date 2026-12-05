@@ -197,6 +197,7 @@ class ShieldVpnService : VpnService() {
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = refreshUnderlyingNetwork()
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = refreshUnderlyingNetwork()
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = refreshUnderlyingNetwork()
             override fun onLost(network: Network) = refreshUnderlyingNetwork()
         }
@@ -235,7 +236,11 @@ class ShieldVpnService : VpnService() {
                     }
             }
             launch {
-                container.adblockRepository.settings.collect { settings = it }
+                container.adblockRepository.settings.collect { next ->
+                    val wifiGuardChanged = next.publicWifiGuard != settings.publicWifiGuard || next.dohUrl != settings.dohUrl
+                    settings = next
+                    if (wifiGuardChanged) refreshUnderlyingNetwork()
+                }
             }
             launch {
                 kotlinx.coroutines.flow.combine(
@@ -517,7 +522,9 @@ class ShieldVpnService : VpnService() {
         if (uid < 0) return null
         val pkgs = packageManager.getPackagesForUid(uid).orEmpty()
         // Kilka pakietów z jednym UID: preferuj zablokowany (lub tylko Wi-Fi na LTE/5G), żeby blokada działała.
-        val preferred = pkgs.firstOrNull { it in settings.blockedApps || (onCellular && it in settings.cellularBlockedApps) }
+        val effBlocked = settings.effectiveBlockedApps()
+        val effCellular = if (onCellular) settings.effectiveCellularBlockedApps() else emptySet()
+        val preferred = pkgs.firstOrNull { it in effBlocked || it in effCellular }
         if (preferred != null) return describe(uid, preferred, pkgs.size)
         ownerCache.getOrPut(uid) { pkgs.firstOrNull()?.let { describe(uid, it, pkgs.size) } ?: systemOwner(uid) }
     }.getOrNull()

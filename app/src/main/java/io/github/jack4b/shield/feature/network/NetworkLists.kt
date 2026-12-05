@@ -175,7 +175,13 @@ private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set
 
 // ---------- Aplikacje ----------
 
-enum class AppsCategory(@androidx.annotation.StringRes val label: Int) { TRACKERS(R.string.cat_trackers), BLOCKED(R.string.mode_blocked), BYPASS(R.string.mode_bypass), ALL(R.string.cat_all) }
+enum class AppsCategory(@androidx.annotation.StringRes val label: Int) {
+    TRACKERS(R.string.cat_trackers),
+    BLOCKED(R.string.mode_blocked),
+    WIFI_ONLY(R.string.mode_wifi_only),
+    BYPASS(R.string.mode_bypass),
+    ALL(R.string.cat_all),
+}
 
 private data class AppLine(
     val packageName: String,
@@ -212,6 +218,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
     fun inCategory(l: AppLine, c: AppsCategory) = when (c) {
         AppsCategory.TRACKERS -> l.week > 0 || l.today > 0
         AppsCategory.BLOCKED -> modeOf(settings, l.packageName) == AppMode.BLOCKED
+        AppsCategory.WIFI_ONLY -> modeOf(settings, l.packageName) == AppMode.WIFI_ONLY
         AppsCategory.BYPASS -> modeOf(settings, l.packageName) == AppMode.BYPASS
         AppsCategory.ALL -> showSystem || !l.system || modeOf(settings, l.packageName) != AppMode.FILTERED
     }
@@ -262,6 +269,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
                 when (category) {
                     AppsCategory.TRACKERS -> stringResource(R.string.netl_6)
                     AppsCategory.BLOCKED -> stringResource(R.string.netl_7)
+                    AppsCategory.WIFI_ONLY -> stringResource(R.string.netl_wifi_only)
                     AppsCategory.BYPASS -> stringResource(R.string.netl_8)
                     AppsCategory.ALL -> stringResource(R.string.netl_9)
                 },

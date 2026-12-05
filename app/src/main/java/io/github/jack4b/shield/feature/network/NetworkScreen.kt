@@ -268,7 +268,9 @@ internal fun rememberAppModeActions(
                 }
             }
             val current = modeOf(settings, pkg)
-            val loosening = mode == AppMode.BYPASS || (current == AppMode.BLOCKED && mode != AppMode.BLOCKED)
+            val loosening = mode == AppMode.BYPASS ||
+                (current == AppMode.BLOCKED && mode != AppMode.BLOCKED) ||
+                (current == AppMode.WIFI_ONLY && mode == AppMode.FILTERED)
             if (loosening) gate.guard(apply) else apply()
         },
         onUnblockFor = { pkg, minutes ->

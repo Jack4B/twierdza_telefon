@@ -134,7 +134,27 @@ class CleanWebActivity : ComponentActivity() {
                 val wv = webViewRef ?: return
                 @SuppressLint("SetJavaScriptEnabled")
                 wv.settings.javaScriptEnabled = !enabled
+                wv.settings.domStorageEnabled = !enabled
                 if (!readerMode) wv.reload()
+            }
+
+            fun loadReader() {
+                val wv = webViewRef ?: return
+                if (readerLoading) return
+                readerLoading = true
+                scope.launch {
+                    val html = fetchHtmlSafely(cleanTracking(currentUrl))
+                    readerLoading = false
+                    if (html.isNullOrBlank()) {
+                        android.widget.Toast.makeText(this@CleanWebActivity, getString(R.string.cw_reader_failed), android.widget.Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val host = runCatching { Uri.parse(currentUrl).host }.getOrNull().orEmpty()
+                    val article = ArticleExtractor.extract(html, fallbackTitle = host)
+                    val readerHtml = ArticleExtractor.toReaderHtml(article, host, darkTheme)
+                    readerMode = true
+                    wv.loadDataWithBaseURL(null, readerHtml, "text/html", "utf-8", null)
+                }
             }
 
             fun toggleReader() {
@@ -144,16 +164,7 @@ class CleanWebActivity : ComponentActivity() {
                     wv.loadUrl(cleanTracking(currentUrl))
                     return
                 }
-                readerLoading = true
-                scope.launch {
-                    val html = fetchHtmlSafely(cleanTracking(currentUrl))
-                    val host = runCatching { Uri.parse(currentUrl).host }.getOrNull().orEmpty()
-                    val article = ArticleExtractor.extract(html.orEmpty(), fallbackTitle = host)
-                    val readerHtml = ArticleExtractor.toReaderHtml(article, host, darkTheme)
-                    readerMode = true
-                    readerLoading = false
-                    wv.loadDataWithBaseURL(null, readerHtml, "text/html", "utf-8", null)
-                }
+                loadReader()
             }
 
             BackHandler {
@@ -197,7 +208,7 @@ class CleanWebActivity : ComponentActivity() {
                                 },
                                 actions = {
                                     IconButton(onClick = {
-                                        if (readerMode) toggleReader() else webViewRef?.reload()
+                                        if (readerMode) loadReader() else webViewRef?.reload()
                                     }) {
                                         Icon(Icons.Rounded.Refresh, stringResource(R.string.action_refresh))
                                     }
@@ -219,14 +230,16 @@ class CleanWebActivity : ComponentActivity() {
                                 )
                                 FilterChip(
                                     selected = readerMode,
+                                    enabled = !readerLoading,
                                     onClick = { toggleReader() },
                                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ChromeReaderMode, null, modifier = Modifier.size(16.dp)) },
                                     label = { Text(stringResource(R.string.cw_reader_mode)) },
                                 )
                             }
-                            if (progress in 1..99 || !filterReady || readerLoading) {
-                                LinearProgressIndicator(
-                                    progress = { if (!filterReady || readerLoading) 0.35f else progress / 100f },
+                            when {
+                                !filterReady || readerLoading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                progress in 1..99 -> LinearProgressIndicator(
+                                    progress = { progress / 100f },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -259,7 +272,9 @@ class CleanWebActivity : ComponentActivity() {
 
     private suspend fun fetchHtmlSafely(url: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            val parsed = URL(url)
+            if (parsed.protocol != "http" && parsed.protocol != "https") return@withContext null
+            val conn = (parsed.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 8_000
                 readTimeout = 8_000
@@ -268,6 +283,9 @@ class CleanWebActivity : ComponentActivity() {
             }
             try {
                 if (conn.responseCode !in 200..299) return@withContext null
+                val finalProto = conn.url?.protocol
+                if (finalProto != "http" && finalProto != "https") return@withContext null
+                val charset = parseCharset(conn.contentType)
                 conn.inputStream.use { input ->
                     val buf = ByteArray(512 * 1024)
                     var total = 0
@@ -276,12 +294,18 @@ class CleanWebActivity : ComponentActivity() {
                         if (n <= 0) break
                         total += n
                     }
-                    String(buf, 0, total, Charsets.UTF_8)
+                    String(buf, 0, total, charset)
                 }
             } finally {
                 conn.disconnect()
             }
         }.getOrNull()
+    }
+
+    private fun parseCharset(contentType: String?): java.nio.charset.Charset {
+        val raw = contentType?.substringAfter("charset=", "")?.substringBefore(';')?.trim()?.trim('"', '\'')
+        if (raw.isNullOrBlank()) return Charsets.UTF_8
+        return runCatching { java.nio.charset.Charset.forName(raw) }.getOrDefault(Charsets.UTF_8)
     }
 
     @SuppressLint("SetJavaScriptEnabled")

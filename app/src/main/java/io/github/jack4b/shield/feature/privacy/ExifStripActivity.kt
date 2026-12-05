@@ -151,8 +151,21 @@ class ExifStripActivity : ComponentActivity() {
         }
         val out = mutableListOf<CleanedPhoto>()
         val stamp = System.currentTimeMillis()
+        val maxPhotoBytes = 40 * 1024 * 1024
         for ((idx, uri) in uris.withIndex()) {
-            val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: continue
+            val raw = contentResolver.openInputStream(uri)?.use { input ->
+                val bos = ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxPhotoBytes) throw IllegalArgumentException(getString(R.string.exif_error))
+                    bos.write(buf, 0, n)
+                }
+                bos.toByteArray()
+            } ?: continue
             val stripped = ImageMetadataStripper.strip(raw)
             val (finalBytes, ext, mime, summary) = when (stripped.summary.format) {
                 ImageFormat.JPEG -> Quad(stripped.cleanBytes, "jpg", "image/jpeg", stripped.summary)
@@ -176,21 +189,28 @@ class ExifStripActivity : ComponentActivity() {
             val shareUri = FileProvider.getUriForFile(this, "$packageName.files", file)
             out += CleanedPhoto(shareUri, mime, summary)
         }
+        if (out.isEmpty()) throw IllegalStateException(getString(R.string.exif_error))
         return out
     }
 
     private fun shareCleaned(photos: List<CleanedPhoto>) {
         if (photos.isEmpty()) return
         val share = if (photos.size == 1) {
+            val single = photos.single()
             Intent(Intent.ACTION_SEND).apply {
-                type = photos.single().mimeType
-                putExtra(Intent.EXTRA_STREAM, photos.single().uri)
+                type = single.mimeType
+                putExtra(Intent.EXTRA_STREAM, single.uri)
+                clipData = android.content.ClipData.newRawUri(null, single.uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         } else {
+            val uris = ArrayList(photos.map { it.uri })
             Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type = "image/*"
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(photos.map { it.uri }))
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                clipData = android.content.ClipData.newRawUri(null, uris.first()).apply {
+                    uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
+                }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
@@ -251,12 +271,13 @@ fun ExifStripContent(
             val anyGps = photos.any { it.summary.hasGps }
             val anyMeta = photos.any { it.summary.hasMetadata }
             val totalRemoved = photos.sumOf { it.summary.bytesRemoved }
+            val removedKb = if (totalRemoved > 0) maxOf(1, (totalRemoved + 511) / 1024) else 0
             item {
                 StatusCard(
                     icon = if (anyGps) Icons.Rounded.LocationOff else Icons.Rounded.VerifiedUser,
                     color = s.safe,
                     title = stringResource(if (anyGps) R.string.exif_gps_removed else if (anyMeta) R.string.exif_meta_removed else R.string.exif_already_clean),
-                    subtitle = stringResource(R.string.exif_ready_sub, photos.size, totalRemoved / 1024),
+                    subtitle = stringResource(R.string.exif_ready_sub, photos.size, removedKb),
                 ) {
                     Button(
                         onClick = { onShare(photos) },

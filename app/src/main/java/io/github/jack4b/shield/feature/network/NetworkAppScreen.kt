@@ -243,8 +243,9 @@ fun NetworkAppContent(
                             when {
                                 until != null -> Button(onClick = { appActions.onUnblockFor(packageName, 0) }) { Text(stringResource(R.string.neta_8)) }
                                 mode != AppMode.BYPASS -> {
-                                    OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 15) }) { Text(stringResource(if (mode == AppMode.BLOCKED) R.string.let_in_15 else R.string.no_filter_15)) }
-                                    OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 60) }) { Text(stringResource(if (mode == AppMode.BLOCKED) R.string.let_in_60 else R.string.no_filter_60)) }
+                                    val restricted = mode == AppMode.BLOCKED || mode == AppMode.WIFI_ONLY
+                                    OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 15) }) { Text(stringResource(if (restricted) R.string.let_in_15 else R.string.no_filter_15)) }
+                                    OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 60) }) { Text(stringResource(if (restricted) R.string.let_in_60 else R.string.no_filter_60)) }
                                 }
                             }
                         }

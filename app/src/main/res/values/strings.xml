@@ -435,6 +435,7 @@
     <string name="netl_5">Search apps</string>
     <string name="netl_6">Apps that connected to ads and trackers (7 days). Tap to see details and change access.</string>
     <string name="netl_7">Every query from these apps is rejected.</string>
+    <string name="netl_wifi_only">These apps work on Wi-Fi only — their mobile data traffic (LTE/5G) is blocked.</string>
     <string name="netl_8">These apps bypass Shield (e.g. banking, Android Auto).</string>
     <string name="netl_9">Tap an app to set it: filtered, no filter or no internet.</string>
     <string name="netl_10">Nothing matches.</string>
@@ -1824,7 +1825,7 @@
 
     <!-- 2.0.0: Bloker & Zapora 2.0 -->
     <string name="fl_hagezi_nrd">Newly Registered Domains (NRD)</string>
-    <string name="fl_hagezi_nrd_text">Domains registered in the last 7 days — prime vector for fresh phishing campaigns (xRuffKez NRD).</string>
+    <string name="fl_hagezi_nrd_text">High-risk newly registered domains from the last 7 days — prime vector for fresh phishing &amp; DGA campaigns (HaGeZi NRD/DGA).</string>
     <string name="ab_rebind_title">DNS Rebinding protection</string>
     <string name="ab_rebind_desc">Block public domains resolving to local IPs (192.168.x.x, 10.x.x.x, 127.0.0.1) to protect your router and IoT.</string>
     <string name="ab_nrd_title">Block newly registered domains (NRD)</string>
@@ -1896,6 +1897,7 @@
     <!-- 2.0.0: Clean View 2.0 -->
     <string name="cw_no_js">No JS</string>
     <string name="cw_reader_mode">Reader</string>
+    <string name="cw_reader_failed">Could not load page for Reader mode</string>
 
     <!-- 2.0.0: Security Tools (IBAN / Clipper / HIBP) -->
     <string name="tools_title">Security tools</string>
@@ -1942,6 +1944,7 @@
     <string name="prof_daily">Daily</string>
     <string name="prof_max_privacy">Max privacy</string>
     <string name="prof_travel">Travel / Wi-Fi</string>
+    <string name="prof_applied">Active profile: %1$s</string>
     <string name="qr_cfg_export_row">Transfer rules via QR code</string>
     <string name="qr_cfg_export_row_sub">Show a QR code to configure another phone (e.g. parents) in seconds</string>
     <string name="qr_cfg_import_row">Import rules from QR code</string>

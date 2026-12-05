@@ -417,38 +417,46 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun download(list: FilterList): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val tmp = File(dir, "${list.id}.part")
-            val c = URL(list.url).openConnection() as HttpsURLConnection
             try {
-                c.connectTimeout = 20_000; c.readTimeout = 90_000
-                c.setRequestProperty("User-Agent", "Tarcza (FOSS)")
-                if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
-                c.inputStream.use { input ->
-                    tmp.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        var total = 0L
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            total += n
-                            if (total > MAX_BYTES) throw IOException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_too_big))
-                            out.write(buf, 0, n)
+                val c = URL(list.url).openConnection() as HttpsURLConnection
+                try {
+                    c.connectTimeout = 20_000; c.readTimeout = 90_000
+                    c.setRequestProperty("User-Agent", "Tarcza (FOSS)")
+                    if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
+                    c.inputStream.use { input ->
+                        tmp.outputStream().use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                total += n
+                                if (total > MAX_BYTES) throw IOException(io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_list_too_big))
+                                out.write(buf, 0, n)
+                            }
                         }
                     }
+                } finally {
+                    c.disconnect()
                 }
-            } finally {
-                c.disconnect()
-            }
-            val parsed = FilterListParser.parse(tmp.readText())
-            val count = parsed.blocked.size
-            if (count == 0) {
+                val parsed = tmp.bufferedReader().useLines { FilterListParser.parseLines(it) }
+                val count = parsed.blocked.size
+                if (count == 0) {
+                    throw IOException(noDomainsMessage(parsed))
+                }
+                val target = file(list.id)
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+                meta.edit().putInt("${list.id}.count", count).putInt("${list.id}.browser", parsed.cosmetic + parsed.pathRules)
+                    .putLong("${list.id}.updated", System.currentTimeMillis()).apply()
+                _status.value = readStatus()
+                count
+            } catch (e: Throwable) {
                 tmp.delete()
-                throw IOException(noDomainsMessage(parsed))
+                throw e
             }
-            tmp.renameTo(file(list.id))
-            meta.edit().putInt("${list.id}.count", count).putInt("${list.id}.browser", parsed.cosmetic + parsed.pathRules)
-                .putLong("${list.id}.updated", System.currentTimeMillis()).apply()
-            _status.value = readStatus()
-            count
         }
     }
 
@@ -488,7 +496,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         for (id in s.lists) {
             val f = file(id)
             if (!f.exists()) continue
-            val r = FilterListParser.parse(f.readText())
+            val r = f.bufferedReader().useLines { FilterListParser.parseLines(it) }
             blocked.addAll(r.blocked); allowed.addAll(r.allowed)
         }
         if (s.securityFeeds) {
@@ -500,7 +508,11 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         categoryRef.set(
             s.neededCategories.associateWith { cat ->
                 val b = DomainSet.Builder().addAll(cat.builtin)
-                cat.listId?.let { id -> file(id).takeIf { it.exists() }?.let { f -> b.addAll(FilterListParser.parse(f.readText()).blocked) } }
+                cat.listId?.let { id ->
+                    file(id).takeIf { it.exists() }?.let { f ->
+                        b.addAll(f.bufferedReader().useLines { FilterListParser.parseLines(it).blocked })
+                    }
+                }
                 b.build()
             },
         )

@@ -128,7 +128,11 @@ fun HomeScreen(
         onOpenCallManager = onOpenCallManager,
         onOpenNetwork = onOpenNetwork,
         onOpenTools = onOpenTools,
-        onSelectProfile = viewModel::selectProfile,
+        onSelectProfile = { profile ->
+            viewModel.selectProfile(profile)
+            val label = context.getString(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(profile))
+            android.widget.Toast.makeText(context, context.getString(R.string.prof_applied, label), android.widget.Toast.LENGTH_SHORT).show()
+        },
         stats = stats,
     )
 }

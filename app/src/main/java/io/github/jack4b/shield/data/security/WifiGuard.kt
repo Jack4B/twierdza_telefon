@@ -45,20 +45,39 @@ object WifiGuard {
         val cm = context.getSystemService(ConnectivityManager::class.java)
             ?: return NetworkSnapshot(false, false, null, emptyList(), false)
         @Suppress("DEPRECATION")
-        val underlying = cm.allNetworks.firstOrNull { n ->
-            val caps = cm.getNetworkCapabilities(n) ?: return@firstOrNull false
-            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        } ?: return NetworkSnapshot(false, false, null, emptyList(), false)
+        val candidates = cm.allNetworks.mapNotNull { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@mapNotNull null
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
+            n to caps
+        }
+        if (candidates.isEmpty()) return NetworkSnapshot(false, false, null, emptyList(), false)
 
-        val caps = cm.getNetworkCapabilities(underlying)
+        // Na wielu telefonach (np. z „Dane mobilne zawsze aktywne”) Wi-Fi i LTE/5G istnieją jednocześnie —
+        // wybieramy rzeczywistą sieć główną (Wi-Fi / Ethernet ma priorytet nad LTE/5G), aby zapora „Tylko Wi-Fi”
+        // nigdy nie zablokowała aplikacji podczas połączenia z Wi-Fi.
+        val (underlying, caps) = candidates.maxBy { (_, c) ->
+            val validated = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val portal = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+            when {
+                c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && (validated || portal) -> 50
+                c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) && validated -> 45
+                c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> 40
+                c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> 35
+                c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && validated -> 20
+                c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> 10
+                else -> 5
+            }
+        }
+
         val lp = cm.getLinkProperties(underlying)
-        val isWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        val isCellular = !isWifi && caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        val isWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        val isCellular = !isWifi && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
         val dnsServers = lp?.dnsServers?.filter { it.hostAddress != virtualV4Dns }.orEmpty()
         val strictPrivateDns = lp?.privateDnsServerName != null
 
-        val alert = if (isWifi && caps != null) {
+        val alert = if (isWifi) {
             detectWifiAlert(caps, dnsServers, settings)
         } else {
             null

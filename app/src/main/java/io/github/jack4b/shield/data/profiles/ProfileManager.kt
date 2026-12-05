@@ -26,9 +26,10 @@ class ProfileManager(
     private val messages: MessageShieldRepository,
 ) {
 
-    /** Przełącza telefon jednym tapnięciem na wybrany profil ochrony. */
+    /** Przełącza telefon jednym tapnięciem na wybrany profil ochrony (z czystym cofnięciem cięższych reguł z poprzedniego profilu). */
     suspend fun applyProfile(profile: ProtectionProfile) {
         settings.setActiveProfile(profile)
+        val profileExtraLists = setOf("hagezi_pro", "easyprivacy", "hagezi_nrd", "kadhosts")
         when (profile) {
             ProtectionProfile.DAILY -> {
                 settings.setCleanViewNoJs(false)
@@ -48,7 +49,8 @@ class ProfileManager(
                 adblock.setBlockBrowserDoh(true)
                 adblock.setSecurityFeeds(true)
                 adblock.setExcludeBankingApps(true)
-                // Przywróć zbalansowany zestaw list (bez wyłączania własnych)
+                // Przywróć zbalansowany zestaw list (cofnij ciężkie listy z profilu Maks. prywatność, zachowaj własne)
+                profileExtraLists.forEach { adblock.setList(it, false) }
                 FilterCatalog.defaults.forEach { adblock.setList(it, true) }
             }
 
@@ -70,7 +72,7 @@ class ProfileManager(
                 adblock.setBlockBrowserDoh(true)
                 adblock.setSecurityFeeds(true)
                 // Mocniejsze listy prywatności + NRD
-                (FilterCatalog.defaults + setOf("hagezi_pro", "easyprivacy", "hagezi_nrd", "kadhosts"))
+                (FilterCatalog.defaults + profileExtraLists)
                     .forEach { adblock.setList(it, true) }
             }
 
@@ -79,6 +81,7 @@ class ProfileManager(
                 settings.setAntiVishingAlert(true)
                 settings.updateCallPolicy {
                     it.copy(
+                        silenceForeign = false,
                         prefixPacks = setOf(PrefixPack.WANGIRI),
                         blockNeighborPools = true,
                     )
@@ -87,9 +90,11 @@ class ProfileManager(
                 adblock.setEncryptedDns(true)
                 adblock.setDnsRebindingGuard(true)
                 adblock.setPublicWifiGuard(true)
+                adblock.setBlockNewApps(false)
                 adblock.setCnameUncloaking(true)
                 adblock.setBlockBrowserDoh(true)
                 adblock.setSecurityFeeds(true)
+                (profileExtraLists - "hagezi_nrd").forEach { adblock.setList(it, false) }
                 (FilterCatalog.defaults + setOf("hagezi_nrd", "hagezi_fake"))
                     .forEach { adblock.setList(it, true) }
             }

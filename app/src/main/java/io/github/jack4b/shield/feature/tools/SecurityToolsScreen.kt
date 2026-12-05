@@ -116,6 +116,10 @@ fun SecurityToolsScreen(
                 res.onSuccess { pwdResult = it }.onFailure { pwdError = it.message }
             }
         },
+        onClearPasswordResult = {
+            pwdResult = null
+            pwdError = null
+        },
         onPickPhotoForExif = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onOpenAudit = onOpenAudit,
         onOpenTrackerRadar = onOpenTrackerRadar,
@@ -131,6 +135,7 @@ fun SecurityToolsContent(
     passwordResult: PasswordCheckResult? = null,
     passwordError: String? = null,
     onCheckPassword: (String) -> Unit = {},
+    onClearPasswordResult: () -> Unit = {},
     onPickPhotoForExif: () -> Unit = {},
     onOpenAudit: () -> Unit = {},
     onOpenTrackerRadar: () -> Unit = {},
@@ -225,10 +230,15 @@ fun SecurityToolsContent(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Button(
                                 onClick = {
-                                    val clip = accountInput.ifBlank { onReadClipboard() }
-                                    if (accountInput.isBlank() && clip.isNotBlank()) accountInput = clip
-                                    val exp = expectedInput.ifBlank { accountInput }
-                                    clipperResult = ClipperGuard.compare(exp, clip)
+                                    val freshClip = onReadClipboard()
+                                    if (expectedInput.isNotBlank()) {
+                                        val actual = freshClip.ifBlank { accountInput }
+                                        if (freshClip.isNotBlank()) accountInput = freshClip
+                                        clipperResult = ClipperGuard.compare(expectedInput, actual)
+                                    } else {
+                                        val actual = freshClip.ifBlank { accountInput }
+                                        clipperResult = ClipperGuard.compare(accountInput, actual)
+                                    }
                                 },
                                 enabled = expectedInput.isNotBlank() || accountInput.isNotBlank(),
                             ) {
@@ -284,11 +294,21 @@ fun SecurityToolsContent(
                         )
                         OutlinedTextField(
                             value = password,
-                            onValueChange = { password = it },
+                            onValueChange = {
+                                password = it
+                                onClearPasswordResult()
+                            },
                             label = { Text(stringResource(R.string.tools_hibp_label)) },
                             singleLine = true,
                             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                            ),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                                onDone = { if (password.isNotEmpty() && !checkingPassword) onCheckPassword(password) },
+                            ),
                             trailingIcon = {
                                 IconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(

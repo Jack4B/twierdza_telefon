@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -172,6 +174,16 @@ fun TrackerRadarContent(
                     label = { Text(stringResource(R.string.tr_only_trackers)) },
                 )
             }
+            if (results.isNotEmpty() && visible.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.netl_10),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(Spacing.s),
+                    )
+                }
+            }
             items(visible, key = { it.packageName }) { item ->
                 val expanded = expandedPkg == item.packageName
                 GroupCard {
@@ -185,7 +197,7 @@ fun TrackerRadarContent(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            PrivacyGradeBadge(item.grade)
+                            io.github.jack4b.shield.data.apps.AppIcon(item.packageName, 36.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(item.label, style = MaterialTheme.typography.titleMedium)
                                 Text(
@@ -195,6 +207,12 @@ fun TrackerRadarContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            PrivacyGradeBadge(item.grade)
+                            Icon(
+                                if (expanded) androidx.compose.material.icons.Icons.Rounded.ExpandLess else androidx.compose.material.icons.Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         if (expanded) {
                             if (item.trackers.isNotEmpty()) {

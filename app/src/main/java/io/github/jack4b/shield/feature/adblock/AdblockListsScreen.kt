@@ -380,6 +380,9 @@ private fun ListCard(
                 }
                 Switch(checked = on, onCheckedChange = { actions.onToggle(list, it) }, enabled = !busy)
             }
+            if (busy) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs))
+            }
             if (expanded) {
                 Column(Modifier.padding(top = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(

@@ -183,20 +183,25 @@ fun PermissionAuditContent(
                 }
             }
 
+            val effectiveFilter = when {
+                filter == AuditFilter.REMOTE && remoteTools.isEmpty() -> AuditFilter.RISKY
+                filter == AuditFilter.HIDDEN && hiddenApps.isEmpty() -> AuditFilter.RISKY
+                else -> filter
+            }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    FilterChip(selected = filter == AuditFilter.RISKY, onClick = { filter = AuditFilter.RISKY }, label = { Text(stringResource(R.string.pa_filter_risky)) })
+                    FilterChip(selected = effectiveFilter == AuditFilter.RISKY, onClick = { filter = AuditFilter.RISKY }, label = { Text(stringResource(R.string.pa_filter_risky)) })
                     if (remoteTools.isNotEmpty()) {
-                        FilterChip(selected = filter == AuditFilter.REMOTE, onClick = { filter = AuditFilter.REMOTE }, label = { Text(stringResource(R.string.pa_filter_remote, remoteTools.size)) })
+                        FilterChip(selected = effectiveFilter == AuditFilter.REMOTE, onClick = { filter = AuditFilter.REMOTE }, label = { Text(stringResource(R.string.pa_filter_remote, remoteTools.size)) })
                     }
                     if (hiddenApps.isNotEmpty()) {
-                        FilterChip(selected = filter == AuditFilter.HIDDEN, onClick = { filter = AuditFilter.HIDDEN }, label = { Text(stringResource(R.string.pa_filter_hidden, hiddenApps.size)) })
+                        FilterChip(selected = effectiveFilter == AuditFilter.HIDDEN, onClick = { filter = AuditFilter.HIDDEN }, label = { Text(stringResource(R.string.pa_filter_hidden, hiddenApps.size)) })
                     }
-                    FilterChip(selected = filter == AuditFilter.ALL, onClick = { filter = AuditFilter.ALL }, label = { Text(stringResource(R.string.pa_5)) })
+                    FilterChip(selected = effectiveFilter == AuditFilter.ALL, onClick = { filter = AuditFilter.ALL }, label = { Text(stringResource(R.string.pa_5)) })
                 }
             }
 
-            val visible = when (filter) {
+            val visible = when (effectiveFilter) {
                 AuditFilter.RISKY -> audits.filter { it.level != ApkRiskLevel.LOW || it.active.isNotEmpty() || it.remoteTool != null || !it.hasLauncherIcon }
                 AuditFilter.REMOTE -> remoteTools
                 AuditFilter.HIDDEN -> hiddenApps

@@ -1,0 +1,3 @@
+• Fixed HTTP 404 for the "Newly Registered Domains (NRD)" filter list by switching to HaGeZi's official daily 7-day NRD/DGA list with low-memory streaming parsing.
+• Fixed active network prioritization in Public Hotspot Guard and Wi-Fi-only firewall when Wi-Fi and cellular are active simultaneously, added a "Wi-Fi only" filter chip in Network → Apps, and made 1-tap profile switching cleanly reversible.
+• Logic & UX review fixes: live clipboard comparison in IBAN/Clipper guard, Reader Mode refresh & No-JS DOM storage sync in Clean View 2.0, ClipData & size limits in EXIF stripper, app icons & chevrons in Tracker Radar, and faster QR rendering.

@@ -437,6 +437,7 @@
     <string name="netl_5">Szukaj aplikacji</string>
     <string name="netl_6">Aplikacje, które łączyły się z reklamami i trackerami (7 dni). Tapnij, żeby zobaczyć szczegóły i zmienić dostęp.</string>
     <string name="netl_7">Każde zapytanie tych aplikacji jest odrzucane.</string>
+    <string name="netl_wifi_only">Te aplikacje działają tylko na Wi-Fi — ich transfer w sieci komórkowej (LTE/5G) jest blokowany.</string>
     <string name="netl_8">Te aplikacje omijają Tarczę (np. bank, Android Auto).</string>
     <string name="netl_9">Tapnij aplikację, żeby ustawić: filtrowana, bez filtra albo bez internetu.</string>
     <string name="netl_10">Nic nie pasuje.</string>
@@ -1850,7 +1851,7 @@
 
     <!-- 2.0.0: Bloker & Zapora 2.0 -->
     <string name="fl_hagezi_nrd">Świeże domeny phishingowe (NRD)</string>
-    <string name="fl_hagezi_nrd_text">Domeny zarejestrowane w ostatnich 7 dniach — główny wektor świeżych ataków phishingowych (xRuffKez NRD).</string>
+    <string name="fl_hagezi_nrd_text">Nowo zarejestrowane domeny wysokiego ryzyka z ostatnich 7 dni — główny wektor świeżych ataków phishingowych i DGA (HaGeZi NRD/DGA).</string>
     <string name="ab_rebind_title">Ochrona przed DNS Rebinding</string>
     <string name="ab_rebind_desc">Blokuj publiczne domeny wskazujące na lokalne IP (192.168.x.x, 10.x.x.x, 127.0.0.1) — chroni router i IoT.</string>
     <string name="ab_nrd_title">Blokada świeżych domen (NRD)</string>
@@ -1924,6 +1925,7 @@
     <!-- 2.0.0: Clean View 2.0 -->
     <string name="cw_no_js">Bez JS</string>
     <string name="cw_reader_mode">Czytanie</string>
+    <string name="cw_reader_failed">Nie udało się pobrać treści do trybu czytania</string>
 
     <!-- 2.0.0: Narzędzia bezpieczeństwa (IBAN / Clipper / HIBP) -->
     <string name="tools_title">Narzędzia</string>
@@ -1970,6 +1972,7 @@
     <string name="prof_daily">Codzienny</string>
     <string name="prof_max_privacy">Maks. prywatność</string>
     <string name="prof_travel">Podróż / Wi-Fi</string>
+    <string name="prof_applied">Aktywny profil: %1$s</string>
     <string name="qr_cfg_export_row">Przenieś reguły przez kod QR</string>
     <string name="qr_cfg_export_row_sub">Wyświetl kod QR do szybkiej konfiguracji telefonu (np. dla rodziców)</string>
     <string name="qr_cfg_import_row">Wczytaj reguły z kodu QR</string>

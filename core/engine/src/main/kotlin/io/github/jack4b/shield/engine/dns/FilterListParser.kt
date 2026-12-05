@@ -26,13 +26,16 @@ object FilterListParser {
     /** Komentarz na końcu wiersza hosts: „0.0.0.0 x.pl # opis” — tylko po odstępie (bez niego `#` to reguła kosmetyczna). */
     private val INLINE_COMMENT = Regex("\\s+#.*$")
 
-    fun parse(text: String): Result {
+    fun parse(text: String): Result = parseLines(text.lineSequence())
+
+    /** Strumieniowe parsowanie linii (oszczędza pamięć przy listach 10–20 MB, np. NRD/DGA). */
+    fun parseLines(lines: Sequence<String>): Result {
         val blocked = ArrayList<String>()
         val allowed = ArrayList<String>()
         var skipped = 0
         var cosmetic = 0
         var pathRules = 0
-        text.lineSequence().forEach { raw ->
+        lines.forEach { raw ->
             val line = raw.trim()
             if (line.isEmpty() || line[0] == '!' || line[0] == '#' || line[0] == '[') return@forEach
             when {

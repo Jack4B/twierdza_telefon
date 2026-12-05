@@ -24,10 +24,15 @@ import org.robolectric.annotation.Config
 class Shield20FeaturesTest {
 
     @Test
-    fun `katalog list zawiera liste swiezych domen phishingowych NRD`() {
+    fun `katalog list zawiera aktualna liste swiezych domen phishingowych HaGeZi NRD`() {
         val nrd = FilterCatalog.byId("hagezi_nrd")
         assertNotNull(nrd)
-        assertTrue(nrd!!.url.startsWith("https://"))
+        assertEquals("https://raw.githubusercontent.com/hagezi/nrd/main/domains/dga7.txt", nrd!!.url)
+        val sample = "# Title: NRD\n0-9l-xvi8r-8we.click\n||bad-phish.xyz^\n"
+        assertEquals(
+            io.github.jack4b.shield.engine.dns.FilterListParser.parse(sample),
+            io.github.jack4b.shield.engine.dns.FilterListParser.parseLines(sample.lineSequence()),
+        )
     }
 
     @Test
