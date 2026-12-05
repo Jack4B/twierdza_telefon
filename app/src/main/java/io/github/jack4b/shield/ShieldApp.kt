@@ -106,6 +106,16 @@ class AppContainer(context: Context) {
     }
     val messageAnalyzer = MessageAnalyzer(linkAnalyzer)
     val messageNotifier = MessageNotifier(context.applicationContext)
+
+    // 2.0: Tracker Radar (skaner DEX offline) i Profile 1-tap / QR
+    val trackerRadar: io.github.jack4b.shield.data.privacy.TrackerRadarRepository by lazy {
+        io.github.jack4b.shield.data.privacy.TrackerRadarRepository(context.applicationContext)
+    }
+    val profileManager: io.github.jack4b.shield.data.profiles.ProfileManager by lazy {
+        io.github.jack4b.shield.data.profiles.ProfileManager(
+            settingsRepository, adblockRepository, callShieldRepository, messageShieldRepository,
+        )
+    }
 }
 
 class ShieldApp : Application() {
@@ -126,7 +136,15 @@ class ShieldApp : Application() {
             this,
             object : android.content.BroadcastReceiver() {
                 override fun onReceive(c: android.content.Context, i: android.content.Intent) {
-                    container.applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { container.appCatalog.refresh() } }
+                    val pkg = i.data?.schemeSpecificPart
+                    val isNewInstall = i.action == android.content.Intent.ACTION_PACKAGE_ADDED &&
+                        !i.getBooleanExtra(android.content.Intent.EXTRA_REPLACING, false)
+                    container.applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { container.appCatalog.refresh() }
+                        if (isNewInstall && pkg != null && pkg != packageName) {
+                            handleNewInstalledAppFirewall(pkg)
+                        }
+                    }
                 }
             },
             android.content.IntentFilter().apply {
@@ -165,6 +183,55 @@ class ShieldApp : Application() {
             container.settingsRepository.settings.map { it.targetBrowser }.distinctUntilChanged()
                 .collect { io.github.jack4b.shield.feature.links.UrlOpener.preferredBrowser = it }
         }
+    }
+
+    /** Tryb „Blokuj nowe aplikacje”: nowo zainstalowana aplikacja dostaje blokadę sieci do czasu zgody użytkownika. */
+    private suspend fun handleNewInstalledAppFirewall(pkg: String) {
+        val ab = container.adblockRepository.current()
+        if (!ab.blockNewApps) return
+        val info = runCatching { packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: return
+        val isSystem = (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+        if (isSystem) return
+        container.adblockRepository.setAppBlocked(pkg, true)
+        val label = runCatching { packageManager.getApplicationLabel(info).toString() }.getOrDefault(pkg)
+        notifyNewAppBlocked(pkg, label)
+    }
+
+    private fun notifyNewAppBlocked(pkg: String, label: String) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(
+            android.app.NotificationChannel("firewall_new_apps", getString(R.string.ch_firewall), android.app.NotificationManager.IMPORTANCE_HIGH).apply {
+                description = getString(R.string.ch_firewall_desc)
+            },
+        )
+        val id = 42_000 + (pkg.hashCode() and 0xFFF)
+        fun action(act: String, code: Int) = android.app.PendingIntent.getBroadcast(
+            this, id * 3 + code,
+            android.content.Intent(this, io.github.jack4b.shield.feature.adblock.AdblockActionReceiver::class.java)
+                .setAction(act)
+                .putExtra(io.github.jack4b.shield.feature.adblock.AdblockActionReceiver.EXTRA_PACKAGE, pkg)
+                .putExtra(io.github.jack4b.shield.feature.adblock.AdblockActionReceiver.EXTRA_NOTIFICATION_ID, id),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        @Suppress("MissingPermission")
+        androidx.core.app.NotificationManagerCompat.from(this).notify(
+            id,
+            androidx.core.app.NotificationCompat.Builder(this, "firewall_new_apps")
+                .setSmallIcon(R.drawable.ic_stat_shield)
+                .setContentTitle(getString(R.string.fw_new_app_title, label))
+                .setContentText(getString(R.string.fw_new_app_text))
+                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                .addAction(0, getString(R.string.action_allow), action(io.github.jack4b.shield.feature.adblock.AdblockActionReceiver.ACTION_ALLOW_NEW_APP, 1))
+                .addAction(0, getString(R.string.mode_wifi_only), action(io.github.jack4b.shield.feature.adblock.AdblockActionReceiver.ACTION_WIFI_ONLY_NEW_APP, 2))
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 }
 

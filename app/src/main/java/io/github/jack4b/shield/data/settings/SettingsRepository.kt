@@ -65,6 +65,12 @@ data class AppSettings(
     val onboardingDone: Boolean = false,
     /** Ciche podsumowanie tygodnia w niedzielę. */
     val weeklySummary: Boolean = true,
+    /** Tarcza Anti-Vishing: ostrzegaj przy połączeniu z nieznanego numeru, jeśli wykryto AnyDesk/TeamViewer/RustDesk/AirDroid. */
+    val antiVishingAlert: Boolean = true,
+    /** Clean View 2.0: domyślnie otwieraj podejrzane strony bez JavaScriptu. */
+    val cleanViewNoJs: Boolean = false,
+    /** Aktywny profil ochrony 1-tap (Codzienny / Maksymalna prywatność / Podróż). */
+    val activeProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile = io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -98,6 +104,10 @@ class SettingsRepository(context: Context) {
             autoRefreshWifiOnly = p[AUTO_REFRESH_WIFI] ?: true,
             onboardingDone = p[ONBOARDING_DONE] ?: false,
             weeklySummary = p[WEEKLY_SUMMARY] ?: true,
+            antiVishingAlert = p[ANTI_VISHING] ?: true,
+            cleanViewNoJs = p[CLEAN_VIEW_NO_JS] ?: false,
+            activeProfile = p[ACTIVE_PROFILE]?.let { runCatching { io.github.jack4b.shield.engine.backup.ProtectionProfile.valueOf(it) }.getOrNull() }
+                ?: io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
         )
     }
 
@@ -148,6 +158,12 @@ class SettingsRepository(context: Context) {
     suspend fun importPrefs(json: org.json.JSONObject) = store.edit { io.github.jack4b.shield.data.backup.PrefsJson.decodeInto(it, json) }
 
     suspend fun setWeeklySummary(v: Boolean) = store.edit { it[WEEKLY_SUMMARY] = v }
+
+    suspend fun setAntiVishingAlert(v: Boolean) = store.edit { it[ANTI_VISHING] = v }
+
+    suspend fun setCleanViewNoJs(v: Boolean) = store.edit { it[CLEAN_VIEW_NO_JS] = v }
+
+    suspend fun setActiveProfile(profile: io.github.jack4b.shield.engine.backup.ProtectionProfile) = store.edit { it[ACTIVE_PROFILE] = profile.name }
 
     suspend fun setOnboardingDone(done: Boolean) = store.edit { it[ONBOARDING_DONE] = done }
 
@@ -230,5 +246,8 @@ class SettingsRepository(context: Context) {
         val WEEKLY_SUMMARY = booleanPreferencesKey("weekly_summary")
         val AUTO_REFRESH_DAYS = androidx.datastore.preferences.core.intPreferencesKey("auto_refresh_days")
         val AUTO_REFRESH_WIFI = booleanPreferencesKey("auto_refresh_wifi")
+        val ANTI_VISHING = booleanPreferencesKey("anti_vishing_alert")
+        val CLEAN_VIEW_NO_JS = booleanPreferencesKey("clean_view_no_js")
+        val ACTIVE_PROFILE = stringPreferencesKey("active_profile")
     }
 }

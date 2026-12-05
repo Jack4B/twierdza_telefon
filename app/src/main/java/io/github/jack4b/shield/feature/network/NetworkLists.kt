@@ -248,6 +248,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             }
         }
         item { QuietHoursCard(settings.schedules, actions.onOpenSchedule) }
+        item { TrackerRadarBanner(scannedCount = data.trackers.size, onOpen = actions.onOpenTrackerRadar) }
         item {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
@@ -278,6 +279,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
                     l, mode, settings.tempExcluded[l.packageName], max, category == AppsCategory.TRACKERS,
                     quiet = quietNow.firstOrNull { isRealPackage(l.packageName) && mode != AppMode.BYPASS && it.cuts(l.packageName, l.system) }?.name,
                     autoBanking = settings.isAutoExcludedBanking(l.packageName),
+                    trackerResult = data.trackers[l.packageName],
                     onToggleInternet = if (isRealPackage(l.packageName)) {
                         { actions.apps.onMode(l.packageName, if (mode == AppMode.BLOCKED) AppMode.FILTERED else AppMode.BLOCKED) }
                     } else null,
@@ -323,6 +325,32 @@ internal fun QuietHoursCard(rules: List<io.github.jack4b.shield.data.adblock.Sch
 }
 
 @Composable
+private fun TrackerRadarBanner(scannedCount: Int, onOpen: () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clickable(onClick = onOpen).padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            IconBubble(
+                Icons.Rounded.Search, size = 40,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                content = MaterialTheme.colorScheme.primary,
+            )
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.tr_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (scannedCount > 0) stringResource(R.string.tr_banner_scanned, scannedCount)
+                    else stringResource(R.string.tr_banner_idle),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+        }
+    }
+}
+
+@Composable
 private fun AppLineRow(
     l: AppLine,
     mode: AppMode,
@@ -331,6 +359,7 @@ private fun AppLineRow(
     showBar: Boolean,
     quiet: String? = null,
     autoBanking: Boolean = false,
+    trackerResult: io.github.jack4b.shield.data.privacy.CachedTrackerResult? = null,
     onToggleInternet: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -353,11 +382,15 @@ private fun AppLineRow(
                 when {
                     until != null -> Pill(stringResource(R.string.unblocked_until, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(until))), s.suspicious)
                     mode == AppMode.BLOCKED -> Pill(stringResource(mode.label), s.danger)
+                    mode == AppMode.WIFI_ONLY -> Pill(stringResource(mode.label), s.safe)
                     quiet != null -> Pill(stringResource(R.string.netl_11), s.suspicious)
                     autoBanking -> Pill(stringResource(R.string.bank_pill_auto), s.safe)
                     mode == AppMode.BYPASS -> Pill(stringResource(mode.label), s.suspicious)
                     else -> Unit
                 }
+            }
+            trackerResult?.let { tr ->
+                io.github.jack4b.shield.feature.scan.PrivacyGradeBadge(tr.grade)
             }
             if (onToggleInternet != null) {
                 val off = mode == AppMode.BLOCKED

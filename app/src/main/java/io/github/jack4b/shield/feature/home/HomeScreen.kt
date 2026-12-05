@@ -100,6 +100,7 @@ fun HomeScreen(
     onCheckMessage: (String) -> Unit = {},
     onOpenCallManager: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
@@ -126,14 +127,16 @@ fun HomeScreen(
         onCheckMessage = onCheckMessage,
         onOpenCallManager = onOpenCallManager,
         onOpenNetwork = onOpenNetwork,
+        onOpenTools = onOpenTools,
+        onSelectProfile = viewModel::selectProfile,
         stats = stats,
     )
 }
 
 /**
- * Start (1.4.0): nagłówek z marką i stanem baz, kafelek stanu z animowanym pierścieniem ochrony i paskiem modułów,
- * jedno pole „Sprawdź link, numer lub SMS”, aktywność dnia z wykresem Béziera 7 dni i oszczędzonym transferem,
- * 4 liczniki i szybkie akcje.
+ * Start (2.0.0): nagłówek z marką i stanem baz, kafelek stanu z animowanym pierścieniem ochrony,
+ * pasek profili 1-tap (Codzienny / Maksymalna prywatność / Podróż), pole „Sprawdź link, numer lub SMS”,
+ * aktywność dnia z wykresem Béziera 7 dni i oszczędzonym transferem, 4 liczniki i szybkie akcje.
  */
 @Composable
 fun HomeContent(
@@ -154,6 +157,8 @@ fun HomeContent(
     onCheckMessage: (String) -> Unit = {},
     onOpenCallManager: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
+    onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit = {},
     stats: HomeStats = HomeStats(),
     animate: Boolean = true,
 ) {
@@ -200,6 +205,7 @@ fun HomeContent(
                     onClick = if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }),
                 )
             }
+            item { ProfileStrip(active = state.activeProfile, onSelect = onSelectProfile, onOpenTools = onOpenTools) }
             item { UniversalCheck(onCheck = check, onScanQr = onScanQr) }
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
@@ -227,6 +233,33 @@ fun HomeContent(
                 item { HowToTip() }
             }
         }
+    }
+}
+
+/** Pasek profili 1-tap + szybki skrót do Narzędzi bezpieczeństwa (IBAN/HIBP/EXIF). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileStrip(
+    active: io.github.jack4b.shield.engine.backup.ProtectionProfile,
+    onSelect: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit,
+    onOpenTools: () -> Unit,
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        io.github.jack4b.shield.engine.backup.ProtectionProfile.entries.forEach { p ->
+            androidx.compose.material3.FilterChip(
+                selected = active == p,
+                onClick = { onSelect(p) },
+                label = { Text(stringResource(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(p))) },
+            )
+        }
+        androidx.compose.material3.AssistChip(
+            onClick = onOpenTools,
+            label = { Text(stringResource(R.string.tools_chip_label)) },
+        )
     }
 }
 

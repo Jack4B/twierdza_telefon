@@ -53,6 +53,8 @@ data class HomeUiState(
     val savedBytesToday: Long = 0L,
     /** Ostatnio zatrzymane (połączenia, wiadomości, linki) — najnowsze na górze. */
     val recent: List<RecentItem> = emptyList(),
+    /** Aktywny profil ochrony 1-tap. */
+    val activeProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile = io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
 ) {
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
     val callShield: ModuleStatus
@@ -93,6 +95,7 @@ class HomeViewModel(
     private val adblock: io.github.jack4b.shield.data.adblock.AdblockRuntime? = null,
     private val adblockRepo: io.github.jack4b.shield.data.adblock.AdblockRepository? = null,
     links: io.github.jack4b.shield.data.links.LinkHistoryRepository? = null,
+    private val profileManager: io.github.jack4b.shield.data.profiles.ProfileManager? = null,
 ) : ViewModel() {
 
     private val recent = combine(
@@ -121,6 +124,7 @@ class HomeViewModel(
             blockedToday = blocked,
             messageShieldEnabled = s.messageShieldEnabled,
             flaggedToday = flagged,
+            activeProfile = s.activeProfile,
         )
     }
 
@@ -145,6 +149,12 @@ class HomeViewModel(
     fun pauseAdblock() = viewModelScope.launch { adblockRepo?.pauseFor(60) }
     fun resumeAdblock() = viewModelScope.launch { adblockRepo?.resume() }
 
+    fun selectProfile(profile: io.github.jack4b.shield.engine.backup.ProtectionProfile) {
+        viewModelScope.launch {
+            profileManager?.applyProfile(profile) ?: settings.setActiveProfile(profile)
+        }
+    }
+
     fun setMessageShieldEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setMessageShieldEnabled(enabled) }
     }
@@ -163,7 +173,7 @@ class HomeViewModel(
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
                 HomeViewModel(
                     c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.feedRepository, c.linkShieldToggle,
-                    c.adblockRuntime, c.adblockRepository, c.linkHistoryRepository,
+                    c.adblockRuntime, c.adblockRepository, c.linkHistoryRepository, c.profileManager,
                 )
             }
         }

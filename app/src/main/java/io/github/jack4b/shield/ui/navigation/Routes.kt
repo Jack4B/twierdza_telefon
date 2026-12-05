@@ -67,6 +67,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AdblockScheduleRoute
 
+@Serializable data object TrackerRadarRoute
+
+@Serializable data object SecurityToolsRoute
+
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(
     val route: Any,

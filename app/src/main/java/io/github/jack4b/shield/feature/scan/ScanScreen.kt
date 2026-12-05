@@ -98,6 +98,7 @@ data class ScanActions(
     val onOpenUrl: (String) -> Unit = {},
     val onManageSignatures: () -> Unit = {},
     val onOpenAudit: () -> Unit = {},
+    val onOpenTrackerRadar: () -> Unit = {},
     val onWatchFolder: () -> Unit = {},
     val onStopWatching: () -> Unit = {},
     /** Systemowe okno „Dostęp do wszystkich plików” (sprawdzanie w chwili zapisu). */
@@ -109,7 +110,13 @@ data class ScanActions(
 )
 
 @Composable
-fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: () -> Unit = {}, onOpenServices: () -> Unit = {}) {
+fun ScanScreen(
+    onBack: () -> Unit,
+    onManageSignatures: () -> Unit,
+    onOpenAudit: () -> Unit = {},
+    onOpenTrackerRadar: () -> Unit = {},
+    onOpenServices: () -> Unit = {},
+) {
     val viewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -155,6 +162,7 @@ fun ScanScreen(onBack: () -> Unit, onManageSignatures: () -> Unit, onOpenAudit: 
             onOpenUrl = { UrlOpener.open(context, it) },
             onManageSignatures = onManageSignatures,
             onOpenAudit = onOpenAudit,
+            onOpenTrackerRadar = onOpenTrackerRadar,
             onWatchOther = { watchPicker.launch(null) },
             onWatchDownloads = {
                 when {
@@ -255,6 +263,24 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
                     },
                 )
                 io.github.jack4b.shield.ui.components.TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
+            }
+
+            item {
+                GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.tr_title),
+                        subtitle = stringResource(R.string.tools_radar_sub),
+                        leading = {
+                            IconBubble(
+                                Icons.Rounded.Security,
+                                container = MaterialTheme.colorScheme.primaryContainer,
+                                content = MaterialTheme.colorScheme.primary,
+                                size = 40,
+                            )
+                        },
+                        modifier = Modifier.clickable(onClick = actions.onOpenTrackerRadar),
+                    )
+                }
             }
 
             if (watch.folder != null) {

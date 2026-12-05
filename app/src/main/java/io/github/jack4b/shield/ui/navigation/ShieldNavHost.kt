@@ -97,6 +97,7 @@ fun ShieldNavHost(
                     onCheckMessage = { navController.navigate(MessageShieldRoute(testText = it)) },
                     onOpenCallManager = { navController.navigateToTopLevel(TopLevelDestination.CALLS) },
                     onOpenNetwork = { navController.navigateToTopLevel(TopLevelDestination.NETWORK) },
+                    onOpenTools = { navController.navigate(SecurityToolsRoute) },
                 )
             }
             composable<CallManagerRoute> { entry ->
@@ -128,6 +129,8 @@ fun ShieldNavHost(
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
                     onOpenNotifications = { navController.navigate(NotificationsRoute) },
                     onOpenRules = { navController.navigate(RulesRoute) },
+                    onOpenTools = { navController.navigate(SecurityToolsRoute) },
+                    onScanQr = { navController.navigate(QrRoute) },
                     onOpenSection = { navController.navigate(SettingsSectionRoute(it.name)) },
                 )
             }
@@ -138,6 +141,7 @@ fun ShieldNavHost(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenMessageShield = { navController.navigate(MessageShieldRoute()) },
+                    onScanQr = { navController.navigate(QrRoute) },
                     section = section,
                     onBack = { navController.popBackStack() },
                 )
@@ -168,6 +172,7 @@ fun ShieldNavHost(
                     onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
                     onOpenLists = { navController.navigate(AdblockListsRoute()) },
                     onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
+                    onOpenTrackerRadar = { navController.navigate(TrackerRadarRoute) },
                 )
             }
             composable<NetworkAppRoute> { entry ->
@@ -190,10 +195,24 @@ fun ShieldNavHost(
             }
             composable<NotificationsRoute> { io.github.jack4b.shield.feature.settings.NotificationsScreen(onBack = { navController.popBackStack() }) }
             composable<PermissionAuditRoute> { io.github.jack4b.shield.feature.scan.PermissionAuditScreen(onBack = { navController.popBackStack() }) }
+            composable<TrackerRadarRoute> {
+                io.github.jack4b.shield.feature.scan.TrackerRadarScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenApp = { navController.navigate(NetworkAppRoute(it)) },
+                )
+            }
+            composable<SecurityToolsRoute> {
+                io.github.jack4b.shield.feature.tools.SecurityToolsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenAudit = { navController.navigate(PermissionAuditRoute) },
+                    onOpenTrackerRadar = { navController.navigate(TrackerRadarRoute) },
+                )
+            }
             composable<ScanRoute> {
                 ScanScreen(
                     onBack = { navController.popBackStack() },
                     onOpenAudit = { navController.navigate(PermissionAuditRoute) },
+                    onOpenTrackerRadar = { navController.navigate(TrackerRadarRoute) },
                     onManageSignatures = { navController.navigate(ServiceRoute(ExternalService.MALWAREBAZAAR.id)) },
                     onOpenServices = { navController.navigate(SettingsSectionRoute("SERVICES")) },
                 )

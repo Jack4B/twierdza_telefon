@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity() {
             )
         }
         if (intent?.getBooleanExtra(EXTRA_OPEN_QR, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.QrRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_AUDIT, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.PermissionAuditRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_TOOLS, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.SecurityToolsRoute
         // Przycisk „Subskrybuj” na stronie z listami filtrów (abp:/ubo:subscribe?location=…&title=…) → lista dodawana od razu (z „Cofnij”).
         intent?.data?.takeIf { it.scheme.equals("abp", ignoreCase = true) || it.scheme.equals("ubo", ignoreCase = true) }?.toString()
             ?.takeIf { io.github.jack4b.shield.engine.dns.ListSubscription.parse(it) != null }
@@ -142,5 +144,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_CALL_NUMBER = "io.github.jack4b.shield.CALL_NUMBER"
         const val EXTRA_FOCUS_NUMBER = "io.github.jack4b.shield.FOCUS_NUMBER"
         const val EXTRA_OPEN_QR = "io.github.jack4b.shield.OPEN_QR"
+        const val EXTRA_OPEN_AUDIT = "io.github.jack4b.shield.OPEN_AUDIT"
+        const val EXTRA_OPEN_TOOLS = "io.github.jack4b.shield.OPEN_TOOLS"
     }
 }

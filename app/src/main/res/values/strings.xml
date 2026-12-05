@@ -1799,4 +1799,157 @@
     <string name="ab_banking_title">Banking, mObywatel &amp; eID profile</string>
     <string name="ab_banking_desc">Automatically bypass VPN for banking, mObywatel, mojeIKP and eID apps (PL, UK, DE, DK, BE, EU) so authentication works while phishing protection stays on.</string>
     <string name="neta_banking_note">Built-in Banking &amp; eID profile (%1$s · %2$s). Automatically bypasses VPN for reliable sign-in while Link, Message &amp; APK anti-phishing shields remain active.</string>
+
+    <!-- 2.0.0: Anti-Vishing & Anti-Trojan Bankowy -->
+    <string name="pa_anti_trojan_title">Anti-Trojan &amp; Stalkerware audit</string>
+    <string name="pa_trojan_summary">%1$d apps scanned · %2$d accessibility · %3$d remote desktop · %4$d hidden · %5$d user CA certs.</string>
+    <string name="pa_open_certs">Certificate settings</string>
+    <string name="pa_user_ca_header">User CA certificates (HTTPS MITM risk)</string>
+    <string name="pa_user_ca_warn">A user-installed CA certificate can intercept encrypted HTTPS traffic (including banking).</string>
+    <string name="pa_filter_risky">Risks</string>
+    <string name="pa_filter_remote">Remote (%1$d)</string>
+    <string name="pa_filter_hidden">Hidden (%1$d)</string>
+    <string name="pa_overlay_active">Overlay permission granted</string>
+    <string name="pa_hidden_stalkerware">Hidden (no launcher icon)</string>
+    <string name="pa_remote_badge">Remote desktop: %1$s</string>
+    <string name="vishing_card_title">Remote desktop detected (%1$d)</string>
+    <string name="vishing_card_sub">%1$s. A bank will NEVER ask you to install remote desktop software or share a BLIK / 2FA code.</string>
+    <string name="ch_vishing">Anti-Vishing alerts</string>
+    <string name="ch_vishing_desc">Urgent warning when an unknown caller rings while remote desktop apps are installed.</string>
+    <string name="vishing_alert_title">Watch out for bank impersonation!</string>
+    <string name="vishing_alert_text">%1$s detected. A bank will never ask you to install remote desktop tools or read out a BLIK code.</string>
+    <string name="vishing_open_audit">Open audit</string>
+    <string name="vishing_setting_title">Anti-Vishing shield (AnyDesk / TeamViewer)</string>
+    <string name="vishing_setting_text">Warn on unknown calls when AnyDesk, TeamViewer, RustDesk or AirDroid is installed.</string>
+
+    <!-- 2.0.0: Bloker & Zapora 2.0 -->
+    <string name="fl_hagezi_nrd">Newly Registered Domains (NRD)</string>
+    <string name="fl_hagezi_nrd_text">Domains registered in the last 7 days — prime vector for fresh phishing campaigns (xRuffKez NRD).</string>
+    <string name="ab_rebind_title">DNS Rebinding protection</string>
+    <string name="ab_rebind_desc">Block public domains resolving to local IPs (192.168.x.x, 10.x.x.x, 127.0.0.1) to protect your router and IoT.</string>
+    <string name="ab_nrd_title">Block newly registered domains (NRD)</string>
+    <string name="ab_nrd_desc">Block domains registered within the last 7 days — stops fresh phishing before blocklists catch up.</string>
+    <string name="ab_wifi_guard_title">Public Hotspot Guard</string>
+    <string name="ab_wifi_guard_desc">Alert when connecting to open/unsecured Wi-Fi, captive portals, or networks with suspicious DNS.</string>
+    <string name="ab_block_new_title">Block new apps by default</string>
+    <string name="ab_block_new_desc">Automatically cut internet access for newly installed apps until you allow them.</string>
+    <string name="mode_wifi_only">Wi-Fi only</string>
+    <string name="neta_wifi_only">Wi-Fi only — cellular data (LTE/5G) is blocked for this app.</string>
+    <string name="vpn_reason_wifi_only">Wi-Fi only (cellular blocked)</string>
+    <string name="ch_firewall">New app firewall</string>
+    <string name="ch_firewall_desc">Notifications when a newly installed app is automatically blocked.</string>
+    <string name="fw_new_app_title">New app blocked: %1$s</string>
+    <string name="fw_new_app_text">Internet access is blocked until you choose an option.</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_paste">Paste</string>
+    <string name="ch_wifi_guard">Public Wi-Fi alerts</string>
+    <string name="ch_wifi_guard_desc">Alerts for unsecured public hotspots and suspicious DNS servers.</string>
+    <string name="wg_alert_open_title">Unsecured Wi-Fi network</string>
+    <string name="wg_alert_open_text">This Wi-Fi is open/unencrypted. Switch to Travel profile and keep encrypted DNS enabled.</string>
+    <string name="wg_alert_portal_title">Public hotspot (captive portal)</string>
+    <string name="wg_alert_portal_text">Public network detected. Avoid banking or switch to Travel profile.</string>
+    <string name="wg_alert_dns_title">Suspicious network DNS</string>
+    <string name="wg_alert_dns_text">Network advertises unencrypted external DNS (%1$s). Enable encrypted DoH in Blocker.</string>
+
+    <!-- 2.0.0: Tracker Radar (offline DEX) -->
+    <string name="tr_title">Tracker Radar</string>
+    <string name="tr_empty_title">Offline DEX tracker scan</string>
+    <string name="tr_summary_title">%1$d apps scanned · %2$d trackers found</string>
+    <string name="tr_summary_sub">%1$d clean (grade A) · %2$d high tracking (E–F). 100%% offline DEX scan.</string>
+    <string name="tr_scan_btn">Scan installed apps (DEX)</string>
+    <string name="tr_scanning">Scanning APK bytecode…</string>
+    <string name="tr_progress">%1$d / %2$d · %3$s</string>
+    <string name="tr_search">Search apps</string>
+    <string name="tr_only_trackers">Only with trackers</string>
+    <string name="tr_no_trackers">No known tracking SDKs detected</string>
+    <string name="tr_open_network_app">Network &amp; firewall settings</string>
+    <string name="tr_grade_label">Privacy grade: %1$s</string>
+    <string name="tr_banner_scanned">Privacy grades A–F ready for %1$d apps</string>
+    <string name="tr_banner_idle">Scan installed APKs offline for hidden ad &amp; tracking SDKs</string>
+    <string name="tr_cat_analytics">Analytics</string>
+    <string name="tr_cat_ads">Advertising</string>
+    <string name="tr_cat_profiling">Profiling</string>
+    <string name="tr_cat_id">Identity</string>
+    <string name="tr_cat_crash">Crash reports</string>
+    <string name="tr_cat_location">Location</string>
+    <plurals name="tr_count">
+        <item quantity="one">%1$d tracking SDK</item>
+        <item quantity="other">%1$d tracking SDKs</item>
+    </plurals>
+
+    <!-- 2.0.0: EXIF / GPS Stripper -->
+    <string name="exif_share_action">Shield: Strip GPS &amp; EXIF</string>
+    <string name="exif_title">Strip EXIF &amp; GPS</string>
+    <string name="exif_share_title">Share clean photo</string>
+    <string name="exif_share_clean">Share clean photo</string>
+    <string name="exif_error">Could not clean photo</string>
+    <string name="exif_gps_removed">GPS location &amp; EXIF removed</string>
+    <string name="exif_meta_removed">Metadata removed</string>
+    <string name="exif_already_clean">Photo was already clean</string>
+    <string name="exif_ready_sub">%1$d photo(s) ready · %2$d KB metadata removed. Safe to share.</string>
+    <string name="exif_photo_n">Photo #%1$d (%2$s)</string>
+    <string name="exif_gps_found">GPS removed: %1$s</string>
+    <string name="exif_camera">Camera removed: %1$s</string>
+    <string name="exif_date">Date removed: %1$s</string>
+    <string name="exif_none_found">No private EXIF/GPS tags found in this file.</string>
+
+    <!-- 2.0.0: Clean View 2.0 -->
+    <string name="cw_no_js">No JS</string>
+    <string name="cw_reader_mode">Reader</string>
+
+    <!-- 2.0.0: Security Tools (IBAN / Clipper / HIBP) -->
+    <string name="tools_title">Security tools</string>
+    <string name="tools_chip_label">Tools</string>
+    <string name="tools_settings_sub">IBAN/Clipper guard, password leak check, EXIF stripper</string>
+    <string name="tools_iban_header">Account &amp; Crypto Clipper guard</string>
+    <string name="tools_iban_desc">Validate Polish NRB/IBAN checksum &amp; bank, and catch clipboard-swapping malware before transfer.</string>
+    <string name="tools_iban_label">Account number (IBAN/NRB) or crypto address</string>
+    <string name="tools_iban_valid">Valid %1$s IBAN checksum</string>
+    <string name="tools_iban_bank">Bank: %1$s</string>
+    <string name="tools_iban_invalid">Invalid IBAN / NRB checksum!</string>
+    <string name="tools_iban_invalid_sub">Do not send money — the number may be mistyped or altered.</string>
+    <string name="tools_crypto_detected">Crypto address detected (%1$s)</string>
+    <string name="tools_crypto_clipper_tip">Compare against the original address below before sending.</string>
+    <string name="tools_iban_unrecognized">Not recognized as an IBAN/NRB or crypto address.</string>
+    <string name="tools_clipper_expected">Expected original account / address (for Clipper check)</string>
+    <string name="tools_clipper_check_btn">Verify vs clipboard</string>
+    <string name="tools_clipper_save_pattern">Use as expected</string>
+    <string name="tools_clipper_match">Exact match — safe</string>
+    <string name="tools_clipper_match_sub">Clipboard matches your expected account or address.</string>
+    <string name="tools_clipper_alert">CLIPPER ALERT — address was swapped!</string>
+    <string name="tools_clipper_alert_sub">The account or crypto address differs from the expected one! Stop the transfer and run Anti-Trojan audit.</string>
+    <string name="tools_clipper_diff">Values do not match</string>
+    <string name="tools_clipper_diff_sub">Double-check the copied text before pasting.</string>
+    <string name="tools_hibp_header">Password breach check (HIBP)</string>
+    <string name="tools_hibp_desc">Checks if a password appeared in data breaches via k-anonymity: only the first 5 SHA-1 characters are sent, never your password.</string>
+    <string name="tools_hibp_label">Password to check</string>
+    <string name="tools_hibp_btn">Check leaks (k-anonymity)</string>
+    <string name="tools_pwd_strength">Local strength: %1$s</string>
+    <string name="tools_pwd_weak">Weak</string>
+    <string name="tools_pwd_fair">Medium</string>
+    <string name="tools_pwd_strong">Strong</string>
+    <string name="tools_hibp_pwned">Found in %1$d breaches!</string>
+    <string name="tools_hibp_pwned_sub">Change this password everywhere. Checked anonymously via SHA-1 prefix %1$s.</string>
+    <string name="tools_hibp_safe">Not found in known breaches</string>
+    <string name="tools_hibp_safe_sub">Checked offline locally against HIBP range for prefix %1$s.</string>
+    <string name="tools_privacy_header">Privacy &amp; audits</string>
+    <string name="tools_exif_sub">Remove GPS coordinates, phone model and date before sharing a photo</string>
+    <string name="tools_audit_sub">Detect Anatsa/Octo/SharkBot vectors, remote desktop apps, hidden apps &amp; MITM certs</string>
+    <string name="tools_radar_sub">Offline DEX scan of installed apps for ad &amp; tracking SDKs (grade A–F)</string>
+
+    <!-- 2.0.0: 1-tap Profiles & QR Transfer -->
+    <string name="prof_tile_label">Shield profile</string>
+    <string name="prof_daily">Daily</string>
+    <string name="prof_max_privacy">Max privacy</string>
+    <string name="prof_travel">Travel / Wi-Fi</string>
+    <string name="qr_cfg_export_row">Transfer rules via QR code</string>
+    <string name="qr_cfg_export_row_sub">Show a QR code to configure another phone (e.g. parents) in seconds</string>
+    <string name="qr_cfg_import_row">Import rules from QR code</string>
+    <string name="qr_cfg_import_row_sub">Scan a Shield configuration QR from another device</string>
+    <string name="qr_cfg_export_title">Shield QR configuration</string>
+    <string name="qr_cfg_export_summary">Profile: %1$s · %2$d filter lists · %3$d custom rules.</string>
+    <string name="qr_cfg_no_secrets">100%% offline — API keys, passwords and history are never included.</string>
+    <string name="qr_cfg_found_title">Shield configuration QR detected</string>
+    <string name="qr_cfg_apply_btn">Apply configuration</string>
+    <string name="qr_cfg_imported">Shield configuration applied</string>
 </resources>

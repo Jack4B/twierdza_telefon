@@ -1,8 +1,7 @@
 package io.github.jack4b.shield.feature.qr
 
-import androidx.compose.ui.res.stringResource
-import io.github.jack4b.shield.R
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,9 +38,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.engine.backup.QrConfigCodec
+import io.github.jack4b.shield.engine.backup.QrConfigPayload
 import io.github.jack4b.shield.engine.link.LinkExtractor
+import io.github.jack4b.shield.feature.adblock.ProfileTileService
 import io.github.jack4b.shield.feature.links.UrlOpener
 import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.GroupItem
@@ -55,9 +61,10 @@ sealed interface QrResult {
     data object Working : QrResult
     data object NotFound : QrResult
     data class Text(val text: String) : QrResult
+    data class Config(val payload: QrConfigPayload, val applied: Boolean = false) : QrResult
 }
 
-/** Kod QR → sprawdzenie linku. Zdjęcie aparatem (bez uprawnienia CAMERA) albo z galerii / zrzutu ekranu. */
+/** Kod QR → sprawdzenie linku LUB import ustawień Tarczy (`tarcza-qr:v1:...`). */
 @Composable
 fun QrScanScreen(onBack: () -> Unit, onCheckLink: (String) -> Unit) {
     val context = LocalContext.current
@@ -72,9 +79,18 @@ fun QrScanScreen(onBack: () -> Unit, onCheckLink: (String) -> Unit) {
         scope.launch {
             val text = QrDecoder.decode(context, uri)
             runCatching { File(context.cacheDir, "qr/qr.jpg").delete() }
-            val link = text?.let { LinkExtractor.extract(it).firstOrNull() }
+            if (text == null) {
+                result = QrResult.NotFound
+                return@launch
+            }
+            val cfg = QrConfigCodec.decode(text)
+            if (cfg != null) {
+                result = QrResult.Config(cfg)
+                return@launch
+            }
+            val link = LinkExtractor.extract(text).firstOrNull()
             if (link != null) onCheckLink(link)
-            result = if (text == null) QrResult.NotFound else QrResult.Text(text)
+            result = QrResult.Text(text)
         }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) handle(photoUri) }
@@ -85,18 +101,32 @@ fun QrScanScreen(onBack: () -> Unit, onCheckLink: (String) -> Unit) {
         onCamera = { runCatching { camera.launch(photoUri) } },
         onGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onCopy = { UrlOpener.copy(context, it) },
+        onApplyConfig = { payload ->
+            scope.launch {
+                context.appContainer.profileManager.importQrConfig(payload)
+                result = QrResult.Config(payload, applied = true)
+                Toast.makeText(context, context.getString(R.string.qr_cfg_imported), Toast.LENGTH_LONG).show()
+            }
+        },
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QrScanContent(result: QrResult, onBack: () -> Unit, onCamera: () -> Unit, onGallery: () -> Unit, onCopy: (String) -> Unit) {
+fun QrScanContent(
+    result: QrResult,
+    onBack: () -> Unit,
+    onCamera: () -> Unit,
+    onGallery: () -> Unit,
+    onCopy: (String) -> Unit,
+    onApplyConfig: (QrConfigPayload) -> Unit = {},
+) {
     val s = ShieldTheme.status
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.qr_1)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, androidx.compose.ui.res.stringResource(io.github.jack4b.shield.R.string.action_back)) } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
             )
         },
     ) { padding ->
@@ -128,6 +158,29 @@ fun QrScanContent(result: QrResult, onBack: () -> Unit, onCamera: () -> Unit, on
                         stringResource(R.string.qr_5),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
                     )
+                }
+                is QrResult.Config -> item {
+                    val p = result.payload
+                    StatusCard(
+                        icon = Icons.Rounded.Tune,
+                        color = s.safe,
+                        title = stringResource(if (result.applied) R.string.qr_cfg_imported else R.string.qr_cfg_found_title),
+                        subtitle = stringResource(
+                            R.string.qr_cfg_export_summary,
+                            stringResource(ProfileTileService.profileLabelRes(p.profile)),
+                            p.lists.size,
+                            p.callBlockedNumbers.size + p.callTrustedNumbers.size + p.blockedDomains.size + p.allowedDomains.size,
+                        ),
+                    ) {
+                        if (!result.applied) {
+                            Button(
+                                onClick = { onApplyConfig(p) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.qr_cfg_apply_btn))
+                            }
+                        }
+                    }
                 }
                 is QrResult.Text -> item {
                     GroupCard {

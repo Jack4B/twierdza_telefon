@@ -91,6 +91,7 @@ data class CallShieldActions(
     val onCallSource: (io.github.jack4b.shield.data.services.ExternalService, Boolean) -> Unit = { _, _ -> },
     val onNotifications: (Boolean) -> Unit = {},
     val onCallerId: (Boolean) -> Unit = {},
+    val onAntiVishing: (Boolean) -> Unit = {},
     val onOpenRules: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
     val onOpenManager: () -> Unit = {},
@@ -140,6 +141,10 @@ fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory:
             },
             onCallerId = { enabled ->
                 viewModel.setCallerId(enabled)
+                if (enabled && !access.notificationsGranted) access.requestNotifications()
+            },
+            onAntiVishing = { enabled ->
+                viewModel.setAntiVishingAlert(enabled)
                 if (enabled && !access.notificationsGranted) access.requestNotifications()
             },
             onOpenRules = onOpenRules,
@@ -402,6 +407,14 @@ fun CallShieldContent(
                             checked = state.callerId && access.notificationsGranted,
                             onCheckedChange = actions.onCallerId,
                             icon = Icons.Rounded.PhoneInTalk,
+                        )
+                        GroupDivider()
+                        SwitchRow(
+                            title = stringResource(R.string.vishing_setting_title),
+                            subtitle = stringResource(R.string.vishing_setting_text),
+                            checked = state.antiVishingAlert && access.notificationsGranted,
+                            onCheckedChange = actions.onAntiVishing,
+                            icon = Icons.Rounded.Notifications,
                         )
                     }
                 }

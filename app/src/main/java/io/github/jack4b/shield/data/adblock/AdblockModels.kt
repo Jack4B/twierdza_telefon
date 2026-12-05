@@ -82,6 +82,8 @@ object FilterCatalog {
             "$GH/hagezi/dns-blocklists/main/wildcard/native.samsung-onlydomains.txt", "GPL-3.0", ListCategory.PRIVACY),
         FilterList("hagezi_fake", "HaGeZi Fake", "Fałszywe sklepy, oszustwa inwestycyjne i inne naciągactwa (ok. 11 tys.).",
             "$GH/hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt", "GPL-3.0", ListCategory.SECURITY, defaultOn = true),
+        FilterList("hagezi_nrd", "Świeże domeny phishingowe (NRD)", "Nowo zarejestrowane domeny (7 dni) — główny wektor świeżych kampanii phishingowych (xRuffKez NRD).",
+            "$GH/xRuffKez/NRD/main/lists/7-day/domains-only/nrd-7day.txt", "GPL-3.0", ListCategory.SECURITY),
         FilterList("hagezi_gambling", "Hazard (HaGeZi)", "Kasyna i zakłady online (ok. 110 tys.).",
             "$GH/hagezi/dns-blocklists/main/wildcard/gambling.medium-onlydomains.txt", "GPL-3.0", ListCategory.CATEGORY),
         FilterList("hagezi_nsfw", "Dla dorosłych (HaGeZi)", "Treści pornograficzne (ok. 100 tys.).",
@@ -183,6 +185,14 @@ data class AdblockSettings(
     val excludeBankingApps: Boolean = true,
     /** Aplikacje bankowe/eID, dla których użytkownik ręcznie wymusił filtrowanie mimo włączonego profilu. */
     val bankingForceFiltered: Set<String> = emptySet(),
+    /** Ochrona przed DNS Rebinding: blokuj odpowiedzi publicznych domen wskazujące na lokalne IP (router/IoT). */
+    val dnsRebindingGuard: Boolean = true,
+    /** Ochrona publicznego Wi-Fi (Public Hotspot Guard): alert przy otwartym Wi-Fi lub podejrzanym DNS. */
+    val publicWifiGuard: Boolean = true,
+    /** Tryb „Blokuj nowe aplikacje”: automatycznie odetnij internet nowo zainstalowanym aplikacjom do zgody. */
+    val blockNewApps: Boolean = false,
+    /** Zapora Wi-Fi vs Dane komórkowe: aplikacje działające tylko na Wi-Fi (zablokowany transfer LTE/5G). */
+    val cellularBlockedApps: Set<String> = emptySet(),
 ) {
     /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
     fun isAllowedInApp(pkg: String?, host: String): Boolean {
@@ -203,6 +213,10 @@ data class AdblockSettings(
     fun effectiveBlockedApps(now: Long = System.currentTimeMillis()): Set<String> =
         blockedApps - tempExcluded.filterValues { it > now }.keys
 
+    /** Aplikacje z zablokowanymi danymi komórkowymi (tylko Wi-Fi), z uwzględnieniem tymczasowego odblokowania. */
+    fun effectiveCellularBlockedApps(now: Long = System.currentTimeMillis()): Set<String> =
+        cellularBlockedApps - tempExcluded.filterValues { it > now }.keys
+
     /** Kategorie potrzebne teraz lub w harmonogramach (do pobrania list). */
     val neededCategories: Set<ContentCategory>
         get() = (if (family.enabled) family.categories else emptySet()) + schedules.filter { it.enabled }.flatMap { it.categories }
@@ -212,7 +226,7 @@ data class AdblockSettings(
 
     /** Aplikacje omijające VPN teraz: na stałe + odblokowane na chwilę + wykryty profil bankowy/eID (jeśli włączony). */
     fun effectiveExcluded(now: Long = System.currentTimeMillis(), installedBanking: Set<String> = emptySet()): Set<String> {
-        val banking = if (excludeBankingApps) installedBanking - bankingForceFiltered - blockedApps else emptySet()
+        val banking = if (excludeBankingApps) installedBanking - bankingForceFiltered - blockedApps - cellularBlockedApps else emptySet()
         return excludedApps + tempExcluded.filterValues { it > now }.keys + banking
     }
 
@@ -222,6 +236,7 @@ data class AdblockSettings(
             io.github.jack4b.shield.engine.apps.BankingApps.isBankingOrEid(pkg) &&
             pkg !in bankingForceFiltered &&
             pkg !in blockedApps &&
+            pkg !in cellularBlockedApps &&
             pkg !in excludedApps
 
     /** Najbliższy moment, gdy kończy się tymczasowe odblokowanie (do ponownego zestawienia tunelu). */

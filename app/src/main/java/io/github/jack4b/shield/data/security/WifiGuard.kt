@@ -1,0 +1,167 @@
+package io.github.jack4b.shield.data.security
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import io.github.jack4b.shield.MainActivity
+import io.github.jack4b.shield.R
+import io.github.jack4b.shield.data.adblock.AdblockSettings
+import io.github.jack4b.shield.data.adblock.WifiAlertKind
+import io.github.jack4b.shield.data.adblock.WifiSecurityAlert
+import io.github.jack4b.shield.feature.adblock.AdblockActionReceiver
+import java.net.InetAddress
+
+/**
+ * Public Hotspot Guard — wykrywa otwarte/niezabezpieczone sieci Wi-Fi (OPEN/WEP/Captive Portal)
+ * oraz podejrzany/podmieniony serwer DNS w sieci Wi-Fi. Działa lokalnie bez uprawnień lokalizacji.
+ */
+object WifiGuard {
+
+    private const val CHANNEL = "wifi_guard"
+    private const val NOTIF_ID = 41_200
+
+    @Volatile private var lastAlertSignature: String? = null
+
+    data class NetworkSnapshot(
+        val isWifi: Boolean,
+        val isCellular: Boolean,
+        val alert: WifiSecurityAlert?,
+        val dnsServers: List<InetAddress>,
+        val strictPrivateDns: Boolean,
+    )
+
+    fun inspect(context: Context, settings: AdblockSettings, virtualV4Dns: String): NetworkSnapshot {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+            ?: return NetworkSnapshot(false, false, null, emptyList(), false)
+        @Suppress("DEPRECATION")
+        val underlying = cm.allNetworks.firstOrNull { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@firstOrNull false
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } ?: return NetworkSnapshot(false, false, null, emptyList(), false)
+
+        val caps = cm.getNetworkCapabilities(underlying)
+        val lp = cm.getLinkProperties(underlying)
+        val isWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val isCellular = !isWifi && caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        val dnsServers = lp?.dnsServers?.filter { it.hostAddress != virtualV4Dns }.orEmpty()
+        val strictPrivateDns = lp?.privateDnsServerName != null
+
+        val alert = if (isWifi && caps != null) {
+            detectWifiAlert(caps, dnsServers, settings)
+        } else {
+            null
+        }
+        return NetworkSnapshot(isWifi, isCellular, alert, dnsServers, strictPrivateDns)
+    }
+
+    private fun detectWifiAlert(
+        caps: NetworkCapabilities,
+        dnsServers: List<InetAddress>,
+        settings: AdblockSettings,
+    ): WifiSecurityAlert? {
+        // 1. Otwarte lub przestarzałe (WEP) Wi-Fi na Android 12+ bez uprawnienia lokalizacji.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val wifiInfo = caps.transportInfo as? WifiInfo
+            val sec = wifiInfo?.currentSecurityType
+            if (sec == WifiInfo.SECURITY_TYPE_OPEN || sec == WifiInfo.SECURITY_TYPE_WEP) {
+                val label = if (sec == WifiInfo.SECURITY_TYPE_WEP) "WEP" else "OPEN"
+                return WifiSecurityAlert(WifiAlertKind.OPEN_WIFI, label)
+            }
+        }
+        // 2. Publiczny hotspot z portalem logowania (captive portal — lotniska, hotele, kawiarnie).
+        if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
+            return WifiSecurityAlert(WifiAlertKind.CAPTIVE_PORTAL, "Captive Portal")
+        }
+        // 3. Podejrzany / nieszyfrowany DNS: gdy DoH jest wyłączone i sieć podaje zewnętrzny nieznany DNS (poza routerem i zaufanymi resolverami).
+        if (settings.dohUrl == null) {
+            val suspect = dnsServers.firstOrNull { addr ->
+                val ip = addr.hostAddress.orEmpty()
+                !addr.isSiteLocalAddress && !addr.isLoopbackAddress && !addr.isLinkLocalAddress && ip !in TRUSTED_PUBLIC_DNS
+            }
+            if (suspect != null) {
+                return WifiSecurityAlert(WifiAlertKind.SUSPICIOUS_DNS, suspect.hostAddress.orEmpty())
+            }
+        }
+        return null
+    }
+
+    fun maybeNotify(context: Context, alert: WifiSecurityAlert?, enabled: Boolean) {
+        if (!enabled || alert == null) {
+            lastAlertSignature = null
+            return
+        }
+        val sig = "${alert.kind}:${alert.detail}"
+        if (sig == lastAlertSignature) return
+        lastAlertSignature = sig
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, context.getString(R.string.ch_wifi_guard), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.ch_wifi_guard_desc)
+            },
+        )
+        val title = when (alert.kind) {
+            WifiAlertKind.OPEN_WIFI -> context.getString(R.string.wg_alert_open_title)
+            WifiAlertKind.CAPTIVE_PORTAL -> context.getString(R.string.wg_alert_portal_title)
+            WifiAlertKind.SUSPICIOUS_DNS -> context.getString(R.string.wg_alert_dns_title)
+        }
+        val text = when (alert.kind) {
+            WifiAlertKind.OPEN_WIFI -> context.getString(R.string.wg_alert_open_text)
+            WifiAlertKind.CAPTIVE_PORTAL -> context.getString(R.string.wg_alert_portal_text)
+            WifiAlertKind.SUSPICIOUS_DNS -> context.getString(R.string.wg_alert_dns_text, alert.detail)
+        }
+        val open = PendingIntent.getActivity(
+            context, NOTIF_ID,
+            Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_ADBLOCK, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val travel = PendingIntent.getBroadcast(
+            context, NOTIF_ID + 1,
+            Intent(context, AdblockActionReceiver::class.java)
+                .setAction(AdblockActionReceiver.ACTION_ENABLE_TRAVEL_PROFILE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        @Suppress("MissingPermission")
+        NotificationManagerCompat.from(context).notify(
+            NOTIF_ID,
+            NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_shield)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(open)
+                .addAction(0, context.getString(R.string.prof_travel), travel)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    private val TRUSTED_PUBLIC_DNS = setOf(
+        "9.9.9.9", "149.112.112.112", "9.9.9.10", "9.9.9.11",
+        "1.1.1.1", "1.0.0.1", "1.1.1.2", "1.1.1.3",
+        "8.8.8.8", "8.8.4.4",
+        "94.140.14.14", "94.140.15.15", "94.140.14.140", "94.140.14.141",
+        "208.67.222.222", "208.67.220.220",
+        "194.242.2.2", "194.242.2.3",
+    )
+}

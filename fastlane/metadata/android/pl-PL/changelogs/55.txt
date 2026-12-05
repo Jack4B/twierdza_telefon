@@ -1,0 +1,7 @@
+• 🛡️ Anti-Vishing i Anti-Trojan Bankowy (100% offline): wykrywanie wektorów Anatsa, Cerberus, SharkBot i Octo (ułatwienia dostępu, nakładki, SMS, ukryte aplikacje bez ikony, obce certyfikaty CA użytkownika) oraz tarcza przeciw AnyDesk/TeamViewer/RustDesk/AirDroid ostrzegająca przy nieznanych połączeniach.
+• 🔥 Bloker & Zapora 2.0: ochrona przed DNS Rebinding (ochrona routera i IoT), blokada świeżych domen phishingowych (NRD), Public Hotspot Guard (otwarte Wi-Fi i podejrzany DNS), zapora Wi-Fi vs LTE/5G („Tylko Wi-Fi”) oraz tryb „Blokuj nowe aplikacje”.
+• 🕵️ Tracker Radar (100% offline): statyczny skaner klas DEX wykrywający wbudowane SDK śledzące i reklamowe z oceną prywatności A–F w Sieć → Aplikacje i Skanerze.
+• 📸 Czyszczenie EXIF / GPS: akcja systemowa Udostępnij zdjęcie → Tarcza: Usuń lokalizację i EXIF.
+• 📋 Narzędzia bezpieczeństwa: Strażnik numeru konta (polski NRB/IBAN z rozpoznaniem banku + Crypto Clipper Check) oraz sprawdzanie wycieków haseł HIBP (k-anonymity, tylko 5 znaków SHA-1).
+• 🧹 Clean View 2.0: tryb „Bez JS”, tryb czytania (Reader Mode) i pełne czyszczenie ciasteczek/cache po zamknięciu.
+• ⚡ Profile 1-tap (Codzienny / Maks. prywatność / Podróż) na Pulpicie i kafelku Quick Settings oraz przenoszenie reguł przez kod QR.

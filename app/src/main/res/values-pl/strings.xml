@@ -1825,4 +1825,159 @@
     <string name="ab_banking_title">Profil: banki, mObywatel i eID</string>
     <string name="ab_banking_desc">Automatycznie omijaj VPN w aplikacjach bankowych, mObywatel, mojeIKP i eID (PL, UK, DE, DK, BE, EU), aby logowanie działało pewnie przy pełnej ochronie przed phishingiem.</string>
     <string name="neta_banking_note">Wbudowany profil Banki i eID (%1$s · %2$s). Automatycznie omija VPN dla niezawodnego logowania — ochrona przed phishingiem (linki, SMS, skan APK) pozostaje aktywna.</string>
+
+    <!-- 2.0.0: Anti-Vishing i Anti-Trojan Bankowy -->
+    <string name="pa_anti_trojan_title">Audyt Anti-Trojan i Stalkerware</string>
+    <string name="pa_trojan_summary">Zbadano %1$d aplikacji · %2$d ułatwień dostępu · %3$d zdalny pulpit · %4$d ukrytych · %5$d cert. CA.</string>
+    <string name="pa_open_certs">Ustawienia certyfikatów</string>
+    <string name="pa_user_ca_header">Obce certyfikaty CA użytkownika (ryzyko MITM)</string>
+    <string name="pa_user_ca_warn">Certyfikat CA dodany przez użytkownika pozwala podsłuchiwać szyfrowany ruch HTTPS (w tym bankowość).</string>
+    <string name="pa_filter_risky">Zagrożenia</string>
+    <string name="pa_filter_remote">Zdalny pulpit (%1$d)</string>
+    <string name="pa_filter_hidden">Ukryte (%1$d)</string>
+    <string name="pa_overlay_active">Przyznane nakładki (overlay)</string>
+    <string name="pa_hidden_stalkerware">Ukryta (brak ikony)</string>
+    <string name="pa_remote_badge">Zdalny pulpit: %1$s</string>
+    <string name="vishing_card_title">Wykryto zdalny pulpit (%1$d)</string>
+    <string name="vishing_card_sub">%1$s. Bank NIGDY nie prosi o instalację zdalnego pulpitu ani podanie kodu BLIK.</string>
+    <string name="ch_vishing">Ostrzeżenia Anti-Vishing</string>
+    <string name="ch_vishing_desc">Pilne ostrzeżenie przy połączeniu od nieznanego numeru, gdy wykryto narzędzia zdalnego pulpitu.</string>
+    <string name="vishing_alert_title">Uwaga na oszustwo „na bank”!</string>
+    <string name="vishing_alert_text">Wykryto %1$s. Bank nigdy nie prosi o instalację zdalnego pulpitu ani podanie kodu BLIK.</string>
+    <string name="vishing_open_audit">Otwórz audyt</string>
+    <string name="vishing_setting_title">Tarcza Anti-Vishing (AnyDesk / TeamViewer)</string>
+    <string name="vishing_setting_text">Ostrzegaj przy nieznanym połączeniu, gdy masz zainstalowane AnyDesk, TeamViewer, RustDesk lub AirDroid.</string>
+
+    <!-- 2.0.0: Bloker & Zapora 2.0 -->
+    <string name="fl_hagezi_nrd">Świeże domeny phishingowe (NRD)</string>
+    <string name="fl_hagezi_nrd_text">Domeny zarejestrowane w ostatnich 7 dniach — główny wektor świeżych ataków phishingowych (xRuffKez NRD).</string>
+    <string name="ab_rebind_title">Ochrona przed DNS Rebinding</string>
+    <string name="ab_rebind_desc">Blokuj publiczne domeny wskazujące na lokalne IP (192.168.x.x, 10.x.x.x, 127.0.0.1) — chroni router i IoT.</string>
+    <string name="ab_nrd_title">Blokada świeżych domen (NRD)</string>
+    <string name="ab_nrd_desc">Blokuj domeny młodsze niż 7 dni — zatrzymuje świeży phishing, zanim trafi na listy.</string>
+    <string name="ab_wifi_guard_title">Ochrona Wi-Fi (Public Hotspot Guard)</string>
+    <string name="ab_wifi_guard_desc">Alert przy otwartym/niezabezpieczonym Wi-Fi, portalu logowania lub podejrzanym serwerze DNS.</string>
+    <string name="ab_block_new_title">Blokuj nowe aplikacje</string>
+    <string name="ab_block_new_desc">Automatycznie odcinaj internet nowo zainstalowanym aplikacjom do czasu Twojej zgody.</string>
+    <string name="mode_wifi_only">Tylko Wi-Fi</string>
+    <string name="neta_wifi_only">Tylko Wi-Fi — dane komórkowe (LTE/5G) są zablokowane dla tej aplikacji.</string>
+    <string name="vpn_reason_wifi_only">Tylko Wi-Fi (blokada LTE/5G)</string>
+    <string name="ch_firewall">Zapora nowych aplikacji</string>
+    <string name="ch_firewall_desc">Powiadomienia o automatycznym zablokowaniu internetu nowo zainstalowanej aplikacji.</string>
+    <string name="fw_new_app_title">Zablokowano nową aplikację: %1$s</string>
+    <string name="fw_new_app_text">Dostęp do sieci wstrzymany do czasu Twojej decyzji.</string>
+    <string name="action_allow">Zezwól</string>
+    <string name="action_paste">Wklej</string>
+    <string name="ch_wifi_guard">Ochrona publicznego Wi-Fi</string>
+    <string name="ch_wifi_guard_desc">Ostrzeżenia o otwartych sieciach Wi-Fi i podmienionym serwerze DNS.</string>
+    <string name="wg_alert_open_title">Niezabezpieczona sieć Wi-Fi</string>
+    <string name="wg_alert_open_text">To Wi-Fi jest otwarte i nieszyfrowane. Przełącz na profil Podróż i używaj szyfrowanego DNS.</string>
+    <string name="wg_alert_portal_title">Publiczny hotspot (portal logowania)</string>
+    <string name="wg_alert_portal_text">Wykryto publiczną sieć. Unikaj bankowości lub włącz profil Podróż.</string>
+    <string name="wg_alert_dns_title">Podejrzany serwer DNS sieci</string>
+    <string name="wg_alert_dns_text">Sieć podaje nieszyfrowany zewnętrzny DNS (%1$s). Włącz szyfrowany DoH w Blokerze.</string>
+
+    <!-- 2.0.0: Tracker Radar (offline DEX) -->
+    <string name="tr_title">Tracker Radar</string>
+    <string name="tr_empty_title">Rentgen prywatności aplikacji (DEX)</string>
+    <string name="tr_summary_title">Zbadano %1$d aplikacji · wykryto %2$d trackerów</string>
+    <string name="tr_summary_sub">%1$d czystych (ocena A) · %2$d dużo śledzenia (E–F). Skan 100%% offline.</string>
+    <string name="tr_scan_btn">Skanuj zainstalowane aplikacje (DEX)</string>
+    <string name="tr_scanning">Analiza klas DEX…</string>
+    <string name="tr_progress">%1$d / %2$d · %3$s</string>
+    <string name="tr_search">Szukaj aplikacji</string>
+    <string name="tr_only_trackers">Tylko z trackerami</string>
+    <string name="tr_no_trackers">Brak znanych SDK śledzących</string>
+    <string name="tr_open_network_app">Zapora i sieć aplikacji</string>
+    <string name="tr_grade_label">Indeks prywatności: %1$s</string>
+    <string name="tr_banner_scanned">Oceny prywatności A–F gotowe dla %1$d aplikacji</string>
+    <string name="tr_banner_idle">Skanuj pliki APK offline pod kątem ukrytych SDK reklam i trackerów</string>
+    <string name="tr_cat_analytics">Analityka</string>
+    <string name="tr_cat_ads">Reklamy</string>
+    <string name="tr_cat_profiling">Profilowanie</string>
+    <string name="tr_cat_id">Identyfikacja</string>
+    <string name="tr_cat_crash">Raporty błędów</string>
+    <string name="tr_cat_location">Lokalizacja</string>
+    <plurals name="tr_count">
+        <item quantity="one">%1$d tracker SDK</item>
+        <item quantity="few">%1$d trackery SDK</item>
+        <item quantity="many">%1$d trackerów SDK</item>
+        <item quantity="other">%1$d trackerów SDK</item>
+    </plurals>
+
+    <!-- 2.0.0: Czyszczenie EXIF / GPS -->
+    <string name="exif_share_action">Tarcza: Usuń lokalizację i EXIF</string>
+    <string name="exif_title">Usuń EXIF i GPS</string>
+    <string name="exif_share_title">Udostępnij czyste zdjęcie</string>
+    <string name="exif_share_clean">Udostępnij czyste zdjęcie</string>
+    <string name="exif_error">Nie udało się wyczyścić zdjęcia</string>
+    <string name="exif_gps_removed">Usunięto lokalizację GPS i EXIF</string>
+    <string name="exif_meta_removed">Usunięto metadane ze zdjęcia</string>
+    <string name="exif_already_clean">Zdjęcie było już czyste</string>
+    <string name="exif_ready_sub">Gotowe zdjęcia: %1$d · usunięto %2$d KB metadanych. Bezpieczne do wysłania.</string>
+    <string name="exif_photo_n">Zdjęcie #%1$d (%2$s)</string>
+    <string name="exif_gps_found">Usunięto GPS: %1$s</string>
+    <string name="exif_camera">Usunięto aparat: %1$s</string>
+    <string name="exif_date">Usunięto datę: %1$s</string>
+    <string name="exif_none_found">Nie znaleziono prywatnych tagów EXIF/GPS w pliku.</string>
+
+    <!-- 2.0.0: Clean View 2.0 -->
+    <string name="cw_no_js">Bez JS</string>
+    <string name="cw_reader_mode">Czytanie</string>
+
+    <!-- 2.0.0: Narzędzia bezpieczeństwa (IBAN / Clipper / HIBP) -->
+    <string name="tools_title">Narzędzia</string>
+    <string name="tools_chip_label">Narzędzia</string>
+    <string name="tools_settings_sub">Strażnik IBAN/Clipper, wycieki haseł HIBP, czyszczenie EXIF</string>
+    <string name="tools_iban_header">Strażnik numeru konta (IBAN / Clipper)</string>
+    <string name="tools_iban_desc">Walidacja sumy kontrolnej polskiego NRB/IBAN z rozpoznaniem banku oraz wykrywanie podmiany schowka (Clipper).</string>
+    <string name="tools_iban_label">Numer konta (NRB/IBAN) lub adres krypto</string>
+    <string name="tools_iban_valid">Poprawna suma kontrolna IBAN (%1$s)</string>
+    <string name="tools_iban_bank">Bank: %1$s</string>
+    <string name="tools_iban_invalid">Błędna suma kontrolna NRB / IBAN!</string>
+    <string name="tools_iban_invalid_sub">Nie rób przelewu — numer ma literówkę lub został podmieniony.</string>
+    <string name="tools_crypto_detected">Wykryto adres kryptowalutowy (%1$s)</string>
+    <string name="tools_crypto_clipper_tip">Porównaj go poniżej z oryginalnym adresem przed wysłaniem środków.</string>
+    <string name="tools_iban_unrecognized">Nie rozpoznano jako NRB/IBAN ani adresu krypto.</string>
+    <string name="tools_clipper_expected">Oryginalny numer konta / adres (do sprawdzenia Clippera)</string>
+    <string name="tools_clipper_check_btn">Sprawdź ze schowkiem</string>
+    <string name="tools_clipper_save_pattern">Ustaw jako wzorzec</string>
+    <string name="tools_clipper_match">Zgodny — bezpieczny</string>
+    <string name="tools_clipper_match_sub">Schowek zgadza się co do znaku z oczekiwanym numerem.</string>
+    <string name="tools_clipper_alert">ALARM CLIPPER — podmieniony adres!</string>
+    <string name="tools_clipper_alert_sub">Numer konta lub adres krypto w schowku różni się od wzorca! Przerwij przelew i uruchom audyt Anti-Trojan.</string>
+    <string name="tools_clipper_diff">Wartości się różnią</string>
+    <string name="tools_clipper_diff_sub">Sprawdź dokładnie skopiowany tekst przed wklejeniem.</string>
+    <string name="tools_hibp_header">Sprawdzanie wycieków haseł (HIBP)</string>
+    <string name="tools_hibp_desc">Sprawdza wyciek metodą k-anonymity: wysyłane są wyłącznie pierwsze 5 znaków skrótu SHA-1, hasło nigdy nie opuszcza telefonu.</string>
+    <string name="tools_hibp_label">Hasło do sprawdzenia</string>
+    <string name="tools_hibp_btn">Sprawdź w wyciekach (k-anonymity)</string>
+    <string name="tools_pwd_strength">Siła lokalna: %1$s</string>
+    <string name="tools_pwd_weak">Słabe</string>
+    <string name="tools_pwd_fair">Średnie</string>
+    <string name="tools_pwd_strong">Silne</string>
+    <string name="tools_hibp_pwned">Znaleziono w %1$d wyciekach!</string>
+    <string name="tools_hibp_pwned_sub">Natychmiast zmień to hasło. Sprawdzono anonimowo po prefiksie SHA-1 %1$s.</string>
+    <string name="tools_hibp_safe">Brak w znanych wyciekach</string>
+    <string name="tools_hibp_safe_sub">Zweryfikowano lokalnie przeciwko bazie HIBP dla prefiksu %1$s.</string>
+    <string name="tools_privacy_header">Prywatność i audyty</string>
+    <string name="tools_exif_sub">Usuń GPS, model telefonu i datę zanim wyślesz zdjęcie na OLX/Vinted</string>
+    <string name="tools_audit_sub">Wykrywa wektory Anatsa/Octo/SharkBot, AnyDesk, ukryte aplikacje i certyfikaty CA</string>
+    <string name="tools_radar_sub">Rentgen klas DEX aplikacji pod kątem trackerów SDK (ocena A–F, offline)</string>
+
+    <!-- 2.0.0: Profile 1-tap i przenoszenie przez QR -->
+    <string name="prof_tile_label">Profil Tarczy</string>
+    <string name="prof_daily">Codzienny</string>
+    <string name="prof_max_privacy">Maks. prywatność</string>
+    <string name="prof_travel">Podróż / Wi-Fi</string>
+    <string name="qr_cfg_export_row">Przenieś reguły przez kod QR</string>
+    <string name="qr_cfg_export_row_sub">Wyświetl kod QR do szybkiej konfiguracji telefonu (np. dla rodziców)</string>
+    <string name="qr_cfg_import_row">Wczytaj reguły z kodu QR</string>
+    <string name="qr_cfg_import_row_sub">Zeskanuj kod QR konfiguracji Tarczy z innego telefonu</string>
+    <string name="qr_cfg_export_title">Kod QR konfiguracji Tarczy</string>
+    <string name="qr_cfg_export_summary">Profil: %1$s · %2$d list filtrów · %3$d własnych reguł.</string>
+    <string name="qr_cfg_no_secrets">100%% offline — klucze API, hasła i historia nie są przekazywane.</string>
+    <string name="qr_cfg_found_title">Wykryto kod konfiguracji Tarczy</string>
+    <string name="qr_cfg_apply_btn">Zastosuj ustawienia</string>
+    <string name="qr_cfg_imported">Zastosowano konfigurację Tarczy</string>
 </resources>

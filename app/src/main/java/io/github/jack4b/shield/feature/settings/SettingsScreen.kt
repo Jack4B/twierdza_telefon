@@ -85,6 +85,8 @@ fun SettingsScreen(
     onOpenAdblock: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenRules: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
+    onScanQr: () -> Unit = {},
     section: SettingsSection? = null,
     onOpenSection: (SettingsSection) -> Unit = {},
     onBack: () -> Unit = {},
@@ -111,8 +113,9 @@ fun SettingsScreen(
         onOpenAdblock = onOpenAdblock,
         onOpenNotifications = onOpenNotifications,
         onOpenRules = onOpenRules,
+        onOpenTools = onOpenTools,
         autoRefresh = { AutoRefreshCardConnected(state.settings) },
-        backup = { BackupSection() },
+        backup = { BackupSection(onScanQr = onScanQr) },
         onThemeMode = viewModel::setThemeMode,
         onThemePalette = viewModel::setThemePalette,
         onDynamicColor = viewModel::setDynamicColor,
@@ -136,6 +139,7 @@ fun SettingsContent(
     onOpenAdblock: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenRules: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
     autoRefresh: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
     onThemeMode: (ThemeMode) -> Unit,
@@ -158,6 +162,12 @@ fun SettingsContent(
             item { ModuleGrid(modules, settings.linkShieldEnabled, onOpenLinks, onOpenCallShield, onOpenMessageShield, onOpenAdblock, onOpenScanner, onOpenRules) }
             item {
                 io.github.jack4b.shield.ui.components.GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.tools_title),
+                        subtitle = stringResource(R.string.tools_settings_sub),
+                        leading = { IconBubble(Icons.Rounded.Shield, container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.primary, size = 36) },
+                        modifier = Modifier.clickable(onClick = onOpenTools),
+                    )
                     ListRow(
                         title = stringResource(R.string.home_selftest),
                         subtitle = stringResource(R.string.set_t_selftest),

@@ -57,7 +57,12 @@ import kotlinx.coroutines.withContext
 
 data class AppEntry(val packageName: String, val label: String, val system: Boolean, val icon: ImageBitmap?)
 
-enum class AppMode(@androidx.annotation.StringRes val label: Int) { FILTERED(R.string.mode_filtered), BYPASS(R.string.mode_bypass), BLOCKED(R.string.mode_blocked) }
+enum class AppMode(@androidx.annotation.StringRes val label: Int) {
+    FILTERED(R.string.mode_filtered),
+    WIFI_ONLY(R.string.mode_wifi_only),
+    BYPASS(R.string.mode_bypass),
+    BLOCKED(R.string.mode_blocked),
+}
 
 
 data class AppsActions(

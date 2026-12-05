@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Apps
@@ -110,11 +111,12 @@ import java.time.LocalDate
 
 enum class NetworkTab(@androidx.annotation.StringRes val label: Int) { OVERVIEW(R.string.net_tab_overview), DOMAINS(R.string.net_tab_domains), APPS(R.string.net_tab_apps), LOG(R.string.net_tab_log) }
 
-/** Dane sekcji Sieć: stan blokera (na żywo), 7 dni raportu (dziś na żywo) i lista aplikacji. */
+/** Dane sekcji Sieć: stan blokera (na żywo), 7 dni raportu (dziś na żywo), lista aplikacji i wyniki Tracker Radar. */
 data class NetworkData(
     val state: AdblockUiState = AdblockUiState(),
     val week: List<DayReport> = emptyList(),
     val apps: List<AppEntry>? = null,
+    val trackers: Map<String, io.github.jack4b.shield.data.privacy.CachedTrackerResult> = emptyMap(),
 )
 
 data class NetworkActions(
@@ -125,6 +127,7 @@ data class NetworkActions(
     val onOpenSchedule: () -> Unit = {},
     val onOpenLists: () -> Unit = {},
     val onOpenFamily: () -> Unit = {},
+    val onOpenTrackerRadar: () -> Unit = {},
     val onPause: () -> Unit = {},
     val onResume: () -> Unit = {},
     val onAllowDomain: (String) -> Unit = {},
@@ -152,11 +155,13 @@ fun NetworkScreen(
     onOpenSchedule: () -> Unit = {},
     onOpenLists: () -> Unit = {},
     onOpenFamily: () -> Unit = {},
+    onOpenTrackerRadar: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val c = context.appContainer
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val trackers by c.trackerRadar.results.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     val week = rememberLiveWeek(c, reload)
@@ -170,7 +175,7 @@ fun NetworkScreen(
     val (explain, domainSheet) = rememberDomainInfo(state.settings, gate)
     domainSheet()
     NetworkContent(
-        data = NetworkData(state, week, apps),
+        data = NetworkData(state, week, apps, trackers),
         tab = NetworkTab.entries[tab],
         onTab = { tab = it.ordinal },
         actions = NetworkActions(
@@ -180,6 +185,7 @@ fun NetworkScreen(
             onOpenSchedule = onOpenSchedule,
             onOpenLists = onOpenLists,
             onOpenFamily = onOpenFamily,
+            onOpenTrackerRadar = onOpenTrackerRadar,
             onPause = { vm.pause(60) },
             onResume = vm::resume,
             onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
@@ -243,9 +249,21 @@ internal fun rememberAppModeActions(
             val apply: () -> Unit = {
                 scope.launch {
                     when (mode) {
-                        AppMode.FILTERED -> { repo.setExcluded(pkg, false); repo.setAppBlocked(pkg, false); repo.unblockAppFor(pkg, 0) }
+                        AppMode.FILTERED -> {
+                            repo.setExcluded(pkg, false)
+                            repo.setAppBlocked(pkg, false)
+                            repo.setAppCellularBlocked(pkg, false)
+                            repo.unblockAppFor(pkg, 0)
+                        }
+                        AppMode.WIFI_ONLY -> {
+                            repo.setAppCellularBlocked(pkg, true)
+                            repo.unblockAppFor(pkg, 0)
+                        }
                         AppMode.BYPASS -> repo.setExcluded(pkg, true)
-                        AppMode.BLOCKED -> { repo.setAppBlocked(pkg, true); repo.unblockAppFor(pkg, 0) }
+                        AppMode.BLOCKED -> {
+                            repo.setAppBlocked(pkg, true)
+                            repo.unblockAppFor(pkg, 0)
+                        }
                     }
                 }
             }
@@ -261,6 +279,7 @@ internal fun rememberAppModeActions(
 
 internal fun modeOf(settings: io.github.jack4b.shield.data.adblock.AdblockSettings, pkg: String) = when {
     pkg in settings.blockedApps -> AppMode.BLOCKED
+    pkg in settings.cellularBlockedApps -> AppMode.WIFI_ONLY
     pkg in settings.excludedApps || settings.isAutoExcludedBanking(pkg) -> AppMode.BYPASS
     else -> AppMode.FILTERED
 }
@@ -399,6 +418,26 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
     ) {
         // Bloker wyłączony lub w gotowości — karta stanu z 1-tap „Włącz bloker”.
         if (state.vpn.status != VpnStatus.ON) item { BlockerStatus(state, actions.onQuickEnable ?: actions.onOpenBlocker, actions.onOpenBlocker) }
+        // Public Hotspot Guard: alert dla otwartego Wi-Fi, portalu logowania lub podejrzanego DNS.
+        state.vpn.wifiAlert?.let { alert ->
+            item {
+                val st = ShieldTheme.status
+                val (title, text) = when (alert.kind) {
+                    io.github.jack4b.shield.data.adblock.WifiAlertKind.OPEN_WIFI ->
+                        stringResource(R.string.wg_alert_open_title) to stringResource(R.string.wg_alert_open_text)
+                    io.github.jack4b.shield.data.adblock.WifiAlertKind.CAPTIVE_PORTAL ->
+                        stringResource(R.string.wg_alert_portal_title) to stringResource(R.string.wg_alert_portal_text)
+                    io.github.jack4b.shield.data.adblock.WifiAlertKind.SUSPICIOUS_DNS ->
+                        stringResource(R.string.wg_alert_dns_title) to stringResource(R.string.wg_alert_dns_text, alert.detail)
+                }
+                io.github.jack4b.shield.ui.components.StatusCard(
+                    icon = Icons.Rounded.Warning,
+                    color = st.danger,
+                    title = title,
+                    subtitle = text,
+                )
+            }
+        }
         val favorites = favoriteEntries(data.apps, state.settings)
         if (favorites.isNotEmpty()) {
             item { SectionHeader(stringResource(R.string.fav_title)) }

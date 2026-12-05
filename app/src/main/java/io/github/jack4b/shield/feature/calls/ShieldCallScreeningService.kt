@@ -102,7 +102,7 @@ class ShieldCallScreeningService : CallScreeningService() {
         }
     }
 
-    /** „Kto dzwoni” dla nieznanych numerów, które przeszły (nie kontakt, nie zaufany). */
+    /** „Kto dzwoni” + Tarcza Anti-Vishing dla nieznanych numerów, które przeszły (nie kontakt, nie zaufany). */
     private fun identify(
         number: String,
         decision: CallDecision,
@@ -111,7 +111,15 @@ class ShieldCallScreeningService : CallScreeningService() {
         if (decision.reason != DecisionReason.NO_MATCH && decision.reason != DecisionReason.REPEATED_CALL) return
         val container = applicationContext.appContainer
         container.applicationScope.launch(Dispatchers.IO) {
-            if (!container.settingsRepository.settings.first().callerId) return@launch
+            val s = container.settingsRepository.settings.first()
+            // Tarcza przeciw „AnyDesk / TeamViewer”: wyraźne ostrzeżenie przy połączeniu z nieznanego numeru.
+            if (s.antiVishingAlert) {
+                val remoteTools = io.github.jack4b.shield.data.scan.PermissionAudit(applicationContext).installedRemoteAccessTools()
+                if (remoteTools.isNotEmpty()) {
+                    container.callNotifier.notifyAntiVishing(number, remoteTools.map { it.displayName })
+                }
+            }
+            if (!s.callerId) return@launch
             val home = container.countryCodeProvider.current()
             val info = io.github.jack4b.shield.engine.call.PhoneNumberInfo.describe(number, home)
             val reputation = live?.toVerdict()

@@ -1,0 +1,79 @@
+package io.github.jack4b.shield.data
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.jack4b.shield.data.adblock.AdblockSettings
+import io.github.jack4b.shield.data.adblock.FilterCatalog
+import io.github.jack4b.shield.engine.backup.ProtectionProfile
+import io.github.jack4b.shield.engine.backup.QrConfigCodec
+import io.github.jack4b.shield.engine.backup.QrConfigPayload
+import io.github.jack4b.shield.feature.adblock.AppMode
+import io.github.jack4b.shield.feature.network.modeOf
+import io.github.jack4b.shield.feature.qr.QrBitmapGenerator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class, qualifiers = "pl-rPL")
+class Shield20FeaturesTest {
+
+    @Test
+    fun `katalog list zawiera liste swiezych domen phishingowych NRD`() {
+        val nrd = FilterCatalog.byId("hagezi_nrd")
+        assertNotNull(nrd)
+        assertTrue(nrd!!.url.startsWith("https://"))
+    }
+
+    @Test
+    fun `zapora Wi-Fi vs Dane komorkowe poprawnie wyznacza tryb aplikacji i wykluczenia`() {
+        val pkg = "com.example.heavyvideo"
+        val now = 1_000_000L
+        val settings = AdblockSettings(
+            cellularBlockedApps = setOf(pkg),
+            dnsRebindingGuard = true,
+            publicWifiGuard = true,
+            blockNewApps = true,
+        )
+        assertEquals(AppMode.WIFI_ONLY, modeOf(settings, pkg))
+        assertTrue(pkg in settings.effectiveCellularBlockedApps(now))
+
+        // Tymczasowe odblokowanie na 15 min zdejmuje blokadę danych komórkowych
+        val temp = settings.copy(tempExcluded = mapOf(pkg to now + 60_000L))
+        assertFalse(pkg in temp.effectiveCellularBlockedApps(now))
+    }
+
+    @Test
+    fun `aplikacja bankowa z trybem Tylko Wi-Fi nie omija automatycznie tunelu VPN`() {
+        val bank = "pl.pkobp.iko"
+        val settings = AdblockSettings(
+            excludeBankingApps = true,
+            cellularBlockedApps = setOf(bank),
+        )
+        assertEquals(AppMode.WIFI_ONLY, modeOf(settings, bank))
+        assertFalse(settings.isAutoExcludedBanking(bank))
+        assertFalse(bank in settings.effectiveExcluded(installedBanking = setOf(bank)))
+    }
+
+    @Test
+    fun `generator kodu QR tworzy bitmape z konfiguracji Tarczy`() {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        assertNotNull(ctx)
+        val encoded = QrConfigCodec.encode(
+            QrConfigPayload(
+                profile = ProtectionProfile.TRAVEL,
+                lists = listOf("majkiit_ads", "hagezi_nrd"),
+                callBlockedNumbers = listOf("+48221002030"),
+            ),
+        )
+        val bmp = QrBitmapGenerator.render(encoded, sizePx = 256)
+        assertNotNull(bmp)
+        assertEquals(256, bmp!!.width)
+        assertEquals(256, bmp.height)
+    }
+}

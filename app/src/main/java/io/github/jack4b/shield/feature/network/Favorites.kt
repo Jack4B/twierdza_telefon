@@ -72,6 +72,7 @@ internal fun FavoritesCard(apps: List<AppEntry>, settings: AdblockSettings, acti
                         style = MaterialTheme.typography.bodySmall,
                         color = when (mode) {
                             AppMode.BLOCKED -> s.danger.content
+                            AppMode.WIFI_ONLY -> MaterialTheme.colorScheme.primary
                             AppMode.BYPASS -> s.suspicious.content
                             AppMode.FILTERED -> MaterialTheme.colorScheme.onSurfaceVariant
                         },

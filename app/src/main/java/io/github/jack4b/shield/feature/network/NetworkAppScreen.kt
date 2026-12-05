@@ -102,6 +102,9 @@ fun NetworkAppScreen(packageName: String, onBack: () -> Unit) {
     val (explain, domainSheet) = rememberDomainInfo(state.settings, gate)
     domainSheet()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val trackerResult by produceState<io.github.jack4b.shield.data.privacy.CachedTrackerResult?>(null, packageName) {
+        value = if (isRealPackage(packageName)) c.trackerRadar.scanPackage(packageName) else null
+    }
     NetworkAppContent(
         packageName = packageName,
         app = app,
@@ -119,6 +122,7 @@ fun NetworkAppScreen(packageName: String, onBack: () -> Unit) {
         onBack = onBack,
         onExplain = explain,
         onFavorite = { on -> scope.launch { c.adblockRepository.setFavorite(packageName, on) } },
+        trackerResult = trackerResult,
     )
 }
 
@@ -134,6 +138,7 @@ fun NetworkAppContent(
     onBack: () -> Unit,
     onExplain: (DomainTarget) -> Unit = {},
     onFavorite: (Boolean) -> Unit = {},
+    trackerResult: io.github.jack4b.shield.data.privacy.CachedTrackerResult? = null,
 ) {
     val s = ShieldTheme.status
     val settings = state.settings
@@ -181,6 +186,7 @@ fun NetworkAppContent(
                                 Text(label, style = MaterialTheme.typography.titleLarge)
                                 MetaRow(packageName)
                             }
+                            trackerResult?.let { io.github.jack4b.shield.feature.scan.PrivacyGradeBadge(it.grade) }
                         }
                         if (!real) {
                             Text(
@@ -208,6 +214,7 @@ fun NetworkAppContent(
                             Text(
                                 when (mode) {
                                     AppMode.FILTERED -> stringResource(R.string.neta_4)
+                                    AppMode.WIFI_ONLY -> stringResource(R.string.neta_wifi_only)
                                     AppMode.BYPASS -> stringResource(R.string.neta_5)
                                     AppMode.BLOCKED -> stringResource(R.string.neta_6)
                                 },
@@ -238,6 +245,46 @@ fun NetworkAppContent(
                                 mode != AppMode.BYPASS -> {
                                     OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 15) }) { Text(stringResource(if (mode == AppMode.BLOCKED) R.string.let_in_15 else R.string.no_filter_15)) }
                                     OutlinedButton(onClick = { appActions.onUnblockFor(packageName, 60) }) { Text(stringResource(if (mode == AppMode.BLOCKED) R.string.let_in_60 else R.string.no_filter_60)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (real && trackerResult != null) {
+                item { SectionHeader(stringResource(R.string.tr_title)) }
+                item {
+                    GroupCard {
+                        GroupItem(Modifier.padding(Spacing.l)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                                io.github.jack4b.shield.feature.scan.PrivacyGradeBadge(trackerResult.grade)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(R.string.tr_grade_label, trackerResult.grade.letter),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Text(
+                                        if (trackerResult.trackers.isEmpty()) stringResource(R.string.tr_no_trackers)
+                                        else androidx.compose.ui.res.pluralStringResource(R.plurals.tr_count, trackerResult.trackers.size, trackerResult.trackers.size),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (trackerResult.trackers.isNotEmpty()) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    trackerResult.trackers.forEach { sig ->
+                                        Surface(
+                                            shape = androidx.compose.foundation.shape.CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Text(
+                                                "${sig.name} · ${stringResource(io.github.jack4b.shield.feature.scan.trackerCategoryLabel(sig.category))}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

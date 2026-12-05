@@ -18,6 +18,7 @@ object FilterListTexts {
         "hagezi_native_oppo" -> R.string.fl_hagezi_native_oppo
         "hagezi_native_xiaomi" -> R.string.fl_hagezi_native_xiaomi
         "hagezi_native_samsung" -> R.string.fl_hagezi_native_samsung
+        "hagezi_nrd" -> R.string.fl_hagezi_nrd
         else -> null
     }
 
@@ -41,6 +42,7 @@ object FilterListTexts {
         "hagezi_native_xiaomi" -> R.string.fl_hagezi_native_xiaomi_text
         "hagezi_native_samsung" -> R.string.fl_hagezi_native_samsung_text
         "hagezi_fake" -> R.string.fl_hagezi_fake_text
+        "hagezi_nrd" -> R.string.fl_hagezi_nrd_text
         "hagezi_gambling" -> R.string.fl_hagezi_gambling_text
         "hagezi_nsfw" -> R.string.fl_hagezi_nsfw_text
         "hagezi_social" -> R.string.fl_hagezi_social_text

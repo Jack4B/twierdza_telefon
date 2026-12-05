@@ -1306,6 +1306,117 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h1400dp")
+    fun security_tools() = capture("58_security_tools") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.tools.SecurityToolsContent(
+                onBack = {},
+                passwordResult = io.github.jack4b.shield.data.security.PasswordCheckResult(
+                    breachCount = 0,
+                    strength = io.github.jack4b.shield.engine.security.HibpKAnonymity.PasswordStrength.STRONG,
+                    prefixSent = "5BAA6",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun tracker_radar() = capture("59_tracker_radar") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.scan.TrackerRadarContent(
+                results = listOf(
+                    io.github.jack4b.shield.data.privacy.CachedTrackerResult(
+                        packageName = "com.example.shop",
+                        label = "Sklep Promocje",
+                        lastUpdateTime = 1L,
+                        trackerIds = listOf("appsflyer", "adjust", "meta_analytics", "google_admob", "bytedance_pangle", "braze"),
+                        grade = io.github.jack4b.shield.engine.privacy.PrivacyGrade.E,
+                        dexCount = 3,
+                    ),
+                    io.github.jack4b.shield.data.privacy.CachedTrackerResult(
+                        packageName = "org.foss.notes",
+                        label = "Notatki FOSS",
+                        lastUpdateTime = 1L,
+                        trackerIds = emptyList(),
+                        grade = io.github.jack4b.shield.engine.privacy.PrivacyGrade.A,
+                        dexCount = 1,
+                    ),
+                ),
+                progress = io.github.jack4b.shield.data.privacy.TrackerScanProgress(),
+                onRescan = {},
+                onOpenApp = {},
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun exif_strip() = capture("60_exif_strip") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.privacy.ExifStripContent(
+                photos = listOf(
+                    io.github.jack4b.shield.feature.privacy.CleanedPhoto(
+                        uri = android.net.Uri.parse("content://example/clean.jpg"),
+                        mimeType = "image/jpeg",
+                        summary = io.github.jack4b.shield.engine.privacy.MetadataSummary(
+                            format = io.github.jack4b.shield.engine.privacy.ImageFormat.JPEG,
+                            hasGps = true,
+                            gpsCoordinates = "52.22970, 21.01220",
+                            cameraMake = "Google",
+                            cameraModel = "Pixel 9",
+                            dateTime = "2026:12:05 12:00:00",
+                            removedSections = listOf("EXIF", "GPS", "XMP"),
+                            bytesRemoved = 42_000,
+                        ),
+                    ),
+                ),
+                error = null,
+                onShare = {},
+                onClose = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1400dp")
+    fun anti_trojan_audit() = capture("61_anti_trojan_audit") {
+        val risk = io.github.jack4b.shield.engine.scan.ApkRisk.analyze(
+            permissions = listOf("android.permission.SYSTEM_ALERT_WINDOW", "android.permission.RECEIVE_SMS"),
+            componentPermissions = listOf("android.permission.BIND_ACCESSIBILITY_SERVICE"),
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.scan.PermissionAuditContent(
+                audits = listOf(
+                    io.github.jack4b.shield.data.scan.AppAudit(
+                        packageName = "com.anydesk.anydeskandroid",
+                        label = "AnyDesk",
+                        risk = io.github.jack4b.shield.engine.scan.ApkRisk.analyze(listOf("android.permission.SYSTEM_ALERT_WINDOW"), emptyList()),
+                        active = emptySet(),
+                        sideloaded = false,
+                        overlayGranted = true,
+                        hasLauncherIcon = true,
+                        remoteTool = io.github.jack4b.shield.engine.security.RemoteAccessCatalog.match("com.anydesk.anydeskandroid"),
+                    ),
+                    io.github.jack4b.shield.data.scan.AppAudit(
+                        packageName = "com.hidden.banker",
+                        label = "System Update",
+                        risk = risk,
+                        active = setOf(io.github.jack4b.shield.engine.scan.ApkCapability.ACCESSIBILITY),
+                        sideloaded = true,
+                        overlayGranted = true,
+                        hasLauncherIcon = false,
+                    ),
+                ),
+                userCaCerts = listOf(
+                    io.github.jack4b.shield.engine.security.UserCaCertificate("user:1", "CN=Custom MITM Proxy", "CN=Custom MITM Proxy", "AA:BB:CC:DD"),
+                ),
+                actions = io.github.jack4b.shield.feature.scan.AuditActions(),
+                onBack = {},
+            )
+        }
+    }
+
     /** Imitacja arkusza "Otwórz za pomocą" nad inną aplikacją. */
     @Composable
     private fun Sheet(content: @Composable () -> Unit) {

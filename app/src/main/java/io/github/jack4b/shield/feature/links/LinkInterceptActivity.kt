@@ -74,7 +74,8 @@ class LinkInterceptActivity : ComponentActivity() {
             val actions = LinkActions(
                 onOpen = { url -> opener.open(url) },
                 onOpenClean = { url ->
-                    startActivity(CleanWebActivity.intent(this, url))
+                    val suspicious = state.reports.orEmpty().any { it.cleanedUrl == url && it.verdict != Verdict.SAFE }
+                    startActivity(CleanWebActivity.intent(this, url, noJs = suspicious))
                     finish()
                 },
                 onOpenWith = { url -> opener.openWith(url) },

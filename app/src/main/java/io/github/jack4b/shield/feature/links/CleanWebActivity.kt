@@ -12,24 +12,31 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CodeOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,27 +62,38 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.R
 import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.settings.AppSettings
+import io.github.jack4b.shield.data.settings.ThemeMode
 import io.github.jack4b.shield.engine.dns.DnsVerdict
 import io.github.jack4b.shield.engine.link.ParsedUrl
 import io.github.jack4b.shield.engine.link.UrlCleaner
+import io.github.jack4b.shield.engine.web.ArticleExtractor
 import io.github.jack4b.shield.engine.web.WebFilter
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 import io.github.jack4b.shield.ui.theme.TechType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Wbudowany czysty podgląd strony (bez reklam, trackerów, ramek reklamowych i ciasteczek po wyjściu).
- * Wykorzystuje silnik [WebFilter] (reguły sieciowe + kosmetyczne z pobranych list ABP + bazowe reguły wycinania
- * ramek iframe/banner/RODO) oraz [io.github.jack4b.shield.engine.dns.DnsFilter] — bez certyfikatu CA i bez root.
+ * Clean View 2.0 — bezpieczna przeglądarka podglądu stron:
+ * - wycinanie reklam, trackerów i ramek ([WebFilter] + [io.github.jack4b.shield.engine.dns.DnsFilter]),
+ * - Tryb „Bez JavaScriptu” (No-JS) do bezpiecznego podglądu podejrzanych linków,
+ * - Tryb czytania (Reader Mode) działający w 100% offline także bez JavaScriptu,
+ * - automatyczne czyszczenie ciasteczek, WebStorage, formularzy i cache po zamknięciu.
  */
 class CleanWebActivity : ComponentActivity() {
 
     private val webFilterRef = AtomicReference<WebFilter>(WebFilter.Builder().build())
     private var webViewRef: WebView? = null
+    @Volatile private var noJsEnabled: Boolean = false
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -83,6 +102,7 @@ class CleanWebActivity : ComponentActivity() {
             finish()
             return
         }
+        val forceNoJs = intent?.getBooleanExtra(EXTRA_NO_JS, false) == true
         val settingsFlow = appContainer.settingsRepository.settings
 
         setContent {
@@ -91,16 +111,61 @@ class CleanWebActivity : ComponentActivity() {
             var progress by remember { mutableIntStateOf(0) }
             var blockedCount by remember { mutableIntStateOf(0) }
             var filterReady by remember { mutableStateOf(false) }
+            var noJs by remember { mutableStateOf(forceNoJs) }
+            var readerMode by remember { mutableStateOf(false) }
+            var readerLoading by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
             val (opener, openerDialog) = rememberUrlOpener(onOpened = {})
+            val darkTheme = settings.themeMode != ThemeMode.LIGHT
 
             LaunchedEffect(Unit) {
+                val initialSettings = settingsFlow.first()
+                if (forceNoJs || initialSettings.cleanViewNoJs) {
+                    noJs = true
+                    noJsEnabled = true
+                }
                 webFilterRef.set(appContainer.adblockRepository.buildWebFilter())
                 filterReady = true
             }
 
+            fun applyNoJs(enabled: Boolean) {
+                noJs = enabled
+                noJsEnabled = enabled
+                val wv = webViewRef ?: return
+                @SuppressLint("SetJavaScriptEnabled")
+                wv.settings.javaScriptEnabled = !enabled
+                if (!readerMode) wv.reload()
+            }
+
+            fun toggleReader() {
+                val wv = webViewRef ?: return
+                if (readerMode) {
+                    readerMode = false
+                    wv.loadUrl(cleanTracking(currentUrl))
+                    return
+                }
+                readerLoading = true
+                scope.launch {
+                    val html = fetchHtmlSafely(cleanTracking(currentUrl))
+                    val host = runCatching { Uri.parse(currentUrl).host }.getOrNull().orEmpty()
+                    val article = ArticleExtractor.extract(html.orEmpty(), fallbackTitle = host)
+                    val readerHtml = ArticleExtractor.toReaderHtml(article, host, darkTheme)
+                    readerMode = true
+                    readerLoading = false
+                    wv.loadDataWithBaseURL(null, readerHtml, "text/html", "utf-8", null)
+                }
+            }
+
             BackHandler {
                 val wv = webViewRef
-                if (wv != null && wv.canGoBack()) wv.goBack() else finish()
+                when {
+                    readerMode -> {
+                        readerMode = false
+                        wv?.loadUrl(cleanTracking(currentUrl))
+                    }
+                    wv != null && wv.canGoBack() -> wv.goBack()
+                    else -> finish()
+                }
             }
 
             ShieldTheme(themeMode = settings.themeMode, palette = settings.themePalette, dynamicColor = settings.dynamicColor) {
@@ -131,7 +196,9 @@ class CleanWebActivity : ComponentActivity() {
                                     }
                                 },
                                 actions = {
-                                    IconButton(onClick = { webViewRef?.reload() }) {
+                                    IconButton(onClick = {
+                                        if (readerMode) toggleReader() else webViewRef?.reload()
+                                    }) {
                                         Icon(Icons.Rounded.Refresh, stringResource(R.string.action_refresh))
                                     }
                                     IconButton(onClick = { opener.open(currentUrl) }) {
@@ -139,9 +206,27 @@ class CleanWebActivity : ComponentActivity() {
                                     }
                                 },
                             )
-                            if (progress in 1..99 || !filterReady) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.xs),
+                            ) {
+                                FilterChip(
+                                    selected = noJs,
+                                    onClick = { applyNoJs(!noJs) },
+                                    leadingIcon = { Icon(Icons.Rounded.CodeOff, null, modifier = Modifier.size(16.dp)) },
+                                    label = { Text(stringResource(R.string.cw_no_js)) },
+                                )
+                                FilterChip(
+                                    selected = readerMode,
+                                    onClick = { toggleReader() },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ChromeReaderMode, null, modifier = Modifier.size(16.dp)) },
+                                    label = { Text(stringResource(R.string.cw_reader_mode)) },
+                                )
+                            }
+                            if (progress in 1..99 || !filterReady || readerLoading) {
                                 LinearProgressIndicator(
-                                    progress = { if (!filterReady) 0.15f else progress / 100f },
+                                    progress = { if (!filterReady || readerLoading) 0.35f else progress / 100f },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -155,6 +240,7 @@ class CleanWebActivity : ComponentActivity() {
                                 factory = { ctx ->
                                     createCleanWebView(
                                         ctx = ctx,
+                                        startNoJs = noJs,
                                         onUrl = { currentUrl = it },
                                         onProgress = { progress = it },
                                         onBlocked = { runOnUiThread { blockedCount++ } },
@@ -171,17 +257,45 @@ class CleanWebActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun fetchHtmlSafely(url: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile) Tarcza-CleanView/2.0")
+                setRequestProperty("Accept", "text/html,application/xhtml+xml")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@withContext null
+                conn.inputStream.use { input ->
+                    val buf = ByteArray(512 * 1024)
+                    var total = 0
+                    while (total < buf.size) {
+                        val n = input.read(buf, total, buf.size - total)
+                        if (n <= 0) break
+                        total += n
+                    }
+                    String(buf, 0, total, Charsets.UTF_8)
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createCleanWebView(
         ctx: Context,
+        startNoJs: Boolean,
         onUrl: (String) -> Unit,
         onProgress: (Int) -> Unit,
         onBlocked: () -> Unit,
     ): WebView = WebView(ctx).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
+            javaScriptEnabled = !startNoJs
+            domStorageEnabled = !startNoJs
             allowFileAccess = false
             allowContentAccess = false
             javaScriptCanOpenWindowsAutomatically = false
@@ -191,6 +305,7 @@ class CleanWebActivity : ComponentActivity() {
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = true
+            cacheMode = WebSettings.LOAD_NO_CACHE
         }
         runCatching {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
@@ -213,19 +328,19 @@ class CleanWebActivity : ComponentActivity() {
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                if (url != null) {
+                if (url != null && url.startsWith("http", ignoreCase = true)) {
                     onUrl(url)
                     pageHost = Uri.parse(url).host.orEmpty().lowercase()
                 }
-                view?.let { injectCosmetics(it, pageHost) }
+                if (!noJsEnabled) view?.let { injectCosmetics(it, pageHost) }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                if (url != null) {
+                if (url != null && url.startsWith("http", ignoreCase = true)) {
                     onUrl(url)
                     pageHost = Uri.parse(url).host.orEmpty().lowercase()
                 }
-                view?.let { injectCosmetics(it, pageHost) }
+                if (!noJsEnabled) view?.let { injectCosmetics(it, pageHost) }
             }
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -235,13 +350,19 @@ class CleanWebActivity : ComponentActivity() {
                 val host = req.url?.host?.lowercase().orEmpty()
                 if (host.isEmpty()) return null
 
+                // W trybie Bez JavaScriptu wycinamy dodatkowo żądania skryptów na poziomie sieciowym.
+                val type = guessType(req)
+                if (noJsEnabled && type == WebFilter.Type.SCRIPT) {
+                    onBlocked()
+                    return emptyResponse()
+                }
+
                 val dnsFilter = appContainer.adblockRepository.filter
                 if (dnsFilter.decide(host).verdict == DnsVerdict.BLOCK) {
                     onBlocked()
                     return emptyResponse()
                 }
                 val wf = webFilterRef.get()
-                val type = guessType(req)
                 if (wf.match(WebFilter.Request(urlStr, type, pageHost)) != null) {
                     onBlocked()
                     return emptyResponse()
@@ -255,7 +376,7 @@ class CleanWebActivity : ComponentActivity() {
         val accept = req.requestHeaders["Accept"]?.lowercase().orEmpty()
         val path = req.url?.path?.lowercase().orEmpty()
         return when {
-            path.endsWith(".js") || path.endsWith(".mjs") -> WebFilter.Type.SCRIPT
+            path.endsWith(".js") || path.endsWith(".mjs") || req.requestHeaders["Sec-Fetch-Dest"] == "script" -> WebFilter.Type.SCRIPT
             path.endsWith(".css") || "text/css" in accept -> WebFilter.Type.STYLESHEET
             "image/" in accept || path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".webp") || path.endsWith(".gif") -> WebFilter.Type.IMAGE
             req.requestHeaders["Sec-Fetch-Dest"] == "iframe" -> WebFilter.Type.SUBDOCUMENT
@@ -268,7 +389,6 @@ class CleanWebActivity : ComponentActivity() {
         if (host.isBlank()) return
         val css = webFilterRef.get().cosmeticCss(host)
         if (css.isBlank()) return
-        // Bezpieczne wstrzyknięcie stylu kosmetycznego + czyszczenie pustych ramek iframe po zablokowaniu.
         val escaped = css.replace("\\", "\\\\").replace("`", "\\`").replace("$", "\\$")
         val js = """
             (function(){
@@ -297,20 +417,28 @@ class CleanWebActivity : ComponentActivity() {
     override fun onDestroy() {
         webViewRef?.apply {
             stopLoading()
+            clearFormData()
             clearHistory()
             clearCache(true)
             destroy()
         }
         webViewRef = null
-        // Prywatność: po zamknięciu czystego podglądu czyścimy ciasteczka sesyjne.
-        runCatching { CookieManager.getInstance().removeAllCookies(null) }
+        // Prywatność: pełne czyszczenie ciasteczek i WebStorage po zamknięciu Clean View 2.0.
+        runCatching {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            WebStorage.getInstance().deleteAllData()
+        }
         super.onDestroy()
     }
 
     companion object {
         private const val EXTRA_URL = "io.github.jack4b.shield.CLEAN_URL"
+        private const val EXTRA_NO_JS = "io.github.jack4b.shield.CLEAN_NO_JS"
 
-        fun intent(context: Context, url: String): Intent = Intent(context, CleanWebActivity::class.java)
-            .putExtra(EXTRA_URL, url)
+        fun intent(context: Context, url: String, noJs: Boolean = false): Intent =
+            Intent(context, CleanWebActivity::class.java)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_NO_JS, noJs)
     }
 }

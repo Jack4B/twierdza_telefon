@@ -57,9 +57,9 @@ import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
-/** Kopia zapasowa ustawień i reguł do pliku wybranego przez użytkownika (SAF) — bez chmury. */
+/** Kopia zapasowa ustawień i reguł do pliku wybranego przez użytkownika (SAF) oraz przenoszenie przez kod QR — bez chmury. */
 @Composable
-fun BackupSection() {
+fun BackupSection(onScanQr: () -> Unit = {}) {
     val context = LocalContext.current
     val strings = androidx.compose.ui.platform.LocalResources.current
     val c = context.appContainer
@@ -68,6 +68,7 @@ fun BackupSection() {
     pinDialog()
     var preview by remember { mutableStateOf<BackupPreview?>(null) }
     var exportDialog by remember { mutableStateOf(false) }
+    var qrExportPayload by remember { mutableStateOf<io.github.jack4b.shield.engine.backup.QrConfigPayload?>(null) }
     // Hasło czeka tylko do wyboru pliku (SAF), potem jest zerowane.
     var pendingPassword by remember { mutableStateOf<CharArray?>(null) }
     var locked by remember { mutableStateOf<String?>(null) }
@@ -113,6 +114,13 @@ fun BackupSection() {
         }
     }
 
+    qrExportPayload?.let { payload ->
+        io.github.jack4b.shield.feature.qr.QrConfigExportDialog(
+            payload = payload,
+            onDismiss = { qrExportPayload = null },
+        )
+    }
+
     if (exportDialog) {
         BackupExportDialog(
             keyCount = savedKeys.size,
@@ -156,6 +164,23 @@ fun BackupSection() {
             subtitle = stringResource(R.string.bk_6),
             leading = { IconBubble(Icons.Rounded.Restore, size = 40) },
             modifier = Modifier.clickable { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+        )
+        ListRow(
+            title = stringResource(R.string.qr_cfg_export_row),
+            subtitle = stringResource(R.string.qr_cfg_export_row_sub),
+            leading = { IconBubble(Icons.Rounded.Lock, size = 40) },
+            modifier = Modifier.clickable {
+                c.applicationScope.launch {
+                    val payload = c.profileManager.exportQrConfig()
+                    withContext(Dispatchers.Main) { qrExportPayload = payload }
+                }
+            },
+        )
+        ListRow(
+            title = stringResource(R.string.qr_cfg_import_row),
+            subtitle = stringResource(R.string.qr_cfg_import_row_sub),
+            leading = { IconBubble(Icons.Rounded.Restore, size = 40) },
+            modifier = Modifier.clickable(onClick = onScanQr),
         )
     }
 

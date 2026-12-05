@@ -2,4 +2,6 @@
 <paths>
     <!-- Zdjęcie kodu QR z aparatu — tylko w pamięci podręcznej, usuwane po odczytaniu. -->
     <cache-path name="qr" path="qr/" />
+    <!-- Wyczyszczone z EXIF/GPS zdjęcia przed udostępnieniem — tylko w cache, sprzątane automatycznie. -->
+    <cache-path name="clean_photos" path="clean_photos/" />
 </paths>

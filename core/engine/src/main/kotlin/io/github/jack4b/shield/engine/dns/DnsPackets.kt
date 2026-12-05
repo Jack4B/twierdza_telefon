@@ -242,6 +242,39 @@ object DnsResponse {
         return cnames
     }
 
+    /** Wyciąga surowe adresy IP z rekordów A (4 bajty) oraz AAAA (16 bajtów) w sekcji odpowiedzi pakietu DNS. */
+    fun extractAddresses(data: ByteArray): List<ByteArray> {
+        if (data.size < 12) return emptyList()
+        val flags = IpUdpPacket.u16(data, 2)
+        if (flags and 0x8000 == 0) return emptyList()
+        val qdCount = IpUdpPacket.u16(data, 4)
+        val anCount = IpUdpPacket.u16(data, 6)
+        if (anCount == 0 || anCount > 128) return emptyList()
+
+        var pos = 12
+        repeat(qdCount) {
+            pos = skipName(data, pos)
+            if (pos < 0 || pos + 4 > data.size) return emptyList()
+            pos += 4
+        }
+
+        val addrs = mutableListOf<ByteArray>()
+        repeat(anCount) {
+            pos = skipName(data, pos)
+            if (pos < 0 || pos + 10 > data.size) return addrs
+            val type = IpUdpPacket.u16(data, pos)
+            val rdLen = IpUdpPacket.u16(data, pos + 8)
+            val rdataStart = pos + 10
+            val rdataEnd = rdataStart + rdLen
+            if (rdataEnd > data.size) return addrs
+            if ((type == DnsQuery.TYPE_A && rdLen == 4) || (type == DnsQuery.TYPE_AAAA && rdLen == 16)) {
+                addrs += data.copyOfRange(rdataStart, rdataEnd)
+            }
+            pos = rdataEnd
+        }
+        return addrs
+    }
+
     private fun skipName(data: ByteArray, start: Int): Int {
         var i = start
         var steps = 0

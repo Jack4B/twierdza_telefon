@@ -135,6 +135,53 @@ class CallNotifier(private val context: Context) {
         NotificationManagerCompat.from(context).notify(id, builder.build())
     }
 
+    /**
+     * Tarcza Anti-Vishing (AnyDesk / TeamViewer / RustDesk / AirDroid): wyraźne ostrzeżenie przy połączeniu
+     * od nieznanego numeru, gdy na telefonie jest zainstalowane narzędzie zdalnego pulpitu.
+     */
+    fun notifyAntiVishing(number: String, toolNames: List<String>) {
+        if (!canNotify() || toolNames.isEmpty()) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(VISHING_CHANNEL, context.getString(R.string.ch_vishing), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.ch_vishing_desc)
+                setShowBadge(true)
+            },
+        )
+        val r = context.resources
+        val tools = toolNames.take(3).joinToString(", ")
+        val body = r.getString(R.string.vishing_alert_text, tools)
+        val openAudit = PendingIntent.getActivity(
+            context, VISHING_NOTIF_ID,
+            Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_AUDIT, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val block = PendingIntent.getBroadcast(
+            context, VISHING_NOTIF_ID + 1,
+            Intent(context, CallActionReceiver::class.java)
+                .setAction(CallActionReceiver.ACTION_BLOCK)
+                .putExtra(CallActionReceiver.EXTRA_NUMBER, number)
+                .putExtra(CallActionReceiver.EXTRA_NOTIFICATION_ID, VISHING_NOTIF_ID),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, VISHING_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_shield)
+            .setContentTitle(r.getString(R.string.vishing_alert_title))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setColor(0xFFD93025.toInt())
+            .setContentIntent(openAudit)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(0, r.getString(R.string.vishing_open_audit), openAudit)
+            .addAction(0, r.getString(R.string.cm_block), block)
+        @Suppress("MissingPermission")
+        NotificationManagerCompat.from(context).notify(VISHING_NOTIF_ID, builder.build())
+    }
+
     fun cancel(notificationId: Int) = NotificationManagerCompat.from(context).cancel(notificationId)
 
     private companion object {
@@ -142,5 +189,7 @@ class CallNotifier(private val context: Context) {
         const val NOTIFICATION_BASE = 1000
         const val CALLER_ID_CHANNEL = "caller_id"
         const val CALLER_ID_BASE = 30_000
+        const val VISHING_CHANNEL = "anti_vishing"
+        const val VISHING_NOTIF_ID = 39_500
     }
 }

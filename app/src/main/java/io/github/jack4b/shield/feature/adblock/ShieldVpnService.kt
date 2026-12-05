@@ -76,6 +76,7 @@ class ShieldVpnService : VpnService() {
     private val cache = DnsCache()
     @Volatile private var settings = AdblockSettings()
     @Volatile private var upstreams: List<InetAddress> = emptyList()
+    @Volatile private var onCellular: Boolean = false
     private var watchers: Job? = null
     private var standbyJob: Job? = null
     private var activeNetCallback: ConnectivityManager.NetworkCallback? = null
@@ -172,9 +173,18 @@ class ShieldVpnService : VpnService() {
     }
 
     private fun refreshUnderlyingNetwork() {
-        val underlying = underlyingNetworkInfo()
-        upstreams = resolveUpstreams(settings.upstream, underlying.first)
-        container.adblockRuntime.update { it.copy(privateDnsBypass = underlying.second) }
+        val snap = io.github.jack4b.shield.data.security.WifiGuard.inspect(this, settings, V4_DNS)
+        onCellular = snap.isCellular
+        upstreams = resolveUpstreams(settings.upstream, snap.dnsServers)
+        val alert = if (settings.publicWifiGuard) snap.alert else null
+        container.adblockRuntime.update {
+            it.copy(
+                privateDnsBypass = snap.strictPrivateDns,
+                wifiAlert = alert,
+                onCellular = snap.isCellular,
+            )
+        }
+        io.github.jack4b.shield.data.security.WifiGuard.maybeNotify(this, alert, settings.publicWifiGuard)
     }
 
     /** Śledzi zmiany sieci pod spodem (Wi-Fi ↔ LTE/5G), aby DNS systemowy i stan Prywatnego DNS były zawsze aktualne. */
@@ -306,13 +316,15 @@ class ShieldVpnService : VpnService() {
         // Właściciel zapytania — ustalany OD RAZU, zanim odpowiemy: po odpowiedzi systemowy resolver
         // zamyka gniazdo i Android nie zna już aplikacji.
         val blockedApps = s.effectiveBlockedApps()
+        val cellularBlocked = if (onCellular) s.effectiveCellularBlockedApps() else emptySet()
         val quiet = if (s.isPaused()) emptyList() else quietRules
-        val needOwner = blockedApps.isNotEmpty() || quiet.isNotEmpty() || s.logEnabled || s.statsEnabled || s.appAllowed.isNotEmpty()
+        val needOwner = blockedApps.isNotEmpty() || cellularBlocked.isNotEmpty() || quiet.isNotEmpty() || s.logEnabled || s.statsEnabled || s.appAllowed.isNotEmpty()
         val owner = if (needOwner) ownerApp(packet) else null
-        // Aplikacja bez internetu (na stałe albo w cichych godzinach): każde zapytanie → „domena nie istnieje”.
+        // Aplikacja bez internetu (na stałe, tylko Wi-Fi na danych LTE/5G albo w cichych godzinach): każde zapytanie → NXDOMAIN.
         val cutReason = when {
             owner == null -> null
             owner.pkg in blockedApps -> getString(R.string.vpn_reason_no_internet)
+            owner.pkg in cellularBlocked -> getString(R.string.vpn_reason_wifi_only)
             else -> quiet.firstOrNull { it.cuts(owner.pkg, owner.system) }?.let { getString(R.string.vpn_reason_quiet, it.name) }
         }
         if (owner != null && cutReason != null) {
@@ -354,6 +366,25 @@ class ShieldVpnService : VpnService() {
             val cached = if (ttl > 0) cache.get(query) else null
             val answer = cached ?: forward(query.raw)
             if (answer == null) return@execute
+
+            // Ochrona przed DNS Rebinding: publiczna domena wskazująca na lokalne IP (192.168.x.x, 10.x.x.x, 127.0.0.1, ::1) → blokada!
+            val checkRebind = s.dnsRebindingGuard && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInApp(owner?.pkg, query.name)
+            val reboundIp = if (checkRebind) {
+                io.github.jack4b.shield.engine.dns.DnsRebindingGuard.findReboundAddress(query.name, answer)
+            } else {
+                null
+            }
+            if (reboundIp != null) {
+                runtime.blocked.incrementAndGet()
+                runtime.markBlocked()
+                runtime.update { it.copy(rebindingBlocked = it.rebindingBlocked + 1) }
+                runtime.domainCounter.record(query.name)
+                val reason = "DNS Rebinding → $reboundIp"
+                if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, reason, owner?.label, owner?.pkg))
+                if (s.statsEnabled) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), query.name)
+                write(output, packet.reply(query.blockedResponse(nxdomain = true)))
+                return@execute
+            }
 
             // Ochrona przed CNAME cloaking: jeśli odpowiedź przekierowuje na zablokowany tracker (np. eulerian.net), blokujemy.
             val uncloak = s.cnameUncloaking && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInApp(owner?.pkg, query.name)
@@ -485,8 +516,8 @@ class ShieldVpnService : VpnService() {
         val uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_UDP, local, remote)
         if (uid < 0) return null
         val pkgs = packageManager.getPackagesForUid(uid).orEmpty()
-        // Kilka pakietów z jednym UID: preferuj zablokowany, żeby blokada działała.
-        val preferred = pkgs.firstOrNull { it in settings.blockedApps }
+        // Kilka pakietów z jednym UID: preferuj zablokowany (lub tylko Wi-Fi na LTE/5G), żeby blokada działała.
+        val preferred = pkgs.firstOrNull { it in settings.blockedApps || (onCellular && it in settings.cellularBlockedApps) }
         if (preferred != null) return describe(uid, preferred, pkgs.size)
         ownerCache.getOrPut(uid) { pkgs.firstOrNull()?.let { describe(uid, it, pkgs.size) } ?: systemOwner(uid) }
     }.getOrNull()

@@ -84,6 +84,10 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             favoriteApps = p[FAVORITES].orEmpty(),
             excludeBankingApps = p[EXCLUDE_BANKING] ?: true,
             bankingForceFiltered = p[BANKING_FORCE_FILTERED] ?: emptySet(),
+            dnsRebindingGuard = p[DNS_REBINDING] ?: true,
+            publicWifiGuard = p[PUBLIC_WIFI_GUARD] ?: true,
+            blockNewApps = p[BLOCK_NEW_APPS] ?: false,
+            cellularBlockedApps = p[CELLULAR_BLOCKED_APPS] ?: emptySet(),
         )
     }
 
@@ -195,6 +199,10 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         }
     }
 
+    suspend fun setDnsRebindingGuard(v: Boolean) = store.edit { it[DNS_REBINDING] = v }
+    suspend fun setPublicWifiGuard(v: Boolean) = store.edit { it[PUBLIC_WIFI_GUARD] = v }
+    suspend fun setBlockNewApps(v: Boolean) = store.edit { it[BLOCK_NEW_APPS] = v }
+
     suspend fun setExcluded(pkg: String, excluded: Boolean) = store.edit {
         val cur = it[EXCLUDED] ?: emptySet()
         val isBanking = io.github.jack4b.shield.engine.apps.BankingApps.isBankingOrEid(pkg)
@@ -202,6 +210,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         if (excluded) {
             if (!isBanking || !bankingProfileOn) it[EXCLUDED] = cur + pkg
             it[BLOCKED_APPS] = (it[BLOCKED_APPS] ?: emptySet()) - pkg
+            it[CELLULAR_BLOCKED_APPS] = (it[CELLULAR_BLOCKED_APPS] ?: emptySet()) - pkg
             it[BANKING_FORCE_FILTERED] = (it[BANKING_FORCE_FILTERED] ?: emptySet()) - pkg
         } else {
             it[EXCLUDED] = cur - pkg
@@ -209,11 +218,24 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         }
     }
 
-    /** Aplikacja bez internetu (wyklucza pomijanie — zablokowana musi przechodzić przez filtr). */
+    /** Aplikacja bez internetu (wyklucza pomijanie i tryb tylko Wi-Fi — zablokowana musi przechodzić przez filtr). */
     suspend fun setAppBlocked(pkg: String, blocked: Boolean) = store.edit {
         val cur = it[BLOCKED_APPS] ?: emptySet()
         it[BLOCKED_APPS] = if (blocked) cur + pkg else cur - pkg
-        if (blocked) it[EXCLUDED] = (it[EXCLUDED] ?: emptySet()) - pkg
+        if (blocked) {
+            it[EXCLUDED] = (it[EXCLUDED] ?: emptySet()) - pkg
+            it[CELLULAR_BLOCKED_APPS] = (it[CELLULAR_BLOCKED_APPS] ?: emptySet()) - pkg
+        }
+    }
+
+    /** Zapora Wi-Fi vs Dane komórkowe: aplikacja działa tylko na Wi-Fi (blokada na LTE/5G). */
+    suspend fun setAppCellularBlocked(pkg: String, wifiOnly: Boolean) = store.edit {
+        val cur = it[CELLULAR_BLOCKED_APPS] ?: emptySet()
+        it[CELLULAR_BLOCKED_APPS] = if (wifiOnly) cur + pkg else cur - pkg
+        if (wifiOnly) {
+            it[EXCLUDED] = (it[EXCLUDED] ?: emptySet()) - pkg
+            it[BLOCKED_APPS] = (it[BLOCKED_APPS] ?: emptySet()) - pkg
+        }
     }
     /** Odblokuj aplikację na [minutes] minut (0 = zdejmij tymczasowe odblokowanie). */
     suspend fun unblockAppFor(pkg: String, minutes: Int) = store.edit {
@@ -578,6 +600,10 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val FAVORITES = stringSetPreferencesKey("favorite_apps")
         private val EXCLUDE_BANKING = booleanPreferencesKey("exclude_banking_apps")
         private val BANKING_FORCE_FILTERED = stringSetPreferencesKey("banking_force_filtered")
+        private val DNS_REBINDING = booleanPreferencesKey("dns_rebinding_guard")
+        private val PUBLIC_WIFI_GUARD = booleanPreferencesKey("public_wifi_guard")
+        private val BLOCK_NEW_APPS = booleanPreferencesKey("block_new_apps")
+        private val CELLULAR_BLOCKED_APPS = stringSetPreferencesKey("cellular_blocked_apps")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

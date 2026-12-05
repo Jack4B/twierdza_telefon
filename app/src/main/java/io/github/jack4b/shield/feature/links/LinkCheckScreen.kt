@@ -68,7 +68,10 @@ fun LinkCheckScreen(
     openerDialog()
     val actions = LinkActions(
         onOpen = { opener.open(it) },
-        onOpenClean = { context.startActivity(CleanWebActivity.intent(context, it)) },
+        onOpenClean = { url ->
+            val suspicious = state.reports.orEmpty().any { it.cleanedUrl == url && it.verdict != io.github.jack4b.shield.engine.link.Verdict.SAFE }
+            context.startActivity(CleanWebActivity.intent(context, url, noJs = suspicious))
+        },
         onOpenWith = { opener.openWith(it) },
         onShare = { UrlOpener.share(context, it) },
         onCopy = { UrlOpener.copy(context, it) },

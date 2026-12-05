@@ -26,6 +26,7 @@ data class CallShieldUiState(
     val policy: CallPolicy = CallPolicy(),
     val notifications: Boolean = true,
     val callerId: Boolean = true,
+    val antiVishingAlert: Boolean = true,
     val ruleCount: Int = 0,
     val blockedToday: Int = 0,
     val serviceConsent: Set<ExternalService> = emptySet(),
@@ -48,6 +49,7 @@ class CallShieldViewModel(
             policy = s.callPolicy,
             notifications = s.callNotifications,
             callerId = s.callerId,
+            antiVishingAlert = s.antiVishingAlert,
             ruleCount = rules.size,
             blockedToday = today,
             serviceConsent = s.serviceConsent,
@@ -87,6 +89,10 @@ class CallShieldViewModel(
 
     fun setCallerId(enabled: Boolean) {
         viewModelScope.launch { settings.setCallerId(enabled) }
+    }
+
+    fun setAntiVishingAlert(enabled: Boolean) {
+        viewModelScope.launch { settings.setAntiVishingAlert(enabled) }
     }
 
     fun setNotifications(enabled: Boolean) {

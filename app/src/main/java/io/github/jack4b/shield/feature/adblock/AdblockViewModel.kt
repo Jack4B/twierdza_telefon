@@ -162,6 +162,15 @@ class AdblockViewModel(
     fun setAutostart(v: Boolean) = launch { repo.setAutostart(v) }
     fun setAutoResumeAfterVpn(v: Boolean) = launch { repo.setAutoResumeAfterVpn(v) }
     fun setCnameUncloaking(v: Boolean) = launch { repo.setCnameUncloaking(v) }
+    fun setDnsRebindingGuard(v: Boolean) = launch { repo.setDnsRebindingGuard(v) }
+    fun setPublicWifiGuard(v: Boolean) = launch { repo.setPublicWifiGuard(v) }
+    fun setBlockNewApps(v: Boolean) = launch { repo.setBlockNewApps(v) }
+    fun setNrdEnabled(v: Boolean) = launch {
+        io.github.jack4b.shield.data.adblock.FilterCatalog.byId("hagezi_nrd")?.let { list ->
+            repo.setList(list.id, v)
+            if (v && list.id !in repo.listStatus.value) downloadInternal(list)
+        }
+    }
     fun setExcludeBankingApps(v: Boolean) = launch { repo.setExcludeBankingApps(v) }
     fun setBankingForceFiltered(pkg: String, forceFilter: Boolean) = launch { repo.setBankingForceFiltered(pkg, forceFilter) }
     fun setAutoRefresh(v: Boolean) = launch { repo.setAutoRefresh(v) }

@@ -126,6 +126,10 @@ data class AdblockActions(
     val onAutostart: (Boolean) -> Unit = {},
     val onAutoResumeAfterVpn: (Boolean) -> Unit = {},
     val onCnameUncloaking: (Boolean) -> Unit = {},
+    val onDnsRebindingGuard: (Boolean) -> Unit = {},
+    val onPublicWifiGuard: (Boolean) -> Unit = {},
+    val onBlockNewApps: (Boolean) -> Unit = {},
+    val onNrdEnabled: (Boolean) -> Unit = {},
     val onExcludeBankingApps: (Boolean) -> Unit = {},
     val onAutoRefresh: (Boolean) -> Unit = {},
     val onNotificationStats: (Boolean) -> Unit = {},
@@ -197,6 +201,10 @@ fun AdblockScreen(
             onAutostart = vm::setAutostart,
             onAutoResumeAfterVpn = vm::setAutoResumeAfterVpn,
             onCnameUncloaking = vm::setCnameUncloaking,
+            onDnsRebindingGuard = vm::setDnsRebindingGuard,
+            onPublicWifiGuard = vm::setPublicWifiGuard,
+            onBlockNewApps = vm::setBlockNewApps,
+            onNrdEnabled = vm::setNrdEnabled,
             onExcludeBankingApps = { on -> if (on) gate.guard { vm.setExcludeBankingApps(true) } else vm.setExcludeBankingApps(false) },
             onAutoRefresh = vm::setAutoRefresh,
             onNotificationStats = vm::setNotificationStats,
@@ -436,6 +444,30 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         subtitle = stringResource(R.string.ab_cname_desc),
                         checked = settings.cnameUncloaking,
                         onCheckedChange = actions.onCnameUncloaking,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_rebind_title),
+                        subtitle = stringResource(R.string.ab_rebind_desc),
+                        checked = settings.dnsRebindingGuard,
+                        onCheckedChange = actions.onDnsRebindingGuard,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_nrd_title),
+                        subtitle = stringResource(R.string.ab_nrd_desc),
+                        checked = "hagezi_nrd" in settings.lists,
+                        onCheckedChange = actions.onNrdEnabled,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_wifi_guard_title),
+                        subtitle = stringResource(R.string.ab_wifi_guard_desc),
+                        checked = settings.publicWifiGuard,
+                        onCheckedChange = actions.onPublicWifiGuard,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_block_new_title),
+                        subtitle = stringResource(R.string.ab_block_new_desc),
+                        checked = settings.blockNewApps,
+                        onCheckedChange = actions.onBlockNewApps,
                     )
                     SwitchRow(
                         title = stringResource(R.string.ab_38),

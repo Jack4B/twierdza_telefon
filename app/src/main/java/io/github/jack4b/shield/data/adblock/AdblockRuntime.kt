@@ -10,6 +10,13 @@ import java.util.concurrent.atomic.AtomicInteger
 
 enum class VpnStatus { OFF, STARTING, ON, STANDBY, ERROR }
 
+enum class WifiAlertKind { OPEN_WIFI, CAPTIVE_PORTAL, SUSPICIOUS_DNS }
+
+data class WifiSecurityAlert(
+    val kind: WifiAlertKind,
+    val detail: String = "",
+)
+
 data class VpnState(
     val status: VpnStatus = VpnStatus.OFF,
     val startedAt: Long = 0,
@@ -19,6 +26,12 @@ data class VpnState(
     val error: String? = null,
     /** Prywatny DNS (DoT) z nazwą serwera — omija filtr. */
     val privateDnsBypass: Boolean = false,
+    /** Alert ochrony publicznego Wi-Fi (Public Hotspot Guard). */
+    val wifiAlert: WifiSecurityAlert? = null,
+    /** Czy telefon korzysta obecnie z danych komórkowych (LTE/5G) zamiast Wi-Fi. */
+    val onCellular: Boolean = false,
+    /** Liczba zablokowanych ataków DNS Rebinding w bieżącej sesji. */
+    val rebindingBlocked: Int = 0,
 )
 
 data class QueryLogEntry(

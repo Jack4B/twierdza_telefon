@@ -1,0 +1,7 @@
+• 🛡️ Anti-Vishing & Anti-Banking-Trojan (100% offline): detects Anatsa, Cerberus, SharkBot & Octo vectors (accessibility, overlays, SMS, hidden stalkerware without launcher icon, user CA MITM certs) plus remote-desktop shield (AnyDesk, TeamViewer, RustDesk, AirDroid) warning on unknown calls.
+• 🔥 Blocker & Firewall 2.0: DNS Rebinding protection (router & IoT guard), Newly Registered Domains (NRD) phishing blocklist, Public Hotspot Guard (open Wi-Fi & suspicious DNS alerts), per-app Wi-Fi-only mode (block LTE/5G), and "Block new apps" mode.
+• 🕵️ Tracker Radar (100% offline): static DEX bytecode scanner for embedded ad & tracking SDKs with A–F privacy grades in Network → Apps and Scanner.
+• 📸 EXIF / GPS Stripper: system share action "Shield: Strip GPS & EXIF" before sending photos.
+• 📋 Security Tools: Account & Crypto Clipper guard (Polish NRB/IBAN checksum + bank lookup + clipboard swap alert) and HIBP password leak check (k-anonymity, only 5 SHA-1 chars sent).
+• 🧹 Clean View 2.0: No-JS mode, offline Reader Mode, and full cookie/storage/cache wipe on close.
+• ⚡ 1-tap Protection Profiles (Daily / Max privacy / Travel) on Home & Quick Settings tile + offline QR configuration transfer.
