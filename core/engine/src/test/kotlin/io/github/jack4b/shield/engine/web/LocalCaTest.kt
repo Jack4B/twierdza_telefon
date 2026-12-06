@@ -128,4 +128,39 @@ class LocalCaTest {
         assertFalse(ca.covers("login.gov.pl"))
         assertTrue(ca.covers("example.org"))
     }
+
+    @Test
+    fun `serwer TLS wysyla zgodny z RFC 8446 lancuch 2 certyfikatow (leaf + intermediate) i poprawne ASN1 NameConstraints`() {
+        val ca = LocalCa(File(dir, "chain"))
+        ca.generate(setOf("wp.pl"), CaMode.PORTALS)
+        val serverCtx = ca.serverContext("www.wp.pl")
+        val server = serverCtx.serverSocketFactory.createServerSocket(0)
+        val t = thread(isDaemon = true) {
+            runCatching { (server.accept() as SSLSocket).use { it.startHandshake() } }
+        }
+        val peerChain = (trustContext(ca.cert!!).socketFactory.createSocket("127.0.0.1", server.localPort) as SSLSocket).use { c ->
+            c.soTimeout = 5_000
+            c.sslParameters = c.sslParameters.apply {
+                endpointIdentificationAlgorithm = "HTTPS"
+                serverNames = listOf(SNIHostName("www.wp.pl"))
+            }
+            c.startHandshake()
+            c.session.peerCertificates
+        }
+        runCatching { server.close() }
+        t.join(1_000)
+
+        assertEquals(2, peerChain.size, "Serwer powinien wysyłać [leaf, intermediate] bez nadmiarowego Root CA")
+        val inter = peerChain[1] as X509Certificate
+        val ncExtValue = assertNotNull(inter.getExtensionValue(org.bouncycastle.asn1.x509.Extension.nameConstraints.id))
+        val innerOctets = (org.bouncycastle.asn1.ASN1Primitive.fromByteArray(ncExtValue) as org.bouncycastle.asn1.ASN1OctetString).octets
+        val nc = org.bouncycastle.asn1.x509.NameConstraints.getInstance(org.bouncycastle.asn1.ASN1Primitive.fromByteArray(innerOctets))
+        assertEquals(1, nc.permittedSubtrees.size)
+        assertEquals(2, nc.excludedSubtrees.size)
+        val ipLengths = nc.excludedSubtrees.map {
+            assertEquals(org.bouncycastle.asn1.x509.GeneralName.iPAddress, it.base.tagNo)
+            (it.base.name as org.bouncycastle.asn1.ASN1OctetString).octets.size
+        }.toSet()
+        assertEquals(setOf(8, 32), ipLengths, "Wykluczenia IP muszą mieć dokładnie 8 bajtów (IPv4/0) i 32 bajty (IPv6/0)")
+    }
 }

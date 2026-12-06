@@ -436,9 +436,14 @@ class ShieldVpnService : VpnService() {
         val httpsMgr = container.httpsShieldManager
         val proxy = if (fullFirewall && settings.httpsFiltering && httpsMgr.ca.isReady && httpsMgr.isCaInstalledInSystem()) {
             runCatching {
+                httpsMgr.refreshDetectedBrowsers()
                 io.github.jack4b.shield.engine.web.LocalHttpsProxy(
                     ca = httpsMgr.ca,
-                    protectSocket = { protect(it) },
+                    protectSocket = { sock ->
+                        val ok = protect(sock)
+                        if (!ok) Log.w(TAG, "protect(httpsSocket) returned false — packageName already disallowed in VPN")
+                        true
+                    },
                     isClearUrlsEnabled = { settings.httpsClearUrls && !settings.isPaused() },
                     isPhishingGuardEnabled = { settings.httpsPhishingGuard && !settings.isPaused() },
                     isCosmeticEnabled = { settings.httpsCosmeticCss && !settings.isPaused() },
@@ -471,18 +476,30 @@ class ShieldVpnService : VpnService() {
                             container.adblockRuntime.update { it.copy(httpsBypassedHosts = p.autoBypassedHosts()) }
                         }
                     },
+                    onDiagnosticError = { stage, host, detail ->
+                        val summary = "[$stage] $host: ${detail.take(180)}"
+                        Log.w(TAG, "HTTPS Shield $summary")
+                        container.adblockRuntime.update { it.copy(httpsLastError = summary) }
+                    },
                 ).also { p ->
                     p.start()
                     httpsProxy = p
                     activeHttpsProxy = p
-                    container.adblockRuntime.update { it.copy(httpsActive = true, httpsBypassedHosts = p.autoBypassedHosts()) }
+                    container.adblockRuntime.update {
+                        it.copy(httpsActive = true, httpsBypassedHosts = p.autoBypassedHosts(), httpsLastError = null)
+                    }
                     scope.launch(Dispatchers.Default) {
                         val wf = container.adblockRepository.buildWebFilter()
                         p.updateFilter(wf)
                         container.adblockRuntime.update { it.copy(httpsRulesCount = wf.networkRules + wf.cosmeticRules) }
                     }
                 }
-            }.onFailure { Log.w(TAG, "LocalHttpsProxy start failed", it) }.getOrNull()
+            }.onFailure { err ->
+                Log.w(TAG, "LocalHttpsProxy start failed", err)
+                container.adblockRuntime.update {
+                    it.copy(httpsActive = false, httpsLastError = "[start] ${err.javaClass.simpleName}: ${err.message.orEmpty().take(160)}")
+                }
+            }.getOrNull()
         } else {
             container.adblockRuntime.update { it.copy(httpsActive = false) }
             null
@@ -517,7 +534,7 @@ class ShieldVpnService : VpnService() {
                             proxy.isRunning &&
                             s.httpsFiltering &&
                             !s.isPaused() &&
-                            io.github.jack4b.shield.data.adblock.HttpsShieldManager.isSupportedBrowser(pkg) &&
+                            httpsMgr.isSupportedBrowser(pkg) &&
                             httpsMgr.ca.covers(sniHost) &&
                             !proxy.isAutoBypassed(pkg, sniHost)
                         ) {

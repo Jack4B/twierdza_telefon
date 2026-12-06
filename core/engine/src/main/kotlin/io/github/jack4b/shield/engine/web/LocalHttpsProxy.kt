@@ -7,6 +7,8 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -58,6 +60,7 @@ class LocalHttpsProxy(
     private val onParamsCleaned: (host: String, count: Int, pkg: String?) -> Unit = { _, _, _ -> },
     private val onPhishingBlocked: (host: String, finding: HtmlPhishingGuard.Finding, pkg: String?) -> Unit = { _, _, _ -> },
     private val onAutoBypassAdded: (host: String, pkg: String?) -> Unit = { _, _ -> },
+    private val onDiagnosticError: (stage: String, host: String, detail: String) -> Unit = { _, _, _ -> },
 ) {
     /** Jednorazowy 128-bitowy token sesji chroniący port loopback przed innymi aplikacjami na urządzeniu. */
     val authToken: String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -130,6 +133,7 @@ class LocalHttpsProxy(
             val client = runCatching { s.accept() }.getOrNull() ?: break
             pool.execute {
                 runCatching { handleClient(client) }
+                    .onFailure { e -> onDiagnosticError("worker", "-", "${e.javaClass.simpleName}: ${e.message.orEmpty()}") }
                 runCatching { client.close() }
             }
         }
@@ -175,18 +179,28 @@ class LocalHttpsProxy(
         // Zestawienie TLS z przeglądarką (certyfikat z lokalnego CA).
         val tls: SSLSocket = try {
             val ctx = ca.serverContext(pre.host)
-            val s = ctx.socketFactory.createSocket(client, pre.host, pre.port, true) as SSLSocket
+            // null jako peerHost: w trybie serwera Android Conscrypt nie traktuje gniazda jak połączenia klienckiego.
+            val s = ctx.socketFactory.createSocket(client, null, client.port, true) as SSLSocket
             s.useClientMode = false
-            s.sslParameters = s.sslParameters.apply {
-                applicationProtocols = arrayOf("http/1.1")
+            runCatching {
+                s.sslParameters = s.sslParameters.apply {
+                    applicationProtocols = arrayOf("http/1.1")
+                }
+            }
+            runCatching {
+                s.setHandshakeApplicationProtocolSelector { _, clientProtocols ->
+                    if ("http/1.1" in clientProtocols) "http/1.1" else ""
+                }
             }
             s.startHandshake()
             s
-        } catch (_: SSLException) {
+        } catch (e: SSLException) {
+            onDiagnosticError("client_tls", pre.host, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             // Klient odrzucił nasz certyfikat (np. Certificate Pinning) → automatyczne obejście dla kolejnych prób!
             recordAutoBypass(pre.pkg, pre.host)
             return
-        } catch (_: IOException) {
+        } catch (e: Exception) {
+            onDiagnosticError("client_tls", pre.host, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             return
         }
 
@@ -244,20 +258,52 @@ class LocalHttpsProxy(
                 }
                 req.remove("proxy-connection")
 
-                // 5. Połączenie z prawdziwym serwerem (z pełną weryfikacją certyfikatu TLS i protectSocket!)
-                val up = upstream?.takeIf { !it.isClosed } ?: connectUpstream(pre.host, pre.ip, pre.port).also {
-                    upstream = it
-                    upIn = BufferedInputStream(it.inputStream)
-                    upOut = it.outputStream
+                // 5. Połączenie z prawdziwym serwerem (z pełną weryfikacją certyfikatu TLS i protectSocket!).
+                // RFC 9112 §9.6: jeśli serwer zamknął bezczynne połączenie keep-alive, powtarzamy raz GET/HEAD na nowym gnieździe.
+                val canRetryReused = (req.method == "GET" || req.method == "HEAD") && !HttpCodec.hasBody(req, isRequest = true, method = req.method)
+                var resp: HttpCodec.Head? = null
+                var activeUp: SSLSocket? = null
+                var activeIn: BufferedInputStream? = null
+                for (attempt in 0..1) {
+                    val reused = upstream?.takeIf { !it.isClosed } != null
+                    val up = upstream?.takeIf { !it.isClosed } ?: connectUpstream(pre.host, pre.ip, pre.port).also {
+                        upstream = it
+                        upIn = BufferedInputStream(it.inputStream)
+                        upOut = it.outputStream
+                    }
+                    val uIn = upIn!!
+                    val uOut = upOut!!
+                    val head = try {
+                        uOut.write(req.bytes())
+                        HttpCodec.copyBody(bIn, uOut, req, isRequest = true)
+                        uOut.flush()
+                        HttpCodec.readResponseHead(uIn)
+                    } catch (e: IOException) {
+                        if (reused && canRetryReused && attempt == 0) {
+                            runCatching { up.close() }
+                            upstream = null
+                            upIn = null
+                            upOut = null
+                            continue
+                        }
+                        throw e
+                    }
+                    if (head == null && reused && canRetryReused && attempt == 0) {
+                        runCatching { up.close() }
+                        upstream = null
+                        upIn = null
+                        upOut = null
+                        continue
+                    }
+                    resp = head
+                    activeUp = up
+                    activeIn = uIn
+                    break
                 }
-                val uIn = upIn!!
+                if (resp == null || activeUp == null || activeIn == null) break
+                val up = activeUp
+                val uIn = activeIn
                 val uOut = upOut!!
-
-                uOut.write(req.bytes())
-                HttpCodec.copyBody(bIn, uOut, req, isRequest = true)
-                uOut.flush()
-
-                val resp = HttpCodec.readResponseHead(uIn) ?: break
 
                 // 6. WebSocket (101 Switching Protocols) — przezroczysty tunel w obie strony
                 if (resp.status == 101) {
@@ -331,6 +377,7 @@ class LocalHttpsProxy(
                 if (req.header("connection")?.equals("close", true) == true) break
             }
         } catch (e: SSLHandshakeException) {
+            onDiagnosticError("upstream_tls", pre.host, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             // Certyfikat prawdziwego serwera jest NIEPRAWIDŁOWY — NIGDY nie przepuszczamy po cichu!
             runCatching {
                 HttpCodec.writeSimple(bOut, 502, "Bad Gateway", tlsErrorPage(pre.host, e.message), "text/html; charset=utf-8")
@@ -342,13 +389,22 @@ class LocalHttpsProxy(
     }
 
     private fun connectUpstream(host: String, ip: String, port: Int): SSLSocket {
+        val remote = resolveUpstream(host, ip, port)
         val raw = Socket()
         try {
+            raw.tcpNoDelay = true
+            // KRYTYCZNE NA ANDROIDZIE: surowy `Socket()` nie ma jeszcze deskryptora pliku OS (fd = -1),
+            // przez co `VpnService.protect(raw)` ZAWSZE zwracało false! Dopiero `bind()` tworzy prawdziwy fd.
+            val bindAddr = when (remote.address) {
+                is Inet6Address -> InetSocketAddress(InetAddress.getByName("::"), 0)
+                is Inet4Address -> InetSocketAddress(InetAddress.getByName("0.0.0.0"), 0)
+                else -> InetSocketAddress(0)
+            }
+            raw.bind(bindAddr)
             if (!protectSocket(raw)) {
                 throw IOException("VPN protectSocket() returned false")
             }
-            raw.tcpNoDelay = true
-            raw.connect(resolveUpstream(host, ip, port), 15_000)
+            raw.connect(remote, 15_000)
             raw.soTimeout = 120_000
             val ssl = upstreamTls().socketFactory.createSocket(raw, host, port, true) as SSLSocket
             ssl.sslParameters = ssl.sslParameters.apply {
@@ -359,6 +415,9 @@ class LocalHttpsProxy(
             ssl.startHandshake()
             return ssl
         } catch (e: Exception) {
+            if (e !is SSLHandshakeException) {
+                onDiagnosticError("upstream_connect", host, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+            }
             runCatching { raw.close() }
             throw e
         }
@@ -425,13 +484,19 @@ class LocalHttpsProxy(
         s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     /**
-     * Offline self-test: nawiązuje prawdziwe połączenie TLS na `127.0.0.1:<port>` z tokenem sesji,
-     * weryfikuje certyfikat wystawiony przez [LocalCa] i odbiera odpowiedź `/__tarcza__/ping`.
+     * Offline self-test: sprawdza ochronę gniazda VPN (`bind` + [protectSocket]), nawiązuje prawdziwe
+     * połączenie TLS na `127.0.0.1:<port>` z tokenem sesji, weryfikuje certyfikat wystawiony przez [LocalCa]
+     * i odbiera odpowiedź `/__tarcza__/ping`.
      */
     fun selfTest(host: String = ca.sites().firstOrNull() ?: "wp.pl"): Result<String> = runCatching {
         val p = port.takeIf { isRunning && it > 0 } ?: error("Lokalny filtr HTTPS nie jest uruchomiony")
         val caCert = ca.cert ?: error("Brak lokalnego certyfikatu CA")
-        val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setCertificateEntry("ca", caCert) }
+        // Weryfikacja, że gniazdo po `bind()` daje się chronić przed pętlą VPN.
+        Socket().use { probe ->
+            probe.bind(InetSocketAddress(InetAddress.getByName("0.0.0.0"), 0))
+            check(protectSocket(probe)) { "protectSocket() odrzucił zbindowane gniazdo" }
+        }
+        val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null); setCertificateEntry("ca", caCert) }
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(ks) }
         val ctx = SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }
         Socket().use { s ->
@@ -452,7 +517,7 @@ class LocalHttpsProxy(
             require(head.status == 200) { "HTTP ${head.status}" }
             val body = HttpCodec.readBody(inp, head, "GET")?.toString(Charsets.UTF_8)
             require(body == "tarcza") { "Nieoczekiwana odpowiedź: $body" }
-            "TLS OK dla $host (certyfikat zaakceptowany, filtr aktywny)"
+            "TLS OK dla $host (certyfikat zaakceptowany, gniazda chronione, filtr aktywny)"
         }
     }
 

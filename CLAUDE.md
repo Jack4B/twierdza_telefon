@@ -67,7 +67,7 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
-## Stan projektu (06.12.2026) — **wersja 3.0.1** (Android 3.0.1: eksport CA `Downloads/tarcza-ca.crt` przez `MediaStore.Downloads` + SAF dla Androida 11–16 / Realme UI, trwały dziennik wykryć Skanera/VirusTotal `ScanAlertStore` z pełną ścieżką pliku w powiadomieniu, Skanerze i Zdarzeniach oraz edytowalne profile ochrony `ProfilePreset` w arkuszu na Starcie; 3.0.0: Lokalna Tarcza HTTPS — 2-poziomowy lokalny CA EC P-256 z krytycznymi X.509 Name Constraints, Tryb Portale + Tryb Szeroki, `LocalHttpsProxy` + most loopback z `PacketFirewall`, kosmetyka CSS + lista RODO, ClearURLs w locie, Anty-Phishing HTML BLIK/banki, wyłącznik Certificate Pinning, auto-rozpoznanie własnego CA po SHA-256 w Audycie Anty-Trojan, 3-krokowy kreator `HttpsShieldScreen` + 211 testów silnika; Windows: 1.4.1)
+## Stan projektu (06.12.2026) — **wersja 3.0.2** (Android 3.0.2: naprawa krytycznego błędu Androida `VpnService.protect(new Socket())` przez `raw.bind()` przed `protect()` w `LocalHttpsProxy`, bezpośredni `X509ExtendedKeyManager` zgodny z Conscrypt i RFC 8446 [leaf, intermediate], serwerowy `SSLSocket` bez client `peerHost` + negocjacja ALPN `http/1.1` + retry keep-alive, obsługa **IronFox** i automatyczne wykrywanie wszystkich przeglądarek w `HttpsShieldManager` oraz karta diagnostyki błędów i wykrytych przeglądarek w `HttpsShieldScreen`; 3.0.1: eksport CA `Downloads/tarcza-ca.crt` + `ScanAlertStore` + edytowalne profile ochrony; 3.0.0: Lokalna Tarcza HTTPS; Windows: 1.4.1)
 
 | Etap | Status |
 |------|--------|

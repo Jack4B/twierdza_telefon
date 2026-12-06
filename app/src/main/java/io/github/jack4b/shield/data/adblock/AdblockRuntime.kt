@@ -56,6 +56,8 @@ data class VpnState(
     val httpsRulesCount: Int = 0,
     /** Domeny automatycznie wykluczone przez Circuit Breaker po wykryciu Certificate Pinning. */
     val httpsBypassedHosts: Set<String> = emptySet(),
+    /** Ostatni błąd diagnostyczny lokalnego filtra HTTPS (null = brak błędów). */
+    val httpsLastError: String? = null,
 ) {
     fun isBankingMode(now: Long = System.currentTimeMillis()): Boolean = bankingModeUntil > now
 }

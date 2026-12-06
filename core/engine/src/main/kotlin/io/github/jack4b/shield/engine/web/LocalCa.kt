@@ -17,11 +17,12 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import java.io.File
 import java.math.BigInteger
+import java.net.Socket
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
-import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.Principal
 import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
@@ -31,8 +32,9 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
 import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
-import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.X509ExtendedKeyManager
 
 /**
  * Tryb zakresu lokalnego CA:
@@ -228,7 +230,7 @@ class LocalCa(private val dir: File) {
     fun serverContext(host: String): SSLContext {
         val cleanHost = host.trim().lowercase().trimEnd('.')
         return contexts.getOrPut(cleanHost) {
-            val root = cert ?: error("Brak certyfikatu głównego CA")
+            require(cert != null) { "Brak certyfikatu głównego CA" }
             val ca = intermediate ?: error("Brak certyfikatu pośredniego CA")
             val caKey = key ?: error("Brak klucza certyfikatu pośredniego")
             val now = System.currentTimeMillis()
@@ -249,13 +251,25 @@ class LocalCa(private val dir: File) {
             b.addExtension(Extension.subjectKeyIdentifier, false, ext.createSubjectKeyIdentifier(leafKey.public))
             val leaf = JcaX509CertificateConverter()
                 .getCertificate(b.build(JcaContentSignerBuilder("SHA256withECDSA").build(caKey)))
-            val pwd = CharArray(0)
-            val ks = KeyStore.getInstance("PKCS12").apply {
-                load(null, null)
-                setKeyEntry("k", leafKey.private, pwd, arrayOf(leaf, ca, root))
+            // Bezpośredni X509ExtendedKeyManager zamiast KeyStore("PKCS12") — zero problemów z hasłem/dostawcą
+            // na Android Conscrypt (API 29–36), szybszy start i zgodny z RFC 8446 łańcuch [leaf, intermediate].
+            val chain = arrayOf(leaf, ca)
+            val km = object : X509ExtendedKeyManager() {
+                private fun matchesEc(keyType: String?): Boolean =
+                    keyType == null || keyType.equals("EC", ignoreCase = true) || keyType.startsWith("EC_", ignoreCase = true)
+
+                override fun getClientAliases(keyType: String?, issuers: Array<Principal>?): Array<String>? = null
+                override fun chooseClientAlias(keyType: Array<String>?, issuers: Array<Principal>?, socket: Socket?): String? = null
+                override fun getServerAliases(keyType: String?, issuers: Array<Principal>?): Array<String>? =
+                    if (matchesEc(keyType)) arrayOf("k") else null
+                override fun chooseServerAlias(keyType: String?, issuers: Array<Principal>?, socket: Socket?): String? =
+                    if (matchesEc(keyType)) "k" else null
+                override fun chooseEngineServerAlias(keyType: String?, issuers: Array<Principal>?, engine: SSLEngine?): String? =
+                    if (matchesEc(keyType)) "k" else null
+                override fun getCertificateChain(alias: String?): Array<X509Certificate>? = if (alias == "k") chain else null
+                override fun getPrivateKey(alias: String?): PrivateKey? = if (alias == "k") leafKey.private else null
             }
-            val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, pwd) }
-            SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
+            SSLContext.getInstance("TLS").apply { init(arrayOf(km), null, null) }
         }
     }
 

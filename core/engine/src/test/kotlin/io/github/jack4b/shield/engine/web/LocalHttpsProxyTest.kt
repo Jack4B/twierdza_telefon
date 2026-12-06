@@ -425,4 +425,78 @@ class LocalHttpsProxyTest {
         assertTrue(failures.isEmpty(), "Błędy współbieżności: ${failures.map { it.message }}")
         assertEquals(threads, okCount.get())
     }
+
+    @Test
+    fun `gniazdo upstream jest zbindowane przed protectSocket jak wymaga Android VpnService`() {
+        val ca = LocalCa(File(dir, "ca-bind")).apply { generate(setOf("wp.pl"), CaMode.PORTALS) }
+        val boundStates = Collections.synchronizedList(mutableListOf<Boolean>())
+        val proxy = LocalHttpsProxy(
+            ca = ca,
+            protectSocket = { sock ->
+                boundStates += sock.isBound
+                sock.isBound // Symulacja Androida: protect(new Socket()) bez bind() zwraca false!
+            },
+            upstreamTls = { trustContext(upstreamCa.cert!!) },
+            resolveUpstream = { _, _, _ -> InetSocketAddress("127.0.0.1", upstreamWp.localPort) },
+        )
+        assertTrue(proxy.start() > 0)
+        proxies += proxy
+
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+        val (h, body) = sendGet(tls, inp, "www.wp.pl", "/app.js", "script")
+        assertEquals(200, h.status)
+        assertEquals("console.log(1)", body.toString(Charsets.UTF_8))
+        tls.close()
+
+        assertTrue(boundStates.isNotEmpty(), "protectSocket musi zostać wywołane")
+        assertTrue(boundStates.all { it }, "Każde gniazdo przekazywane do protectSocket() MUSI być zbindowane (mieć fd na Androidzie)")
+        assertTrue(proxy.selfTest("www.wp.pl").isSuccess, "selfTest również musi przechodzić ze ścisłym protectSocket(isBound)")
+    }
+
+    @Test
+    fun `klient oferujacy ALPN h2 i http1_1 jak Chrome i IronFox negocjuje http1_1`() {
+        val (ca, proxy) = startProxy()
+        Socket("127.0.0.1", proxy.port).use { raw ->
+            raw.soTimeout = 10_000
+            raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, "www.wp.pl", "127.0.0.1", 443, "org.ironfoxoss.ironfox"))
+            raw.getOutputStream().flush()
+            val tls = trustContext(ca.cert!!).socketFactory.createSocket(raw, "www.wp.pl", 443, true) as SSLSocket
+            tls.sslParameters = tls.sslParameters.apply {
+                endpointIdentificationAlgorithm = "HTTPS"
+                serverNames = listOf(SNIHostName("www.wp.pl"))
+                applicationProtocols = arrayOf("h2", "http/1.1")
+            }
+            tls.startHandshake()
+            assertEquals("http/1.1", tls.applicationProtocol, "Serwer musi wynegocjować http/1.1 przy ofercie [h2, http/1.1]")
+            val inp = BufferedInputStream(tls.inputStream)
+            val (h, body) = sendGet(tls, inp, "www.wp.pl", "/artykul", "document")
+            assertEquals(200, h.status)
+            assertTrue("/__tarcza__/c.css" in body.toString(Charsets.UTF_8))
+        }
+    }
+
+    @Test
+    fun `blad diagnostyczny z connectUpstream jest raportowany do onDiagnosticError zamiast znikac po cichu`() {
+        val ca = LocalCa(File(dir, "ca-diag")).apply { generate(setOf("wp.pl"), CaMode.PORTALS) }
+        val errors = Collections.synchronizedList(mutableListOf<Triple<String, String, String>>())
+        val proxy = LocalHttpsProxy(
+            ca = ca,
+            protectSocket = { false },
+            upstreamTls = { trustContext(upstreamCa.cert!!) },
+            resolveUpstream = { _, _, _ -> InetSocketAddress("127.0.0.1", upstreamWp.localPort) },
+            onDiagnosticError = { stage, host, detail -> errors += Triple(stage, host, detail) },
+        )
+        assertTrue(proxy.start() > 0)
+        proxies += proxy
+
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+        tls.outputStream.write("GET /app.js HTTP/1.1\r\nHost: www.wp.pl\r\n\r\n".toByteArray())
+        tls.outputStream.flush()
+        runCatching { HttpCodec.readResponseHead(inp) }
+        tls.close()
+
+        val deadline = System.currentTimeMillis() + 2_000
+        while (errors.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertTrue(errors.any { it.first == "upstream_connect" && it.second == "www.wp.pl" && "protectSocket" in it.third }, "Błędy: $errors")
+    }
 }

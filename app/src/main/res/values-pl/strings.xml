@@ -2237,7 +2237,10 @@
     <string name="https_saved_downloads_toast">Zapisano w Pobrane/tarcza-ca.crt — zainstaluj jako certyfikat CA w Ustawieniach</string>
     <string name="https_saved_file_toast">Zapisano plik certyfikatu — zainstaluj go teraz w Ustawieniach</string>
     <string name="https_install_steps">Android 11–16 (Realme, Samsung, Pixel): Ustawienia → Bezpieczeństwo i prywatność → Więcej ustawień zabezpieczeń → Szyfrowanie i dane uwierzytelniające → Zainstaluj certyfikat → Certyfikat CA → Zainstaluj mimo to → wybierz Pobrane / tarcza-ca.crt.</string>
-    <string name="https_browsers_note">Działa w Chrome, Brave, Edge, Samsung Internet, Opera, Vivaldi i Kiwi (w Firefoksie włącz „Użyj certyfikatów innych firm”). Aplikacje natywne i banki nigdy nie są przechwytywane.</string>
+    <string name="https_browsers_note">Działa automatycznie we wszystkich zainstalowanych przeglądarkach (Chrome, Brave, Edge, IronFox, Firefox, Fennec, Vivaldi, Opera, Samsung Internet — w Firefoksie i IronFox włącz „Użyj certyfikatów innych firm”). Aplikacje natywne i banki nigdy nie są przechwytywane.</string>
+    <string name="https_detected_browsers">Wykryte przeglądarki (%1$d): %2$s</string>
+    <string name="https_diag_err_title">Ostatnia diagnostyka Tarczy HTTPS</string>
+    <string name="https_diag_clear">Wyczyść komunikat</string>
     <string name="https_step3_title">3. Przetestuj lokalnie TLS</string>
     <string name="https_step3_desc">Wykonuje prawdziwy offline handshake TLS z lokalnym filtrem i Twoim certyfikatem CA.</string>
     <string name="https_selftest_btn">Przetestuj TLS lokalnie</string>

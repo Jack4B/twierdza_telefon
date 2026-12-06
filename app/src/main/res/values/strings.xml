@@ -2209,7 +2209,10 @@
     <string name="https_saved_downloads_toast">Saved to Downloads/tarcza-ca.crt — install as CA certificate in Settings</string>
     <string name="https_saved_file_toast">Certificate saved — now install it in Android Settings</string>
     <string name="https_install_steps">Android 11–16 (Realme, Samsung, Pixel): Settings → Security &amp; privacy → More security settings → Encryption &amp; credentials → Install a certificate → CA certificate → Install anyway → pick Downloads / tarcza-ca.crt.</string>
-    <string name="https_browsers_note">Works in Chrome, Brave, Edge, Samsung Internet, Opera, Vivaldi &amp; Kiwi (in Firefox enable \"Use third-party CA certificates\"). Native apps &amp; banks are never intercepted.</string>
+    <string name="https_browsers_note">Works automatically in all installed browsers (Chrome, Brave, Edge, IronFox, Firefox, Fennec, Vivaldi, Opera, Samsung Internet — in Firefox/IronFox enable \"Use third-party CA certificates\"). Native apps &amp; banks are never intercepted.</string>
+    <string name="https_detected_browsers">Detected browsers (%1$d): %2$s</string>
+    <string name="https_diag_err_title">Last HTTPS Shield diagnostic</string>
+    <string name="https_diag_clear">Clear diagnostic</string>
     <string name="https_step3_title">3. Verify local TLS</string>
     <string name="https_step3_desc">Runs a real offline TLS handshake against the local proxy with your CA.</string>
     <string name="https_selftest_btn">Run local TLS self-test</string>

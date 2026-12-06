@@ -2,7 +2,10 @@ package io.github.jack4b.shield.data.adblock
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.security.KeyChain
+import io.github.jack4b.shield.engine.apps.BankingApps
 import io.github.jack4b.shield.engine.web.CaMode
 import io.github.jack4b.shield.engine.web.LocalCa
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,23 +23,68 @@ data class HttpsCaStatus(
     val sha256Short: String? = null,
     val expiresAtMillis: Long? = null,
     val needsRegeneration: Boolean = false,
+    val detectedBrowsers: List<String> = emptyList(),
 )
 
 /**
- * Zarządca lokalnego certyfikatu CA Tarczy 3.0.0 na Androidzie:
+ * Zarządca lokalnego certyfikatu CA Tarczy 3.0 na Androidzie:
  * - przechowuje klucz pośredni wyłącznie w prywatnym katalogu aplikacji (`filesDir/https_ca`),
  * - sprawdza po pełnym 256-bitowym odcisku SHA-256 czy certyfikat główny Tarczy jest zainstalowany w `AndroidCAStore`,
  * - pozwala [PermissionAudit] bezpiecznie rozpoznać własny CA Tarczy (bez wyłączania wykrywania obcych CA MITM!),
- * - ogranicza filtrowanie HTTPS wyłącznie do znanych przeglądarek ([isSupportedBrowser]), nigdy aplikacji natywnych.
+ * - ogranicza filtrowanie HTTPS wyłącznie do zainstalowanych przeglądarek ([isSupportedBrowser]), nigdy aplikacji natywnych.
  */
 class HttpsShieldManager(context: Context) {
     private val app = context.applicationContext
     val ca = LocalCa(File(app.filesDir, "https_ca"))
 
+    @Volatile private var dynamicBrowserPackages: Set<String> = emptySet()
+    @Volatile private var dynamicBrowserLabels: List<String> = emptyList()
+
     private val _status = MutableStateFlow(computeStatus(LocalCa.DEFAULT_PORTAL_SITES, CaMode.PORTALS))
     val status: StateFlow<HttpsCaStatus> = _status.asStateFlow()
 
+    /**
+     * Wykrywa wszystkie zainstalowane przeglądarki obsługujące `https://` (`CATEGORY_BROWSABLE`),
+     * dzięki czemu działają automatycznie m.in. IronFox, Fennec, Cromite, Waterfox, Chrome, Brave i Firefox —
+     * z twardym wykluczeniem aplikacji bankowych, eID i samej Tarczy.
+     */
+    fun refreshDetectedBrowsers(): Set<String> {
+        val pm = app.packageManager
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        val resolved = runCatching {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        }.getOrDefault(emptyList())
+        val pkgs = LinkedHashSet<String>()
+        val labels = LinkedHashSet<String>()
+        for (ri in resolved) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (pkg == app.packageName || pkg.startsWith("io.github.jack4b.shield")) continue
+            if (BankingApps.isBankingOrEid(pkg)) continue
+            pkgs += pkg
+            val label = runCatching {
+                val appInfo = pm.getApplicationInfo(pkg, 0)
+                pm.getApplicationLabel(appInfo).toString()
+            }.getOrDefault(pkg)
+            labels += label
+        }
+        dynamicBrowserPackages = pkgs
+        dynamicBrowserLabels = labels.sortedBy { it.lowercase() }
+        return pkgs
+    }
+
+    /** Czy [packageName] to znana lub wykryta w systemie przeglądarka (nigdy bank / eID / aplikacja natywna). */
+    fun isSupportedBrowser(packageName: String?): Boolean {
+        if (packageName.isNullOrBlank()) return false
+        if (packageName == app.packageName || BankingApps.isBankingOrEid(packageName)) return false
+        if (packageName in KNOWN_BROWSER_PACKAGES) return true
+        val dyn = dynamicBrowserPackages.ifEmpty { refreshDetectedBrowsers() }
+        return packageName in dyn
+    }
+
     fun refresh(sites: Set<String> = ca.sites().ifEmpty { LocalCa.DEFAULT_PORTAL_SITES }, mode: CaMode = ca.mode()): HttpsCaStatus {
+        refreshDetectedBrowsers()
         val st = computeStatus(sites, mode)
         _status.value = st
         return st
@@ -140,6 +188,7 @@ class HttpsShieldManager(context: Context) {
             sha256Short = ca.sha256Short(),
             expiresAtMillis = ca.expiresAtMillis(),
             needsRegeneration = ready && ca.needsNew(desiredSites, desiredMode),
+            detectedBrowsers = dynamicBrowserLabels,
         )
     }
 
@@ -148,6 +197,7 @@ class HttpsShieldManager(context: Context) {
 
         /**
          * Przeglądarki wspierające certyfikaty CA użytkownika na Androidzie 10–16.
+         * Uzupełniane dynamicznie przez [refreshDetectedBrowsers] dla dowolnej przeglądarki zainstalowanej w systemie.
          * Aplikacje natywne (banki, komunikatory, sklepy, media społecznościowe) NIGDY nie są przechwytywane —
          * ich ruch TLS zawsze idzie czystym Passthrough (zero ryzyka zepsucia Certificate Pinning).
          */
@@ -167,23 +217,37 @@ class HttpsShieldManager(context: Context) {
             "com.opera.browser.beta",
             "com.opera.mini.native",
             "com.opera.gx",
+            "com.opera.touch",
             "com.vivaldi.browser",
             "com.kiwibrowser.browser",
             "org.cromite.cromite",
             "org.bromite.bromite",
+            "app.vanadium.browser",
+            "us.spotco.mulch",
             "com.duckduckgo.mobile.android",
             "org.mozilla.firefox",
             "org.mozilla.fenix",
             "org.mozilla.firefox_beta",
+            "org.mozilla.fennec_fdroid",
+            "org.ironfoxoss.ironfox",
+            "org.ironfoxoss.ironfox.nightly",
             "us.spotco.fennec_dos",
             "io.github.forkmaintainers.iceraven",
+            "net.waterfox.android.release",
+            "net.waterfox.android.beta",
             "com.ecosia.android",
             "com.mi.globalbrowser",
             "com.android.browser",
+            "com.heytap.browser",
+            "com.coloros.browser",
+            "com.oppo.browser",
+            "com.huawei.browser",
             "com.yandex.browser",
             "com.qwant.liberty",
             "com.kagi.orion",
-            "net.waterfox.android.release",
+            "mark.via.gp",
+            "com.mycompany.app.soulbrowser",
+            "org.adblockplus.browser",
         )
 
         fun isSupportedBrowser(packageName: String?): Boolean =

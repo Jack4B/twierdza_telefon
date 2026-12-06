@@ -319,6 +319,18 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = Spacing.xs),
                         )
+                        if (caStatus.detectedBrowsers.isNotEmpty()) {
+                            Text(
+                                stringResource(
+                                    R.string.https_detected_browsers,
+                                    caStatus.detectedBrowsers.size,
+                                    caStatus.detectedBrowsers.joinToString(),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = s.safe.content,
+                                modifier = Modifier.padding(top = Spacing.xs),
+                            )
+                        }
                         FilledTonalButton(
                             onClick = {
                                 if (busy) return@FilledTonalButton
@@ -368,7 +380,7 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                         }
                     }
 
-                    // Krok 3: Lokalny offline self-test TLS
+                    // Krok 3: Lokalny offline self-test TLS + diagnostyka błędów na żywo
                     GroupItem(Modifier.padding(Spacing.l)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -421,6 +433,21 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                                 subtitle = msg,
                                 modifier = Modifier.padding(top = Spacing.s),
                             )
+                        }
+                        vpn.httpsLastError?.let { diag ->
+                            StatusCard(
+                                icon = Icons.Rounded.Warning,
+                                color = s.suspicious,
+                                title = stringResource(R.string.https_diag_err_title),
+                                subtitle = diag,
+                                modifier = Modifier.padding(top = Spacing.s),
+                            )
+                            OutlinedButton(
+                                onClick = { runtime.update { it.copy(httpsLastError = null) } },
+                                modifier = Modifier.padding(top = Spacing.xs),
+                            ) {
+                                Text(stringResource(R.string.https_diag_clear))
+                            }
                         }
                     }
                 }
