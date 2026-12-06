@@ -55,10 +55,15 @@ class AppContainer(context: Context) {
     val fileReputation: io.github.jack4b.shield.data.scan.FileReputationService by lazy {
         io.github.jack4b.shield.data.scan.FileReputationService(context.applicationContext, feedRepository, apiKeyStore, settingsRepository)
     }
-    val folderWatcher: io.github.jack4b.shield.data.scan.FolderWatcher by lazy {
-        io.github.jack4b.shield.data.scan.FolderWatcher(context.applicationContext, malwareScanner, fileReputation, settingsRepository)
+    val scanAlertStore: io.github.jack4b.shield.data.scan.ScanAlertStore by lazy {
+        io.github.jack4b.shield.data.scan.ScanAlertStore(context.applicationContext)
     }
-    val appWatcher: AppWatcher by lazy { AppWatcher(context.applicationContext, malwareScanner, settingsRepository, applicationScope, fileReputation) }
+    val folderWatcher: io.github.jack4b.shield.data.scan.FolderWatcher by lazy {
+        io.github.jack4b.shield.data.scan.FolderWatcher(context.applicationContext, malwareScanner, fileReputation, settingsRepository, scanAlertStore)
+    }
+    val appWatcher: AppWatcher by lazy {
+        AppWatcher(context.applicationContext, malwareScanner, settingsRepository, applicationScope, fileReputation, scanAlertStore)
+    }
     val fileInspector: FileInspector by lazy { FileInspector(context.applicationContext, malwareScanner) }
     val selfTest = SelfTestBus()
     val adblockRuntime = io.github.jack4b.shield.data.adblock.AdblockRuntime()
@@ -113,7 +118,7 @@ class AppContainer(context: Context) {
     }
     val profileManager: io.github.jack4b.shield.data.profiles.ProfileManager by lazy {
         io.github.jack4b.shield.data.profiles.ProfileManager(
-            settingsRepository, adblockRepository, callShieldRepository, messageShieldRepository,
+            settingsRepository, adblockRepository, callShieldRepository, messageShieldRepository, context.applicationContext,
         )
     }
     // 2.3.0: opcjonalny Tryb Shizuku Pro (usypianie w tle, AppOps schowek/nakładki, Atomic Panic)

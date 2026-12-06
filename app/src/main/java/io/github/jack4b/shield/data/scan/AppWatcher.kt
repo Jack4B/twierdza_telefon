@@ -33,6 +33,7 @@ class AppWatcher(
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
     private val reputation: FileReputationService? = null,
+    private val alerts: ScanAlertStore? = null,
 ) {
     private var receiver: BroadcastReceiver? = null
     private val prefs by lazy { context.getSharedPreferences("app_watcher", Context.MODE_PRIVATE) }
@@ -99,12 +100,23 @@ class AppWatcher(
         val dangerous = report.verdict == io.github.jack4b.shield.engine.scan.FileVerdict.DANGEROUS
         if (!dangerous && report.verdict != io.github.jack4b.shield.engine.scan.FileVerdict.SUSPICIOUS) return
         notifyDetection(
-            target, Detection(target, sha, "online", ReputationTexts.summary(report.results)),
+            target, Detection(target, sha, if (dangerous) "online" else "online_suspicious", ReputationTexts.summary(report.results)),
             title = context.getString(if (dangerous) R.string.aw_online_title else R.string.aw_online_title_sus, target.label),
         )
     }
 
     private fun notifyDetection(target: ScanTarget.App, detection: Detection, title: String? = null) {
+        // Zawsze zapisujemy alert w trwałym dzienniku Skanera i Zdarzeń — nawet jeśli powiadomienie zniknie!
+        alerts?.record(
+            ScanAlert(
+                isApp = true,
+                name = target.label,
+                location = target.packageName,
+                verdict = if (detection.source == "online_suspicious") "SUSPICIOUS" else "DANGEROUS",
+                summary = detection.family ?: context.getString(R.string.fw_known_malware),
+                sha256 = detection.sha256,
+            ),
+        )
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.ch_threats), NotificationManager.IMPORTANCE_HIGH).apply {
@@ -129,6 +141,10 @@ class AppWatcher(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val family = detection.family?.let { " ($it)" }.orEmpty()
+        val detail = buildString {
+            append(if (title != null) detection.family.orEmpty() else context.getString(R.string.aw_text, family))
+            append("\nPakiet: ").append(target.packageName)
+        }
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(context).notify(
             id,
@@ -136,7 +152,7 @@ class AppWatcher(
                 .setSmallIcon(R.drawable.ic_stat_shield)
                 .setContentTitle(title ?: context.getString(R.string.aw_title, target.label))
                 .setContentText(if (title != null) detection.family else context.getString(R.string.aw_text, family))
-                .setStyle(if (title != null) NotificationCompat.BigTextStyle().bigText(detection.family) else null)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setColor(0xFFB5242F.toInt())
                 .setContentIntent(open)

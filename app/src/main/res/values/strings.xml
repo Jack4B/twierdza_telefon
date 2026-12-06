@@ -2204,7 +2204,11 @@
     <string name="https_step2_title">2. Install CA in Android</string>
     <string name="https_step2_installed">Installed in system trust store</string>
     <string name="https_step2_missing">Not installed yet — tap below to open Android certificate installer</string>
-    <string name="https_install_btn">Install CA certificate</string>
+    <string name="https_install_btn">Save to Downloads &amp; open Settings</string>
+    <string name="https_save_other_btn">Save certificate file elsewhere…</string>
+    <string name="https_saved_downloads_toast">Saved to Downloads/tarcza-ca.crt — install as CA certificate in Settings</string>
+    <string name="https_saved_file_toast">Certificate saved — now install it in Android Settings</string>
+    <string name="https_install_steps">Android 11–16 (Realme, Samsung, Pixel): Settings → Security &amp; privacy → More security settings → Encryption &amp; credentials → Install a certificate → CA certificate → Install anyway → pick Downloads / tarcza-ca.crt.</string>
     <string name="https_browsers_note">Works in Chrome, Brave, Edge, Samsung Internet, Opera, Vivaldi &amp; Kiwi (in Firefox enable \"Use third-party CA certificates\"). Native apps &amp; banks are never intercepted.</string>
     <string name="https_step3_title">3. Verify local TLS</string>
     <string name="https_step3_desc">Runs a real offline TLS handshake against the local proxy with your CA.</string>
@@ -2233,4 +2237,27 @@
     <string name="https_ca_generated_toast">Local CA generated — now tap Step 2 to install it</string>
     <string name="https_install_err_toast">Could not open Android certificate installer</string>
     <string name="https_audit_safe_note">Tarcza\'s own CA is recognized by full SHA-256 in Anti-Trojan Audit; any foreign MITM CA still triggers a CRITICAL alert.</string>
+
+    <!-- 3.0.1: Persistent Scanner / VirusTotal alert log & customizable Protection Profiles -->
+    <string name="scan_alerts_title">Recent scanner alerts (%1$d)</string>
+    <string name="scan_alerts_clear">Clear</string>
+    <string name="scan_alert_file_deleted">File deleted from storage</string>
+    <string name="scan_alert_delete_file">Delete file</string>
+    <string name="scan_alert_path">Path: %1$s</string>
+    <string name="scan_alert_pkg">Package: %1$s</string>
+    <string name="scan_alert_tag_danger">Threat (Scanner)</string>
+    <string name="scan_alert_tag_sus">Suspicious (Scanner)</string>
+    <string name="prof_edit_cd">Customize profiles</string>
+    <string name="prof_edit_title">Customize protection profile</string>
+    <string name="prof_edit_save">Save &amp; apply</string>
+    <string name="prof_edit_reset">Defaults</string>
+    <string name="prof_edit_saved_toast">Profile %1$s saved and applied</string>
+    <string name="prof_opt_full_fw">Full packet firewall (TCP/UDP + SNI)</string>
+    <string name="prof_opt_https">Local HTTPS Shield (CSS + ClearURLs)</string>
+    <string name="prof_opt_block_new">Block newly installed apps</string>
+    <string name="prof_opt_no_js">Clean View without JavaScript</string>
+    <string name="prof_opt_foreign">Silence foreign calls</string>
+    <string name="prof_opt_privacy_lists">Strong privacy lists (HaGeZi Pro + EasyPrivacy)</string>
+    <string name="prof_opt_nrd">Fresh phishing domains (NRD 7 days)</string>
+    <string name="prof_opt_dns">DNS server</string>
 </resources>

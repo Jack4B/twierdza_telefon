@@ -106,6 +106,21 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
     var selfTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var busy by remember { mutableStateOf(false) }
 
+    val saveCertLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/x-x509-ca-cert"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) { httpsMgr.exportToUri(uri) }
+                if (res.isSuccess) {
+                    snackbar.showSnackbar(context.getString(R.string.https_saved_file_toast))
+                } else {
+                    snackbar.showSnackbar(res.exceptionOrNull()?.message ?: context.getString(R.string.https_install_err_toast))
+                }
+            }
+        }
+    }
+
     // Automatyczne odświeżenie statusu instalacji CA po powrocie z systemowego instalatora Androida.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         scope.launch(Dispatchers.IO) {
@@ -257,6 +272,8 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         httpsMgr.generate(settings.httpsSites, settings.httpsCaMode)
+                                        // Od razu eksportujemy świeży plik tarcza-ca.crt do folderu Pobrane (Downloads).
+                                        httpsMgr.exportToDownloads()
                                     }
                                     busy = false
                                     snackbar.showSnackbar(context.getString(R.string.https_ca_generated_toast))
@@ -269,7 +286,7 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                         }
                     }
 
-                    // Krok 2: Instalacja certyfikatu w Androidzie (KeyChain 1-tap)
+                    // Krok 2: Eksport do Pobrane/tarcza-ca.crt + instalacja CA w Ustawieniach Androida 11–16
                     GroupItem(Modifier.padding(Spacing.l)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -291,6 +308,12 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                             }
                         }
                         Text(
+                            stringResource(R.string.https_install_steps),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(top = Spacing.s),
+                        )
+                        Text(
                             stringResource(R.string.https_browsers_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -298,18 +321,50 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                         )
                         FilledTonalButton(
                             onClick = {
-                                val intent = httpsMgr.createInstallIntent()
-                                if (intent != null) {
-                                    runCatching { context.startActivity(intent) }
-                                        .onFailure {
-                                            scope.launch { snackbar.showSnackbar(context.getString(R.string.https_install_err_toast)) }
+                                if (busy) return@FilledTonalButton
+                                busy = true
+                                scope.launch {
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                                        val exported = withContext(Dispatchers.IO) { httpsMgr.exportToDownloads() }
+                                        busy = false
+                                        if (exported.isSuccess) {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(R.string.https_saved_downloads_toast),
+                                                android.widget.Toast.LENGTH_LONG,
+                                            ).show()
+                                            runCatching { context.startActivity(httpsMgr.openSecuritySettingsIntent()) }
+                                                .onFailure {
+                                                    snackbar.showSnackbar(context.getString(R.string.https_install_err_toast))
+                                                }
+                                        } else {
+                                            snackbar.showSnackbar(
+                                                exported.exceptionOrNull()?.message ?: context.getString(R.string.https_install_err_toast),
+                                            )
                                         }
+                                    } else {
+                                        busy = false
+                                        val intent = httpsMgr.createInstallIntent()
+                                        if (intent != null) {
+                                            runCatching { context.startActivity(intent) }
+                                                .onFailure {
+                                                    snackbar.showSnackbar(context.getString(R.string.https_install_err_toast))
+                                                }
+                                        }
+                                    }
                                 }
                             },
-                            enabled = caStatus.generated,
+                            enabled = caStatus.generated && !busy,
                             modifier = Modifier.fillMaxWidth().padding(top = Spacing.s),
                         ) {
                             Text(stringResource(R.string.https_install_btn))
+                        }
+                        OutlinedButton(
+                            onClick = { saveCertLauncher.launch(io.github.jack4b.shield.data.adblock.HttpsShieldManager.EXPORT_FILE_NAME) },
+                            enabled = caStatus.generated && !busy,
+                            modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                        ) {
+                            Text(stringResource(R.string.https_save_other_btn))
                         }
                     }
 

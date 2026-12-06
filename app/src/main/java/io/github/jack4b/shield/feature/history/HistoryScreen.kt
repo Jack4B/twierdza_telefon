@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
@@ -180,6 +181,7 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Un
             onTrustSender = viewModel::trustSender,
             onDeleteMessage = viewModel::delete,
             onDeleteLink = viewModel::delete,
+            onDeleteScanAlert = viewModel::deleteScanAlert,
             onCheckLink = onCheckLink,
             onClearAll = viewModel::clearAll,
         ),
@@ -197,6 +199,7 @@ data class HistoryActions(
     val onTrustSender: (MessageItem) -> Unit = {},
     val onDeleteMessage: (MessageItem) -> Unit = {},
     val onDeleteLink: (LinkItem) -> Unit = {},
+    val onDeleteScanAlert: (Long) -> Unit = {},
     val onCheckLink: (String) -> Unit = {},
     val onClearAll: () -> Unit = {},
 )
@@ -247,6 +250,7 @@ fun HistoryContent(
                             is HistoryItem -> HistoryRow(entry, actions.onUnblock, actions.onBlock, actions.onDeleteCall, actions.onReport)
                             is MessageItem -> MessageRow(entry, actions)
                             is LinkItem -> LinkRow(entry, actions)
+                            is ScanAlertItem -> ScanAlertHistoryRow(entry.alert, onDelete = { actions.onDeleteScanAlert(entry.alert.id) })
                         }
                     }
                 }
@@ -647,3 +651,67 @@ fun AdsHistorySection(ads: AdsHistory, actions: HistoryActions) {
         }
     }
 }
+
+/** Wpis wykrycia skanera (VirusTotal / Kaspersky / Koodous / baza lokalna) z dokładną ścieżką pliku lub pakietem. */
+@Composable
+private fun ScanAlertHistoryRow(
+    alert: io.github.jack4b.shield.data.scan.ScanAlert,
+    onDelete: () -> Unit,
+) {
+    val s = ShieldTheme.status
+    val danger = alert.verdict == "DANGEROUS"
+    val color = if (danger) s.danger else s.suspicious
+    val time = remember(alert.timestamp) {
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(alert.timestamp))
+    }
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+            modifier = Modifier.padding(Spacing.l),
+        ) {
+            IconBubble(
+                icon = Icons.Rounded.Security,
+                container = color.container,
+                content = color.onContainer,
+                size = 40,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Text(alert.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(
+                    stringResource(if (danger) R.string.scan_alert_tag_danger else R.string.scan_alert_tag_sus),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = color.content,
+                )
+                Text(
+                    stringResource(if (alert.isApp) R.string.scan_alert_pkg else R.string.scan_alert_path, alert.location),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    alert.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (alert.sha256.isNotBlank()) {
+                    Text(
+                        "SHA-256: ${alert.sha256.take(16)}…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.action_delete))
+            }
+        }
+    }
+}
+

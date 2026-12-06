@@ -124,6 +124,8 @@ fun ScanScreen(
         uri?.let(viewModel::scanFolder)
     }
     val watcher = context.appContainer.folderWatcher
+    val alertStore = context.appContainer.scanAlertStore
+    val alerts by alertStore.alerts.collectAsStateWithLifecycle()
     var watch by remember { mutableStateOf(watcher.state()) }
     // Powrót z ustawień systemu (np. po nadaniu dostępu do wszystkich plików) — przełącz tryb i odśwież stan.
     // Wybrano „Pobrane” bez pełnego dostępu → po powrocie z ustawień systemu ustaw pilnowanie automatycznie.
@@ -184,12 +186,40 @@ fun ScanScreen(
             },
         ),
         watch = watch,
+        alerts = alerts,
+        onDismissAlert = { alertStore.remove(it) },
+        onClearAlerts = { alertStore.clear() },
+        onDeleteAlertFile = { alert ->
+            val file = io.github.jack4b.shield.data.scan.ScanAlertStore.fileFor(alert)
+            if (file != null && runCatching { file.delete() }.getOrDefault(false)) {
+                alertStore.remove(alert.id)
+                android.widget.Toast.makeText(context, context.getString(R.string.scan_alert_file_deleted), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        onUninstallAlertApp = { pkg ->
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        },
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, watch: WatchState = WatchState()) {
+fun ScanContent(
+    state: ScanUiState,
+    actions: ScanActions,
+    onBack: () -> Unit,
+    watch: WatchState = WatchState(),
+    alerts: List<io.github.jack4b.shield.data.scan.ScanAlert> = emptyList(),
+    onDismissAlert: (Long) -> Unit = {},
+    onClearAlerts: () -> Unit = {},
+    onDeleteAlertFile: (io.github.jack4b.shield.data.scan.ScanAlert) -> Unit = {},
+    onUninstallAlertApp: (String) -> Unit = {},
+) {
     val s = ShieldTheme.status
     var choose by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (choose) {
@@ -212,6 +242,86 @@ fun ScanContent(state: ScanUiState, actions: ScanActions, onBack: () -> Unit, wa
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
+            if (alerts.isNotEmpty()) {
+                item {
+                    val fmt = remember { java.text.SimpleDateFormat("d.MM, HH:mm", java.util.Locale.getDefault()) }
+                    GroupCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.m),
+                        ) {
+                            Text(
+                                stringResource(R.string.scan_alerts_title, alerts.size),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = s.danger.content,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onClearAlerts) {
+                                Text(stringResource(R.string.scan_alerts_clear))
+                            }
+                        }
+                        alerts.take(15).forEach { alert ->
+                            val danger = alert.verdict == "DANGEROUS"
+                            val color = if (danger) s.danger else s.suspicious
+                            val loc = stringResource(
+                                if (alert.isApp) R.string.scan_alert_pkg else R.string.scan_alert_path,
+                                alert.location,
+                            )
+                            val canDeleteFile = !alert.isApp && io.github.jack4b.shield.data.scan.ScanAlertStore.fileFor(alert) != null
+                            GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                ) {
+                                    IconBubble(
+                                        Icons.Rounded.GppMaybe,
+                                        container = color.container,
+                                        content = color.onContainer,
+                                        size = 36,
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(alert.name, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            loc,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            "${alert.summary} · ${fmt.format(java.util.Date(alert.timestamp))}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = color.content,
+                                        )
+                                        if (alert.sha256.isNotBlank()) {
+                                            Text(
+                                                "SHA-256: ${alert.sha256.take(16)}…",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                    modifier = Modifier.padding(top = Spacing.xs),
+                                ) {
+                                    if (alert.isApp) {
+                                        OutlinedButton(onClick = { onUninstallAlertApp(alert.location) }) {
+                                            Text(stringResource(R.string.action_uninstall))
+                                        }
+                                    } else if (canDeleteFile) {
+                                        OutlinedButton(onClick = { onDeleteAlertFile(alert) }) {
+                                            Text(stringResource(R.string.scan_alert_delete_file))
+                                        }
+                                    }
+                                    TextButton(onClick = { onDismissAlert(alert.id) }) {
+                                        Text(stringResource(R.string.action_delete))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 StatusCard(
                     icon = if (state.signatures > 0) Icons.Rounded.Security else Icons.Rounded.GppMaybe,

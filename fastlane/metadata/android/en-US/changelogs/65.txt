@@ -1,0 +1,4 @@
+Tarcza 3.0.1 — Android 11–16 CA install fix, VirusTotal detection log & customizable profiles:
+• Android 11–16 CA certificate install (Realme UI / ColorOS / Samsung / Pixel): Step 2 now exports Downloads/tarcza-ca.crt directly (zero storage permissions needed), opens Android Security Settings, and provides a custom-folder SAF save option.
+• Persistent Scanner / VirusTotal alert log (ScanAlertStore): notifications now include the full file path (e.g. Download/Telegram/…) and every detection is permanently saved in both Scanner (with 1-tap Delete file / Uninstall) and Events timeline.
+• Customizable Protection Profiles (Daily / Privacy / Travel): tap the tune icon right on the Home hero dock to customize toggles and DNS server per profile or reset to defaults.

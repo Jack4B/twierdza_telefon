@@ -1,0 +1,4 @@
+Tarcza 3.0.1 — Instalacja CA na Realme/Android 11–16, dziennik wykryć VirusTotal i edycja profili:
+• Instalacja certyfikatu CA na Androidzie 11–16 (Realme UI / ColorOS / Samsung / Pixel): Krok 2 zapisuje teraz plik bezpośrednio w publicznym folderze Pobrane (Downloads/tarcza-ca.crt, bez uprawnień do pamięci), otwiera Ustawienia bezpieczeństwa i daje opcję zapisu w wybranym folderze (SAF).
+• Trwały dziennik wykryć Skanera / VirusTotal (ScanAlertStore): każde powiadomienie z VirusTotal / Kaspersky / Koodous pokazuje pełną ścieżkę pliku (np. Download/Telegram/…) oraz zapisuje się na trwałe w Skanerze (z 1-tap Usuń plik / Odinstaluj) i na osi czasu w Zdarzeniach.
+• Edycja profili ochrony (Codzienny / Prywatność / Podróż): nowa ikona konfiguracji (suwaki) na karcie Start pozwala dostosować wszystkie przełączniki i serwer DNS dla każdego z 3 profili osobno oraz przywrócić ich ustawienia domyślne.

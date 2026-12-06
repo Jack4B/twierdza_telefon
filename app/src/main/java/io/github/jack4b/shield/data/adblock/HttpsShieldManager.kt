@@ -52,7 +52,54 @@ class HttpsShieldManager(context: Context) {
         return refresh(LocalCa.DEFAULT_PORTAL_SITES, CaMode.PORTALS)
     }
 
-    /** Oficjalny intencja Androida do 1-kliknięciowej instalacji certyfikatu CA użytkownika (KeyChain). */
+    /**
+     * Zapisuje certyfikat główny CA (`tarcza-ca.crt`, format PEM) do publicznego folderu `Pobrane` (`Downloads`)
+     * przez `MediaStore.Downloads` (Android 10–16, bez żadnych uprawnień do pamięci!).
+     * Wymagane na Androidzie 11+ (Realme UI, ColorOS, Pixel, Samsung), gdzie system wymaga instalacji CA
+     * ręcznie w Ustawieniach zamiast przez `KeyChain.createInstallIntent()`.
+     */
+    fun exportToDownloads(): Result<String> = runCatching {
+        val pem = ca.rootCertPem()?.toByteArray(Charsets.US_ASCII) ?: error("Najpierw wygeneruj lokalny CA")
+        val resolver = app.contentResolver
+        val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        // Usuń poprzedni nasz plik o tej nazwie (żeby nie tworzyło tarcza-ca (1).crt, (2).crt...).
+        runCatching {
+            resolver.delete(
+                collection,
+                "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+                arrayOf(EXPORT_FILE_NAME),
+            )
+        }
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, EXPORT_FILE_NAME)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/x-x509-ca-cert")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values) ?: error("Nie udało się utworzyć pliku w Pobrane")
+        try {
+            resolver.openOutputStream(uri)?.use { it.write(pem) } ?: error("Brak dostępu do strumienia zapisu")
+            values.clear()
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+        "Downloads/$EXPORT_FILE_NAME"
+    }
+
+    /** Zapisuje certyfikat CA do dowolnego pliku wybranego przez użytkownika (SAF). */
+    fun exportToUri(uri: android.net.Uri): Result<Unit> = runCatching {
+        val pem = ca.rootCertPem()?.toByteArray(Charsets.US_ASCII) ?: error("Brak certyfikatu CA")
+        app.contentResolver.openOutputStream(uri)?.use { it.write(pem) } ?: error("Nie udało się zapisać pliku")
+    }
+
+    /** Otwiera ekran Ustawień bezpieczeństwa Androida (do instalacji certyfikatu CA na Androidzie 11–16). */
+    fun openSecuritySettingsIntent(): Intent =
+        Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Starszy intencja KeyChain (działa jeszcze na Androidzie 10; na 11+ system odsyła do Ustawień). */
     fun createInstallIntent(): Intent? {
         val der = ca.rootCertDer() ?: return null
         return KeyChain.createInstallIntent().apply {
@@ -97,6 +144,8 @@ class HttpsShieldManager(context: Context) {
     }
 
     companion object {
+        const val EXPORT_FILE_NAME = "tarcza-ca.crt"
+
         /**
          * Przeglądarki wspierające certyfikaty CA użytkownika na Androidzie 10–16.
          * Aplikacje natywne (banki, komunikatory, sklepy, media społecznościowe) NIGDY nie są przechwytywane —

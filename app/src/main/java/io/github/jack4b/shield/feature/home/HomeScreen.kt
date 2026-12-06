@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.TipsAndUpdates
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,10 +54,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -632,12 +638,174 @@ private fun ProfileSegmentedDock(
             io.github.jack4b.shield.engine.backup.ProtectionProfile.MAX_PRIVACY -> R.string.prof_desc_privacy
             io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL -> R.string.prof_desc_travel
         }
-        Text(
-            stringResource(descRes),
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
+        var editingProfile by remember { mutableStateOf<io.github.jack4b.shield.engine.backup.ProtectionProfile?>(null) }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+        ) {
+            Text(
+                stringResource(descRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.IconButton(
+                onClick = { editingProfile = active },
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    androidx.compose.material.icons.Icons.Rounded.Tune,
+                    contentDescription = stringResource(R.string.prof_edit_cd),
+                    tint = scheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        editingProfile?.let { initial ->
+            ProfileEditorSheet(
+                initialProfile = initial,
+                onDismiss = { editingProfile = null },
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileEditorSheet(
+    initialProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val mgr = remember(context) {
+        (context.applicationContext as? io.github.jack4b.shield.ShieldApp)?.container?.profileManager
+    } ?: run { onDismiss(); return }
+    val scope = rememberCoroutineScope()
+    var selected by remember(initialProfile) { mutableStateOf(initialProfile) }
+    var preset by remember(selected) { mutableStateOf(mgr.presetFor(selected)) }
+    val profileTitle = stringResource(
+        when (selected) {
+            io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY -> R.string.prof_daily
+            io.github.jack4b.shield.engine.backup.ProtectionProfile.MAX_PRIVACY -> R.string.prof_max_privacy_short
+            io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL -> R.string.prof_travel
+        },
+    )
+
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.screen, vertical = Spacing.s)
+                .padding(bottom = Spacing.xl),
+        ) {
+            Text(stringResource(R.string.prof_edit_title), style = MaterialTheme.typography.titleLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.fillMaxWidth()) {
+                io.github.jack4b.shield.engine.backup.ProtectionProfile.entries.forEach { p ->
+                    val label = stringResource(
+                        when (p) {
+                            io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY -> R.string.prof_daily
+                            io.github.jack4b.shield.engine.backup.ProtectionProfile.MAX_PRIVACY -> R.string.prof_max_privacy_short
+                            io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL -> R.string.prof_travel
+                        },
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = selected == p,
+                        onClick = { selected = p },
+                        label = { Text(label) },
+                    )
+                }
+            }
+
+            io.github.jack4b.shield.ui.components.GroupCard {
+                io.github.jack4b.shield.ui.components.SwitchRow(
+                    title = stringResource(R.string.prof_opt_full_fw),
+                    checked = preset.fullFirewall,
+                    onCheckedChange = { preset = preset.copy(fullFirewall = it, httpsFiltering = if (!it) false else preset.httpsFiltering) },
+                )
+                io.github.jack4b.shield.ui.components.SwitchRow(
+                    title = stringResource(R.string.prof_opt_https),
+                    checked = preset.httpsFiltering,
+                    onCheckedChange = { preset = preset.copy(httpsFiltering = it, fullFirewall = if (it) true else preset.fullFirewall) },
+                )
+                io.github.jack4b.shield.ui.components.SwitchRow(
+                    title = stringResource(R.string.prof_opt_block_new),
+                    checked = preset.blockNewApps,
+                    onCheckedChange = { preset = preset.copy(blockNewApps = it) },
+                )
+                io.github.jack4b.shield.ui.components.SwitchRow(
+                    title = stringResource(R.string.prof_opt_no_js),
+                    checked = preset.cleanViewNoJs,
+                    onCheckedChange = { preset = preset.copy(cleanViewNoJs = it) },
+                )
+                io.github.jack4b.shield.ui.components.SwitchRow(
+                    title = stringResource(R.string.prof_opt_foreign),
+                    checked = preset.silenceForeignCalls,
+                    onCheckedChange = { preset = preset.copy(silenceForeignCalls = it) },
+                )
+                io.github.jack4b.shield.ui.components.SwitchRow(
+                    title = stringResource(R.string.prof_opt_privacy_lists),
+                    checked = preset.strongPrivacyLists,
+                    onCheckedChange = { preset = preset.copy(strongPrivacyLists = it) },
+                )
+                io.github.jack4b.shield.ui.components.SwitchRow(
+                    title = stringResource(R.string.prof_opt_nrd),
+                    checked = preset.nrdPhishingList,
+                    onCheckedChange = { preset = preset.copy(nrdPhishingList = it) },
+                )
+            }
+
+            Text(stringResource(R.string.prof_opt_dns), style = MaterialTheme.typography.titleSmall)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                listOf(
+                    io.github.jack4b.shield.data.adblock.DnsUpstream.QUAD9,
+                    io.github.jack4b.shield.data.adblock.DnsUpstream.CLOUDFLARE,
+                    io.github.jack4b.shield.data.adblock.DnsUpstream.ADGUARD,
+                    io.github.jack4b.shield.data.adblock.DnsUpstream.SYSTEM,
+                ).forEach { up ->
+                    androidx.compose.material3.FilterChip(
+                        selected = preset.dnsUpstream == up.name,
+                        onClick = { preset = preset.copy(dnsUpstream = up.name) },
+                        label = { Text(stringResource(up.label)) },
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
+            ) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        scope.launch { preset = mgr.resetPreset(selected, applyNow = false) }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.prof_edit_reset))
+                }
+                androidx.compose.material3.Button(
+                    onClick = {
+                        scope.launch {
+                            mgr.savePreset(selected, preset, applyNow = true)
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(R.string.prof_edit_saved_toast, profileTitle),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            onDismiss()
+                        }
+                    },
+                    modifier = Modifier.weight(1.4f),
+                ) {
+                    Text(stringResource(R.string.prof_edit_save))
+                }
+            }
+        }
     }
 }
 

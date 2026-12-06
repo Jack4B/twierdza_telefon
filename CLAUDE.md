@@ -67,7 +67,7 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
-## Stan projektu (06.12.2026) — **wersja 3.0.0** (Android 3.0.0: Lokalna Tarcza HTTPS — wspólny 2-poziomowy lokalny CA EC P-256 z krytycznymi X.509 Name Constraints w `core/engine`, Tryb Portale + Tryb Szeroki z wykluczeniem banków/eID/gov.pl, `LocalHttpsProxy` + autoryzowany most loopback z `PacketFirewall`, kosmetyka CSS + lista Polskie Filtry RODO-Ciasteczkowe, ClearURLs w locie, Anty-Phishing HTML BLIK/banki, wyłącznik Certificate Pinning, auto-rozpoznanie własnego CA po SHA-256 w Audycie Anty-Trojan, 3-krokowy kreator `HttpsShieldScreen` z offline self-testem TLS oraz pełne testy `LocalCaTest`, `HtmlPhishingGuardTest`, `LocalHttpsProxyTest` i `PacketFirewallTest`; 2.3.1: poprawka stabilności Pełnej Zapory TCP/UDP + IPv6; 2.3.0: Pełna Zapora TCP/UDP + SNI + QUIC + Tryb Shizuku Pro; 2.2.0: Start Hero Cockpit, odchudzona Sieć → Aplikacje + 16 kategorii offline; Windows: 1.4.1)
+## Stan projektu (06.12.2026) — **wersja 3.0.1** (Android 3.0.1: eksport CA `Downloads/tarcza-ca.crt` przez `MediaStore.Downloads` + SAF dla Androida 11–16 / Realme UI, trwały dziennik wykryć Skanera/VirusTotal `ScanAlertStore` z pełną ścieżką pliku w powiadomieniu, Skanerze i Zdarzeniach oraz edytowalne profile ochrony `ProfilePreset` w arkuszu na Starcie; 3.0.0: Lokalna Tarcza HTTPS — 2-poziomowy lokalny CA EC P-256 z krytycznymi X.509 Name Constraints, Tryb Portale + Tryb Szeroki, `LocalHttpsProxy` + most loopback z `PacketFirewall`, kosmetyka CSS + lista RODO, ClearURLs w locie, Anty-Phishing HTML BLIK/banki, wyłącznik Certificate Pinning, auto-rozpoznanie własnego CA po SHA-256 w Audycie Anty-Trojan, 3-krokowy kreator `HttpsShieldScreen` + 211 testów silnika; Windows: 1.4.1)
 
 | Etap | Status |
 |------|--------|

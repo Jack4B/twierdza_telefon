@@ -2232,7 +2232,11 @@
     <string name="https_step2_title">2. Zainstaluj certyfikat w Androidzie</string>
     <string name="https_step2_installed">Zainstalowany w magazynie systemu</string>
     <string name="https_step2_missing">Jeszcze nie zainstalowany — dotknij poniżej, aby otworzyć instalator Androida</string>
-    <string name="https_install_btn">Zainstaluj certyfikat CA</string>
+    <string name="https_install_btn">Zapisz do Pobrane i otwórz Ustawienia</string>
+    <string name="https_save_other_btn">Zapisz plik certyfikatu w innym folderze…</string>
+    <string name="https_saved_downloads_toast">Zapisano w Pobrane/tarcza-ca.crt — zainstaluj jako certyfikat CA w Ustawieniach</string>
+    <string name="https_saved_file_toast">Zapisano plik certyfikatu — zainstaluj go teraz w Ustawieniach</string>
+    <string name="https_install_steps">Android 11–16 (Realme, Samsung, Pixel): Ustawienia → Bezpieczeństwo i prywatność → Więcej ustawień zabezpieczeń → Szyfrowanie i dane uwierzytelniające → Zainstaluj certyfikat → Certyfikat CA → Zainstaluj mimo to → wybierz Pobrane / tarcza-ca.crt.</string>
     <string name="https_browsers_note">Działa w Chrome, Brave, Edge, Samsung Internet, Opera, Vivaldi i Kiwi (w Firefoksie włącz „Użyj certyfikatów innych firm”). Aplikacje natywne i banki nigdy nie są przechwytywane.</string>
     <string name="https_step3_title">3. Przetestuj lokalnie TLS</string>
     <string name="https_step3_desc">Wykonuje prawdziwy offline handshake TLS z lokalnym filtrem i Twoim certyfikatem CA.</string>
@@ -2261,4 +2265,27 @@
     <string name="https_ca_generated_toast">Wygenerowano lokalny CA — teraz dotknij Krok 2, aby go zainstalować</string>
     <string name="https_install_err_toast">Nie udało się otworzyć systemowego instalatora certyfikatów</string>
     <string name="https_audit_safe_note">Własny CA Tarczy jest rozpoznawany po pełnym SHA-256 w Audycie Anty-Trojan; każdy obcy certyfikat MITM nadal wywołuje krytyczny alarm.</string>
+
+    <!-- 3.0.1: Trwały dziennik wykryć Skanera / VirusTotal oraz konfiguracja Profili ochrony -->
+    <string name="scan_alerts_title">Ostatnie wykrycia skanera (%1$d)</string>
+    <string name="scan_alerts_clear">Wyczyść</string>
+    <string name="scan_alert_file_deleted">Usunięto plik z pamięci</string>
+    <string name="scan_alert_delete_file">Usuń plik</string>
+    <string name="scan_alert_path">Ścieżka: %1$s</string>
+    <string name="scan_alert_pkg">Pakiet: %1$s</string>
+    <string name="scan_alert_tag_danger">Zagrożenie (Skaner)</string>
+    <string name="scan_alert_tag_sus">Podejrzany (Skaner)</string>
+    <string name="prof_edit_cd">Konfiguruj profile</string>
+    <string name="prof_edit_title">Konfiguracja profilu ochrony</string>
+    <string name="prof_edit_save">Zapisz i zastosuj</string>
+    <string name="prof_edit_reset">Domyślne</string>
+    <string name="prof_edit_saved_toast">Zapisano i włączono profil: %1$s</string>
+    <string name="prof_opt_full_fw">Pełna zapora TCP/UDP (SNI + QUIC)</string>
+    <string name="prof_opt_https">Lokalna Tarcza HTTPS (CSS + ClearURLs)</string>
+    <string name="prof_opt_block_new">Blokuj nowo instalowane aplikacje</string>
+    <string name="prof_opt_no_js">Czysty widok bez JavaScript</string>
+    <string name="prof_opt_foreign">Wyciszaj połączenia z zagranicy</string>
+    <string name="prof_opt_privacy_lists">Mocne listy prywatności (HaGeZi Pro + EasyPrivacy)</string>
+    <string name="prof_opt_nrd">Świeże domeny phishingowe (NRD 7 dni)</string>
+    <string name="prof_opt_dns">Serwer DNS</string>
 </resources>

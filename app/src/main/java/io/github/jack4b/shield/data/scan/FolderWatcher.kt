@@ -46,6 +46,7 @@ class FolderWatcher(
     private val scanner: MalwareScanner,
     private val reputation: FileReputationService? = null,
     private val settings: io.github.jack4b.shield.data.settings.SettingsRepository? = null,
+    private val alerts: ScanAlertStore? = null,
 ) {
     private val prefs = context.getSharedPreferences("folder_watch", Context.MODE_PRIVATE)
 
@@ -303,6 +304,26 @@ class FolderWatcher(
     }
 
     private fun notify(target: ScanTarget.Document, d: Detection) {
+        val location = ScanAlertStore.readablePath(target.uri, target.label)
+        val test = d.source == MalwareScanner.TEST_SOURCE
+        val summaryText = when {
+            test -> context.getString(R.string.fw_test_text)
+            d.source == ONLINE_DANGEROUS || d.source == ONLINE_SUSPICIOUS -> d.family ?: context.getString(R.string.fw_known_malware)
+            else -> context.getString(R.string.fw_text, d.family ?: context.getString(R.string.fw_known_malware))
+        }
+        if (!test) {
+            alerts?.record(
+                ScanAlert(
+                    isApp = false,
+                    name = target.label,
+                    location = location,
+                    verdict = if (d.source == ONLINE_SUSPICIOUS) "SUSPICIOUS" else "DANGEROUS",
+                    summary = summaryText,
+                    sha256 = d.sha256,
+                    uriString = target.uri.toString(),
+                ),
+            )
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -312,7 +333,7 @@ class FolderWatcher(
             context, 31_000, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_SCANNER, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val test = d.source == MalwareScanner.TEST_SOURCE
+        val expanded = "$summaryText\n$location"
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(context).notify(
             31_000 + (target.label.hashCode() and 0xFFF),
@@ -329,13 +350,8 @@ class FolderWatcher(
                         target.label,
                     ),
                 )
-                .setContentText(
-                    when {
-                        test -> context.getString(R.string.fw_test_text)
-                        d.source == ONLINE_DANGEROUS || d.source == ONLINE_SUSPICIOUS -> d.family
-                        else -> context.getString(R.string.fw_text, d.family ?: context.getString(R.string.fw_known_malware))
-                    },
-                )
+                .setContentText("$location · $summaryText")
+                .setStyle(NotificationCompat.BigTextStyle().bigText(expanded))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(open)
                 .setAutoCancel(true)

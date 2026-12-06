@@ -57,6 +57,11 @@ data class LinkItem(val link: CheckedLink) : HistoryEntry {
     override val timestamp: Long get() = link.timestamp
 }
 
+data class ScanAlertItem(val alert: io.github.jack4b.shield.data.scan.ScanAlert) : HistoryEntry {
+    override val key: String get() = "s${alert.id}"
+    override val timestamp: Long get() = alert.timestamp
+}
+
 enum class HistoryFilter { ALL, CALLS, MESSAGES, LINKS, ADS }
 
 /** Zablokowane domeny (bloker reklam) — dziś i 7 dni, bez podziału na aplikacje. */
@@ -75,9 +80,10 @@ data class HistoryUiState(
     val callCount: Int = 0,
     val messageCount: Int = 0,
     val linkCount: Int = 0,
+    val scanAlertCount: Int = 0,
     val ads: AdsHistory = AdsHistory(),
 ) {
-    val totalCount: Int get() = callCount + messageCount + linkCount
+    val totalCount: Int get() = callCount + messageCount + linkCount + scanAlertCount
 }
 
 sealed interface HistoryEvent {
@@ -99,6 +105,7 @@ class HistoryViewModel(
     private val adblockRuntime: io.github.jack4b.shield.data.adblock.AdblockRuntime? = null,
     private val adblockStats: io.github.jack4b.shield.data.adblock.AdblockStatsStore? = null,
     private val adblockRepo: io.github.jack4b.shield.data.adblock.AdblockRepository? = null,
+    private val scanAlerts: io.github.jack4b.shield.data.scan.ScanAlertStore? = null,
 ) : ViewModel() {
 
     /** Poprzednie 6 dni z plików statystyk (raz przy otwarciu) + dziś na żywo. */
@@ -122,7 +129,11 @@ class HistoryViewModel(
 
     private val filter = MutableStateFlow(HistoryFilter.ALL)
 
-    private val filterAndLinks = combine(filter, links.history) { f, l -> f to l }
+    private val filterLinksAndAlerts = combine(
+        filter,
+        links.history,
+        scanAlerts?.alerts ?: kotlinx.coroutines.flow.flowOf(emptyList()),
+    ) { f, l, a -> Triple(f, l, a) }
 
     fun allowDomain(domain: String) = launch { adblockRepo?.addUserDomain(domain, block = false) }
 
@@ -131,8 +142,8 @@ class HistoryViewModel(
         calls.rules,
         messages.history,
         messages.rules,
-        filterAndLinks,
-    ) { callHistory, callRules, messageHistory, messageRules, (filter, linkHistory) ->
+        filterLinksAndAlerts,
+    ) { callHistory, callRules, messageHistory, messageRules, (filter, linkHistory, alertHistory) ->
         val trusted = callRules.filter { it.list == RuleList.ALLOW && it.kind == RuleKind.NUMBER }.map { it.value }.toSet()
         val blocked = callRules.filter { it.list == RuleList.BLOCK && it.kind == RuleKind.NUMBER }.map { it.value }.toSet()
         val trustedSenders = messageRules.filter { it.type == MessageRuleType.TRUSTED_SENDER }
@@ -143,14 +154,15 @@ class HistoryViewModel(
             MessageItem(m, m.sender != null && MessageAnalyzer.normalizeSender(m.sender) in trustedSenders)
         }
         val linkItems = linkHistory.map(::LinkItem)
+        val scanItems = alertHistory.map(::ScanAlertItem)
         val entries = when (filter) {
-            HistoryFilter.ALL -> (callItems + messageItems + linkItems).sortedByDescending { it.timestamp }
+            HistoryFilter.ALL -> (callItems + messageItems + linkItems + scanItems).sortedByDescending { it.timestamp }
             HistoryFilter.CALLS -> callItems
             HistoryFilter.MESSAGES -> messageItems
             HistoryFilter.LINKS -> linkItems
             HistoryFilter.ADS -> emptyList()
         }
-        HistoryUiState(true, filter, entries, callItems.size, messageItems.size, linkItems.size)
+        HistoryUiState(true, filter, entries, callItems.size, messageItems.size, linkItems.size, scanItems.size)
     }.let { base -> combine(base, ads) { st, a -> st.copy(ads = a) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
 
@@ -221,12 +233,17 @@ class HistoryViewModel(
 
     fun restore(link: CheckedLink) = launch { links.restore(link) }
 
+    fun deleteScanAlert(id: Long) {
+        scanAlerts?.remove(id)
+    }
+
     fun clearAll() = launch {
         when (uiState.value.filter) {
             HistoryFilter.ALL -> {
                 calls.clearHistory()
                 messages.clearHistory()
                 links.clear()
+                scanAlerts?.clear()
             }
             HistoryFilter.CALLS -> calls.clearHistory()
             HistoryFilter.MESSAGES -> messages.clearHistory()
@@ -251,6 +268,7 @@ class HistoryViewModel(
                 HistoryViewModel(
                     c.callShieldRepository, c.messageShieldRepository, c.linkHistoryRepository, c.apiKeyStore,
                     adblockRuntime = c.adblockRuntime, adblockStats = c.adblockStats, adblockRepo = c.adblockRepository,
+                    scanAlerts = c.scanAlertStore,
                 )
             }
         }
