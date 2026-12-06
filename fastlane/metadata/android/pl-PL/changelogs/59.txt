@@ -1,0 +1,2 @@
+Tarcza 2.1.1:
+• Dopracowanie nazewnictwa w interfejsie: moduł i kafelki „Twardość” przemianowane na bardziej naturalne „Audyt systemu” („Ocena 0–100% offline” / „ocena systemu”).

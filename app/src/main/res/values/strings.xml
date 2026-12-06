@@ -2033,11 +2033,11 @@
     <string name="panic_emergency_header">emergency numbers (100%% offline)</string>
     <string name="panic_all_banks">All official bank helplines (PL / UK)</string>
     <string name="panic_all_banks_sub">Verify a caller number or dial your bank safely</string>
-    <string name="hardening_title">Device Hardening</string>
-    <string name="hardening_tile_short">Hardening</string>
-    <string name="hardening_tile_sub">0–100%% offline audit</string>
+    <string name="hardening_title">System audit</string>
+    <string name="hardening_tile_short">System audit</string>
+    <string name="hardening_tile_sub">0–100%% offline score</string>
     <string name="hardening_scanning">Inspecting device configuration…</string>
-    <string name="hardening_score_label">hardening score</string>
+    <string name="hardening_score_label">system score</string>
     <string name="hardening_grade_strong">Fortress well hardened</string>
     <string name="hardening_grade_medium">Needs reinforcement</string>
     <string name="hardening_grade_weak">Critical gaps found</string>

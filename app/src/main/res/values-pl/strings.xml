@@ -2061,11 +2061,11 @@
     <string name="panic_emergency_header">numery alarmowe (100%% offline)</string>
     <string name="panic_all_banks">Wszystkie infolinie banków (PL / UK)</string>
     <string name="panic_all_banks_sub">Zweryfikuj numer dzwoniącego albo zadzwoń bezpiecznie</string>
-    <string name="hardening_title">Twardość telefonu</string>
-    <string name="hardening_tile_short">Twardość</string>
-    <string name="hardening_tile_sub">Audyt 0–100%% offline</string>
+    <string name="hardening_title">Audyt systemu</string>
+    <string name="hardening_tile_short">Audyt systemu</string>
+    <string name="hardening_tile_sub">Ocena 0–100%% offline</string>
     <string name="hardening_scanning">Sprawdzam konfigurację systemu…</string>
-    <string name="hardening_score_label">wynik twardości</string>
+    <string name="hardening_score_label">ocena systemu</string>
     <string name="hardening_grade_strong">Twierdza dobrze zabezpieczona</string>
     <string name="hardening_grade_medium">Wymaga wzmocnienia</string>
     <string name="hardening_grade_weak">Wykryto krytyczne luki</string>

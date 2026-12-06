@@ -1,0 +1,2 @@
+Shield 2.1.1:
+• UI copy polish: renamed “Device Hardening” tiles & screen to clearer “System audit” (“0–100% offline score” / “system score”) in both Polish and English.
