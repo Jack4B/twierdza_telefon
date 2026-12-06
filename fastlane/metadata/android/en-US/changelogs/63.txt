@@ -1,0 +1,5 @@
+Full Firewall TCP/UDP stability hotfix (2.3.1):
+• Fixed ERR_CONNECTION_RESET in browsers: Full Firewall no longer advertises a ::/0 IPv6 route on IPv4-only Wi-Fi/LTE networks and automatically adapts when switching networks.
+• Proper 4-way TCP teardown (10s CLOSING grace period instead of premature RST) and deferred output shutdown after write queue drains.
+• Per-session TCP synchronization with race-free client receive-window backpressure for large pages and downloads.
+• Multi-segment TLS 1.3 ClientHello reassembly (Chrome Post-Quantum ML-KEM > 1360 B) and 4× higher concurrent session limits (1024 TCP / 512 UDP).

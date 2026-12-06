@@ -77,6 +77,8 @@ class ShieldVpnService : VpnService() {
     @Volatile private var settings = AdblockSettings()
     @Volatile private var upstreams: List<InetAddress> = emptyList()
     @Volatile private var onCellular: Boolean = false
+    @Volatile private var hasGlobalIpv6: Boolean = false
+    @Volatile private var tunnelIpv6Routed: Boolean = false
     @Volatile private var screenOff: Boolean = false
     @Volatile private var packetFirewall: PacketFirewall? = null
     private val anomalyDetector = io.github.jack4b.shield.engine.dns.DnsAnomalyDetector()
@@ -236,10 +238,18 @@ class ShieldVpnService : VpnService() {
                     builder.excludeRoute(android.net.IpPrefix(InetAddress.getByName("172.16.0.0"), 12))
                 }
             }
+            tunnelIpv6Routed = settings.ipv6 && hasGlobalIpv6
             if (settings.ipv6) {
-                runCatching { builder.addAddress(V6_CLIENT, 128).addRoute("::", 0).addDnsServer(V6_DNS) }
+                if (hasGlobalIpv6) {
+                    runCatching { builder.addAddress(V6_CLIENT, 128).addRoute("::", 0).addDnsServer(V6_DNS) }
+                } else {
+                    // Sieć fizyczna (Wi-Fi / LTE) nie ma globalnego IPv6 — nie reklamujemy ::/0,
+                    // żeby przeglądarka nie próbowała łączyć się po IPv6 i nie dostawała ERR_CONNECTION_RESET.
+                    runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
+                }
             }
         } else {
+            tunnelIpv6Routed = false
             builder.addRoute(V4_DNS, 32)
             if (settings.ipv6) {
                 runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
@@ -276,9 +286,10 @@ class ShieldVpnService : VpnService() {
         return pkgs.filterTo(HashSet()) { io.github.jack4b.shield.engine.apps.BankingApps.isBankingOrEid(it) }
     }
 
-    private fun refreshUnderlyingNetwork() {
+    private fun refreshUnderlyingNetwork(allowTunnelRestart: Boolean = false) {
         val snap = io.github.jack4b.shield.data.security.WifiGuard.inspect(this, settings, V4_DNS)
         onCellular = snap.isCellular
+        hasGlobalIpv6 = snap.hasGlobalIpv6
         upstreams = resolveUpstreams(settings.upstream, snap.dnsServers)
         val alert = if (settings.publicWifiGuard) snap.alert else null
         container.adblockRuntime.update {
@@ -289,6 +300,10 @@ class ShieldVpnService : VpnService() {
             )
         }
         io.github.jack4b.shield.data.security.WifiGuard.maybeNotify(this, alert, settings.publicWifiGuard)
+        // Przy przełączeniu sieci Wi-Fi (IPv4) ↔ LTE/5G (IPv6) dostosuj trasowanie ::/0 w Pełnej Zaporze.
+        if (allowTunnelRestart && running.get() && settings.fullFirewall && settings.ipv6 && snap.hasGlobalIpv6 != tunnelIpv6Routed) {
+            scope.launch { restartTunnel() }
+        }
     }
 
     /** Śledzi zmiany sieci pod spodem (Wi-Fi ↔ LTE/5G), aby DNS systemowy i stan Prywatnego DNS były zawsze aktualne. */
@@ -300,10 +315,10 @@ class ShieldVpnService : VpnService() {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = refreshUnderlyingNetwork()
-            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = refreshUnderlyingNetwork()
-            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = refreshUnderlyingNetwork()
-            override fun onLost(network: Network) = refreshUnderlyingNetwork()
+            override fun onAvailable(network: Network) = refreshUnderlyingNetwork(allowTunnelRestart = true)
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = refreshUnderlyingNetwork(allowTunnelRestart = true)
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = refreshUnderlyingNetwork(allowTunnelRestart = true)
+            override fun onLost(network: Network) = refreshUnderlyingNetwork(allowTunnelRestart = true)
         }
         runCatching {
             cm.registerNetworkCallback(req, cb)
@@ -431,6 +446,7 @@ class ShieldVpnService : VpnService() {
                 isSniBlockingEnabled = { settings.sniBlocking && !settings.isPaused() },
                 isBlockQuicEnabled = { settings.blockQuic && !settings.isPaused() },
                 isBlockBrowserDohEnabled = { settings.blockBrowserDoh && !settings.isPaused() },
+                hasGlobalIpv6 = { hasGlobalIpv6 },
                 onDnsPacket = { udpPkt ->
                     DnsQuery.parse(udpPkt.payload)?.let { q -> handle(udpPkt, q, output) }
                 },

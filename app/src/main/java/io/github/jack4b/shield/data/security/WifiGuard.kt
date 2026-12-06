@@ -39,11 +39,12 @@ object WifiGuard {
         val alert: WifiSecurityAlert?,
         val dnsServers: List<InetAddress>,
         val strictPrivateDns: Boolean,
+        val hasGlobalIpv6: Boolean = false,
     )
 
     fun inspect(context: Context, settings: AdblockSettings, virtualV4Dns: String): NetworkSnapshot {
         val cm = context.getSystemService(ConnectivityManager::class.java)
-            ?: return NetworkSnapshot(false, false, null, emptyList(), false)
+            ?: return NetworkSnapshot(false, false, null, emptyList(), false, false)
         @Suppress("DEPRECATION")
         val candidates = cm.allNetworks.mapNotNull { n ->
             val caps = cm.getNetworkCapabilities(n) ?: return@mapNotNull null
@@ -51,7 +52,7 @@ object WifiGuard {
             if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
             n to caps
         }
-        if (candidates.isEmpty()) return NetworkSnapshot(false, false, null, emptyList(), false)
+        if (candidates.isEmpty()) return NetworkSnapshot(false, false, null, emptyList(), false, false)
 
         // Na wielu telefonach (np. z „Dane mobilne zawsze aktywne”) Wi-Fi i LTE/5G istnieją jednocześnie —
         // wybieramy rzeczywistą sieć główną (Wi-Fi / Ethernet ma priorytet nad LTE/5G), aby zapora „Tylko Wi-Fi”
@@ -76,13 +77,21 @@ object WifiGuard {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
         val dnsServers = lp?.dnsServers?.filter { it.hostAddress != virtualV4Dns }.orEmpty()
         val strictPrivateDns = lp?.privateDnsServerName != null
+        val hasGlobalIpv6 = lp?.linkAddresses?.any { la ->
+            val a = la.address
+            a is java.net.Inet6Address &&
+                !a.isLinkLocalAddress &&
+                !a.isLoopbackAddress &&
+                !a.isSiteLocalAddress &&
+                !a.isAnyLocalAddress
+        } == true
 
         val alert = if (isWifi) {
             detectWifiAlert(caps, dnsServers, settings)
         } else {
             null
         }
-        return NetworkSnapshot(isWifi, isCellular, alert, dnsServers, strictPrivateDns)
+        return NetworkSnapshot(isWifi, isCellular, alert, dnsServers, strictPrivateDns, hasGlobalIpv6)
     }
 
     private fun detectWifiAlert(

@@ -1,0 +1,5 @@
+Poprawka stabilności Pełnej Zapory TCP/UDP (2.3.1):
+• Naprawiono ERR_CONNECTION_RESET w przeglądarkach: Pełna Zapora nie reklamuje już trasy IPv6 ::/0 w sieciach Wi-Fi/LTE bez prawdziwego IPv6 (brak sztucznych odrzuceń połączeń AAAA), a przy przełączaniu sieci automatycznie dostosowuje tunel.
+• Prawidłowe 4-etapowe zamykanie TCP (stan CLOSING 10 s zamiast przedwczesnego RST) oraz bezpieczne zamykanie wyjścia dopiero po opróżnieniu kolejki zapisu.
+• Synchronizacja sesji TCP i kontrola okna odbiorczego klienta (backpressure bez zakleszczeń przy dużych stronach i pobieraniu).
+• Składanie wielosegmentowego TLS 1.3 ClientHello (Chrome Post-Quantum ML-KEM > 1360 B) oraz 4× większy limit równoczesnych sesji (1024 TCP / 512 UDP).

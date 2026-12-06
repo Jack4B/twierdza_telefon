@@ -3,10 +3,11 @@ package io.github.jack4b.shield.feature.adblock
 import io.github.jack4b.shield.engine.dns.IpTcpPacket
 import io.github.jack4b.shield.engine.dns.IpUdpPacket
 import io.github.jack4b.shield.engine.dns.TlsSniExtractor
+import java.io.ByteArrayOutputStream
+import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.DatagramSocket
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 import java.nio.channels.SelectionKey
@@ -18,11 +19,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Lekka, czysto Kotlinowa Zapora Pakietowa TCP/UDP (2.3.0) oparta na pojedynczym `Selector` NIO:
- * - przechwytuje ruch TCP i UDP z tunelu VPN w trybie Pełnej Zapory (bez roota i bez natywnych blobów),
- * - inspekcja TLS ClientHello SNI oraz HTTP `Host:` PRZED zestawieniem gniazda do serwera (zero MITM, zero wycieku pakietów),
- * - kontrola QUIC (UDP:443) zmuszająca przeglądarki do bezpiecznego fallbacku na TCP:443 pod kontrolą SNI,
- * - natychmiastowy kill-switch (TCP RST) dla sesji przy zgaszonym ekranie (Screen-Off), Lockdown i Tylko Wi-Fi.
+ * Stabilna, czysto Kotlinowa Zapora Pakietowa TCP/UDP (2.3.1) oparta na pojedynczym `Selector` NIO:
+ * - prawidłowe 4-etapowe zamykanie TCP (`FIN_WAIT` / `CLOSING` z 10 s karencją zamiast przedwczesnego RST),
+ * - kontrola przepływu (backpressure) wg rzeczywistego okna odbiorczego klienta (`clientWindow` + `clientAck`),
+ * - składanie wielosegmentowego `TLS 1.3 ClientHello` (ML-KEM / Post-Quantum > 1360 B) przed inspekcją SNI,
+ * - kontrola QUIC (UDP:443) oraz natychmiastowy kill-switch (TCP RST) przy zgaszonym ekranie / Lockdown.
  */
 internal class PacketFirewall(
     private val protectTcp: (Socket) -> Boolean,
@@ -34,6 +35,7 @@ internal class PacketFirewall(
     private val isSniBlockingEnabled: () -> Boolean,
     private val isBlockQuicEnabled: () -> Boolean,
     private val isBlockBrowserDohEnabled: () -> Boolean,
+    private val hasGlobalIpv6: () -> Boolean = { true },
     private val onDnsPacket: (IpUdpPacket) -> Unit,
     private val onBlockedEvent: (hostOrTarget: String, reason: String, owner: FirewallOwner?, isSni: Boolean, isQuic: Boolean) -> Unit,
 ) {
@@ -52,18 +54,33 @@ internal class PacketFirewall(
         val srcBytes: ByteArray,
         val dstBytes: ByteArray,
         val owner: FirewallOwner?,
-        @Volatile var clientSeq: Long,
-        @Volatile var serverSeq: Long,
+        var clientSeq: Long,
+        var serverSeq: Long,
+        var clientAck: Long,
+        var clientWindow: Int,
         @Volatile var lastActive: Long = System.currentTimeMillis(),
-        @Volatile var upstreamStarted: Boolean = false,
-        @Volatile var connected: Boolean = false,
-        @Volatile var clientFin: Boolean = false,
+        var upstreamStarted: Boolean = false,
+        var connected: Boolean = false,
+        var readPaused: Boolean = false,
+        var clientFin: Boolean = false,
+        var outputShutdown: Boolean = false,
         @Volatile var serverFin: Boolean = false,
+        @Volatile var closingSince: Long = 0L,
         @Volatile var closed: Boolean = false,
         @Volatile var channel: SocketChannel? = null,
         @Volatile var selectionKey: SelectionKey? = null,
+        val sniBuffer: ByteArrayOutputStream = ByteArrayOutputStream(),
         val pendingWrites: ConcurrentLinkedQueue<ByteBuffer> = ConcurrentLinkedQueue(),
-    )
+    ) {
+        fun inFlightBytes(): Long = (serverSeq - clientAck) and 0xFFFF_FFFFL
+
+        fun availableWindow(): Int {
+            val win = clientWindow.coerceIn(MIN_WINDOW_FLOOR, MAX_IN_FLIGHT)
+            val used = inFlightBytes()
+            if (used > 0x7FFF_FFFFL) return win // wrap-around guard gdy clientAck jeszcze przed serverSeq
+            return (win - used.toInt()).coerceAtLeast(0)
+        }
+    }
 
     private class UdpSession(
         val key: FlowKey,
@@ -105,7 +122,7 @@ internal class PacketFirewall(
 
     /** Natychmiastowe zerwanie aktywnych sesji TCP (RST) i UDP pasujących do predykatu (np. zgaszony ekran / Lockdown). */
     fun killSessions(predicate: (FirewallOwner?) -> Boolean) {
-        val killedTcp = tcpSessions.values.filter { predicate(it.owner) }
+        val killedTcp = tcpSessions.values.filter { !it.serverFin && predicate(it.owner) }
         killedTcp.forEach { closeTcp(it, sendRst = true) }
         val killedUdp = udpSessions.values.filter { predicate(it.owner) }
         killedUdp.forEach { closeUdp(it) }
@@ -137,6 +154,8 @@ internal class PacketFirewall(
             onDnsPacket(pkt)
             return
         }
+        if (pkt.ipv6 && !hasGlobalIpv6()) return
+
         val key = flowKey(pkt.ipv6, pkt.source, pkt.sourcePort, pkt.destination, pkt.destinationPort)
         val existing = udpSessions[key]
         val owner = existing?.owner ?: resolveOwner(17, pkt.source, pkt.sourcePort, pkt.destination, pkt.destinationPort)
@@ -200,6 +219,11 @@ internal class PacketFirewall(
         // Nowe połączenie TCP (SYN bez ACK)
         if (pkt.isSyn && !pkt.isAck) {
             existing?.let { closeTcp(it, sendRst = false) }
+            // Jeśli sieć fizyczna nie ma globalnego IPv6, odrzuć SYN od razu — Happy Eyeballs natychmiast użyje IPv4.
+            if (pkt.ipv6 && !hasGlobalIpv6()) {
+                writeTun(pkt.rstReply())
+                return
+            }
             val owner = resolveOwner(IpTcpPacket.PROTO_TCP, pkt.source, pkt.sourcePort, pkt.destination, pkt.destinationPort)
             val cutReason = cutReasonFor(owner)
             if (cutReason != null) {
@@ -218,13 +242,16 @@ internal class PacketFirewall(
 
             if (tcpSessions.size >= MAX_TCP_SESSIONS) evictOldestTcp()
             val initialServerSeq = seqGen.addAndGet(65_537L) and 0xFFFF_FFFFL
+            val nextServerSeq = (initialServerSeq + 1L) and 0xFFFF_FFFFL
             val session = TcpSession(
                 key = key,
                 srcBytes = pkt.source,
                 dstBytes = pkt.destination,
                 owner = owner,
                 clientSeq = (pkt.seq + 1L) and 0xFFFF_FFFFL,
-                serverSeq = (initialServerSeq + 1L) and 0xFFFF_FFFFL,
+                serverSeq = nextServerSeq,
+                clientAck = initialServerSeq,
+                clientWindow = pkt.window.coerceAtLeast(MIN_WINDOW_FLOOR),
             )
             tcpSessions[key] = session
             writeTun(pkt.synAckReply(serverSeq = initialServerSeq))
@@ -232,71 +259,176 @@ internal class PacketFirewall(
         }
 
         val session = existing ?: run {
-            if (!pkt.isRst) writeTun(pkt.rstReply())
-            return
-        }
-        session.lastActive = System.currentTimeMillis()
-
-        // Sprawdzenie reguł także dla otwartych sesji (np. zgasł ekran lub włączono Lockdown w trakcie połączenia)
-        val cutReason = cutReasonFor(session.owner)
-        if (cutReason != null) {
-            closeTcp(session, sendRst = true)
-            onBlockedEvent(formatTarget(pkt.destination, pkt.destinationPort), cutReason, session.owner, false, false)
+            // Nigdy nie odpowiadamy RST na same pakiety ACK/FIN po już zamkniętej sesji — to wywoływało ERR_CONNECTION_RESET!
+            if (pkt.payload.isNotEmpty() && !pkt.isFin) writeTun(pkt.rstReply())
             return
         }
 
-        if (pkt.payload.isNotEmpty()) {
-            // Proste odrzucenie duplikatu retransmisji: akceptuj gdy seq pasuje do oczekiwanego clientSeq
-            val expected = session.clientSeq
-            if (pkt.seq != expected) {
-                // Wyślij aktualny ACK, żeby klient zsynchronizował okno
-                sendTcpControl(session, IpTcpPacket.FLAG_ACK)
-                return
+        var shouldResumeRead = false
+        var shouldStartUpstream = false
+        var shouldEnableWrite = false
+        var shouldShutdownOutput = false
+        var sniBlockedHost: String? = null
+        var sniBlockedReason: String? = null
+        var cutReasonHit: String? = null
+        var closeClean = false
+
+        synchronized(session) {
+            if (session.closed) return
+            session.lastActive = System.currentTimeMillis()
+
+            // 1. Aktualizacja okna odbiorczego i monotonicznego clientAck (bez wyścigu z wątkiem I/O!)
+            if (pkt.isAck) {
+                val advance = (pkt.ack - session.clientAck) and 0xFFFF_FFFFL
+                if (advance in 1L..0x7FFF_FFFFL) {
+                    session.clientAck = pkt.ack
+                }
+                if (pkt.window > 0) session.clientWindow = pkt.window
+                if (session.readPaused && !session.serverFin && session.availableWindow() >= MSS_CHUNK) {
+                    session.readPaused = false
+                    shouldResumeRead = true
+                }
+                if (session.serverFin && session.clientFin && session.clientAck == session.serverSeq) {
+                    closeClean = true
+                    return@synchronized
+                }
+                // Protokoły „serwer mówi pierwszy” (IMAP, SMTP, SSH, gry poza 80/443): otwórz gniazdo od razu po ACK.
+                if (!session.upstreamStarted && pkt.payload.isEmpty() && !pkt.isFin && session.key.dstPort !in SNI_INSPECT_PORTS) {
+                    session.upstreamStarted = true
+                    shouldStartUpstream = true
+                }
             }
-            session.clientSeq = (expected + pkt.payload.size) and 0xFFFF_FFFFL
 
-            if (!session.upstreamStarted) {
-                // Inspekcja pierwszego segmentu (TLS ClientHello SNI lub HTTP Host) PRZED otwarciem połączenia w świat!
-                if (isSniBlockingEnabled()) {
-                    val host = TlsSniExtractor.extractSni(pkt.payload) ?: TlsSniExtractor.extractHttpHost(pkt.payload)
-                    if (host != null) {
-                        val blockReason = shouldBlockSni(host, session.owner)
-                        if (blockReason != null) {
-                            closeTcp(session, sendRst = true)
-                            onBlockedEvent(host, "SNI · $blockReason", session.owner, true, false)
-                            return
+            // 2. Sprawdzenie reguł dla aktywnych sesji (np. zgasł ekran lub włączono Lockdown w trakcie połączenia)
+            if (!session.serverFin) {
+                val cut = cutReasonFor(session.owner)
+                if (cut != null) {
+                    cutReasonHit = cut
+                    return@synchronized
+                }
+            }
+
+            // 3. Dane od klienta (payload)
+            if (pkt.payload.isNotEmpty()) {
+                val expected = session.clientSeq
+                if (pkt.seq != expected) {
+                    // Retransmisja lub pakiet poza kolejnością — odeślij bieżący ACK
+                    sendTcpControlLocked(session, IpTcpPacket.FLAG_ACK)
+                    return@synchronized
+                }
+                session.clientSeq = (expected + pkt.payload.size) and 0xFFFF_FFFFL
+                sendTcpControlLocked(session, IpTcpPacket.FLAG_ACK)
+
+                if (!session.upstreamStarted) {
+                    val outcome = inspectInitialPayloadLocked(session, pkt.payload)
+                    when (outcome) {
+                        is InitialPayloadOutcome.WaitMore -> Unit
+                        is InitialPayloadOutcome.Block -> {
+                            sniBlockedHost = outcome.host
+                            sniBlockedReason = outcome.reason
+                            return@synchronized
+                        }
+                        is InitialPayloadOutcome.Forward -> {
+                            session.upstreamStarted = true
+                            shouldStartUpstream = true
                         }
                     }
+                } else if (!session.serverFin && !session.outputShutdown) {
+                    session.pendingWrites.add(ByteBuffer.wrap(pkt.payload))
+                    shouldEnableWrite = true
                 }
-                sendTcpControl(session, IpTcpPacket.FLAG_ACK)
-                session.pendingWrites.add(ByteBuffer.wrap(pkt.payload))
-                startTcpUpstream(session)
-            } else {
-                sendTcpControl(session, IpTcpPacket.FLAG_ACK)
-                session.pendingWrites.add(ByteBuffer.wrap(pkt.payload))
-                enableWriteInterest(session)
+            }
+
+            // 4. Zamknięcie od strony klienta (FIN) — nigdy nie wywołuj shutdownOutput() przed opróżnieniem pendingWrites!
+            if (pkt.isFin && !session.clientFin) {
+                session.clientFin = true
+                session.clientSeq = (session.clientSeq + 1L) and 0xFFFF_FFFFL
+                sendTcpControlLocked(session, IpTcpPacket.FLAG_ACK)
+                if (session.serverFin) {
+                    closeClean = true
+                } else if (!session.upstreamStarted) {
+                    if (session.sniBuffer.size() > 0) {
+                        val buffered = session.sniBuffer.toByteArray()
+                        session.sniBuffer.reset()
+                        session.pendingWrites.add(ByteBuffer.wrap(buffered))
+                        session.upstreamStarted = true
+                        shouldStartUpstream = true
+                    } else {
+                        sendTcpControlLocked(session, IpTcpPacket.FLAG_FIN or IpTcpPacket.FLAG_ACK)
+                        session.serverFin = true
+                        session.serverSeq = (session.serverSeq + 1L) and 0xFFFF_FFFFL
+                        session.closingSince = System.currentTimeMillis()
+                    }
+                } else if (session.connected && session.pendingWrites.isEmpty() && !session.outputShutdown) {
+                    session.outputShutdown = true
+                    shouldShutdownOutput = true
+                }
             }
         }
 
-        if (pkt.isFin) {
-            if (!session.clientFin) {
-                session.clientFin = true
-                session.clientSeq = (session.clientSeq + 1L) and 0xFFFF_FFFFL
-                sendTcpControl(session, IpTcpPacket.FLAG_ACK)
-                if (session.serverFin || !session.upstreamStarted) {
-                    closeTcp(session, sendRst = false)
-                } else {
-                    pendingRegistrations.add {
-                        runCatching { session.channel?.shutdownOutput() }
-                    }
-                    selector.wakeup()
-                }
+        if (closeClean) {
+            closeTcp(session, sendRst = false)
+            return
+        }
+        if (cutReasonHit != null) {
+            closeTcp(session, sendRst = true)
+            onBlockedEvent(formatTarget(pkt.destination, pkt.destinationPort), cutReasonHit!!, session.owner, false, false)
+            return
+        }
+        if (sniBlockedHost != null) {
+            closeTcp(session, sendRst = true)
+            onBlockedEvent(sniBlockedHost!!, "SNI · ${sniBlockedReason.orEmpty()}", session.owner, true, false)
+            return
+        }
+        if (shouldStartUpstream) startTcpUpstream(session)
+        if (shouldEnableWrite) enableWriteInterest(session)
+        if (shouldResumeRead) resumeReadInterest(session)
+        if (shouldShutdownOutput) {
+            pendingRegistrations.add {
+                runCatching { session.channel?.shutdownOutput() }
             }
+            selector.wakeup()
         }
     }
 
+    private sealed class InitialPayloadOutcome {
+        data object WaitMore : InitialPayloadOutcome()
+        data object Forward : InitialPayloadOutcome()
+        data class Block(val host: String, val reason: String) : InitialPayloadOutcome()
+    }
+
+    /**
+     * Inspekcja początkowych bajtów (TLS ClientHello SNI / HTTP Host) — wywoływana pod `synchronized(session)`.
+     * Obsługuje również wielosegmentowe TLS 1.3 Post-Quantum ClientHello (Chrome ML-KEM > 1360 B),
+     * buforując fragment do pełnego rekordu TLS (max 4 KB) zanim zdecyduje i otworzy połączenie.
+     */
+    private fun inspectInitialPayloadLocked(session: TcpSession, payload: ByteArray): InitialPayloadOutcome {
+        session.sniBuffer.write(payload)
+        val data = session.sniBuffer.toByteArray()
+
+        if (isSniBlockingEnabled()) {
+            if (data.size >= 5 && (data[0].toInt() and 0xFF) == 0x16 && (data[1].toInt() and 0xFF) == 0x03) {
+                val recordLen = 5 + (((data[3].toInt() and 0xFF) shl 8) or (data[4].toInt() and 0xFF))
+                if (data.size < recordLen && data.size < MAX_SNI_BUFFER && recordLen <= MAX_SNI_BUFFER) {
+                    return InitialPayloadOutcome.WaitMore
+                }
+            }
+            val host = TlsSniExtractor.extractSni(data) ?: TlsSniExtractor.extractHttpHost(data)
+            if (host != null) {
+                val blockReason = shouldBlockSni(host, session.owner)
+                if (blockReason != null) {
+                    session.sniBuffer.reset()
+                    return InitialPayloadOutcome.Block(host, blockReason)
+                }
+            }
+        }
+
+        session.sniBuffer.reset()
+        session.pendingWrites.add(ByteBuffer.wrap(data))
+        return InitialPayloadOutcome.Forward
+    }
+
     private fun startTcpUpstream(session: TcpSession) {
-        session.upstreamStarted = true
         runCatching {
             val ch = SocketChannel.open()
             ch.configureBlocking(false)
@@ -310,14 +442,24 @@ internal class PacketFirewall(
             val remote = InetSocketAddress(InetAddress.getByAddress(session.dstBytes), session.key.dstPort)
             val immediate = ch.connect(remote)
             pendingRegistrations.add {
-                if (session.closed || !ch.isOpen) {
+                val closed = synchronized(session) { session.closed }
+                if (closed || !ch.isOpen) {
                     runCatching { ch.close() }
                     return@add
                 }
                 runCatching {
                     if (immediate) {
-                        session.connected = true
-                        val ops = SelectionKey.OP_READ or if (session.pendingWrites.isNotEmpty()) SelectionKey.OP_WRITE else 0
+                        var shutOut = false
+                        val ops = synchronized(session) {
+                            session.connected = true
+                            val hasWrites = session.pendingWrites.isNotEmpty()
+                            if (!hasWrites && session.clientFin && !session.outputShutdown) {
+                                session.outputShutdown = true
+                                shutOut = true
+                            }
+                            SelectionKey.OP_READ or if (hasWrites) SelectionKey.OP_WRITE else 0
+                        }
+                        if (shutOut) runCatching { ch.shutdownOutput() }
                         session.selectionKey = ch.register(selector, ops, session)
                     } else {
                         session.selectionKey = ch.register(selector, SelectionKey.OP_CONNECT, session)
@@ -332,9 +474,25 @@ internal class PacketFirewall(
 
     private fun enableWriteInterest(session: TcpSession) {
         pendingRegistrations.add {
+            val shouldEnable = synchronized(session) {
+                !session.closed && session.connected && session.pendingWrites.isNotEmpty()
+            }
             val k = session.selectionKey
-            if (!session.closed && session.connected && k != null && k.isValid) {
+            if (shouldEnable && k != null && k.isValid) {
                 runCatching { k.interestOps(k.interestOps() or SelectionKey.OP_WRITE) }
+            }
+        }
+        selector.wakeup()
+    }
+
+    private fun resumeReadInterest(session: TcpSession) {
+        pendingRegistrations.add {
+            val shouldEnable = synchronized(session) {
+                !session.closed && session.connected && !session.serverFin && !session.readPaused
+            }
+            val k = session.selectionKey
+            if (shouldEnable && k != null && k.isValid) {
+                runCatching { k.interestOps(k.interestOps() or SelectionKey.OP_READ) }
             }
         }
         selector.wakeup()
@@ -343,7 +501,7 @@ internal class PacketFirewall(
     // ---------- Selector I/O Loop ----------
 
     private fun ioLoop() {
-        val readBuf = ByteBuffer.allocate(16_384)
+        val readBuf = ByteBuffer.allocate(8_192)
         var lastGc = System.currentTimeMillis()
         while (running.get()) {
             try {
@@ -351,7 +509,7 @@ internal class PacketFirewall(
                     val task = pendingRegistrations.poll() ?: break
                     task()
                 }
-                selector.select(500L)
+                selector.select(250L)
                 if (!running.get()) break
                 val it = selector.selectedKeys().iterator()
                 while (it.hasNext()) {
@@ -364,7 +522,7 @@ internal class PacketFirewall(
                     }
                 }
                 val now = System.currentTimeMillis()
-                if (now - lastGc >= 5_000L) {
+                if (now - lastGc >= 3_000L) {
                     lastGc = now
                     cleanupIdle(now)
                 }
@@ -380,9 +538,19 @@ internal class PacketFirewall(
         try {
             if (key.isConnectable) {
                 if (ch.finishConnect()) {
-                    session.connected = true
-                    session.lastActive = System.currentTimeMillis()
-                    val ops = SelectionKey.OP_READ or if (session.pendingWrites.isNotEmpty()) SelectionKey.OP_WRITE else 0
+                    var shutOut = false
+                    val ops = synchronized(session) {
+                        if (session.closed) return
+                        session.connected = true
+                        session.lastActive = System.currentTimeMillis()
+                        val hasWrites = session.pendingWrites.isNotEmpty()
+                        if (!hasWrites && session.clientFin && !session.outputShutdown) {
+                            session.outputShutdown = true
+                            shutOut = true
+                        }
+                        SelectionKey.OP_READ or if (hasWrites) SelectionKey.OP_WRITE else 0
+                    }
+                    if (shutOut) runCatching { ch.shutdownOutput() }
                     key.interestOps(ops)
                 }
             }
@@ -394,50 +562,92 @@ internal class PacketFirewall(
                     session.pendingWrites.poll()
                 }
                 session.lastActive = System.currentTimeMillis()
-                if (session.pendingWrites.isEmpty()) {
+                var shutOut = false
+                var clearWrite = false
+                synchronized(session) {
+                    if (session.pendingWrites.isEmpty()) {
+                        clearWrite = true
+                        if (session.clientFin && !session.outputShutdown) {
+                            session.outputShutdown = true
+                            shutOut = true
+                        }
+                    }
+                }
+                if (clearWrite) {
                     key.interestOps(key.interestOps() and SelectionKey.OP_WRITE.inv())
+                }
+                if (shutOut) {
+                    runCatching { ch.shutdownOutput() }
                 }
             }
             if (key.isValid && key.isReadable) {
+                val allowed = synchronized(session) {
+                    if (session.closed || session.serverFin) return
+                    val avail = session.availableWindow()
+                    if (avail < MSS_CHUNK) {
+                        session.readPaused = true
+                        runCatching { key.interestOps(key.interestOps() and SelectionKey.OP_READ.inv()) }
+                        return
+                    }
+                    avail
+                }
                 readBuf.clear()
+                readBuf.limit(minOf(readBuf.capacity(), allowed))
                 val n = ch.read(readBuf)
                 if (n < 0) {
-                    if (!session.serverFin) {
-                        session.serverFin = true
-                        sendTcpControl(session, IpTcpPacket.FLAG_FIN or IpTcpPacket.FLAG_ACK)
-                        session.serverSeq = (session.serverSeq + 1L) and 0xFFFF_FFFFL
+                    // Prawidłowe pół-zamknięcie: wysyłamy FIN+ACK i zamykamy TYLKO gniazdo serwera,
+                    // ale trzymamy sesję w stanie CLOSING przez 10 s na ACK/FIN klienta (zero RST!).
+                    var closeBoth = false
+                    synchronized(session) {
+                        if (session.closed) return
+                        if (!session.serverFin) {
+                            session.serverFin = true
+                            session.closingSince = System.currentTimeMillis()
+                            sendTcpControlLocked(session, IpTcpPacket.FLAG_FIN or IpTcpPacket.FLAG_ACK)
+                            session.serverSeq = (session.serverSeq + 1L) and 0xFFFF_FFFFL
+                        }
+                        closeBoth = session.clientFin
                     }
-                    closeTcp(session, sendRst = false)
+                    runCatching { key.cancel() }
+                    runCatching { ch.close() }
+                    session.channel = null
+                    session.selectionKey = null
+                    if (closeBoth) {
+                        closeTcp(session, sendRst = false)
+                    }
                     return
                 }
                 if (n > 0) {
-                    session.lastActive = System.currentTimeMillis()
                     readBuf.flip()
                     val all = ByteArray(n)
                     readBuf.get(all)
-                    var off = 0
-                    while (off < n) {
-                        val chunkLen = minOf(MSS_CHUNK, n - off)
-                        val chunk = if (off == 0 && chunkLen == n) all else all.copyOfRange(off, off + chunkLen)
-                        val pkt = IpTcpPacket.build(
-                            ipv6 = session.key.ipv6,
-                            src = session.dstBytes,
-                            dst = session.srcBytes,
-                            srcPort = session.key.dstPort,
-                            dstPort = session.key.srcPort,
-                            seq = session.serverSeq,
-                            ack = session.clientSeq,
-                            flags = IpTcpPacket.FLAG_PSH or IpTcpPacket.FLAG_ACK,
-                            payload = chunk,
-                        )
-                        session.serverSeq = (session.serverSeq + chunkLen) and 0xFFFF_FFFFL
-                        writeTun(pkt)
-                        off += chunkLen
+                    synchronized(session) {
+                        if (session.closed || session.serverFin) return
+                        session.lastActive = System.currentTimeMillis()
+                        var off = 0
+                        while (off < n) {
+                            val chunkLen = minOf(MSS_CHUNK, n - off)
+                            val chunk = if (off == 0 && chunkLen == n) all else all.copyOfRange(off, off + chunkLen)
+                            val pkt = IpTcpPacket.build(
+                                ipv6 = session.key.ipv6,
+                                src = session.dstBytes,
+                                dst = session.srcBytes,
+                                srcPort = session.key.dstPort,
+                                dstPort = session.key.srcPort,
+                                seq = session.serverSeq,
+                                ack = session.clientSeq,
+                                flags = IpTcpPacket.FLAG_PSH or IpTcpPacket.FLAG_ACK,
+                                payload = chunk,
+                            )
+                            session.serverSeq = (session.serverSeq + chunkLen) and 0xFFFF_FFFFL
+                            writeTun(pkt)
+                            off += chunkLen
+                        }
                     }
                 }
             }
         } catch (_: Exception) {
-            closeTcp(session, sendRst = true)
+            closeTcp(session, sendRst = !session.serverFin)
         }
     }
 
@@ -466,7 +676,7 @@ internal class PacketFirewall(
         }
     }
 
-    private fun sendTcpControl(session: TcpSession, flags: Int) {
+    private fun sendTcpControlLocked(session: TcpSession, flags: Int) {
         val pkt = IpTcpPacket.build(
             ipv6 = session.key.ipv6,
             src = session.dstBytes,
@@ -481,15 +691,24 @@ internal class PacketFirewall(
     }
 
     private fun closeTcp(session: TcpSession, sendRst: Boolean) {
-        if (session.closed) return
-        session.closed = true
-        tcpSessions.remove(session.key, session)
-        if (sendRst) {
-            runCatching { sendTcpControl(session, IpTcpPacket.FLAG_RST or IpTcpPacket.FLAG_ACK) }
+        var ch: SocketChannel? = null
+        var k: SelectionKey? = null
+        synchronized(session) {
+            if (session.closed) return
+            session.closed = true
+            tcpSessions.remove(session.key, session)
+            if (sendRst) {
+                runCatching { sendTcpControlLocked(session, IpTcpPacket.FLAG_RST or IpTcpPacket.FLAG_ACK) }
+            }
+            k = session.selectionKey
+            ch = session.channel
+            session.channel = null
+            session.selectionKey = null
+            session.pendingWrites.clear()
+            session.sniBuffer.reset()
         }
-        runCatching { session.selectionKey?.cancel() }
-        runCatching { session.channel?.close() }
-        session.pendingWrites.clear()
+        runCatching { k?.cancel() }
+        runCatching { ch?.close() }
     }
 
     private fun closeUdp(session: UdpSession) {
@@ -499,12 +718,17 @@ internal class PacketFirewall(
     }
 
     private fun cleanupIdle(now: Long) {
-        tcpSessions.values.filter { now - it.lastActive > TCP_IDLE_MS }.forEach { closeTcp(it, sendRst = false) }
+        tcpSessions.values.filter { s ->
+            (s.serverFin && now - s.closingSince > TCP_CLOSING_MS) ||
+                (!s.serverFin && now - s.lastActive > TCP_IDLE_MS)
+        }.forEach { closeTcp(it, sendRst = false) }
         udpSessions.values.filter { now - it.lastActive > UDP_IDLE_MS }.forEach { closeUdp(it) }
     }
 
     private fun evictOldestTcp() {
-        tcpSessions.values.minByOrNull { it.lastActive }?.let { closeTcp(it, sendRst = false) }
+        val candidate = tcpSessions.values.filter { it.serverFin }.minByOrNull { it.closingSince }
+            ?: tcpSessions.values.minByOrNull { it.lastActive }
+        candidate?.let { closeTcp(it, sendRst = false) }
     }
 
     private fun evictOldestUdp() {
@@ -528,10 +752,15 @@ internal class PacketFirewall(
 
     companion object {
         private const val MSS_CHUNK = 1360
-        private const val MAX_TCP_SESSIONS = 256
-        private const val MAX_UDP_SESSIONS = 128
+        private const val MIN_WINDOW_FLOOR = 4_096
+        private const val MAX_IN_FLIGHT = 48_000
+        private const val MAX_SNI_BUFFER = 4_096
+        private const val MAX_TCP_SESSIONS = 1024
+        private const val MAX_UDP_SESSIONS = 512
+        private const val TCP_CLOSING_MS = 10_000L
         private const val TCP_IDLE_MS = 120_000L
         private const val UDP_IDLE_MS = 45_000L
         private const val HEX = "0123456789abcdef"
+        private val SNI_INSPECT_PORTS = setOf(80, 443, 8080, 8443)
     }
 }

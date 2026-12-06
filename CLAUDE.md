@@ -67,7 +67,7 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
-## Stan projektu (06.12.2026) — **wersja 2.3.0** (Android 2.3.0: Pełna Zapora TCP/UDP NIO w ShieldVpnService + pasywna inspekcja TLS SNI / HTTP Host + kontrola QUIC UDP:443 + natychmiastowy TCP RST kill-switch na Screen-Off/Lockdown + opcjonalny Tryb Shizuku Pro z UserService AIDL: usypianie kategorii w tle, AppOps schowek/nakładki, Atomic Panic Stop; 2.2.0: spójny Start Hero Cockpit, odchudzona Sieć → Aplikacje + 16 kategorii offline, zamiana Sieć ↔ Zdarzenia; Windows: 1.4.1)
+## Stan projektu (06.12.2026) — **wersja 2.3.1** (Android 2.3.1: poprawka stabilności Pełnej Zapory TCP/UDP — 4-etapowe zamykanie FIN_WAIT/CLOSING bez fałszywego ERR_CONNECTION_RESET, backpressure wg okna odbiorczego TCP, składanie wielosegmentowego TLS 1.3 PQ ClientHello, limit 1024 sesji TCP; 2.3.0: Pełna Zapora TCP/UDP + SNI + QUIC + opcjonalny Tryb Shizuku Pro; 2.2.0: spójny Start Hero Cockpit, odchudzona Sieć → Aplikacje + 16 kategorii offline, zamiana Sieć ↔ Zdarzenia; Windows: 1.4.1)
 
 | Etap | Status |
 |------|--------|
