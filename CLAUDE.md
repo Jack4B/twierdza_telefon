@@ -67,7 +67,7 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
-## Stan projektu (06.12.2026) — **wersja 2.2.0** (Android 2.2.0: spójny Start z Hero Cockpit i wbudowanym przełącznikiem profili + szybkie wstrzymanie blokera, odchudzona zakładka Sieć → Aplikacje z paskiem Szukaj/Sortuj/Filtry Bottom Sheet + 1-wierszowy pasek 16 kategorii offline pod ~200 apek + zwarty pasek hurtowego Screen-Off, zamiana miejsc Sieć ↔ Zdarzenia w dolnym menu; 2.1.0–2.1.2: Tryb Bankowy 5 min + TSB UK, Tryb Paniki / Lockdown, Audyt systemu 0–100%, Firewall 3.0 + DoT 853 + detektor anomalii DGA + CSV, Anti-Phishing 2.1, Narzędzia Pro; Windows: 1.4.1)
+## Stan projektu (06.12.2026) — **wersja 2.3.0** (Android 2.3.0: Pełna Zapora TCP/UDP NIO w ShieldVpnService + pasywna inspekcja TLS SNI / HTTP Host + kontrola QUIC UDP:443 + natychmiastowy TCP RST kill-switch na Screen-Off/Lockdown + opcjonalny Tryb Shizuku Pro z UserService AIDL: usypianie kategorii w tle, AppOps schowek/nakładki, Atomic Panic Stop; 2.2.0: spójny Start Hero Cockpit, odchudzona Sieć → Aplikacje + 16 kategorii offline, zamiana Sieć ↔ Zdarzenia; Windows: 1.4.1)
 
 | Etap | Status |
 |------|--------|

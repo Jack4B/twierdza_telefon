@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.adblock.VpnStatus
 import io.github.jack4b.shield.data.scan.PermissionAudit
 import io.github.jack4b.shield.engine.scan.ApkCapability
@@ -75,11 +76,13 @@ import io.github.jack4b.shield.ui.components.TileGrid
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class PanicScanSummary(
     val loading: Boolean = true,
     val remoteTools: List<String> = emptyList(),
+    val remotePackages: List<String> = emptyList(),
     val accessibilityApps: Int = 0,
     val hiddenApps: Int = 0,
     val userCaCount: Int = 0,
@@ -89,8 +92,8 @@ data class PanicScanSummary(
 
 /**
  * Tryb Paniki („Podejrzewam atak!”):
- * 1-tap izolacja sieci (Lockdown), czyszczenie schowka, błyskawiczny skan wektorów trojanów bankowych,
- * skróty do kluczowych ustawień Androida i oficjalne numery alarmowe PL/UK (100% offline).
+ * 1-tap izolacja sieci (Lockdown), czyszczenie schowka, opcjonalny Atomic Stop (Shizuku),
+ * błyskawiczny skan wektorów trojanów bankowych, skróty do ustawień i oficjalne numery alarmowe PL/UK (100% offline).
  */
 @Composable
 fun PanicScreen(
@@ -102,6 +105,10 @@ fun PanicScreen(
     val context = LocalContext.current
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val shizuku = context.appContainer.shizukuManager
+    val shizukuStatus by shizuku.status.collectAsStateWithLifecycle()
+    val shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val vpnConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
@@ -115,9 +122,11 @@ fun PanicScreen(
             val auditor = PermissionAudit(context)
             val audits = runCatching { auditor.audit() }.getOrDefault(emptyList())
             val cas = runCatching { auditor.userCaCertificates() }.getOrDefault(emptyList())
+            val remotes = audits.filter { it.remoteTool != null }
             PanicScanSummary(
                 loading = false,
-                remoteTools = audits.mapNotNull { it.remoteTool?.displayName },
+                remoteTools = remotes.mapNotNull { it.remoteTool?.displayName },
+                remotePackages = remotes.map { it.packageName },
                 accessibilityApps = audits.count { ApkCapability.ACCESSIBILITY in it.risk.capabilities },
                 hiddenApps = audits.count { !it.hasLauncherIcon },
                 userCaCount = cas.size,
@@ -151,14 +160,26 @@ fun PanicScreen(
         }
     }
 
+    fun runAtomicStop() {
+        if (!shizukuReady || summary.remotePackages.isEmpty()) return
+        scope.launch {
+            val stopped = shizuku.atomicPanicStop(summary.remotePackages)
+            if (stopped > 0) {
+                Toast.makeText(context, context.getString(R.string.shizuku_atomic_panic_toast, stopped), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     val lockdownActive = state.settings.lockdownMode && state.vpn.status == VpnStatus.ON
     PanicContent(
         lockdownActive = lockdownActive,
         summary = summary,
+        shizukuReady = shizukuReady,
         onBack = onBack,
         onToggleLockdown = { enable ->
             if (enable) {
                 vm.setLockdownMode(true)
+                runAtomicStop()
                 if (state.vpn.status != VpnStatus.ON) {
                     val intent = VpnService.prepare(context)
                     if (intent != null) vpnConsent.launch(intent) else vm.start(context)
@@ -167,6 +188,7 @@ fun PanicScreen(
                 vm.setLockdownMode(false)
             }
         },
+        onAtomicPanicStop = ::runAtomicStop,
         onWipeClipboard = ::wipeClipboard,
         onOpenAccessibility = { openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
         onOpenSecuritySettings = { openSystemSettings(Settings.ACTION_SECURITY_SETTINGS) },
@@ -183,8 +205,10 @@ fun PanicScreen(
 fun PanicContent(
     lockdownActive: Boolean,
     summary: PanicScanSummary,
+    shizukuReady: Boolean = false,
     onBack: () -> Unit,
     onToggleLockdown: (Boolean) -> Unit = {},
+    onAtomicPanicStop: () -> Unit = {},
     onWipeClipboard: () -> Unit = {},
     onOpenAccessibility: () -> Unit = {},
     onOpenSecuritySettings: () -> Unit = {},
@@ -234,6 +258,15 @@ fun PanicContent(
                     ) {
                         Icon(if (lockdownActive) Icons.Rounded.LockOpen else Icons.Rounded.Lock, null)
                         Text(" " + stringResource(if (lockdownActive) R.string.panic_lockdown_off_btn else R.string.panic_lockdown_on_btn))
+                    }
+                    if (shizukuReady && summary.remotePackages.isNotEmpty()) {
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = onAtomicPanicStop,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Rounded.GppBad, null)
+                            Text(" " + stringResource(R.string.shizuku_atomic_panic_btn))
+                        }
                     }
                     OutlinedButton(
                         onClick = onWipeClipboard,

@@ -1,0 +1,5 @@
+Shield 2.3.0 — Full TCP/UDP Packet Firewall (SNI + QUIC) & Optional Shizuku Pro Mode:
+• Full TCP/UDP Packet Firewall (opt-in in Blocker → Network Shields): intercepts hardcoded IP & DNS (:53) traffic, blocks DoH/DoT bypasses (8.8.8.8:443, 1.1.1.1:443, port 853), and immediately tears down active sockets (TCP RST) on Screen-Off or Lockdown while keeping banking apps and home LAN bypassed.
+• Passive TLS ClientHello SNI & HTTP Host inspection (zero MITM, no CA cert needed): blocks ad, tracker, and phishing hosts before any packet leaves the device.
+• QUIC (UDP 443) control: smoothly falls browsers back to TCP HTTPS for SNI inspection.
+• Optional Shizuku Pro Mode (100% FOSS): 1-tap deep background sleep for entire app categories (RUN_ANY_IN_BACKGROUND ignore + force-stop — works even alongside another VPN), per-app clipboard read blocking (READ_CLIPBOARD — protects BLIK/passwords/IBANs), overlay revocation (SYSTEM_ALERT_WINDOW), and Atomic Panic Stop for remote desktop tools.

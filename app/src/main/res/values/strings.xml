@@ -2142,4 +2142,33 @@
     <string name="grp_work_cloud">Work &amp; cloud</string>
     <string name="grp_health_sport">Health &amp; sport</string>
     <string name="grp_photo_tools">Photo &amp; tools</string>
+
+    <!-- 2.3.0: Full Packet Firewall (TCP/UDP + SNI + QUIC) & Shizuku Pro Mode -->
+    <string name="ab_full_fw_title">Full packet firewall (TCP/UDP + SNI)</string>
+    <string name="ab_full_fw_desc">Inspects TLS SNI &amp; HTTP hosts, blocks hardcoded IPs/DoH bypasses and cuts active sockets on screen off (banking apps still bypass VPN).</string>
+    <string name="ab_sni_title">TLS SNI &amp; HTTP Host blocking</string>
+    <string name="ab_sni_desc">Blocks trackers and phishing by TLS ClientHello SNI before connecting — no CA certificate needed.</string>
+    <string name="ab_quic_title">Block QUIC (UDP 443)</string>
+    <string name="ab_quic_desc">Makes browsers fall back cleanly to TCP HTTPS so SNI filtering can inspect ad &amp; tracker hosts.</string>
+    <string name="shizuku_title">Shizuku Pro Mode</string>
+    <string name="shizuku_status_ready">Active · ADB shell (UID %1$d)</string>
+    <string name="shizuku_status_ready_root">Active · root (UID 0)</string>
+    <string name="shizuku_status_perm">Shizuku running — tap to grant permission</string>
+    <string name="shizuku_status_stopped">Shizuku installed — start it via Wireless Debugging</string>
+    <string name="shizuku_status_missing">Optional · unlocks background app sleep, clipboard/overlay revocation &amp; Atomic Panic</string>
+    <string name="shizuku_grant_btn">Grant access</string>
+    <string name="shizuku_open_btn">Open Shizuku</string>
+    <string name="shizuku_sleep_cat_btn">Deep sleep (Shizuku)</string>
+    <string name="shizuku_sleep_cat_toast">Shizuku: restricted &amp; stopped %1$d apps</string>
+    <string name="shizuku_app_section">shizuku pro controls</string>
+    <string name="shizuku_bg_title">Freeze in background</string>
+    <string name="shizuku_bg_desc">Sets RUN_ANY_IN_BACKGROUND ignore &amp; force-stops the app (works even without VPN).</string>
+    <string name="shizuku_clip_title">Block clipboard reading</string>
+    <string name="shizuku_clip_desc">Prevents this app from reading copied BLIK codes, passwords or IBANs (READ_CLIPBOARD ignore).</string>
+    <string name="shizuku_overlay_title">Block screen overlays</string>
+    <string name="shizuku_overlay_desc">Revokes SYSTEM_ALERT_WINDOW to block fake banking login overlays.</string>
+    <string name="shizuku_forcestop_btn">Force stop now</string>
+    <string name="shizuku_forcestop_toast">App stopped via Shizuku</string>
+    <string name="shizuku_atomic_panic_btn">Atomic Stop remote tools (Shizuku)</string>
+    <string name="shizuku_atomic_panic_toast">Shizuku: force-stopped %1$d remote tool(s) &amp; revoked overlays</string>
 </resources>

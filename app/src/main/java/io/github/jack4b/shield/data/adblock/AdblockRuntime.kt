@@ -36,6 +36,12 @@ data class VpnState(
     val bankingModeUntil: Long = 0L,
     /** Ostatni alarm anomalii DNS (lawina losowych domen DGA z jednej aplikacji). */
     val anomalyAlert: io.github.jack4b.shield.engine.dns.DnsAnomalyAlert? = null,
+    /** 2.3.0: Czy aktywna jest Pełna Zapora TCP/UDP + SNI (zamiast trybu lekkiego „tylko DNS”). */
+    val fullFirewallActive: Boolean = false,
+    /** Liczba połączeń zablokowanych po TLS SNI / HTTP Host w bieżącej sesji. */
+    val sniBlocked: Int = 0,
+    /** Liczba pakietów QUIC (UDP 443) zablokowanych w bieżącej sesji. */
+    val quicBlocked: Int = 0,
 ) {
     fun isBankingMode(now: Long = System.currentTimeMillis()): Boolean = bankingModeUntil > now
 }

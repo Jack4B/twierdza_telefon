@@ -2170,4 +2170,33 @@
     <string name="grp_work_cloud">Praca i chmura</string>
     <string name="grp_health_sport">Zdrowie i sport</string>
     <string name="grp_photo_tools">Foto i narzędzia</string>
+
+    <!-- 2.3.0: Pełna zapora TCP/UDP + SNI + QUIC oraz opcjonalny Tryb Shizuku Pro -->
+    <string name="ab_full_fw_title">Pełna zapora TCP/UDP (SNI + QUIC)</string>
+    <string name="ab_full_fw_desc">Sprawdza TLS SNI i nagłówki HTTP, blokuje obejścia DoH/IP i zrywa otwarte połączenia przy zgaszonym ekranie (banki nadal omijają VPN).</string>
+    <string name="ab_sni_title">Blokowanie po TLS SNI i HTTP Host</string>
+    <string name="ab_sni_desc">Blokuje trackery i phishing po nazwie SNI zanim wyjdzie pakiet — bez instalacji certyfikatu CA.</string>
+    <string name="ab_quic_title">Blokuj QUIC (UDP 443)</string>
+    <string name="ab_quic_desc">Przełącza przeglądarki płynnie na TCP HTTPS, aby filtr SNI widział domeny reklam i trackerów.</string>
+    <string name="shizuku_title">Tryb Shizuku Pro</string>
+    <string name="shizuku_status_ready">Aktywny · powłoka ADB (UID %1$d)</string>
+    <string name="shizuku_status_ready_root">Aktywny · root (UID 0)</string>
+    <string name="shizuku_status_perm">Shizuku działa — dotknij, aby przyznać dostęp</string>
+    <string name="shizuku_status_stopped">Shizuku zainstalowane — uruchom przez Debugowanie bezprzewodowe</string>
+    <string name="shizuku_status_missing">Opcjonalny · odblokowuje usypianie aplikacji w tle, blokadę schowka/nakładek i Atomic Panic</string>
+    <string name="shizuku_grant_btn">Przyznaj dostęp</string>
+    <string name="shizuku_open_btn">Otwórz Shizuku</string>
+    <string name="shizuku_sleep_cat_btn">Uśpij w tle (Shizuku)</string>
+    <string name="shizuku_sleep_cat_toast">Shizuku: uśpiono i zatrzymano %1$d aplikacji</string>
+    <string name="shizuku_app_section">tryb shizuku pro</string>
+    <string name="shizuku_bg_title">Zamroź działanie w tle</string>
+    <string name="shizuku_bg_desc">Ustawia RUN_ANY_IN_BACKGROUND ignore i zatrzymuje aplikację (działa też bez VPN).</string>
+    <string name="shizuku_clip_title">Blokuj podgląd schowka</string>
+    <string name="shizuku_clip_desc">Chroni skopiowane kody BLIK, hasła i numery kont przed odczytem (READ_CLIPBOARD ignore).</string>
+    <string name="shizuku_overlay_title">Blokuj nakładki ekranowe</string>
+    <string name="shizuku_overlay_desc">Odbiera SYSTEM_ALERT_WINDOW — ochrona przed fałszywymi ekranami logowania.</string>
+    <string name="shizuku_forcestop_btn">Wymuś zatrzymanie</string>
+    <string name="shizuku_forcestop_toast">Zatrzymano aplikację przez Shizuku</string>
+    <string name="shizuku_atomic_panic_btn">Atomic Stop zdalnego pulpitu (Shizuku)</string>
+    <string name="shizuku_atomic_panic_toast">Shizuku: zatrzymano %1$d narzędzi(e) i odebrano nakładki</string>
 </resources>

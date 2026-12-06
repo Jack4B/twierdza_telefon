@@ -1,0 +1,5 @@
+Tarcza 2.3.0 — Pełna zapora TCP/UDP (SNI + QUIC) oraz opcjonalny Tryb Shizuku Pro:
+• Pełna zapora pakietowa TCP/UDP (opcjonalna w Bloker → Tarcze sieciowe): przechwytuje także połączenia po adresach IP, blokuje obejścia DoH/DoT (8.8.8.8:443, 1.1.1.1:443, port 853), przechwytuje hardcoded DNS (:53) i natychmiast zrywa otwarte gniazda (TCP RST) po wygaszeniu ekranu lub w Trybie Paniki — banki i domowe LAN nadal omijają VPN.
+• Inspekcja TLS ClientHello SNI i HTTP Host (zero MITM, bez certyfikatu CA): blokuje trackery i phishing po nazwie SNI zanim wyjdzie pakiet do serwera.
+• Kontrola QUIC (UDP 443): wymusza płynny fallback przeglądarek na TCP HTTPS pod kontrolą filtra SNI.
+• Opcjonalny Tryb Shizuku Pro (100% FOSS, Apache-2.0): 1-tap usypianie całych kategorii w tle (RUN_ANY_IN_BACKGROUND ignore + force-stop — działa też bez VPN lub obok innego VPN), per-aplikacyjna blokada podglądu schowka (READ_CLIPBOARD — ochrona BLIK/haseł/IBAN) i nakładek (SYSTEM_ALERT_WINDOW) oraz Atomic Panic Stop na AnyDesk / TeamViewer / RustDesk.

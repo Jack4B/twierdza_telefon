@@ -182,6 +182,9 @@ class AdblockViewModel(
     fun setAppsScreenOffBlocked(pkgs: Collection<String>, block: Boolean) = launch { repo.setAppsScreenOffBlocked(pkgs, block) }
     fun setLockdownMode(v: Boolean) = launch { repo.setLockdownMode(v) }
     fun setAnomalyGuard(v: Boolean) = launch { repo.setAnomalyGuard(v) }
+    fun setFullFirewall(v: Boolean) = launch { repo.setFullFirewall(v) }
+    fun setSniBlocking(v: Boolean) = launch { repo.setSniBlocking(v) }
+    fun setBlockQuic(v: Boolean) = launch { repo.setBlockQuic(v) }
     fun startBankingMode(context: Context, minutes: Int = 5) {
         ShieldVpnService.startBankingMode(context.applicationContext, minutes)
     }

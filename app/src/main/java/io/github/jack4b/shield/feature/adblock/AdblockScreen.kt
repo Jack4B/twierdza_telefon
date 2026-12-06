@@ -131,6 +131,9 @@ data class AdblockActions(
     val onBlockNewApps: (Boolean) -> Unit = {},
     val onNrdEnabled: (Boolean) -> Unit = {},
     val onAnomalyGuard: (Boolean) -> Unit = {},
+    val onFullFirewall: (Boolean) -> Unit = {},
+    val onSniBlocking: (Boolean) -> Unit = {},
+    val onBlockQuic: (Boolean) -> Unit = {},
     val onDnsTransport: (io.github.jack4b.shield.data.adblock.DnsTransport) -> Unit = {},
     val onBankingMode: () -> Unit = {},
     val onResumeBankingMode: () -> Unit = {},
@@ -210,6 +213,9 @@ fun AdblockScreen(
             onBlockNewApps = vm::setBlockNewApps,
             onNrdEnabled = vm::setNrdEnabled,
             onAnomalyGuard = vm::setAnomalyGuard,
+            onFullFirewall = vm::setFullFirewall,
+            onSniBlocking = vm::setSniBlocking,
+            onBlockQuic = vm::setBlockQuic,
             onDnsTransport = vm::setDnsTransport,
             onBankingMode = { gate.guard { vm.startBankingMode(context, 5) } },
             onResumeBankingMode = { vm.resumeBankingMode(context) },
@@ -425,6 +431,26 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             item { SectionHeader(stringResource(R.string.ab_sec_shields)) }
             item {
                 GroupCard {
+                    SwitchRow(
+                        title = stringResource(R.string.ab_full_fw_title),
+                        subtitle = stringResource(R.string.ab_full_fw_desc),
+                        checked = settings.fullFirewall,
+                        onCheckedChange = actions.onFullFirewall,
+                    )
+                    if (settings.fullFirewall) {
+                        SwitchRow(
+                            title = stringResource(R.string.ab_sni_title),
+                            subtitle = stringResource(R.string.ab_sni_desc),
+                            checked = settings.sniBlocking,
+                            onCheckedChange = actions.onSniBlocking,
+                        )
+                        SwitchRow(
+                            title = stringResource(R.string.ab_quic_title),
+                            subtitle = stringResource(R.string.ab_quic_desc),
+                            checked = settings.blockQuic,
+                            onCheckedChange = actions.onBlockQuic,
+                        )
+                    }
                     SwitchRow(
                         title = stringResource(R.string.ab_rebind_title),
                         subtitle = stringResource(R.string.ab_rebind_desc),

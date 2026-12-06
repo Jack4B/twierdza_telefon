@@ -214,6 +214,12 @@ data class AdblockSettings(
     val lockdownMode: Boolean = false,
     /** Alarm anomalii DNS (wykrywanie lawiny zapytań DGA/C2 z jednej aplikacji). */
     val anomalyGuard: Boolean = true,
+    /** 2.3.0: Pełna zapora TCP/UDP (kieruje cały ruch aplikacji przez tunel VPN; banki/eID nadal omijają VPN). */
+    val fullFirewall: Boolean = false,
+    /** 2.3.0: Inspekcja TLS SNI i nagłówka HTTP Host (łapie trackery i phishing mimo DoH, bez certyfikatu CA). */
+    val sniBlocking: Boolean = true,
+    /** 2.3.0: Blokada QUIC (UDP:443) w trybie Pełnej Zapory — wymusza bezpieczny fallback przeglądarek na TCP HTTPS. */
+    val blockQuic: Boolean = true,
 ) {
     /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
     fun isAllowedInApp(pkg: String?, host: String): Boolean {

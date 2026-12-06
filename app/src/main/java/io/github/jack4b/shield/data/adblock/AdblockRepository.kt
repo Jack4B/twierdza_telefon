@@ -92,6 +92,9 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             screenOffBlockedApps = p[SCREEN_OFF_BLOCKED_APPS] ?: emptySet(),
             lockdownMode = p[LOCKDOWN_MODE] ?: false,
             anomalyGuard = p[ANOMALY_GUARD] ?: true,
+            fullFirewall = p[FULL_FIREWALL] ?: false,
+            sniBlocking = p[SNI_BLOCKING] ?: true,
+            blockQuic = p[BLOCK_QUIC] ?: true,
         )
     }
 
@@ -224,6 +227,9 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     }
     suspend fun setLockdownMode(v: Boolean) = store.edit { it[LOCKDOWN_MODE] = v }
     suspend fun setAnomalyGuard(v: Boolean) = store.edit { it[ANOMALY_GUARD] = v }
+    suspend fun setFullFirewall(v: Boolean) = store.edit { it[FULL_FIREWALL] = v }
+    suspend fun setSniBlocking(v: Boolean) = store.edit { it[SNI_BLOCKING] = v }
+    suspend fun setBlockQuic(v: Boolean) = store.edit { it[BLOCK_QUIC] = v }
 
     suspend fun setExcluded(pkg: String, excluded: Boolean) = store.edit {
         val cur = it[EXCLUDED] ?: emptySet()
@@ -642,6 +648,9 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val SCREEN_OFF_BLOCKED_APPS = stringSetPreferencesKey("screen_off_blocked_apps")
         private val LOCKDOWN_MODE = booleanPreferencesKey("lockdown_mode")
         private val ANOMALY_GUARD = booleanPreferencesKey("anomaly_guard")
+        private val FULL_FIREWALL = booleanPreferencesKey("full_firewall")
+        private val SNI_BLOCKING = booleanPreferencesKey("sni_blocking")
+        private val BLOCK_QUIC = booleanPreferencesKey("block_quic")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

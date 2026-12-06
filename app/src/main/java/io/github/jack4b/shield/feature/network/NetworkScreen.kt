@@ -117,6 +117,7 @@ data class NetworkData(
     val week: List<DayReport> = emptyList(),
     val apps: List<AppEntry>? = null,
     val trackers: Map<String, io.github.jack4b.shield.data.privacy.CachedTrackerResult> = emptyMap(),
+    val shizukuReady: Boolean = false,
 )
 
 data class NetworkActions(
@@ -141,6 +142,7 @@ data class NetworkActions(
     val onResumeBankingMode: () -> Unit = {},
     val onDismissAnomaly: () -> Unit = {},
     val onBlockAnomalyApp: (String) -> Unit = {},
+    val onShizukuSleepCategory: (Collection<String>) -> Unit = {},
     val onStats: (Boolean) -> Unit = {},
     val onClearStats: () -> Unit = {},
     val log: LogActions = LogActions(),
@@ -166,6 +168,7 @@ fun NetworkScreen(
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
     val trackers by c.trackerRadar.results.collectAsStateWithLifecycle()
+    val shizukuStatus by c.shizukuManager.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     val week = rememberLiveWeek(c, reload)
@@ -179,7 +182,7 @@ fun NetworkScreen(
     val (explain, domainSheet) = rememberDomainInfo(state.settings, gate)
     domainSheet()
     NetworkContent(
-        data = NetworkData(state, week, apps, trackers),
+        data = NetworkData(state, week, apps, trackers, shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready),
         tab = NetworkTab.entries[tab],
         onTab = { tab = it.ordinal },
         actions = NetworkActions(
@@ -206,6 +209,18 @@ fun NetworkScreen(
             onBlockAnomalyApp = { pkg ->
                 vm.blockApp(pkg)
                 vm.dismissAnomalyAlert()
+            },
+            onShizukuSleepCategory = { pkgs ->
+                scope.launch {
+                    val count = c.shizukuManager.setBackgroundRestrictedBulk(pkgs, true)
+                    if (count > 0) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.shizuku_sleep_cat_toast, count),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
             },
             onStats = { v -> scope.launch { c.adblockRepository.setStatsEnabled(v) } },
             onClearStats = {
@@ -376,8 +391,8 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
         subtitle = when {
             standby -> stringResource(R.string.net_state_standby)
             paused -> stringResource(R.string.net_state_paused, java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(st.settings.pausedUntil)))
-            on && st.settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
-            on -> stringResource(R.string.net_state_on, upstream)
+            on && st.settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""
+            on -> stringResource(R.string.net_state_on, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""
             else -> stringResource(R.string.net_state_off)
         },
         actions = {

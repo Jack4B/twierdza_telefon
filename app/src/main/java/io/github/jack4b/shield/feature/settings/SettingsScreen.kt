@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.BuildConfig
+import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.data.services.KeyRequirement
 import io.github.jack4b.shield.data.services.ServiceArea
@@ -102,6 +103,10 @@ fun SettingsScreen(
     val homeState by home.uiState.collectAsStateWithLifecycle()
     val callAccess = io.github.jack4b.shield.feature.calls.rememberCallShieldAccess(onRoleGranted = {})
     val messageAccess = io.github.jack4b.shield.feature.messages.rememberMessageAccess()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val shizuku = context.appContainer.shizukuManager
+    val shizukuStatus by shizuku.status.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { shizuku.refresh() }
     SettingsContent(
         state = state,
         modules = homeState.copy(callRoleHeld = callAccess.roleHeld, messageAccessGranted = messageAccess.granted),
@@ -129,6 +134,14 @@ fun SettingsScreen(
         onToggleRebinding = home::setDnsRebindingGuard,
         onToggleWifiGuard = home::setPublicWifiGuard,
         onToggleBlockNew = home::setBlockNewApps,
+        shizukuStatus = shizukuStatus,
+        onShizukuAction = {
+            when (shizukuStatus) {
+                io.github.jack4b.shield.data.shizuku.ShizukuStatus.NeedsPermission -> shizuku.requestPermission()
+                io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotRunning -> shizuku.openShizukuApp()
+                else -> shizuku.refresh()
+            }
+        },
     )
 }
 
@@ -160,6 +173,8 @@ fun SettingsContent(
     onToggleRebinding: (Boolean) -> Unit = {},
     onToggleWifiGuard: (Boolean) -> Unit = {},
     onToggleBlockNew: (Boolean) -> Unit = {},
+    shizukuStatus: io.github.jack4b.shield.data.shizuku.ShizukuStatus = io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotInstalled,
+    onShizukuAction: () -> Unit = {},
 ) {
     val settings = state.settings
     TopLevelScaffold(
@@ -257,6 +272,49 @@ fun SettingsContent(
                     },
                 )
                 TileGrid(tiles, columns = 2)
+            }
+            item {
+                val shizukuSub = when (shizukuStatus) {
+                    is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready ->
+                        if (shizukuStatus.isRoot) stringResource(R.string.shizuku_status_ready_root)
+                        else stringResource(R.string.shizuku_status_ready, shizukuStatus.uid)
+                    io.github.jack4b.shield.data.shizuku.ShizukuStatus.NeedsPermission -> stringResource(R.string.shizuku_status_perm)
+                    io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotRunning -> stringResource(R.string.shizuku_status_stopped)
+                    io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotInstalled -> stringResource(R.string.shizuku_status_missing)
+                }
+                val shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready
+                GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.shizuku_title),
+                        subtitle = shizukuSub,
+                        leading = {
+                            IconBubble(
+                                Icons.Rounded.VerifiedUser,
+                                size = 36,
+                                container = if (shizukuReady) ShieldTheme.status.safe.container else MaterialTheme.colorScheme.secondaryContainer,
+                                content = if (shizukuReady) ShieldTheme.status.safe.content else MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        },
+                        trailing = when (shizukuStatus) {
+                            io.github.jack4b.shield.data.shizuku.ShizukuStatus.NeedsPermission -> {
+                                {
+                                    androidx.compose.material3.FilledTonalButton(onClick = onShizukuAction) {
+                                        Text(stringResource(R.string.shizuku_grant_btn), maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                            io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotRunning -> {
+                                {
+                                    androidx.compose.material3.OutlinedButton(onClick = onShizukuAction) {
+                                        Text(stringResource(R.string.shizuku_open_btn), maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                            else -> null
+                        },
+                        modifier = Modifier.clickable(onClick = onShizukuAction),
+                    )
+                }
             }
             // 4. Ustawienia aplikacji (czytelna lista z ikonami)
             item { SectionHeader(stringResource(R.string.prot_settings)) }

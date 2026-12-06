@@ -116,6 +116,10 @@ class AppContainer(context: Context) {
             settingsRepository, adblockRepository, callShieldRepository, messageShieldRepository,
         )
     }
+    // 2.3.0: opcjonalny Tryb Shizuku Pro (usypianie w tle, AppOps schowek/nakładki, Atomic Panic)
+    val shizukuManager: io.github.jack4b.shield.data.shizuku.ShizukuManager by lazy {
+        io.github.jack4b.shield.data.shizuku.ShizukuManager(context.applicationContext)
+    }
 }
 
 class ShieldApp : Application() {

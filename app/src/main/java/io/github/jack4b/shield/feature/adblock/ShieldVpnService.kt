@@ -78,6 +78,7 @@ class ShieldVpnService : VpnService() {
     @Volatile private var upstreams: List<InetAddress> = emptyList()
     @Volatile private var onCellular: Boolean = false
     @Volatile private var screenOff: Boolean = false
+    @Volatile private var packetFirewall: PacketFirewall? = null
     private val anomalyDetector = io.github.jack4b.shield.engine.dns.DnsAnomalyDetector()
     private var watchers: Job? = null
     private var standbyJob: Job? = null
@@ -162,7 +163,13 @@ class ShieldVpnService : VpnService() {
         val r = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
-                    Intent.ACTION_SCREEN_OFF -> screenOff = true
+                    Intent.ACTION_SCREEN_OFF -> {
+                        screenOff = true
+                        val cut = settings.screenOffBlockedApps
+                        if (cut.isNotEmpty()) {
+                            packetFirewall?.killSessions { o -> o != null && o.pkg in cut }
+                        }
+                    }
                     Intent.ACTION_SCREEN_ON -> screenOff = false
                 }
             }
@@ -212,15 +219,32 @@ class ShieldVpnService : VpnService() {
     private fun establish(): Boolean {
         val runtime = container.adblockRuntime
         refreshUnderlyingNetwork()
+        val full = settings.fullFirewall
         val builder = Builder()
             .setSession(getString(R.string.vpn_session))
             .setMtu(1500)
             .addAddress(V4_CLIENT, 32)
-            .addRoute(V4_DNS, 32)
             .addDnsServer(V4_DNS)
             .setBlocking(true)
             .setConfigureIntent(openAppIntent(log = false))
-        if (settings.ipv6) runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
+        if (full) {
+            builder.addRoute("0.0.0.0", 0)
+            // Na Androidzie 13+ wykluczamy domową sieć LAN (router, Chromecast, Home Assistant, drukarki).
+            if (Build.VERSION.SDK_INT >= 33) {
+                runCatching {
+                    builder.excludeRoute(android.net.IpPrefix(InetAddress.getByName("192.168.0.0"), 16))
+                    builder.excludeRoute(android.net.IpPrefix(InetAddress.getByName("172.16.0.0"), 12))
+                }
+            }
+            if (settings.ipv6) {
+                runCatching { builder.addAddress(V6_CLIENT, 128).addRoute("::", 0).addDnsServer(V6_DNS) }
+            }
+        } else {
+            builder.addRoute(V4_DNS, 32)
+            if (settings.ipv6) {
+                runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
+            }
+        }
         // Tarcza sama nie filtruje swoich zapytań (pobieranie list), wybrane aplikacje i profil bankowy/eID omijają VPN.
         (settings.effectiveExcluded(installedBanking = installedBankingPackages()) + packageName)
             .forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
@@ -231,13 +255,14 @@ class ShieldVpnService : VpnService() {
             Log.w(TAG, "establish", e); null
         }
         if (fd == null) {
-            runtime.update { it.copy(status = VpnStatus.ERROR, error = getString(R.string.vpn_err_denied)) }
+            runtime.update { it.copy(status = VpnStatus.ERROR, fullFirewallActive = false, error = getString(R.string.vpn_err_denied)) }
             stopSelf()
             return false
         }
         tun = fd
         running.set(true)
-        reader = Thread({ loop(fd) }, "tarcza-dns").also { it.start() }
+        runtime.update { it.copy(fullFirewallActive = full) }
+        reader = Thread({ loop(fd, full) }, if (full) "tarcza-fw" else "tarcza-dns").also { it.start() }
         return true
     }
 
@@ -298,7 +323,7 @@ class ShieldVpnService : VpnService() {
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
     }
 
-    /** Zmiany ustawień: reguły → przebudowa filtra; aplikacje / profil bankowy / serwer DNS → ponowne zestawienie tunelu. */
+    /** Zmiany ustawień: reguły → przebudowa filtra; aplikacje / profil bankowy / tryb zapory / serwer DNS → ponowne zestawienie tunelu. */
     private fun watchSettings() {
         watchers?.cancel()
         watchers = scope.launch {
@@ -325,7 +350,12 @@ class ShieldVpnService : VpnService() {
                         dotBackoffUntil = 0L
                     }
                     if (wifiGuardChanged) refreshUnderlyingNetwork()
-                    if (lockdownChanged) showNotification()
+                    if (lockdownChanged) {
+                        if (next.lockdownMode) {
+                            packetFirewall?.killSessions { o -> o != null && !o.system && o.pkg != packageName }
+                        }
+                        showNotification()
+                    }
                 }
             }
             launch {
@@ -337,7 +367,7 @@ class ShieldVpnService : VpnService() {
                     },
                 ) { s, catalogBanking ->
                     val banking = catalogBanking ?: installedBankingPackages()
-                    Triple(s.effectiveExcluded(installedBanking = banking), s.upstream, s.ipv6)
+                    listOf(s.effectiveExcluded(installedBanking = banking), s.upstream, s.ipv6, s.fullFirewall)
                 }
                     .distinctUntilChanged().drop(1)
                     .collect { restartTunnel() }
@@ -377,21 +407,76 @@ class ShieldVpnService : VpnService() {
         if (establish()) container.adblockRuntime.update { it.copy(status = VpnStatus.ON) }
     }
 
-    private fun loop(fd: ParcelFileDescriptor) {
+    private fun loop(fd: ParcelFileDescriptor, fullFirewall: Boolean) {
         val input = FileInputStream(fd.fileDescriptor)
         val output = FileOutputStream(fd.fileDescriptor)
         val buf = ByteArray(32_767)
-        while (running.get()) {
-            val n = try {
-                input.read(buf)
-            } catch (_: Exception) {
-                break
+        val fw = if (fullFirewall) {
+            PacketFirewall(
+                protectTcp = { protect(it) },
+                protectUdp = { protect(it) },
+                writeTun = { bytes -> write(output, bytes) },
+                resolveOwner = { proto, src, srcPort, dst, dstPort ->
+                    ownerAppFor(proto, src, srcPort, dst, dstPort)?.let {
+                        PacketFirewall.FirewallOwner(it.pkg, it.label, it.system)
+                    }
+                },
+                cutReasonFor = { o ->
+                    if (o == null) null else cutReasonFor(Owner(o.pkg, o.label, o.system), settings)
+                },
+                shouldBlockSni = { host, o ->
+                    val d = decide(host, settings, o?.pkg)
+                    if (d?.verdict == DnsVerdict.BLOCK) d.reason.ifBlank { host } else null
+                },
+                isSniBlockingEnabled = { settings.sniBlocking && !settings.isPaused() },
+                isBlockQuicEnabled = { settings.blockQuic && !settings.isPaused() },
+                isBlockBrowserDohEnabled = { settings.blockBrowserDoh && !settings.isPaused() },
+                onDnsPacket = { udpPkt ->
+                    DnsQuery.parse(udpPkt.payload)?.let { q -> handle(udpPkt, q, output) }
+                },
+                onBlockedEvent = { target, reason, o, isSni, isQuic ->
+                    val runtime = container.adblockRuntime
+                    val s = settings
+                    if (isSni) runtime.update { it.copy(sniBlocked = it.sniBlocked + 1) }
+                    if (isQuic) runtime.update { it.copy(quicBlocked = it.quicBlocked + 1) }
+                    if (!isQuic) {
+                        runtime.count(true)
+                        runtime.blocked.incrementAndGet()
+                        runtime.domainCounter.record(target)
+                        if (s.logEnabled) {
+                            runtime.record(QueryLogEntry(System.currentTimeMillis(), target, true, reason, o?.label, o?.pkg))
+                        }
+                        if (s.statsEnabled && o != null) {
+                            runtime.appStats.record(o.pkg, o.label, target)
+                        }
+                    }
+                },
+            ).also {
+                packetFirewall = it
+                it.start()
             }
-            if (n <= 0) continue
-            val packet = IpUdpPacket.parse(buf, n) ?: continue
-            if (packet.destinationPort != 53) continue
-            val query = DnsQuery.parse(packet.payload) ?: continue
-            handle(packet, query, output)
+        } else null
+
+        try {
+            while (running.get()) {
+                val n = try {
+                    input.read(buf)
+                } catch (_: Exception) {
+                    break
+                }
+                if (n <= 0) continue
+                if (fw != null) {
+                    fw.onTunPacket(buf, n)
+                } else {
+                    val packet = IpUdpPacket.parse(buf, n) ?: continue
+                    if (packet.destinationPort != 53) continue
+                    val query = DnsQuery.parse(packet.payload) ?: continue
+                    handle(packet, query, output)
+                }
+            }
+        } finally {
+            fw?.stop()
+            if (packetFirewall === fw) packetFirewall = null
         }
     }
 
@@ -615,12 +700,30 @@ class ShieldVpnService : VpnService() {
 
     private val ownerCache = java.util.concurrent.ConcurrentHashMap<Int, Owner>()
 
+    private fun cutReasonFor(owner: Owner?, s: AdblockSettings): String? {
+        if (owner == null) return null
+        val blockedApps = s.effectiveBlockedApps()
+        val cellularBlocked = if (onCellular) s.effectiveCellularBlockedApps() else emptySet()
+        val screenOffBlocked = if (screenOff) s.screenOffBlockedApps else emptySet()
+        val quiet = if (s.isPaused()) emptyList() else quietRules
+        return when {
+            s.lockdownMode && !owner.system && owner.pkg != packageName -> getString(R.string.vpn_reason_lockdown)
+            owner.pkg in blockedApps -> getString(R.string.vpn_reason_no_internet)
+            owner.pkg in cellularBlocked -> getString(R.string.vpn_reason_wifi_only)
+            owner.pkg in screenOffBlocked -> getString(R.string.vpn_reason_screen_off)
+            else -> quiet.firstOrNull { it.cuts(owner.pkg, owner.system) }?.let { getString(R.string.vpn_reason_quiet, it.name) }
+        }
+    }
+
     /** Aplikacja, która zapytała — do blokady aplikacji, cichych godzin, dziennika i raportu. */
-    private fun ownerApp(packet: IpUdpPacket): Owner? = runCatching {
+    private fun ownerApp(packet: IpUdpPacket): Owner? =
+        ownerAppFor(OsConstants.IPPROTO_UDP, packet.source, packet.sourcePort, packet.destination, packet.destinationPort)
+
+    private fun ownerAppFor(proto: Int, src: ByteArray, srcPort: Int, dst: ByteArray, dstPort: Int): Owner? = runCatching {
         val cm = getSystemService(ConnectivityManager::class.java)
-        val local = InetSocketAddress(InetAddress.getByAddress(packet.source), packet.sourcePort)
-        val remote = InetSocketAddress(InetAddress.getByAddress(packet.destination), packet.destinationPort)
-        val uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_UDP, local, remote)
+        val local = InetSocketAddress(InetAddress.getByAddress(src), srcPort)
+        val remote = InetSocketAddress(InetAddress.getByAddress(dst), dstPort)
+        val uid = cm.getConnectionOwnerUid(proto, local, remote)
         if (uid < 0) return null
         val pkgs = packageManager.getPackagesForUid(uid).orEmpty()
         // Kilka pakietów z jednym UID: preferuj zablokowany (lub tylko Wi-Fi / zgaszony ekran), żeby blokada działała.
@@ -846,6 +949,8 @@ class ShieldVpnService : VpnService() {
 
     private fun closeTunnel() {
         running.set(false)
+        packetFirewall?.stop()
+        packetFirewall = null
         runCatching { tun?.close() }
         tun = null
         reader?.interrupt()

@@ -406,6 +406,8 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
                         eligible = eligible,
                         screenOffBlocked = settings.screenOffBlockedApps,
                         onBulkScreenOff = actions.apps.onBulkScreenOff,
+                        shizukuReady = data.shizukuReady,
+                        onShizukuSleep = actions.onShizukuSleepCategory,
                     )
                 }
             }
@@ -681,6 +683,8 @@ private fun BulkScreenOffBar(
     eligible: List<AppLine>,
     screenOffBlocked: Set<String>,
     onBulkScreenOff: (Collection<String>, Boolean) -> Unit,
+    shizukuReady: Boolean = false,
+    onShizukuSleep: (Collection<String>) -> Unit = {},
 ) {
     val s = ShieldTheme.status
     val scheme = MaterialTheme.colorScheme
@@ -738,6 +742,15 @@ private fun BulkScreenOffBar(
                     ) {
                         Text(stringResource(R.string.bulk_screenoff_clear_btn), maxLines = 1, softWrap = false)
                     }
+                }
+            }
+            if (shizukuReady && !sensitive) {
+                OutlinedButton(
+                    onClick = { onShizukuSleep(pkgs) },
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(stringResource(R.string.shizuku_sleep_cat_btn))
                 }
             }
             if (sensitive) {

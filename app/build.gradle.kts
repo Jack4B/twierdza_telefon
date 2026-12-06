@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 61
-        versionName = "2.2.0"
+        versionCode = 62
+        versionName = "2.3.0"
     }
 
     signingConfigs {
@@ -70,6 +70,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
     // F-Droid / reproducible builds: bez blobu z metadanymi zależności podpisanego kluczem Google.
@@ -131,6 +132,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

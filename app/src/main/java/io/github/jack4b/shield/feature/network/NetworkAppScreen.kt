@@ -38,7 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -105,6 +107,12 @@ fun NetworkAppScreen(packageName: String, onBack: () -> Unit) {
     val trackerResult by produceState<io.github.jack4b.shield.data.privacy.CachedTrackerResult?>(null, packageName) {
         value = if (isRealPackage(packageName)) c.trackerRadar.scanPackage(packageName) else null
     }
+    val shizukuStatus by c.shizukuManager.status.collectAsStateWithLifecycle()
+    val shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready
+    var shizukuReload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val appOps by produceState<io.github.jack4b.shield.data.shizuku.ShizukuAppOps?>(null, packageName, shizukuReady, shizukuReload) {
+        value = if (shizukuReady && isRealPackage(packageName)) c.shizukuManager.inspectAppOps(packageName) else null
+    }
     NetworkAppContent(
         packageName = packageName,
         app = app,
@@ -127,6 +135,32 @@ fun NetworkAppScreen(packageName: String, onBack: () -> Unit) {
             else vm.setAppScreenOffBlocked(packageName, true)
         },
         trackerResult = trackerResult,
+        shizukuOps = appOps,
+        onShizukuBackground = { restrict ->
+            scope.launch {
+                c.shizukuManager.setBackgroundRestricted(packageName, restrict)
+                shizukuReload++
+            }
+        },
+        onShizukuClipboard = { block ->
+            scope.launch {
+                c.shizukuManager.setClipboardBlocked(packageName, block)
+                shizukuReload++
+            }
+        },
+        onShizukuOverlay = { block ->
+            scope.launch {
+                c.shizukuManager.setOverlayBlocked(packageName, block)
+                shizukuReload++
+            }
+        },
+        onShizukuForceStop = {
+            scope.launch {
+                if (c.shizukuManager.forceStop(packageName)) {
+                    android.widget.Toast.makeText(context, context.getString(R.string.shizuku_forcestop_toast), android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
     )
 }
 
@@ -144,6 +178,11 @@ fun NetworkAppContent(
     onFavorite: (Boolean) -> Unit = {},
     onScreenOffBlocked: (Boolean) -> Unit = {},
     trackerResult: io.github.jack4b.shield.data.privacy.CachedTrackerResult? = null,
+    shizukuOps: io.github.jack4b.shield.data.shizuku.ShizukuAppOps? = null,
+    onShizukuBackground: (Boolean) -> Unit = {},
+    onShizukuClipboard: (Boolean) -> Unit = {},
+    onShizukuOverlay: (Boolean) -> Unit = {},
+    onShizukuForceStop: () -> Unit = {},
 ) {
     val s = ShieldTheme.status
     val settings = state.settings
@@ -262,6 +301,36 @@ fun NetworkAppContent(
                         onCheckedChange = onScreenOffBlocked,
                         enabled = mode != AppMode.BYPASS && mode != AppMode.BLOCKED,
                     )
+                }
+            }
+            if (real && shizukuOps != null) {
+                item { SectionHeader(stringResource(R.string.shizuku_app_section)) }
+                item {
+                    GroupCard {
+                        io.github.jack4b.shield.ui.components.SwitchRow(
+                            title = stringResource(R.string.shizuku_bg_title),
+                            subtitle = stringResource(R.string.shizuku_bg_desc),
+                            checked = shizukuOps.backgroundRestricted,
+                            onCheckedChange = onShizukuBackground,
+                        )
+                        io.github.jack4b.shield.ui.components.SwitchRow(
+                            title = stringResource(R.string.shizuku_clip_title),
+                            subtitle = stringResource(R.string.shizuku_clip_desc),
+                            checked = shizukuOps.clipboardBlocked,
+                            onCheckedChange = onShizukuClipboard,
+                        )
+                        io.github.jack4b.shield.ui.components.SwitchRow(
+                            title = stringResource(R.string.shizuku_overlay_title),
+                            subtitle = stringResource(R.string.shizuku_overlay_desc),
+                            checked = shizukuOps.overlayBlocked,
+                            onCheckedChange = onShizukuOverlay,
+                        )
+                        GroupItem(Modifier.padding(Spacing.m)) {
+                            OutlinedButton(onClick = onShizukuForceStop, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.shizuku_forcestop_btn))
+                            }
+                        }
+                    }
                 }
             }
             if (real && trackerResult != null) {
