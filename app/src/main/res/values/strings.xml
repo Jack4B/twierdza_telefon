@@ -2115,4 +2115,31 @@
     <string name="bulk_screenoff_unblock_btn">Unblock screen off (%1$d)</string>
     <string name="screenoff_enable_desc">Block %1$s when screen is off</string>
     <string name="screenoff_disable_desc">Unblock %1$s when screen is off</string>
+
+    <!-- 2.2.0: Home cockpit & decluttered Network Apps toolbar -->
+    <string name="prof_max_privacy_short">Privacy</string>
+    <string name="prof_desc_daily">Balanced ad, tracker &amp; phishing protection.</string>
+    <string name="prof_desc_privacy">Strict filtering, newly registered domains &amp; Wi-Fi guard.</string>
+    <string name="prof_desc_travel">Public hotspot guard &amp; automatic blocking for new apps.</string>
+    <string name="net_apps_search_hint">Search…</string>
+    <string name="net_apps_sort_desc">Sort apps</string>
+    <string name="net_apps_filter_desc">Filter apps</string>
+    <string name="net_apps_filter_sheet_title">App filters</string>
+    <string name="net_apps_filter_status">network status</string>
+    <string name="net_apps_filter_clear">Clear</string>
+    <string name="net_apps_filter_done">Done</string>
+    <string name="net_apps_filter_active">Filter: %1$s</string>
+    <string name="net_apps_fav_chip">Favorites</string>
+    <string name="net_apps_clear_search">Clear search</string>
+    <string name="bulk_screenoff_status">Screen off: %1$d/%2$d blocked</string>
+    <string name="bulk_screenoff_all_btn">Block (%1$d)</string>
+    <string name="bulk_screenoff_clear_btn">Unblock</string>
+    <string name="grp_delivery_food">Parcels &amp; food</string>
+    <string name="grp_travel_maps">Travel &amp; maps</string>
+    <string name="grp_finance_crypto">Finance &amp; crypto</string>
+    <string name="grp_browsers_email">Browsers &amp; mail</string>
+    <string name="grp_smart_home">Smart Home &amp; IoT</string>
+    <string name="grp_work_cloud">Work &amp; cloud</string>
+    <string name="grp_health_sport">Health &amp; sport</string>
+    <string name="grp_photo_tools">Photo &amp; tools</string>
 </resources>

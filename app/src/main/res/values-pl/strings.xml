@@ -2143,4 +2143,31 @@
     <string name="bulk_screenoff_unblock_btn">Odblokuj zgaszony ekran (%1$d)</string>
     <string name="screenoff_enable_desc">Blokuj %1$s przy zgaszonym ekranie</string>
     <string name="screenoff_disable_desc">Odblokuj %1$s przy zgaszonym ekranie</string>
+
+    <!-- 2.2.0: Spójny Start i odchudzona zakładka Sieć → Aplikacje -->
+    <string name="prof_max_privacy_short">Prywatność</string>
+    <string name="prof_desc_daily">Zbalansowany filtr reklam, trackerów i phishingu.</string>
+    <string name="prof_desc_privacy">Wzmocniony filtr, świeże domeny (NRD) i ochrona Wi-Fi.</string>
+    <string name="prof_desc_travel">Ochrona otwartego Wi-Fi i blokada nowych aplikacji.</string>
+    <string name="net_apps_search_hint">Szukaj…</string>
+    <string name="net_apps_sort_desc">Sortuj aplikacje</string>
+    <string name="net_apps_filter_desc">Filtruj aplikacje</string>
+    <string name="net_apps_filter_sheet_title">Filtry aplikacji</string>
+    <string name="net_apps_filter_status">stan sieciowy</string>
+    <string name="net_apps_filter_clear">Wyczyść</string>
+    <string name="net_apps_filter_done">Gotowe</string>
+    <string name="net_apps_filter_active">Filtr: %1$s</string>
+    <string name="net_apps_fav_chip">Ulubione</string>
+    <string name="net_apps_clear_search">Wyczyść wyszukiwanie</string>
+    <string name="bulk_screenoff_status">Zgaszony ekran: %1$d/%2$d</string>
+    <string name="bulk_screenoff_all_btn">Wytnij (%1$d)</string>
+    <string name="bulk_screenoff_clear_btn">Odblokuj</string>
+    <string name="grp_delivery_food">Paczki i jedzenie</string>
+    <string name="grp_travel_maps">Podróże i mapy</string>
+    <string name="grp_finance_crypto">Finanse i krypto</string>
+    <string name="grp_browsers_email">Przeglądarki i poczta</string>
+    <string name="grp_smart_home">Smart Home i zegarki</string>
+    <string name="grp_work_cloud">Praca i chmura</string>
+    <string name="grp_health_sport">Zdrowie i sport</string>
+    <string name="grp_photo_tools">Foto i narzędzia</string>
 </resources>

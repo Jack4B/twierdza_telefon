@@ -1,0 +1,5 @@
+Tarcza 2.2.0 — Spójny Start, odchudzona Sieć i 16 kategorii aplikacji:
+• Nowy, spójny Start: przełącznik profili (Codzienny / Prywatność / Podróż) oraz szybkie wstrzymanie blokera wbudowane bezpośrednio w główną kartę Hero w szafirowo-ametystowym motywie Tarczy; usunięto powielone kafelki.
+• Odchudzona zakładka Sieć → Aplikacje: jeden zgrabny pasek (Szukaj + Sortuj + Filtry w wysuwanym arkuszu), 1-wierszowy pasek kategorii posortowany od najliczniejszych oraz kompaktowy pasek 1-tap do hurtowego blokowania przy zgaszonym ekranie. Lista aplikacji widoczna od razu bez przewijania!
+• Rozbudowano klasyfikator offline z 8 do 16 kategorii pod telefony z ~200 aplikacjami: m.in. Paczki i jedzenie (InPost, Pyszne, Glovo), Podróże i mapy (Yanosik, Jakdojade, Uber), Finanse i krypto (Binance, XTB), Przeglądarki i poczta, Smart Home i zegarki (Xiaomi, Tuya, Garmin), Praca i chmura, Zdrowie i sport, Foto i narzędzia.
+• Nowy układ dolnego paska: Start · Sieć · Połączenia · Zdarzenia · Ochrona (zamiana miejsc Sieć ↔ Zdarzenia).

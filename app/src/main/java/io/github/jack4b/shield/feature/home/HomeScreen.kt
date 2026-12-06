@@ -5,6 +5,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -157,8 +160,8 @@ fun HomeScreen(
 }
 
 /**
- * Start (2.1.0): centrum dowodzenia Twierdzą — animowany pierścień ochrony, baner aktywnego Trybu Bankowego / Lockdown,
- * pasek profili 1-tap, efektowne kafelki 2×2 (Tryb Bankowy 5 min, Tryb Paniki, Twardość systemu, Narzędzia Pro),
+ * Start (2.2.0): spójne centrum dowodzenia Twierdzą — Hero Cockpit z animowanym pierścieniem ochrony,
+ * szybkim wstrzymaniem blokera i wbudowanym przełącznikiem profili, jednolita siatka 2×2,
  * uniwersalne pole sprawdzania, wykres 7 dni i 4 liczniki.
  */
 @Composable
@@ -189,16 +192,13 @@ fun HomeContent(
     stats: HomeStats = HomeStats(),
     animate: Boolean = true,
 ) {
-    val home = HomeActions(
-        onScanQr = onScanQr,
-        onPauseAdblock = onPauseAdblock,
-        onResumeAdblock = onResumeAdblock,
-        onQuickEnableAdblock = onQuickEnableAdblock,
-        onOpenAdblock = onOpenAdblock,
-        onOpenScanner = onOpenScanner,
-        onOpenRules = onOpenRules,
-        onOpenHistory = onOpenHistory,
-    )
+    val paused = state.adblockOn && state.adblockPaused
+    val blockerClick = when {
+        paused -> onResumeAdblock
+        state.adblockOn && !state.adblockLocked -> onPauseAdblock
+        !state.adblockOn && !state.adblockStandby && onQuickEnableAdblock != null -> onQuickEnableAdblock
+        else -> onOpenAdblock
+    }
     val check: (String) -> Unit = { text ->
         when (QuickInput.classify(text)) {
             QuickInput.Kind.NUMBER -> onCheckNumber(text.trim())
@@ -230,6 +230,8 @@ fun HomeContent(
                     state = state,
                     animate = animate,
                     onClick = if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }),
+                    onBlockerAction = blockerClick,
+                    onSelectProfile = onSelectProfile,
                 )
             }
             if (state.lockdownMode) {
@@ -262,7 +264,6 @@ fun HomeContent(
                     }
                 }
             }
-            item { ProfileStrip(active = state.activeProfile, onSelect = onSelectProfile) }
             item { UniversalCheck(onCheck = check, onScanQr = onScanQr) }
             item {
                 CommandTiles(
@@ -285,8 +286,6 @@ fun HomeContent(
                 ActivityTile(stats, savedBytes, onClick = onOpenHistory)
             }
             item { Counters(state, stats.today, onOpenCallManager, onOpenHistory, onOpenNetwork) }
-            item { SectionHeader(stringResource(R.string.qa_title)) }
-            item { QuickActions(state, home, onSelfTest = onOpenDiagnostics) }
             if (state.recent.isNotEmpty()) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -302,29 +301,7 @@ fun HomeContent(
     }
 }
 
-/** Pasek 3 profili ochrony 1-tap (Codzienny / Prywatność / Podróż). */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ProfileStrip(
-    active: io.github.jack4b.shield.engine.backup.ProtectionProfile,
-    onSelect: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit,
-) {
-    androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        io.github.jack4b.shield.engine.backup.ProtectionProfile.entries.forEach { p ->
-            androidx.compose.material3.FilterChip(
-                selected = active == p,
-                onClick = { onSelect(p) },
-                label = { Text(stringResource(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(p))) },
-            )
-        }
-    }
-}
-
-/** Efektowna siatka 2×2 centrum dowodzenia Twierdzą: Tryb Bankowy, Tryb Paniki, Twardość systemu, Narzędzia Pro. */
+/** Efektowna siatka 2×2 centrum dowodzenia Twierdzą: Tryb Bankowy, Tryb Paniki, Audyt systemu, Narzędzia Pro. */
 @Composable
 private fun CommandTiles(
     state: HomeUiState,
@@ -423,16 +400,23 @@ private fun StartHeader(subtitle: String, onSelfTest: () -> Unit) {
 }
 
 /**
- * Kafelek stanu (1.4.0): zamiast zielonego tła używa akcentu palety (domyślnie szafir + ametystowy błysk)
- * z animowanym pierścieniem ochrony (ProtectionRing) i paskiem segmentów.
+ * Karta Główna „Hero Cockpit” (2.2.0): pierścień ochrony, szybki przycisk wstrzymania/wznowienia blokera,
+ * pasek modułów oraz wbudowany przełącznik segmentowy 3 profili ochrony (Codzienny / Prywatność / Podróż).
  */
 @Composable
-private fun StatusTile(state: HomeUiState, animate: Boolean, onClick: () -> Unit) {
+private fun StatusTile(
+    state: HomeUiState,
+    animate: Boolean,
+    onClick: () -> Unit,
+    onBlockerAction: () -> Unit,
+    onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit,
+) {
     val s = ShieldTheme.status
     val scheme = MaterialTheme.colorScheme
     val total = state.availableCount
     val active = state.activeCount
     val full = active == total && total > 0
+    val paused = state.adblockOn && state.adblockPaused
     val accent = when {
         full -> scheme.primary
         active > 0 -> s.suspicious.content
@@ -450,78 +434,210 @@ private fun StatusTile(state: HomeUiState, animate: Boolean, onClick: () -> Unit
     }
     val surface = scheme.surfaceContainer
     Surface(
-        onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = surface,
         border = BorderStroke(1.dp, if (full) accent.copy(alpha = 0.45f) else scheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .background(
-                    Brush.linearGradient(
-                        0f to glowContainer.copy(alpha = 0.72f),
-                        0.55f to surface,
-                        1f to if (full) scheme.tertiaryContainer.copy(alpha = 0.25f) else surface,
-                    ),
-                )
-                .padding(horizontal = Spacing.l, vertical = 16.dp),
+            modifier = Modifier.background(
+                Brush.linearGradient(
+                    0f to glowContainer.copy(alpha = 0.65f),
+                    0.5f to surface,
+                    1f to if (full) scheme.tertiaryContainer.copy(alpha = 0.22f) else surface,
+                ),
+            ),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TechLabel(
-                    stringResource(
-                        when {
-                            full -> R.string.start_state_on
-                            active > 0 -> R.string.start_state_partial
-                            else -> R.string.start_state_off
-                        },
-                    ),
-                    color = accent,
-                    modifier = Modifier.weight(1f),
-                )
-                TechLabel(stringResource(R.string.start_modules))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
+            // Górna część: status ochrony + przycisk blokera
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = Spacing.l, vertical = 16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                ) {
+                    TechLabel(
                         stringResource(
                             when {
-                                full -> R.string.start_title_full
-                                active == total - 1 -> R.string.start_title_almost
-                                active > 0 -> R.string.start_title_partial
-                                else -> R.string.start_title_off
+                                full -> R.string.start_state_on
+                                active > 0 -> R.string.start_state_partial
+                                else -> R.string.start_state_off
                             },
                         ),
-                        style = MaterialTheme.typography.titleLarge,
+                        color = accent,
+                        modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        if (full) {
-                            stringResource(R.string.cc_all_on)
-                        } else {
-                            stringResource(R.string.cc_missing, state.missingModules.map { stringResource(it) }.joinToString(", "))
+                    val blockerLabel = stringResource(
+                        when {
+                            paused -> R.string.qa_short_resume
+                            state.adblockOn -> R.string.qa_short_pause
+                            state.adblockStandby -> R.string.vpn_standby_short
+                            else -> R.string.qa_short_blocker
                         },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant,
                     )
-                    if (!full) {
+                    Surface(
+                        onClick = onBlockerAction,
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (paused || state.adblockStandby) s.suspicious.container else scheme.surfaceContainerHighest,
+                        contentColor = if (paused || state.adblockStandby) s.suspicious.onContainer else scheme.onSurface,
+                        border = BorderStroke(1.dp, scheme.outlineVariant),
+                    ) {
                         Text(
-                            stringResource(if (active > 0) R.string.cc_fix else R.string.cc_enable_links),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = scheme.primary,
+                            blockerLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
                 }
-                ProtectionRing(
-                    active = active,
-                    total = total,
-                    accent = accent,
-                    secondaryAccent = secondaryAccent,
-                    animate = animate && full,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onClick),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            stringResource(
+                                when {
+                                    full -> R.string.start_title_full
+                                    active == total - 1 -> R.string.start_title_almost
+                                    active > 0 -> R.string.start_title_partial
+                                    else -> R.string.start_title_off
+                                },
+                            ),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            if (full) {
+                                stringResource(R.string.cc_all_on)
+                            } else {
+                                stringResource(R.string.cc_missing, state.missingModules.map { stringResource(it) }.joinToString(", "))
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        if (!full) {
+                            Text(
+                                stringResource(if (active > 0) R.string.cc_fix else R.string.cc_enable_links),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = scheme.primary,
+                            )
+                        }
+                    }
+                    ProtectionRing(
+                        active = active,
+                        total = total,
+                        accent = accent,
+                        secondaryAccent = secondaryAccent,
+                        animate = animate && full,
+                    )
+                }
+                SegmentBar(total = total, active = active, startColor = accent, endColor = secondaryAccent)
             }
-            SegmentBar(total = total, active = active, startColor = accent, endColor = secondaryAccent)
+            // Dolna część dokowana: wbudowany przełącznik 3 profili ochrony
+            androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.65f))
+            ProfileSegmentedDock(
+                active = state.activeProfile,
+                onSelect = onSelectProfile,
+            )
         }
+    }
+}
+
+/** Wbudowany pasek segmentowy 3 profili ochrony (Codzienny / Prywatność / Podróż) wewnątrz karty Hero. */
+@Composable
+private fun ProfileSegmentedDock(
+    active: io.github.jack4b.shield.engine.backup.ProtectionProfile,
+    onSelect: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(scheme.surfaceContainerLow.copy(alpha = 0.72f))
+            .padding(horizontal = Spacing.m, vertical = 12.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val equal = fits(maxWidth, 320.dp)
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = scheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, scheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .padding(4.dp)
+                        .then(
+                            if (equal) Modifier.fillMaxWidth()
+                            else Modifier.horizontalScroll(rememberScrollState()),
+                        ),
+                ) {
+                    io.github.jack4b.shield.engine.backup.ProtectionProfile.entries.forEach { profile ->
+                        val selected = active == profile
+                        val label = stringResource(
+                            when (profile) {
+                                io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY -> R.string.prof_daily
+                                io.github.jack4b.shield.engine.backup.ProtectionProfile.MAX_PRIVACY -> R.string.prof_max_privacy_short
+                                io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL -> R.string.prof_travel
+                            },
+                        )
+                        Surface(
+                            selected = selected,
+                            onClick = { onSelect(profile) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) scheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                            contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                            border = if (selected) BorderStroke(1.dp, scheme.primary.copy(alpha = 0.55f)) else null,
+                            modifier = (if (equal) Modifier.weight(1f) else Modifier).heightIn(min = 38.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .then(
+                                        if (selected) {
+                                            Modifier.background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        scheme.primary.copy(alpha = 0.24f),
+                                                        scheme.tertiary.copy(alpha = 0.20f),
+                                                    ),
+                                                ),
+                                            )
+                                        } else Modifier,
+                                    )
+                                    .padding(horizontal = if (equal) 6.dp else 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) scheme.primary else scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val descRes = when (active) {
+            io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY -> R.string.prof_desc_daily
+            io.github.jack4b.shield.engine.backup.ProtectionProfile.MAX_PRIVACY -> R.string.prof_desc_privacy
+            io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL -> R.string.prof_desc_travel
+        }
+        Text(
+            stringResource(descRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
 }
 
@@ -647,8 +763,8 @@ private fun UniversalCheck(onCheck: (String) -> Unit, onScanQr: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .background(scheme.surfaceContainer, MaterialTheme.shapes.medium)
-                    .border(1.dp, scheme.outlineVariant, MaterialTheme.shapes.medium)
+                    .background(scheme.surfaceContainer, MaterialTheme.shapes.large)
+                    .border(1.dp, scheme.outlineVariant, MaterialTheme.shapes.large)
                     .padding(start = 14.dp, end = 6.dp),
             ) {
                 Icon(Icons.Rounded.Search, null, tint = ShieldTheme.muted, modifier = Modifier.size(20.dp))

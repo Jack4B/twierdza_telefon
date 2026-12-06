@@ -36,4 +36,25 @@ class AppCategoryClassifierTest {
         assertEquals(AppGroup.NEWS, AppCategoryClassifier.classify("pl.onet.m", "Onet"))
         assertEquals(AppGroup.OTHER, AppCategoryClassifier.classify("com.example.calculator", "Calculator"))
     }
+
+    @Test
+    fun `rozpoznaje nowe kategorie dla telefonow z wieloma aplikacjami`() {
+        assertEquals(AppGroup.DELIVERY_FOOD, AppCategoryClassifier.classify("pl.inpost.inmobile", "InPost Mobile"))
+        assertEquals(AppGroup.DELIVERY_FOOD, AppCategoryClassifier.classify("pl.pyszne.android", "Pyszne.pl"))
+        assertEquals(AppGroup.TRAVEL_MAPS, AppCategoryClassifier.classify("pl.neptis.yanosik.mobi.android", "Yanosik"))
+        assertEquals(AppGroup.TRAVEL_MAPS, AppCategoryClassifier.classify("com.citynav.jakdojade.pl.android", "Jakdojade"))
+        assertEquals(AppGroup.TRAVEL_MAPS, AppCategoryClassifier.classify("com.unknown.nav", "Mapy", AppCategoryClassifier.ANDROID_CATEGORY_MAPS))
+        assertEquals(AppGroup.FINANCE_CRYPTO, AppCategoryClassifier.classify("com.binance.dev", "Binance"))
+        assertEquals(AppGroup.FINANCE_CRYPTO, AppCategoryClassifier.classify("com.xtb.xstation", "XTB"))
+        assertEquals(AppGroup.BROWSERS_EMAIL, AppCategoryClassifier.classify("com.brave.browser", "Brave"))
+        assertEquals(AppGroup.BROWSERS_EMAIL, AppCategoryClassifier.classify("ch.protonmail.android", "Proton Mail"))
+        assertEquals(AppGroup.SMART_HOME, AppCategoryClassifier.classify("com.xiaomi.smarthome", "Xiaomi Home"))
+        assertEquals(AppGroup.SMART_HOME, AppCategoryClassifier.classify("com.garmin.android.apps.connectmobile", "Garmin Connect"))
+        assertEquals(AppGroup.WORK_CLOUD, AppCategoryClassifier.classify("com.openai.chatgpt", "ChatGPT"))
+        assertEquals(AppGroup.WORK_CLOUD, AppCategoryClassifier.classify("com.unknown.todo", "Tasks", AppCategoryClassifier.ANDROID_CATEGORY_PRODUCTIVITY))
+        assertEquals(AppGroup.HEALTH_SPORT, AppCategoryClassifier.classify("com.strava", "Strava"))
+        assertEquals(AppGroup.HEALTH_SPORT, AppCategoryClassifier.classify("pl.luxmed.portalpacjenta", "LUX MED"))
+        assertEquals(AppGroup.PHOTO_TOOLS, AppCategoryClassifier.classify("com.deepl.mobiletranslator", "DeepL"))
+        assertEquals(AppGroup.PHOTO_TOOLS, AppCategoryClassifier.classify("com.unknown.cam", "Cam", AppCategoryClassifier.ANDROID_CATEGORY_IMAGE))
+    }
 }

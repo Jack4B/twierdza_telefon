@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,8 +21,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -193,12 +198,20 @@ enum class AppsSort(@androidx.annotation.StringRes val label: Int) {
 @androidx.annotation.StringRes
 internal fun appGroupLabelRes(group: io.github.jack4b.shield.engine.apps.AppGroup): Int = when (group) {
     io.github.jack4b.shield.engine.apps.AppGroup.SHOPPING -> R.string.grp_shopping
+    io.github.jack4b.shield.engine.apps.AppGroup.DELIVERY_FOOD -> R.string.grp_delivery_food
     io.github.jack4b.shield.engine.apps.AppGroup.SOCIAL -> R.string.grp_social
-    io.github.jack4b.shield.engine.apps.AppGroup.GAMES -> R.string.grp_games
-    io.github.jack4b.shield.engine.apps.AppGroup.MEDIA -> R.string.grp_media
-    io.github.jack4b.shield.engine.apps.AppGroup.NEWS -> R.string.grp_news
     io.github.jack4b.shield.engine.apps.AppGroup.MESSAGING -> R.string.grp_messaging
+    io.github.jack4b.shield.engine.apps.AppGroup.MEDIA -> R.string.grp_media
+    io.github.jack4b.shield.engine.apps.AppGroup.GAMES -> R.string.grp_games
+    io.github.jack4b.shield.engine.apps.AppGroup.NEWS -> R.string.grp_news
+    io.github.jack4b.shield.engine.apps.AppGroup.TRAVEL_MAPS -> R.string.grp_travel_maps
     io.github.jack4b.shield.engine.apps.AppGroup.BANKING -> R.string.grp_banking
+    io.github.jack4b.shield.engine.apps.AppGroup.FINANCE_CRYPTO -> R.string.grp_finance_crypto
+    io.github.jack4b.shield.engine.apps.AppGroup.BROWSERS_EMAIL -> R.string.grp_browsers_email
+    io.github.jack4b.shield.engine.apps.AppGroup.SMART_HOME -> R.string.grp_smart_home
+    io.github.jack4b.shield.engine.apps.AppGroup.WORK_CLOUD -> R.string.grp_work_cloud
+    io.github.jack4b.shield.engine.apps.AppGroup.HEALTH_SPORT -> R.string.grp_health_sport
+    io.github.jack4b.shield.engine.apps.AppGroup.PHOTO_TOOLS -> R.string.grp_photo_tools
     io.github.jack4b.shield.engine.apps.AppGroup.OTHER -> R.string.grp_other
 }
 
@@ -211,19 +224,22 @@ private data class AppLine(
     val group: io.github.jack4b.shield.engine.apps.AppGroup,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
     val settings = data.state.settings
     val weeks = remember(data.week) { NetworkInsights.apps(data.week).associateBy { it.packageName } }
     val liveToday = data.state.appsToday
-    var category by rememberSaveable { mutableStateOf(if (weeks.isEmpty()) AppsCategory.ALL else AppsCategory.TRACKERS) }
+    var category by rememberSaveable { mutableStateOf(AppsCategory.ALL) }
     var selectedGroupName by rememberSaveable { mutableStateOf<String?>(null) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     val selectedGroup = selectedGroupName?.let { runCatching { io.github.jack4b.shield.engine.apps.AppGroup.valueOf(it) }.getOrNull() }
     var sort by rememberSaveable { mutableStateOf(AppsSort.MOST_BLOCKED) }
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
-    var shown by rememberSaveable(category, selectedGroupName, sort, query, showSystem) { mutableIntStateOf(PAGE) }
+    var shown by rememberSaveable(category, selectedGroupName, favoritesOnly, sort, query, showSystem) { mutableIntStateOf(PAGE) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var filterSheetOpen by remember { mutableStateOf(false) }
 
     val installed = data.apps.orEmpty().associateBy { it.packageName }
     val unknownLabel = stringResource(R.string.unknown_app)
@@ -258,6 +274,9 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             userLines.count { it.group == g && isRealPackage(it.packageName) }
         }
     }
+    val favoriteCount = remember(lines, settings.favoriteApps) {
+        lines.count { it.packageName in settings.favoriteApps }
+    }
     val comparator = remember(sort, data.trackers) {
         when (sort) {
             AppsSort.MOST_BLOCKED -> compareByDescending<AppLine> { it.week }.thenByDescending { it.today }.thenBy { it.label.lowercase() }
@@ -269,82 +288,120 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
     }
     val visible = lines
         .filter { inCategory(it, category) }
-        .filter { selectedGroup == null || it.group == selectedGroup }
+        .filter { !favoritesOnly || it.packageName in settings.favoriteApps }
+        .filter { selectedGroup == null || favoritesOnly || it.group == selectedGroup }
         .filter { query.isBlank() || it.label.contains(query.trim(), true) || it.packageName.contains(query.trim(), true) }
         .sortedWith(comparator)
     val max = visible.maxOfOrNull { maxOf(it.week, it.today) }?.coerceAtLeast(1) ?: 1
+    val activeFilters = (if (category != AppsCategory.ALL) 1 else 0) + (if (showSystem) 1 else 0)
 
-    val favorites = favoriteEntries(data.apps, settings)
+    if (filterSheetOpen) {
+        AppsFilterSheet(
+            category = category,
+            showSystem = showSystem,
+            counts = AppsCategory.entries.associateWith { c ->
+                if (c == AppsCategory.ALL) null else lines.count { inCategory(it, c) }
+            },
+            onSelectCategory = { category = it },
+            onShowSystem = { showSystem = it },
+            onClear = {
+                category = AppsCategory.ALL
+                showSystem = false
+            },
+            onOpenSchedule = {
+                filterSheetOpen = false
+                actions.onOpenSchedule()
+            },
+            onOpenTrackerRadar = {
+                filterSheetOpen = false
+                actions.onOpenTrackerRadar()
+            },
+            onDismiss = { filterSheetOpen = false },
+        )
+    }
+
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
+        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item { io.github.jack4b.shield.ui.components.SectionHeader(stringResource(R.string.fav_title)) }
-        if (favorites.isEmpty()) {
-            item { FavoritesHint() }
-        } else {
-            item { FavoritesCard(favorites, settings, actions.apps, actions.apps.onOpenApp ?: {}) }
+        // 1. Zwarty pasek narzędzi (1 wiersz): Szukaj + Sortuj + Filtry (Bottom Sheet)
+        item(key = "toolbar") {
+            AppsToolbar(
+                query = query,
+                onQuery = { query = it },
+                sort = sort,
+                sortMenuOpen = sortMenuOpen,
+                onSortMenu = { sortMenuOpen = it },
+                onSort = { sort = it; sortMenuOpen = false },
+                activeFilters = activeFilters,
+                onOpenFilters = { filterSheetOpen = true },
+            )
         }
-        // 1. Filtry stanu (Z trackerami, Zgaszony ekran, Bez internetu, Tylko Wi-Fi, Bez filtra, Wszystkie)
-        item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                AppsCategory.entries.forEach { c ->
-                    val n = if (c == AppsCategory.ALL) null else lines.count { inCategory(it, c) }
-                    FilterChip(
-                        selected = category == c,
-                        onClick = { category = c },
-                        label = { Text(if (n == null) stringResource(c.label) else stringResource(R.string.chip_count, stringResource(c.label), n)) },
-                    )
-                }
-                if (category == AppsCategory.ALL) {
-                    FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text(stringResource(R.string.netl_4)) })
-                }
-            }
-        }
-        // 2. Kategorie tematyczne (Zakupy, Społecznościowe, Gry, Wideo i muzyka, Wiadomości…) — do hurtowego blokowania
-        val availableGroups = io.github.jack4b.shield.engine.apps.AppGroup.entries.filter { (groupCounts[it] ?: 0) > 0 || it == selectedGroup }
-        if (availableGroups.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.net_groups_header))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        // 2. Jednowierszowy, przewijany poziomo pasek kategorii tematycznych (posortowany od najliczniejszych, Inne na końcu) + Ulubione
+        val availableGroups = io.github.jack4b.shield.engine.apps.AppGroup.entries
+            .filter { (groupCounts[it] ?: 0) > 0 || it == selectedGroup }
+            .sortedWith(
+                compareBy<io.github.jack4b.shield.engine.apps.AppGroup> { it == io.github.jack4b.shield.engine.apps.AppGroup.OTHER }
+                    .thenByDescending { groupCounts[it] ?: 0 },
+            )
+        if (availableGroups.isNotEmpty() || favoriteCount > 0) {
+            item(key = "categories") {
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    item(key = "all") {
+                        val totalReal = userLines.count { isRealPackage(it.packageName) }
                         FilterChip(
-                            selected = selectedGroup == null,
-                            onClick = { selectedGroupName = null },
-                            label = { Text(stringResource(R.string.grp_all)) },
+                            selected = selectedGroup == null && !favoritesOnly,
+                            onClick = {
+                                selectedGroupName = null
+                                favoritesOnly = false
+                            },
+                            label = {
+                                Text(
+                                    if (totalReal > 0) stringResource(R.string.chip_count, stringResource(R.string.grp_all), totalReal)
+                                    else stringResource(R.string.grp_all),
+                                )
+                            },
                         )
-                        availableGroups.forEach { g ->
-                            val cnt = groupCounts[g] ?: 0
+                    }
+                    if (favoriteCount > 0) {
+                        item(key = "fav") {
                             FilterChip(
-                                selected = selectedGroup == g,
+                                selected = favoritesOnly,
                                 onClick = {
-                                    if (selectedGroup == g) {
-                                        selectedGroupName = null
-                                    } else {
-                                        selectedGroupName = g.name
-                                        // Po wyborze kategorii (np. Zakupy) pokazujemy wszystkie apki tej kategorii, żeby można było je hurtowo zablokować.
-                                        if (category != AppsCategory.ALL && category != AppsCategory.SCREEN_OFF) {
-                                            category = AppsCategory.ALL
-                                        }
-                                    }
+                                    favoritesOnly = !favoritesOnly
+                                    if (favoritesOnly) selectedGroupName = null
                                 },
-                                label = { Text(stringResource(R.string.chip_count, stringResource(appGroupLabelRes(g)), cnt)) },
+                                label = { Text(stringResource(R.string.chip_count, stringResource(R.string.net_apps_fav_chip), favoriteCount)) },
                             )
                         }
+                    }
+                    items(availableGroups, key = { it.name }) { g ->
+                        val cnt = groupCounts[g] ?: 0
+                        FilterChip(
+                            selected = selectedGroup == g && !favoritesOnly,
+                            onClick = {
+                                favoritesOnly = false
+                                selectedGroupName = if (selectedGroup == g) null else g.name
+                            },
+                            label = { Text(stringResource(R.string.chip_count, stringResource(appGroupLabelRes(g)), cnt)) },
+                        )
                     }
                 }
             }
         }
-        // 3. Hurtowa akcja 1-tap „Blokuj przy zgaszonym ekranie” dla wybranej kategorii tematycznej
-        if (selectedGroup != null) {
+        // 3. Kontekstowy cienki pasek 1-tap „Wytnij przy zgaszonym ekranie” (tylko dla wybranej kategorii)
+        if (selectedGroup != null && !favoritesOnly) {
             val eligible = visible.filter {
                 isRealPackage(it.packageName) &&
                     modeOf(settings, it.packageName).let { m -> m != AppMode.BYPASS && m != AppMode.BLOCKED }
             }
             if (eligible.isNotEmpty()) {
-                item {
-                    BulkScreenOffCard(
+                item(key = "bulk_screen_off") {
+                    BulkScreenOffBar(
                         group = selectedGroup,
                         eligible = eligible,
                         screenOffBlocked = settings.screenOffBlockedApps,
@@ -353,45 +410,37 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
                 }
             }
         }
-        // 4. Sortowanie listy (Najwięcej blokad / A–Z / Trackery)
-        item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.sort_label))
-                AppsSort.entries.forEach { sOpt ->
-                    FilterChip(
-                        selected = sort == sOpt,
-                        onClick = { sort = sOpt },
-                        label = { Text(stringResource(sOpt.label)) },
+        // 4. Informacja o aktywnych filtrach ze stanu (widoczna tylko gdy użytkownik zawęził listę)
+        if (activeFilters > 0) {
+            item(key = "active_filter_bar") {
+                val parts = buildList {
+                    if (category != AppsCategory.ALL) add(stringResource(category.label))
+                    if (showSystem) add(stringResource(R.string.netl_4))
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xs),
+                ) {
+                    Text(
+                        stringResource(R.string.net_apps_filter_active, parts.joinToString(" · ")),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
                     )
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            category = AppsCategory.ALL
+                            showSystem = false
+                        },
+                        contentPadding = PaddingValues(horizontal = Spacing.s, vertical = 0.dp),
+                    ) {
+                        Text(stringResource(R.string.net_apps_filter_clear))
+                    }
                 }
             }
         }
-        item { QuietHoursCard(settings.schedules, actions.onOpenSchedule) }
-        item { TrackerRadarBanner(scannedCount = data.trackers.size, onOpen = actions.onOpenTrackerRadar) }
-        item {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true,
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                label = { Text(stringResource(R.string.netl_5)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item {
-            Hint(
-                when (category) {
-                    AppsCategory.TRACKERS -> stringResource(R.string.netl_6)
-                    AppsCategory.SCREEN_OFF -> stringResource(R.string.netl_screen_off_hint)
-                    AppsCategory.BLOCKED -> stringResource(R.string.netl_7)
-                    AppsCategory.WIFI_ONLY -> stringResource(R.string.netl_wifi_only)
-                    AppsCategory.BYPASS -> stringResource(R.string.netl_8)
-                    AppsCategory.ALL -> stringResource(R.string.netl_9)
-                },
-            )
-        }
+        // 5. Lista aplikacji — widoczna od razu nad linią zgięcia!
         if (data.apps == null) {
             item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         } else if (visible.isEmpty()) {
@@ -422,48 +471,273 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
     }
 }
 
-/** Karta hurtowego blokowania przy zgaszonym ekranie dla wybranej kategorii (np. Zakupy: Allegro, AliExpress, Temu…). */
-@OptIn(ExperimentalLayoutApi::class)
+/** Zwarty pasek: pole wyszukiwania + przycisk sortowania z menu + przycisk filtrów (otwiera Bottom Sheet). */
 @Composable
-private fun BulkScreenOffCard(
+private fun AppsToolbar(
+    query: String,
+    onQuery: (String) -> Unit,
+    sort: AppsSort,
+    sortMenuOpen: Boolean,
+    onSortMenu: (Boolean) -> Unit,
+    onSort: (AppsSort) -> Unit,
+    activeFilters: Int,
+    onOpenFilters: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        androidx.compose.foundation.text.BasicTextField(
+            value = query,
+            onValueChange = onQuery,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(scheme.primary),
+            modifier = Modifier.weight(1f),
+            decorationBox = { field ->
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = scheme.surfaceContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Search, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.net_apps_search_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                            field()
+                        }
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { onQuery("") }, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    stringResource(R.string.net_apps_clear_search),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+        )
+        androidx.compose.foundation.layout.Box {
+            Surface(
+                onClick = { onSortMenu(true) },
+                shape = MaterialTheme.shapes.large,
+                color = if (sort != AppsSort.MOST_BLOCKED) scheme.primaryContainer else scheme.surfaceContainer,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (sort != AppsSort.MOST_BLOCKED) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant,
+                ),
+                modifier = Modifier.size(48.dp),
+            ) {
+                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.Sort,
+                        stringResource(R.string.net_apps_sort_desc),
+                        tint = if (sort != AppsSort.MOST_BLOCKED) scheme.primary else scheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            androidx.compose.material3.DropdownMenu(
+                expanded = sortMenuOpen,
+                onDismissRequest = { onSortMenu(false) },
+            ) {
+                AppsSort.entries.forEach { opt ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(opt.label)) },
+                        trailingIcon = if (sort == opt) {
+                            { Icon(Icons.Rounded.Check, null, tint = scheme.primary) }
+                        } else null,
+                        onClick = { onSort(opt) },
+                    )
+                }
+            }
+        }
+        Surface(
+            onClick = onOpenFilters,
+            shape = MaterialTheme.shapes.large,
+            color = if (activeFilters > 0) scheme.primaryContainer else scheme.surfaceContainer,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (activeFilters > 0) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant,
+            ),
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Tune,
+                    stringResource(R.string.net_apps_filter_desc),
+                    tint = if (activeFilters > 0) scheme.primary else scheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+                if (activeFilters > 0) {
+                    Text(
+                        activeFilters.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Wysuwany arkusz filtrów stanu (Bottom Sheet) dla zakładki Sieć → Aplikacje. */
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun AppsFilterSheet(
+    category: AppsCategory,
+    showSystem: Boolean,
+    counts: Map<AppsCategory, Int?>,
+    onSelectCategory: (AppsCategory) -> Unit,
+    onShowSystem: (Boolean) -> Unit,
+    onClear: () -> Unit,
+    onOpenSchedule: () -> Unit,
+    onOpenTrackerRadar: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.screen)
+                .padding(bottom = Spacing.xxl),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(R.string.net_apps_filter_sheet_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (category != AppsCategory.ALL || showSystem) {
+                    androidx.compose.material3.TextButton(onClick = onClear) {
+                        Text(stringResource(R.string.net_apps_filter_clear))
+                    }
+                }
+                androidx.compose.material3.TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.net_apps_filter_done))
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.net_apps_filter_status))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    AppsCategory.entries.forEach { c ->
+                        val n = counts[c]
+                        FilterChip(
+                            selected = category == c,
+                            onClick = { onSelectCategory(c) },
+                            label = { Text(if (n == null) stringResource(c.label) else stringResource(R.string.chip_count, stringResource(c.label), n)) },
+                        )
+                    }
+                }
+            }
+            io.github.jack4b.shield.ui.components.GroupCard {
+                io.github.jack4b.shield.ui.components.SwitchRow(
+                    title = stringResource(R.string.netl_4),
+                    subtitle = null,
+                    checked = showSystem,
+                    onCheckedChange = onShowSystem,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onOpenSchedule, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.netl_11))
+                }
+                OutlinedButton(onClick = onOpenTrackerRadar, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.tr_title))
+                }
+            }
+        }
+    }
+}
+
+/** Zwarty jednowierszowy pasek 1-tap do hurtowego blokowania wybranej kategorii przy zgaszonym ekranie. */
+@Composable
+private fun BulkScreenOffBar(
     group: io.github.jack4b.shield.engine.apps.AppGroup,
     eligible: List<AppLine>,
     screenOffBlocked: Set<String>,
     onBulkScreenOff: (Collection<String>, Boolean) -> Unit,
 ) {
     val s = ShieldTheme.status
+    val scheme = MaterialTheme.colorScheme
     val pkgs = eligible.map { it.packageName }
     val blockedCount = pkgs.count { it in screenOffBlocked }
     val unblockedPkgs = pkgs.filter { it !in screenOffBlocked }
-    val blockedPkgs = pkgs.filter { it in screenOffBlocked }
-    val preview = eligible.take(4).joinToString(", ") { it.label } +
-        if (eligible.size > 4) " +" + (eligible.size - 4) else ""
     val sensitive = group == io.github.jack4b.shield.engine.apps.AppGroup.MESSAGING ||
         group == io.github.jack4b.shield.engine.apps.AppGroup.BANKING
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = scheme.primaryContainer.copy(alpha = 0.55f),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (blockedCount == pkgs.size) s.safe.content.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
+            if (unblockedPkgs.isEmpty()) s.safe.content.copy(alpha = 0.45f) else scheme.primary.copy(alpha = 0.35f),
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                IconBubble(
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            ) {
+                Icon(
                     Icons.Rounded.Bedtime,
-                    size = 38,
-                    container = if (blockedCount > 0) s.suspicious.container else MaterialTheme.colorScheme.primaryContainer,
-                    content = if (blockedCount > 0) s.suspicious.onContainer else MaterialTheme.colorScheme.primary,
+                    null,
+                    tint = if (blockedCount > 0) s.suspicious.content else scheme.primary,
+                    modifier = Modifier.size(20.dp),
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.bulk_screenoff_title, stringResource(appGroupLabelRes(group)), eligible.size),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                     )
-                    Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.bulk_screenoff_status, blockedCount, eligible.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                if (unblockedPkgs.isNotEmpty()) {
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { onBulkScreenOff(unblockedPkgs, true) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(stringResource(R.string.bulk_screenoff_all_btn, unblockedPkgs.size), maxLines = 1, softWrap = false)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onBulkScreenOff(pkgs, false) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(stringResource(R.string.bulk_screenoff_clear_btn), maxLines = 1, softWrap = false)
+                    }
                 }
             }
             if (sensitive) {
@@ -472,18 +746,6 @@ private fun BulkScreenOffCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = s.suspicious.content,
                 )
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                if (unblockedPkgs.isNotEmpty()) {
-                    androidx.compose.material3.FilledTonalButton(onClick = { onBulkScreenOff(unblockedPkgs, true) }) {
-                        Text(stringResource(R.string.bulk_screenoff_block_btn, unblockedPkgs.size))
-                    }
-                }
-                if (blockedPkgs.isNotEmpty()) {
-                    OutlinedButton(onClick = { onBulkScreenOff(blockedPkgs, false) }) {
-                        Text(stringResource(R.string.bulk_screenoff_unblock_btn, blockedPkgs.size))
-                    }
-                }
             }
         }
     }
@@ -525,7 +787,7 @@ internal fun QuietHoursCard(rules: List<io.github.jack4b.shield.data.adblock.Sch
 }
 
 @Composable
-private fun TrackerRadarBanner(scannedCount: Int, onOpen: () -> Unit) {
+internal fun TrackerRadarBanner(scannedCount: Int, onOpen: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.clickable(onClick = onOpen).padding(horizontal = Spacing.l, vertical = Spacing.m),

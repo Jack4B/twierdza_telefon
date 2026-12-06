@@ -83,8 +83,8 @@ enum class TopLevelDestination(
     val selectedIcon: ImageVector,
 ) {
     HOME(HomeRoute, R.string.nav_home, Icons.Outlined.SpaceDashboard, Icons.Rounded.SpaceDashboard),
-    HISTORY(HistoryRoute, R.string.nav_history, Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes),
-    CALLS(CallManagerRoute(), R.string.nav_calls, Icons.Outlined.Call, Icons.Rounded.Call),
     NETWORK(NetworkRoute(), R.string.nav_network, Icons.AutoMirrored.Outlined.ShowChart, Icons.AutoMirrored.Rounded.ShowChart),
+    CALLS(CallManagerRoute(), R.string.nav_calls, Icons.Outlined.Call, Icons.Rounded.Call),
+    HISTORY(HistoryRoute, R.string.nav_history, Icons.AutoMirrored.Outlined.Notes, Icons.AutoMirrored.Rounded.Notes),
     SETTINGS(SettingsRoute, R.string.nav_settings, Icons.Outlined.Shield, Icons.Rounded.Shield),
 }

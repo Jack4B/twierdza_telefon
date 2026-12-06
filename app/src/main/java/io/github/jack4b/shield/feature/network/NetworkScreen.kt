@@ -566,6 +566,8 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
             }
         }
         item { Bento(data, apps, actions, onTab) }
+        item { QuietHoursCard(state.settings.schedules, actions.onOpenSchedule) }
+        item { TrackerRadarBanner(scannedCount = data.trackers.size, onOpen = actions.onOpenTrackerRadar) }
         item { SectionHeader(stringResource(R.string.net_8)) }
         item { InsightsCard(if (allInsights) insights else insights.take(3)) }
         if (!allInsights && insights.size > 3) {

@@ -1,0 +1,5 @@
+Shield 2.2.0 — Cohesive Home, Decluttered Network & 16 App Categories:
+• Unified Home screen: 1-tap profile switcher (Daily / Privacy / Travel) and quick blocker pause/resume docked directly inside the Hero Cockpit card in Shield's signature Sapphire-Amethyst theme; removed duplicate quick tiles.
+• Decluttered Network → Apps tab: single compact toolbar (Search + Sort menu + Filters Bottom Sheet), single-row horizontal category strip auto-sorted by app count, and slim 1-tap bulk Screen-Off bar. Apps are now visible immediately above the fold!
+• Expanded offline app classifier from 8 to 16 categories for phones with 200+ apps: Parcels & food, Travel & maps, Finance & crypto, Browsers & mail, Smart Home & IoT, Work & cloud, Health & sport, Photo & tools, and more.
+• Updated bottom navigation order: Home · Network · Calls · Activity · Protection (Network and Activity swapped).
