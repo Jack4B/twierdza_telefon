@@ -55,7 +55,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class AppEntry(val packageName: String, val label: String, val system: Boolean, val icon: ImageBitmap?)
+data class AppEntry(
+    val packageName: String,
+    val label: String,
+    val system: Boolean,
+    val icon: ImageBitmap?,
+    val androidCategory: Int = ApplicationInfo.CATEGORY_UNDEFINED,
+)
 
 enum class AppMode(@androidx.annotation.StringRes val label: Int) {
     FILTERED(R.string.mode_filtered),
@@ -68,10 +74,14 @@ enum class AppMode(@androidx.annotation.StringRes val label: Int) {
 data class AppsActions(
     val onMode: (String, AppMode) -> Unit = { _, _ -> },
     val onUnblockFor: (String, Int) -> Unit = { _, _ -> },
+    /** Szybkie przełączenie zapory przy zgaszonym ekranie dla pojedynczej aplikacji. */
+    val onScreenOff: (String, Boolean) -> Unit = { _, _ -> },
+    /** Hurtowe przełączenie zapory przy zgaszonym ekranie (np. cała kategoria Zakupy). */
+    val onBulkScreenOff: (Collection<String>, Boolean) -> Unit = { _, _ -> },
     /** Szczegóły aplikacji (sekcja Sieć); null = wiersz nie jest klikalny. */
     val onOpenApp: ((String) -> Unit)? = null,
 )
 
 /** Lista aplikacji z katalogu (zapisanego na dysku, odświeżanego w tle) — bez ikon, te ładuje [io.github.jack4b.shield.data.apps.AppIcon]. */
-internal fun io.github.jack4b.shield.data.apps.AppCatalog.App.toEntry() = AppEntry(packageName, label, system, null)
+internal fun io.github.jack4b.shield.data.apps.AppCatalog.App.toEntry() = AppEntry(packageName, label, system, null, androidCategory)
 

@@ -27,7 +27,13 @@ import java.util.Locale
  * trzymane — ładuje je na żądanie [AppIcons], tylko dla widocznych wierszy.
  */
 class AppCatalog(context: Context) {
-    data class App(val packageName: String, val label: String, val system: Boolean, val updatedAt: Long)
+    data class App(
+        val packageName: String,
+        val label: String,
+        val system: Boolean,
+        val updatedAt: Long,
+        val androidCategory: Int = ApplicationInfo.CATEGORY_UNDEFINED,
+    )
 
     private val app = context.applicationContext
     private val file = File(app.filesDir, "apps_cache.tsv")
@@ -66,11 +72,12 @@ class AppCatalog(context: Context) {
             val ai = info.applicationInfo ?: return@mapNotNull null
             if (info.packageName == app.packageName) return@mapNotNull null
             val system = ai.flags and ApplicationInfo.FLAG_SYSTEM != 0 && info.packageName !in launchable
+            val cat = ai.category
             val old = byPkg[info.packageName]
-            if (old != null && old.updatedAt == info.lastUpdateTime && old.system == system) {
+            if (old != null && old.updatedAt == info.lastUpdateTime && old.system == system && old.androidCategory == cat) {
                 old
             } else {
-                App(info.packageName, label(pm, ai), system, info.lastUpdateTime)
+                App(info.packageName, label(pm, ai), system, info.lastUpdateTime, cat)
             }
         }.sortedBy { it.packageName }
         saveLocale(locale)
@@ -85,14 +92,21 @@ class AppCatalog(context: Context) {
         if (!file.exists()) return emptyList()
         file.readLines().mapNotNull { line ->
             val p = line.split('\t')
-            if (p.size < 4) null else App(p[0], p[3], p[2] == "1", p[1].toLongOrNull() ?: 0)
+            if (p.size < 4) null
+            else App(
+                packageName = p[0],
+                label = p[3],
+                system = p[2] == "1",
+                updatedAt = p[1].toLongOrNull() ?: 0,
+                androidCategory = p.getOrNull(4)?.toIntOrNull() ?: ApplicationInfo.CATEGORY_UNDEFINED,
+            )
         }
     }.getOrDefault(emptyList())
 
     private fun write(apps: List<App>) {
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(apps.joinToString("\n") { "${it.packageName}\t${it.updatedAt}\t${if (it.system) 1 else 0}\t${it.label}" })
+            tmp.writeText(apps.joinToString("\n") { "${it.packageName}\t${it.updatedAt}\t${if (it.system) 1 else 0}\t${it.label}\t${it.androidCategory}" })
             tmp.renameTo(file)
         }
     }

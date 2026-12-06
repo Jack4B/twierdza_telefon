@@ -2091,4 +2091,28 @@
     <string name="tools_helpline_dial">Dial official number</string>
     <string name="tools_helpline_unknown">Number not in official helpline directory</string>
     <string name="tools_helpline_unknown_sub">Be cautious — call back using the number on the back of your card or the list below.</string>
+
+    <!-- 2.1.2: Sorting, thematic categories & bulk Screen-Off Firewall -->
+    <string name="cat_screen_off">Screen off</string>
+    <string name="netl_screen_off_hint">Apps whose internet access is automatically cut whenever your phone screen turns off.</string>
+    <string name="sort_label">sort by</string>
+    <string name="sort_most_blocked">Most blocked</string>
+    <string name="sort_name">A–Z</string>
+    <string name="sort_most_trackers">Trackers</string>
+    <string name="net_groups_header">app categories (bulk blocking)</string>
+    <string name="grp_all">All</string>
+    <string name="grp_shopping">Shopping</string>
+    <string name="grp_social">Social</string>
+    <string name="grp_games">Games</string>
+    <string name="grp_media">Video &amp; music</string>
+    <string name="grp_news">News</string>
+    <string name="grp_messaging">Messaging</string>
+    <string name="grp_banking">Banks &amp; eID</string>
+    <string name="grp_other">Other</string>
+    <string name="bulk_screenoff_title">%1$s · %2$d apps</string>
+    <string name="bulk_screenoff_warn">Note: blocking this category while the screen is off may delay messages or notifications.</string>
+    <string name="bulk_screenoff_block_btn">Block on screen off (%1$d)</string>
+    <string name="bulk_screenoff_unblock_btn">Unblock screen off (%1$d)</string>
+    <string name="screenoff_enable_desc">Block %1$s when screen is off</string>
+    <string name="screenoff_disable_desc">Unblock %1$s when screen is off</string>
 </resources>

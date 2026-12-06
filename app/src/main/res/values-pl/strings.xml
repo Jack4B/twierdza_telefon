@@ -2119,4 +2119,28 @@
     <string name="tools_helpline_dial">Zadzwoń na oficjalny numer</string>
     <string name="tools_helpline_unknown">Numer nie figuruje w bazie oficjalnych infolinii</string>
     <string name="tools_helpline_unknown_sub">Zachowaj ostrożność — oddzwoń samodzielnie na numer z odwrotu karty lub poniższej listy.</string>
+
+    <!-- 2.1.2: Sortowanie, kategorie tematyczne i hurtowe blokowanie przy zgaszonym ekranie -->
+    <string name="cat_screen_off">Zgaszony ekran</string>
+    <string name="netl_screen_off_hint">Aplikacje, którym Tarcza odcina internet automatycznie po wygaszeniu ekranu telefonu.</string>
+    <string name="sort_label">sortowanie</string>
+    <string name="sort_most_blocked">Najwięcej blokad</string>
+    <string name="sort_name">A–Z</string>
+    <string name="sort_most_trackers">Trackery</string>
+    <string name="net_groups_header">kategorie aplikacji (hurtowe blokowanie)</string>
+    <string name="grp_all">Wszystkie</string>
+    <string name="grp_shopping">Zakupy</string>
+    <string name="grp_social">Społecznościowe</string>
+    <string name="grp_games">Gry</string>
+    <string name="grp_media">Wideo i muzyka</string>
+    <string name="grp_news">Wiadomości</string>
+    <string name="grp_messaging">Komunikatory</string>
+    <string name="grp_banking">Banki i eID</string>
+    <string name="grp_other">Inne</string>
+    <string name="bulk_screenoff_title">%1$s · %2$d aplikacji</string>
+    <string name="bulk_screenoff_warn">Uwaga: blokowanie tej kategorii przy zgaszonym ekranie może opóźnić wiadomości lub powiadomienia.</string>
+    <string name="bulk_screenoff_block_btn">Blokuj przy zgaszonym ekranie (%1$d)</string>
+    <string name="bulk_screenoff_unblock_btn">Odblokuj zgaszony ekran (%1$d)</string>
+    <string name="screenoff_enable_desc">Blokuj %1$s przy zgaszonym ekranie</string>
+    <string name="screenoff_disable_desc">Odblokuj %1$s przy zgaszonym ekranie</string>
 </resources>

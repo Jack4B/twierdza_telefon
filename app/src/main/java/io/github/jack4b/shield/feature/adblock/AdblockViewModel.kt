@@ -179,6 +179,7 @@ class AdblockViewModel(
     fun setEncryptedDns(v: Boolean) = launch { repo.setEncryptedDns(v) }
     fun setDnsTransport(v: io.github.jack4b.shield.data.adblock.DnsTransport) = launch { repo.setDnsTransport(v) }
     fun setAppScreenOffBlocked(pkg: String, block: Boolean) = launch { repo.setAppScreenOffBlocked(pkg, block) }
+    fun setAppsScreenOffBlocked(pkgs: Collection<String>, block: Boolean) = launch { repo.setAppsScreenOffBlocked(pkgs, block) }
     fun setLockdownMode(v: Boolean) = launch { repo.setLockdownMode(v) }
     fun setAnomalyGuard(v: Boolean) = launch { repo.setAnomalyGuard(v) }
     fun startBankingMode(context: Context, minutes: Int = 5) {

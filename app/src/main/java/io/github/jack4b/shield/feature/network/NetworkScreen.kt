@@ -326,6 +326,14 @@ internal fun rememberAppModeActions(
         onUnblockFor = { pkg, minutes ->
             if (minutes == 0) scope.launch { repo.unblockAppFor(pkg, 0) } else gate.guard { scope.launch { repo.unblockAppFor(pkg, minutes) } }
         },
+        onScreenOff = { pkg, block ->
+            if (block) scope.launch { repo.setAppScreenOffBlocked(pkg, true) }
+            else gate.guard { scope.launch { repo.setAppScreenOffBlocked(pkg, false) } }
+        },
+        onBulkScreenOff = { pkgs, block ->
+            if (block) scope.launch { repo.setAppsScreenOffBlocked(pkgs, true) }
+            else gate.guard { scope.launch { repo.setAppsScreenOffBlocked(pkgs, false) } }
+        },
     )
 }
 

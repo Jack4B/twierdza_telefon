@@ -1,0 +1,5 @@
+Shield 2.1.2 — Network → Apps: sorting, categories & bulk Screen-Off Firewall:
+• App sorting in Network → Apps: Most blocked (default), A–Z, and Trackers (by Tracker Radar count).
+• Offline app categories: Shopping (Allegro, AliExpress, Temu, Shein, Vinted, OLX, Amazon…), Social, Games, Video & music, News, Messaging, Banks & eID.
+• 1-tap bulk Screen-Off Firewall: pick a category (e.g. Shopping or Social) and cut background internet on screen off for the whole group in one tap.
+• New “Screen off” status filter and 1-tap moon toggle directly on every app row.

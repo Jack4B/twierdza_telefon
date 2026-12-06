@@ -177,10 +177,29 @@ private fun DomainRow(rank: Int, domain: String, count: Int, max: Int, apps: Set
 
 enum class AppsCategory(@androidx.annotation.StringRes val label: Int) {
     TRACKERS(R.string.cat_trackers),
+    SCREEN_OFF(R.string.cat_screen_off),
     BLOCKED(R.string.mode_blocked),
     WIFI_ONLY(R.string.mode_wifi_only),
     BYPASS(R.string.mode_bypass),
     ALL(R.string.cat_all),
+}
+
+enum class AppsSort(@androidx.annotation.StringRes val label: Int) {
+    MOST_BLOCKED(R.string.sort_most_blocked),
+    NAME(R.string.sort_name),
+    MOST_TRACKERS(R.string.sort_most_trackers),
+}
+
+@androidx.annotation.StringRes
+internal fun appGroupLabelRes(group: io.github.jack4b.shield.engine.apps.AppGroup): Int = when (group) {
+    io.github.jack4b.shield.engine.apps.AppGroup.SHOPPING -> R.string.grp_shopping
+    io.github.jack4b.shield.engine.apps.AppGroup.SOCIAL -> R.string.grp_social
+    io.github.jack4b.shield.engine.apps.AppGroup.GAMES -> R.string.grp_games
+    io.github.jack4b.shield.engine.apps.AppGroup.MEDIA -> R.string.grp_media
+    io.github.jack4b.shield.engine.apps.AppGroup.NEWS -> R.string.grp_news
+    io.github.jack4b.shield.engine.apps.AppGroup.MESSAGING -> R.string.grp_messaging
+    io.github.jack4b.shield.engine.apps.AppGroup.BANKING -> R.string.grp_banking
+    io.github.jack4b.shield.engine.apps.AppGroup.OTHER -> R.string.grp_other
 }
 
 private data class AppLine(
@@ -189,6 +208,7 @@ private data class AppLine(
     val system: Boolean,
     val today: Int,
     val week: Int,
+    val group: io.github.jack4b.shield.engine.apps.AppGroup,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -198,9 +218,12 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
     val weeks = remember(data.week) { NetworkInsights.apps(data.week).associateBy { it.packageName } }
     val liveToday = data.state.appsToday
     var category by rememberSaveable { mutableStateOf(if (weeks.isEmpty()) AppsCategory.ALL else AppsCategory.TRACKERS) }
+    var selectedGroupName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedGroup = selectedGroupName?.let { runCatching { io.github.jack4b.shield.engine.apps.AppGroup.valueOf(it) }.getOrNull() }
+    var sort by rememberSaveable { mutableStateOf(AppsSort.MOST_BLOCKED) }
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
-    var shown by rememberSaveable(category, query, showSystem) { mutableIntStateOf(PAGE) }
+    var shown by rememberSaveable(category, selectedGroupName, sort, query, showSystem) { mutableIntStateOf(PAGE) }
 
     val installed = data.apps.orEmpty().associateBy { it.packageName }
     val unknownLabel = stringResource(R.string.unknown_app)
@@ -209,27 +232,47 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
         pkgs.map { pkg ->
             val a = installed[pkg]
             val w = weeks[pkg]
+            val label = if (pkg == "?") unknownLabel else a?.label ?: w?.label ?: pkg
+            val group = io.github.jack4b.shield.engine.apps.AppCategoryClassifier.classify(
+                packageName = pkg,
+                label = label,
+                androidCategory = a?.androidCategory ?: io.github.jack4b.shield.engine.apps.AppCategoryClassifier.ANDROID_CATEGORY_UNDEFINED,
+            )
             AppLine(
-                pkg, if (pkg == "?") unknownLabel else a?.label ?: w?.label ?: pkg, a?.system ?: false,
-                liveToday[pkg]?.blocked ?: w?.today ?: 0, w?.total ?: 0,
+                pkg, label, a?.system ?: false,
+                liveToday[pkg]?.blocked ?: w?.today ?: 0, w?.total ?: 0, group,
             )
         }
     }
     fun inCategory(l: AppLine, c: AppsCategory) = when (c) {
         AppsCategory.TRACKERS -> l.week > 0 || l.today > 0
+        AppsCategory.SCREEN_OFF -> l.packageName in settings.screenOffBlockedApps
         AppsCategory.BLOCKED -> modeOf(settings, l.packageName) == AppMode.BLOCKED
         AppsCategory.WIFI_ONLY -> modeOf(settings, l.packageName) == AppMode.WIFI_ONLY
         AppsCategory.BYPASS -> modeOf(settings, l.packageName) == AppMode.BYPASS
-        AppsCategory.ALL -> showSystem || !l.system || modeOf(settings, l.packageName) != AppMode.FILTERED
+        AppsCategory.ALL -> showSystem || !l.system || modeOf(settings, l.packageName) != AppMode.FILTERED || l.packageName in settings.screenOffBlockedApps
+    }
+    val userLines = remember(lines, showSystem) { lines.filter { showSystem || !it.system } }
+    val groupCounts = remember(userLines) {
+        io.github.jack4b.shield.engine.apps.AppGroup.entries.associateWith { g ->
+            userLines.count { it.group == g && isRealPackage(it.packageName) }
+        }
+    }
+    val comparator = remember(sort, data.trackers) {
+        when (sort) {
+            AppsSort.MOST_BLOCKED -> compareByDescending<AppLine> { it.week }.thenByDescending { it.today }.thenBy { it.label.lowercase() }
+            AppsSort.NAME -> compareBy<AppLine> { it.label.lowercase() }
+            AppsSort.MOST_TRACKERS -> compareByDescending<AppLine> { data.trackers[it.packageName]?.trackers?.size ?: -1 }
+                .thenByDescending { it.week }
+                .thenBy { it.label.lowercase() }
+        }
     }
     val visible = lines
         .filter { inCategory(it, category) }
+        .filter { selectedGroup == null || it.group == selectedGroup }
         .filter { query.isBlank() || it.label.contains(query.trim(), true) || it.packageName.contains(query.trim(), true) }
-        .sortedWith(
-            if (category == AppsCategory.TRACKERS) compareByDescending<AppLine> { it.week }.thenByDescending { it.today }
-            else compareBy<AppLine> { it.label.lowercase() },
-        )
-    val max = visible.maxOfOrNull { it.week }?.coerceAtLeast(1) ?: 1
+        .sortedWith(comparator)
+    val max = visible.maxOfOrNull { maxOf(it.week, it.today) }?.coerceAtLeast(1) ?: 1
 
     val favorites = favoriteEntries(data.apps, settings)
     LazyColumn(
@@ -243,14 +286,87 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
         } else {
             item { FavoritesCard(favorites, settings, actions.apps, actions.apps.onOpenApp ?: {}) }
         }
+        // 1. Filtry stanu (Z trackerami, Zgaszony ekran, Bez internetu, Tylko Wi-Fi, Bez filtra, Wszystkie)
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 AppsCategory.entries.forEach { c ->
                     val n = if (c == AppsCategory.ALL) null else lines.count { inCategory(it, c) }
-                    FilterChip(selected = category == c, onClick = { category = c }, label = { Text(if (n == null) stringResource(c.label) else stringResource(R.string.chip_count, stringResource(c.label), n)) })
+                    FilterChip(
+                        selected = category == c,
+                        onClick = { category = c },
+                        label = { Text(if (n == null) stringResource(c.label) else stringResource(R.string.chip_count, stringResource(c.label), n)) },
+                    )
                 }
                 if (category == AppsCategory.ALL) {
                     FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text(stringResource(R.string.netl_4)) })
+                }
+            }
+        }
+        // 2. Kategorie tematyczne (Zakupy, Społecznościowe, Gry, Wideo i muzyka, Wiadomości…) — do hurtowego blokowania
+        val availableGroups = io.github.jack4b.shield.engine.apps.AppGroup.entries.filter { (groupCounts[it] ?: 0) > 0 || it == selectedGroup }
+        if (availableGroups.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.net_groups_header))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        FilterChip(
+                            selected = selectedGroup == null,
+                            onClick = { selectedGroupName = null },
+                            label = { Text(stringResource(R.string.grp_all)) },
+                        )
+                        availableGroups.forEach { g ->
+                            val cnt = groupCounts[g] ?: 0
+                            FilterChip(
+                                selected = selectedGroup == g,
+                                onClick = {
+                                    if (selectedGroup == g) {
+                                        selectedGroupName = null
+                                    } else {
+                                        selectedGroupName = g.name
+                                        // Po wyborze kategorii (np. Zakupy) pokazujemy wszystkie apki tej kategorii, żeby można było je hurtowo zablokować.
+                                        if (category != AppsCategory.ALL && category != AppsCategory.SCREEN_OFF) {
+                                            category = AppsCategory.ALL
+                                        }
+                                    }
+                                },
+                                label = { Text(stringResource(R.string.chip_count, stringResource(appGroupLabelRes(g)), cnt)) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // 3. Hurtowa akcja 1-tap „Blokuj przy zgaszonym ekranie” dla wybranej kategorii tematycznej
+        if (selectedGroup != null) {
+            val eligible = visible.filter {
+                isRealPackage(it.packageName) &&
+                    modeOf(settings, it.packageName).let { m -> m != AppMode.BYPASS && m != AppMode.BLOCKED }
+            }
+            if (eligible.isNotEmpty()) {
+                item {
+                    BulkScreenOffCard(
+                        group = selectedGroup,
+                        eligible = eligible,
+                        screenOffBlocked = settings.screenOffBlockedApps,
+                        onBulkScreenOff = actions.apps.onBulkScreenOff,
+                    )
+                }
+            }
+        }
+        // 4. Sortowanie listy (Najwięcej blokad / A–Z / Trackery)
+        item {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                io.github.jack4b.shield.ui.components.TechLabel(stringResource(R.string.sort_label))
+                AppsSort.entries.forEach { sOpt ->
+                    FilterChip(
+                        selected = sort == sOpt,
+                        onClick = { sort = sOpt },
+                        label = { Text(stringResource(sOpt.label)) },
+                    )
                 }
             }
         }
@@ -268,6 +384,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             Hint(
                 when (category) {
                     AppsCategory.TRACKERS -> stringResource(R.string.netl_6)
+                    AppsCategory.SCREEN_OFF -> stringResource(R.string.netl_screen_off_hint)
                     AppsCategory.BLOCKED -> stringResource(R.string.netl_7)
                     AppsCategory.WIFI_ONLY -> stringResource(R.string.netl_wifi_only)
                     AppsCategory.BYPASS -> stringResource(R.string.netl_8)
@@ -283,15 +400,90 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             val quietNow = settings.schedules.filter { it.cutsInternet && it.isActive() }
             paged(visible, shown, onMore = { shown += PAGE }, key = { it.packageName }) { _, l ->
                 val mode = modeOf(settings, l.packageName)
+                val screenOffOn = l.packageName in settings.screenOffBlockedApps
+                val canScreenOff = isRealPackage(l.packageName) && mode != AppMode.BYPASS && mode != AppMode.BLOCKED
                 AppLineRow(
-                    l, mode, settings.tempExcluded[l.packageName], max, category == AppsCategory.TRACKERS,
+                    l = l,
+                    mode = mode,
+                    tempUntil = settings.tempExcluded[l.packageName],
+                    max = max,
+                    showBar = sort == AppsSort.MOST_BLOCKED || category == AppsCategory.TRACKERS,
                     quiet = quietNow.firstOrNull { isRealPackage(l.packageName) && mode != AppMode.BYPASS && it.cuts(l.packageName, l.system) }?.name,
                     autoBanking = settings.isAutoExcludedBanking(l.packageName),
+                    screenOffBlocked = screenOffOn,
                     trackerResult = data.trackers[l.packageName],
+                    onToggleScreenOff = if (canScreenOff) ({ actions.apps.onScreenOff(l.packageName, !screenOffOn) }) else null,
                     onToggleInternet = if (isRealPackage(l.packageName)) {
                         { actions.apps.onMode(l.packageName, if (mode == AppMode.BLOCKED) AppMode.FILTERED else AppMode.BLOCKED) }
                     } else null,
                 ) { actions.onOpenApp(l.packageName) }
+            }
+        }
+    }
+}
+
+/** Karta hurtowego blokowania przy zgaszonym ekranie dla wybranej kategorii (np. Zakupy: Allegro, AliExpress, Temu…). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BulkScreenOffCard(
+    group: io.github.jack4b.shield.engine.apps.AppGroup,
+    eligible: List<AppLine>,
+    screenOffBlocked: Set<String>,
+    onBulkScreenOff: (Collection<String>, Boolean) -> Unit,
+) {
+    val s = ShieldTheme.status
+    val pkgs = eligible.map { it.packageName }
+    val blockedCount = pkgs.count { it in screenOffBlocked }
+    val unblockedPkgs = pkgs.filter { it !in screenOffBlocked }
+    val blockedPkgs = pkgs.filter { it in screenOffBlocked }
+    val preview = eligible.take(4).joinToString(", ") { it.label } +
+        if (eligible.size > 4) " +" + (eligible.size - 4) else ""
+    val sensitive = group == io.github.jack4b.shield.engine.apps.AppGroup.MESSAGING ||
+        group == io.github.jack4b.shield.engine.apps.AppGroup.BANKING
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (blockedCount == pkgs.size) s.safe.content.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                IconBubble(
+                    Icons.Rounded.Bedtime,
+                    size = 38,
+                    container = if (blockedCount > 0) s.suspicious.container else MaterialTheme.colorScheme.primaryContainer,
+                    content = if (blockedCount > 0) s.suspicious.onContainer else MaterialTheme.colorScheme.primary,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(R.string.bulk_screenoff_title, stringResource(appGroupLabelRes(group)), eligible.size),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (sensitive) {
+                Text(
+                    stringResource(R.string.bulk_screenoff_warn),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = s.suspicious.content,
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                if (unblockedPkgs.isNotEmpty()) {
+                    androidx.compose.material3.FilledTonalButton(onClick = { onBulkScreenOff(unblockedPkgs, true) }) {
+                        Text(stringResource(R.string.bulk_screenoff_block_btn, unblockedPkgs.size))
+                    }
+                }
+                if (blockedPkgs.isNotEmpty()) {
+                    OutlinedButton(onClick = { onBulkScreenOff(blockedPkgs, false) }) {
+                        Text(stringResource(R.string.bulk_screenoff_unblock_btn, blockedPkgs.size))
+                    }
+                }
             }
         }
     }
@@ -358,6 +550,7 @@ private fun TrackerRadarBanner(scannedCount: Int, onOpen: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppLineRow(
     l: AppLine,
@@ -367,17 +560,20 @@ private fun AppLineRow(
     showBar: Boolean,
     quiet: String? = null,
     autoBanking: Boolean = false,
+    screenOffBlocked: Boolean = false,
     trackerResult: io.github.jack4b.shield.data.privacy.CachedTrackerResult? = null,
+    onToggleScreenOff: (() -> Unit)? = null,
     onToggleInternet: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val s = ShieldTheme.status
     val until = tempUntil?.takeIf { it > System.currentTimeMillis() }
+    val countMax = maxOf(l.week, l.today)
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.clickable(onClickLabel = stringResource(R.string.hist_17), onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
             io.github.jack4b.shield.data.apps.AppIcon(l.packageName, 36.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -386,19 +582,33 @@ private fun AppLineRow(
                     if (l.week > 0 || l.today > 0) stringResource(R.string.net_app_counts, NetworkInsights.fmt(l.today), NetworkInsights.fmt(l.week)) else stringResource(R.string.netl_15),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (showBar && l.week > 0) Bar(l.week / max.toFloat(), s.danger.content)
-                when {
-                    until != null -> Pill(stringResource(R.string.unblocked_until, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(until))), s.suspicious)
-                    mode == AppMode.BLOCKED -> Pill(stringResource(mode.label), s.danger)
-                    mode == AppMode.WIFI_ONLY -> Pill(stringResource(mode.label), s.safe)
-                    quiet != null -> Pill(stringResource(R.string.netl_11), s.suspicious)
-                    autoBanking -> Pill(stringResource(R.string.bank_pill_auto), s.safe)
-                    mode == AppMode.BYPASS -> Pill(stringResource(mode.label), s.suspicious)
-                    else -> Unit
+                if (showBar && countMax > 0) Bar(countMax / max.toFloat(), s.danger.content)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    when {
+                        until != null -> Pill(stringResource(R.string.unblocked_until, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(until))), s.suspicious)
+                        mode == AppMode.BLOCKED -> Pill(stringResource(mode.label), s.danger)
+                        mode == AppMode.WIFI_ONLY -> Pill(stringResource(mode.label), s.safe)
+                        quiet != null -> Pill(stringResource(R.string.netl_11), s.suspicious)
+                        autoBanking -> Pill(stringResource(R.string.bank_pill_auto), s.safe)
+                        mode == AppMode.BYPASS -> Pill(stringResource(mode.label), s.suspicious)
+                        else -> Unit
+                    }
+                    if (screenOffBlocked && mode != AppMode.BLOCKED && mode != AppMode.BYPASS) {
+                        Pill(stringResource(R.string.cat_screen_off), s.suspicious)
+                    }
                 }
             }
             trackerResult?.let { tr ->
                 io.github.jack4b.shield.feature.scan.PrivacyGradeBadge(tr.grade)
+            }
+            if (onToggleScreenOff != null) {
+                IconButton(onClick = onToggleScreenOff) {
+                    Icon(
+                        Icons.Rounded.Bedtime,
+                        stringResource(if (screenOffBlocked) R.string.screenoff_disable_desc else R.string.screenoff_enable_desc, l.label),
+                        tint = if (screenOffBlocked) s.suspicious.content else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    )
+                }
             }
             if (onToggleInternet != null) {
                 val off = mode == AppMode.BLOCKED

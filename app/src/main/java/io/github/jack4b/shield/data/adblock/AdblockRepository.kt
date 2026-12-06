@@ -214,6 +214,14 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         val cur = it[SCREEN_OFF_BLOCKED_APPS] ?: emptySet()
         it[SCREEN_OFF_BLOCKED_APPS] = if (block) cur + pkg else cur - pkg
     }
+    /** Hurtowe włączenie/wyłączenie zapory przy zgaszonym ekranie dla całej kategorii aplikacji w jednej transakcji. */
+    suspend fun setAppsScreenOffBlocked(pkgs: Collection<String>, block: Boolean) {
+        if (pkgs.isEmpty()) return
+        store.edit {
+            val cur = it[SCREEN_OFF_BLOCKED_APPS] ?: emptySet()
+            it[SCREEN_OFF_BLOCKED_APPS] = if (block) cur + pkgs else cur - pkgs.toSet()
+        }
+    }
     suspend fun setLockdownMode(v: Boolean) = store.edit { it[LOCKDOWN_MODE] = v }
     suspend fun setAnomalyGuard(v: Boolean) = store.edit { it[ANOMALY_GUARD] = v }
 

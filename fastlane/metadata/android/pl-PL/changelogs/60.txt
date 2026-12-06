@@ -1,0 +1,5 @@
+Tarcza 2.1.2 — Sieć → Aplikacje: sortowanie, kategorie i hurtowe blokowanie:
+• Sortowanie aplikacji w Sieć → Aplikacje: Najwięcej blokad (domyślnie na górze największe „gadacze”), Alfabetycznie A–Z oraz Trackery (wg Tracker Radar).
+• Kategorie tematyczne aplikacji (100% offline): Zakupy (Allegro, AliExpress, Temu, Shein, Vinted, OLX, Żabka, Biedronka, Lidl, Amazon…), Społecznościowe, Gry, Wideo i muzyka, Wiadomości, Komunikatory, Banki i eID.
+• Hurtowe blokowanie przy zgaszonym ekranie (1-tap): wybierz kategorię (np. Zakupy albo Społecznościowe) i jednym dotknięciem odetnij wszystkim aplikacjom z tej grupy internet przy zgaszonym ekranie.
+• Nowy filtr „Zgaszony ekran” oraz szybki przełącznik księżyca (1-tap) bezpośrednio w każdym wierszu aplikacji.
