@@ -32,7 +32,13 @@ data class VpnState(
     val onCellular: Boolean = false,
     /** Liczba zablokowanych ataków DNS Rebinding w bieżącej sesji. */
     val rebindingBlocked: Int = 0,
-)
+    /** Tryb Bankowy: do kiedy tunel VPN (`tun0`) jest całkowicie zamknięty z automatycznym powrotem. */
+    val bankingModeUntil: Long = 0L,
+    /** Ostatni alarm anomalii DNS (lawina losowych domen DGA z jednej aplikacji). */
+    val anomalyAlert: io.github.jack4b.shield.engine.dns.DnsAnomalyAlert? = null,
+) {
+    fun isBankingMode(now: Long = System.currentTimeMillis()): Boolean = bankingModeUntil > now
+}
 
 data class QueryLogEntry(
     val time: Long,

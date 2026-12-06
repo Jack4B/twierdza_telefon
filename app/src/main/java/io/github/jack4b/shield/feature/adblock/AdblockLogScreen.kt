@@ -86,6 +86,8 @@ data class LogActions(
     val onBlockApp: (String) -> Unit = {},
     /** „Dlaczego zablokowana?” — domena, pakiet aplikacji (jeśli znany), nazwa aplikacji. */
     val onExplain: ((String, String?, String?) -> Unit)? = null,
+    /** Eksport dziennika DNS do pliku CSV (przez systemowe Udostępnij). */
+    val onExportCsv: (() -> Unit)? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,6 +142,12 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
                             FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(stringResource(f.label)) })
                         }
                         FilterChip(selected = byApp, onClick = { byApp = !byApp }, label = { Text(stringResource(R.string.log_5)) })
+                        if (actions.onExportCsv != null && state.log.isNotEmpty()) {
+                            androidx.compose.material3.AssistChip(
+                                onClick = actions.onExportCsv,
+                                label = { Text(stringResource(R.string.log_export_csv)) },
+                            )
+                        }
                     }
                 }
                 if (entries.isEmpty()) {

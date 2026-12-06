@@ -51,11 +51,20 @@ data class HomeUiState(
     val adblockBlockedToday: Int = 0,
     /** Szacowany zaoszczędzony transfer dziś (w bajtach) z zablokowanych reklam/trackerów. */
     val savedBytesToday: Long = 0L,
+    /** Tryb Bankowy: do kiedy tunel VPN jest całkowicie zamknięty (0 = nieaktywny). */
+    val bankingModeUntil: Long = 0L,
+    /** Tryb Paniki / Lockdown — odcięcie internetu wszystkim obcym aplikacjom. */
+    val lockdownMode: Boolean = false,
+    /** Szybkie przełączniki z Centrum Ochrony / Ustawień. */
+    val dnsRebindingGuard: Boolean = true,
+    val publicWifiGuard: Boolean = true,
+    val blockNewApps: Boolean = false,
     /** Ostatnio zatrzymane (połączenia, wiadomości, linki) — najnowsze na górze. */
     val recent: List<RecentItem> = emptyList(),
     /** Aktywny profil ochrony 1-tap. */
     val activeProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile = io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
 ) {
+    val isBankingMode: Boolean get() = bankingModeUntil > System.currentTimeMillis()
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
     val callShield: ModuleStatus
         get() = when {
@@ -137,6 +146,11 @@ class HomeViewModel(
                 adblockLocked = s.family.locked,
                 adblockBlockedToday = today.blockedSum,
                 savedBytesToday = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForDomains(domains, today.blockedSum.toLong()),
+                bankingModeUntil = v.bankingModeUntil,
+                lockdownMode = s.lockdownMode,
+                dnsRebindingGuard = s.dnsRebindingGuard,
+                publicWifiGuard = s.publicWifiGuard,
+                blockNewApps = s.blockNewApps,
             )
         }
     } else {
@@ -148,6 +162,10 @@ class HomeViewModel(
 
     fun pauseAdblock() = viewModelScope.launch { adblockRepo?.pauseFor(60) }
     fun resumeAdblock() = viewModelScope.launch { adblockRepo?.resume() }
+    fun setDnsRebindingGuard(v: Boolean) = viewModelScope.launch { adblockRepo?.setDnsRebindingGuard(v) }
+    fun setPublicWifiGuard(v: Boolean) = viewModelScope.launch { adblockRepo?.setPublicWifiGuard(v) }
+    fun setBlockNewApps(v: Boolean) = viewModelScope.launch { adblockRepo?.setBlockNewApps(v) }
+    fun setLockdownMode(v: Boolean) = viewModelScope.launch { adblockRepo?.setLockdownMode(v) }
 
     fun selectProfile(profile: io.github.jack4b.shield.engine.backup.ProtectionProfile) {
         viewModelScope.launch {

@@ -1417,6 +1417,44 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h1600dp")
+    fun panic_mode() = capture("62_panic_mode") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.security.PanicContent(
+                lockdownActive = false,
+                summary = io.github.jack4b.shield.feature.security.PanicScanSummary(
+                    loading = false,
+                    remoteTools = listOf("AnyDesk"),
+                    accessibilityApps = 1,
+                    hiddenApps = 0,
+                    userCaCount = 0,
+                ),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1800dp")
+    fun device_hardening() = capture("63_device_hardening") {
+        val report = io.github.jack4b.shield.engine.security.DeviceHardening.evaluate(
+            io.github.jack4b.shield.engine.security.DeviceHardeningInput(
+                screenLockEnabled = true,
+                adbEnabled = true,
+                developerOptionsEnabled = true,
+                workProfileCount = 1,
+                remoteAccessApps = listOf("AnyDesk"),
+            ),
+        )
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.security.HardeningContent(
+                report = report,
+                onBack = {},
+            )
+        }
+    }
+
     /** Imitacja arkusza "Otwórz za pomocą" nad inną aplikacją. */
     @Composable
     private fun Sheet(content: @Composable () -> Unit) {

@@ -130,6 +130,10 @@ data class AdblockActions(
     val onPublicWifiGuard: (Boolean) -> Unit = {},
     val onBlockNewApps: (Boolean) -> Unit = {},
     val onNrdEnabled: (Boolean) -> Unit = {},
+    val onAnomalyGuard: (Boolean) -> Unit = {},
+    val onDnsTransport: (io.github.jack4b.shield.data.adblock.DnsTransport) -> Unit = {},
+    val onBankingMode: () -> Unit = {},
+    val onResumeBankingMode: () -> Unit = {},
     val onExcludeBankingApps: (Boolean) -> Unit = {},
     val onAutoRefresh: (Boolean) -> Unit = {},
     val onNotificationStats: (Boolean) -> Unit = {},
@@ -205,6 +209,10 @@ fun AdblockScreen(
             onPublicWifiGuard = vm::setPublicWifiGuard,
             onBlockNewApps = vm::setBlockNewApps,
             onNrdEnabled = vm::setNrdEnabled,
+            onAnomalyGuard = vm::setAnomalyGuard,
+            onDnsTransport = vm::setDnsTransport,
+            onBankingMode = { gate.guard { vm.startBankingMode(context, 5) } },
+            onResumeBankingMode = { vm.resumeBankingMode(context) },
             onExcludeBankingApps = { on -> if (on) gate.guard { vm.setExcludeBankingApps(true) } else vm.setExcludeBankingApps(false) },
             onAutoRefresh = vm::setAutoRefresh,
             onNotificationStats = vm::setNotificationStats,
@@ -223,7 +231,8 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
     val settings = state.settings
     val vpn = state.vpn
     val on = vpn.status == VpnStatus.ON
-    val standby = vpn.status == VpnStatus.STANDBY
+    val banking = vpn.isBankingMode()
+    val standby = vpn.status == VpnStatus.STANDBY && !banking
     val paused = on && settings.isPaused()
     val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     Scaffold(
@@ -241,7 +250,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                // Kafelek modułu: stan + przełącznik + liczby dnia (z obsługą stanu gotowości przy innym VPN).
+                // Kafelek modułu: stan + przełącznik + liczby dnia (z obsługą Trybu Bankowego i stanu gotowości).
                 val starting = vpn.status == VpnStatus.STARTING
                 val error = vpn.status == VpnStatus.ERROR
                 val upstream = stringResource(settings.upstream.label)
@@ -249,27 +258,30 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     stateLabel = when {
                         error -> stringResource(R.string.ab_state_error)
                         starting -> stringResource(R.string.ab_state_starting)
+                        banking -> stringResource(R.string.vpn_title_banking, time.format(Date(vpn.bankingModeUntil)))
                         standby -> stringResource(R.string.net_state_standby)
                         paused -> stringResource(R.string.net_state_paused, time.format(Date(settings.pausedUntil)))
+                        on && settings.dotHost != null -> "$upstream · DoT"
                         on && settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
                         on -> stringResource(R.string.net_state_on, upstream)
                         else -> stringResource(R.string.net_state_off)
                     },
                     color = when {
                         error -> s.danger
-                        paused || standby -> s.suspicious
+                        paused || standby || banking -> s.suspicious
                         on -> s.safe
                         else -> s.unknown
                     },
                     title = when {
                         error -> stringResource(R.string.ab_1)
                         starting -> stringResource(R.string.ab_starting)
+                        banking -> stringResource(R.string.cmd_bank_title)
                         standby -> stringResource(R.string.vpn_title_standby)
                         paused -> stringResource(R.string.ab_paused_until, time.format(Date(settings.pausedUntil)))
                         on -> stringResource(R.string.ab_5)
                         else -> stringResource(R.string.status_off)
                     },
-                    checked = on || starting || standby,
+                    checked = on || starting || standby || banking,
                     onCheckedChange = { if (it) actions.onEnable() else actions.onDisable() },
                     switchLabel = stringResource(R.string.module_adblock),
                     stats = if (on) {
@@ -285,10 +297,17 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     when {
                         error -> Text(vpn.error ?: stringResource(R.string.ab_2), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         starting -> Text(stringResource(R.string.ab_3), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        banking -> {
+                            Text(stringResource(R.string.vpn_text_banking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Button(onClick = actions.onResumeBankingMode, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.vpn_resume_now))
+                            }
+                        }
                         standby -> Text(stringResource(R.string.vpn_text_standby), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         !on -> Text(stringResource(R.string.ab_6), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         paused -> Button(onClick = actions.onResume, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ab_8)) }
                         else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                            FilledTonalButton(onClick = actions.onBankingMode, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.bank_mode_5m_short)) }
                             OutlinedButton(onClick = { actions.onPause(5) }, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ab_9)) }
                             OutlinedButton(onClick = { actions.onPause(60) }, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ab_pause_hour)) }
                         }
@@ -313,11 +332,11 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             item { SectionHeader(stringResource(R.string.ab_14)) }
             item {
                 val visible = settings.allLists.filter { it.id !in settings.hiddenLists }
-                val on = visible.filter { it.id in settings.lists }
+                val onLists = visible.filter { it.id in settings.lists }
                 GroupCard {
                     ListRow(
                         title = stringResource(R.string.ab_14),
-                        subtitle = stringResource(R.string.lists_row_sub, on.size, "%,d".format(on.sumOf { state.lists[it.id]?.entries ?: 0 }).replace(',', '\u00A0')),
+                        subtitle = stringResource(R.string.lists_row_sub, onLists.size, "%,d".format(onLists.sumOf { state.lists[it.id]?.entries ?: 0 }).replace(',', '\u00A0')),
                         leading = { IconBubble(Icons.Rounded.FilterList, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenLists),
                     )
@@ -337,7 +356,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         subtitle = stringResource(R.string.ab_banking_desc),
                         checked = settings.excludeBankingApps,
                         onCheckedChange = actions.onExcludeBankingApps,
-                        icon = androidx.compose.material.icons.Icons.Rounded.AccountBalance,
+                        icon = Icons.Rounded.AccountBalance,
                     )
                 }
             }
@@ -402,10 +421,57 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.ab_32)) }
-            item { BrowserTip(actions.onOpenUrl) }
+            // Grupa 1: Tarcze sieciowe 3.0
+            item { SectionHeader(stringResource(R.string.ab_sec_shields)) }
+            item {
+                GroupCard {
+                    SwitchRow(
+                        title = stringResource(R.string.ab_rebind_title),
+                        subtitle = stringResource(R.string.ab_rebind_desc),
+                        checked = settings.dnsRebindingGuard,
+                        onCheckedChange = actions.onDnsRebindingGuard,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_anomaly_title),
+                        subtitle = stringResource(R.string.ab_anomaly_desc),
+                        checked = settings.anomalyGuard,
+                        onCheckedChange = actions.onAnomalyGuard,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_nrd_title),
+                        subtitle = stringResource(R.string.ab_nrd_desc),
+                        checked = "hagezi_nrd" in settings.lists,
+                        onCheckedChange = actions.onNrdEnabled,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_wifi_guard_title),
+                        subtitle = stringResource(R.string.ab_wifi_guard_desc),
+                        checked = settings.publicWifiGuard,
+                        onCheckedChange = actions.onPublicWifiGuard,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_block_new_title),
+                        subtitle = stringResource(R.string.ab_block_new_desc),
+                        checked = settings.blockNewApps,
+                        onCheckedChange = actions.onBlockNewApps,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_cname_title),
+                        subtitle = stringResource(R.string.ab_cname_desc),
+                        checked = settings.cnameUncloaking,
+                        onCheckedChange = actions.onCnameUncloaking,
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.ab_38),
+                        subtitle = stringResource(R.string.ab_39),
+                        checked = settings.blockBrowserDoh,
+                        onCheckedChange = actions.onBlockBrowserDoh,
+                    )
+                }
+            }
 
-            item { SectionHeader(stringResource(R.string.ab_33)) }
+            // Grupa 2: Serwer i transport DNS (DoH / DoT / UDP)
+            item { SectionHeader(stringResource(R.string.ab_sec_dns)) }
             item {
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
@@ -428,53 +494,70 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         }
                         if (settings.upstream == DnsUpstream.CUSTOM) CustomDohField(settings.customDoh, actions.onCustomDoh)
                     }
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Text(stringResource(R.string.ab_dns_transport_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.ab_dns_transport_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val supportsEncrypted = settings.upstream.doh != null || settings.upstream == DnsUpstream.CUSTOM
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            io.github.jack4b.shield.data.adblock.DnsTransport.entries.forEach { tr ->
+                                val allowed = when (tr) {
+                                    io.github.jack4b.shield.data.adblock.DnsTransport.UDP -> true
+                                    io.github.jack4b.shield.data.adblock.DnsTransport.DOH -> supportsEncrypted
+                                    io.github.jack4b.shield.data.adblock.DnsTransport.DOT -> settings.upstream.dotHost != null
+                                }
+                                androidx.compose.material3.FilterChip(
+                                    selected = settings.dnsTransport == tr && allowed,
+                                    enabled = allowed,
+                                    onClick = { actions.onDnsTransport(tr) },
+                                    label = { Text(stringResource(tr.label)) },
+                                )
+                            }
+                        }
+                    }
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Text(stringResource(R.string.ab_48), style = MaterialTheme.typography.titleMedium)
+                        Column(Modifier.selectableGroup()) {
+                            listOf(
+                                0 to stringResource(R.string.ab_49),
+                                60 to stringResource(R.string.ab_cache_1m),
+                                300 to stringResource(R.string.ab_cache_5m),
+                            ).forEach { (sec, label) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .selectable(selected = settings.cacheSeconds == sec, role = Role.RadioButton) { actions.onCacheSeconds(sec) }
+                                        .padding(vertical = Spacing.xs),
+                                ) {
+                                    RadioButton(selected = settings.cacheSeconds == sec, onClick = null)
+                                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.m))
+                                }
+                            }
+                        }
+                    }
                     SwitchRow(
-                        title = stringResource(R.string.ab_35),
-                        subtitle = if (settings.upstream.doh == null && settings.upstream != DnsUpstream.CUSTOM) {
-                            stringResource(R.string.ab_36)
-                        } else {
-                            stringResource(R.string.ab_37)
-                        },
-                        checked = settings.encryptedDns && (settings.upstream.doh != null || settings.upstream == DnsUpstream.CUSTOM),
-                        onCheckedChange = actions.onEncryptedDns,
-                        enabled = settings.upstream.doh != null || settings.upstream == DnsUpstream.CUSTOM,
+                        title = stringResource(R.string.ab_46),
+                        subtitle = stringResource(R.string.ab_47),
+                        checked = settings.ipv6,
+                        onCheckedChange = actions.onIpv6,
                     )
                     SwitchRow(
-                        title = stringResource(R.string.ab_cname_title),
-                        subtitle = stringResource(R.string.ab_cname_desc),
-                        checked = settings.cnameUncloaking,
-                        onCheckedChange = actions.onCnameUncloaking,
+                        title = stringResource(R.string.ab_50),
+                        subtitle = stringResource(R.string.ab_51),
+                        checked = settings.nxdomain,
+                        onCheckedChange = actions.onNxdomain,
+                        icon = Icons.Rounded.Dns,
                     )
-                    SwitchRow(
-                        title = stringResource(R.string.ab_rebind_title),
-                        subtitle = stringResource(R.string.ab_rebind_desc),
-                        checked = settings.dnsRebindingGuard,
-                        onCheckedChange = actions.onDnsRebindingGuard,
-                    )
-                    SwitchRow(
-                        title = stringResource(R.string.ab_nrd_title),
-                        subtitle = stringResource(R.string.ab_nrd_desc),
-                        checked = "hagezi_nrd" in settings.lists,
-                        onCheckedChange = actions.onNrdEnabled,
-                    )
-                    SwitchRow(
-                        title = stringResource(R.string.ab_wifi_guard_title),
-                        subtitle = stringResource(R.string.ab_wifi_guard_desc),
-                        checked = settings.publicWifiGuard,
-                        onCheckedChange = actions.onPublicWifiGuard,
-                    )
-                    SwitchRow(
-                        title = stringResource(R.string.ab_block_new_title),
-                        subtitle = stringResource(R.string.ab_block_new_desc),
-                        checked = settings.blockNewApps,
-                        onCheckedChange = actions.onBlockNewApps,
-                    )
-                    SwitchRow(
-                        title = stringResource(R.string.ab_38),
-                        subtitle = stringResource(R.string.ab_39),
-                        checked = settings.blockBrowserDoh,
-                        onCheckedChange = actions.onBlockBrowserDoh,
-                    )
+                }
+            }
+
+            // Grupa 3: Działanie w tle
+            item { SectionHeader(stringResource(R.string.ab_sec_bg)) }
+            item {
+                GroupCard {
                     SwitchRow(
                         title = stringResource(R.string.ab_auto_resume_title),
                         subtitle = stringResource(R.string.ab_auto_resume_desc),
@@ -499,39 +582,6 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         checked = settings.notificationStats,
                         onCheckedChange = actions.onNotificationStats,
                     )
-                    SwitchRow(
-                        title = stringResource(R.string.ab_46),
-                        subtitle = stringResource(R.string.ab_47),
-                        checked = settings.ipv6,
-                        onCheckedChange = actions.onIpv6,
-                    )
-                    GroupItem(Modifier.padding(Spacing.l)) {
-                        Text(stringResource(R.string.ab_48), style = MaterialTheme.typography.titleMedium)
-                        Column(Modifier.selectableGroup()) {
-                            listOf(
-                                0 to stringResource(R.string.ab_49),
-                                60 to stringResource(R.string.ab_cache_1m),
-                                300 to stringResource(R.string.ab_cache_5m),
-                            ).forEach { (sec, label) ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                        .selectable(selected = settings.cacheSeconds == sec, role = Role.RadioButton) { actions.onCacheSeconds(sec) }
-                                        .padding(vertical = Spacing.xs),
-                                ) {
-                                    RadioButton(selected = settings.cacheSeconds == sec, onClick = null)
-                                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.m))
-                                }
-                            }
-                        }
-                    }
-                    SwitchRow(
-                        title = stringResource(R.string.ab_50),
-                        subtitle = stringResource(R.string.ab_51),
-                        checked = settings.nxdomain,
-                        onCheckedChange = actions.onNxdomain,
-                        icon = Icons.Rounded.Dns,
-                    )
                     ListRow(
                         title = stringResource(R.string.ab_52),
                         subtitle = stringResource(R.string.ab_53),
@@ -540,6 +590,9 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                     )
                 }
             }
+
+            item { SectionHeader(stringResource(R.string.ab_32)) }
+            item { BrowserTip(actions.onOpenUrl) }
             item {
                 Text(
                     stringResource(R.string.ab_54) +

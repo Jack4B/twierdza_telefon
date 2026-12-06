@@ -81,4 +81,35 @@ class Shield20FeaturesTest {
         assertEquals(256, bmp!!.width)
         assertEquals(256, bmp.height)
     }
+
+    @Test
+    fun `transport DNS poprawnie wyznacza DoH, DoT i UDP`() {
+        val doh = AdblockSettings(upstream = io.github.jack4b.shield.data.adblock.DnsUpstream.QUAD9, dnsTransport = io.github.jack4b.shield.data.adblock.DnsTransport.DOH)
+        assertEquals("https://dns.quad9.net/dns-query", doh.dohUrl)
+        assertEquals(null, doh.dotHost)
+        assertTrue(doh.isDnsEncryptedEffective)
+
+        val dot = doh.copy(dnsTransport = io.github.jack4b.shield.data.adblock.DnsTransport.DOT)
+        assertEquals(null, dot.dohUrl)
+        assertEquals("dns.quad9.net", dot.dotHost)
+        assertTrue(dot.isDnsEncryptedEffective)
+
+        val udp = doh.copy(dnsTransport = io.github.jack4b.shield.data.adblock.DnsTransport.UDP)
+        assertEquals(null, udp.dohUrl)
+        assertEquals(null, udp.dotHost)
+        assertFalse(udp.isDnsEncryptedEffective)
+    }
+
+    @Test
+    fun `tryb bankowy TSB UK i stan VpnState dzialaja poprawnie`() {
+        val tsb = "uk.co.tsb.newmobilebank"
+        val settings = AdblockSettings(excludeBankingApps = true)
+        assertTrue(settings.isAutoExcludedBanking(tsb))
+        assertTrue(tsb in settings.effectiveExcluded(installedBanking = setOf(tsb)))
+
+        val now = 2_000_000L
+        val vpn = io.github.jack4b.shield.data.adblock.VpnState(bankingModeUntil = now + 300_000L)
+        assertTrue(vpn.isBankingMode(now))
+        assertFalse(vpn.isBankingMode(now + 300_001L))
+    }
 }

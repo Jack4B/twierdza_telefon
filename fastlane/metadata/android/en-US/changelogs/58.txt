@@ -1,0 +1,7 @@
+Shield 2.1.0 — “Impenetrable Fortress” + UI/UX Redesign:
+• Banking Mode (5 min) & TSB UK Compatibility: 1-tap full VPN tunnel hide (closes tun0 for strict banking apps with automatic resume) + updated TSB UK package IDs (newmobilebank / businessmobilebank).
+• Panic Mode (“Suspect an attack?”): instant Lockdown kill-switch cutting internet for all user apps, live offline Anti-Trojan quick scan, 1-tap clipboard wipe, Android defense shortcuts, and offline emergency numbers (Zastrzegam.pl +48 828 828 828, Stop Scams UK 159, CERT 8080).
+• Device Hardening Audit (0–100% Score, offline): checks screen lock, USB Debugging/ADB, Work Profile (Vwork clone vector), sideloaded APK installers, security patch age, HTTP proxy, user CA certs, with 1-tap fixes.
+• Firewall 3.0 & DNS-over-TLS (DoT port 853): per-app Screen-Off Firewall, offline Shannon-entropy DNS DGA anomaly detector, DoH / DoT / UDP transport selector, and 1-tap DNS log CSV export.
+• Anti-Phishing 2.1 & Pro Tools: brand typosquatting (Levenshtein), spoofed SMS Sender ID detection, USSD/MMI call-forwarding guard in QR & SMS, attachment (Unicode RLO / double extension) & e-mail header inspector (From/Reply-To/SPF/DKIM/DMARC), offline PL/UK official bank helpline verifier, and 1-tap clipboard wipe.
+• Cleaner UI & Logical Menu: flashy 2×2 Fortress Command Tiles on Home, 1-tap Quick Settings & Security Center in Protection, and a streamlined 3-group Blocker screen.

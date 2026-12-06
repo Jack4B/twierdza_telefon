@@ -39,6 +39,7 @@ object MessageTexts {
         MessageSignal.PRIZE -> R.string.ms_prize
         MessageSignal.INVESTMENT -> R.string.ms_investment
         MessageSignal.BRAND_FROM_PHONE_NUMBER -> R.string.ms_brand_from_phone_number
+        MessageSignal.SPOOFED_SENDER -> R.string.ms_spoofed_sender
         MessageSignal.PARCEL -> R.string.ms_parcel
     }
 
@@ -56,6 +57,7 @@ object MessageTexts {
         MessageSignal.PRIZE -> R.string.ms_prize_text
         MessageSignal.INVESTMENT -> R.string.ms_investment_text
         MessageSignal.BRAND_FROM_PHONE_NUMBER -> R.string.ms_brand_from_phone_number_text
+        MessageSignal.SPOOFED_SENDER -> R.string.ms_spoofed_sender_text
         MessageSignal.PARCEL -> R.string.ms_parcel_text
     }
 }

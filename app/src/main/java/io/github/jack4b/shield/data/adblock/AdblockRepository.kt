@@ -88,6 +88,10 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             publicWifiGuard = p[PUBLIC_WIFI_GUARD] ?: true,
             blockNewApps = p[BLOCK_NEW_APPS] ?: false,
             cellularBlockedApps = p[CELLULAR_BLOCKED_APPS] ?: emptySet(),
+            dnsTransport = p[DNS_TRANSPORT]?.let { runCatching { DnsTransport.valueOf(it) }.getOrNull() } ?: DnsTransport.DOH,
+            screenOffBlockedApps = p[SCREEN_OFF_BLOCKED_APPS] ?: emptySet(),
+            lockdownMode = p[LOCKDOWN_MODE] ?: false,
+            anomalyGuard = p[ANOMALY_GUARD] ?: true,
         )
     }
 
@@ -202,6 +206,16 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun setDnsRebindingGuard(v: Boolean) = store.edit { it[DNS_REBINDING] = v }
     suspend fun setPublicWifiGuard(v: Boolean) = store.edit { it[PUBLIC_WIFI_GUARD] = v }
     suspend fun setBlockNewApps(v: Boolean) = store.edit { it[BLOCK_NEW_APPS] = v }
+    suspend fun setDnsTransport(t: DnsTransport) = store.edit {
+        it[DNS_TRANSPORT] = t.name
+        it[ENCRYPTED_DNS] = t != DnsTransport.UDP
+    }
+    suspend fun setAppScreenOffBlocked(pkg: String, block: Boolean) = store.edit {
+        val cur = it[SCREEN_OFF_BLOCKED_APPS] ?: emptySet()
+        it[SCREEN_OFF_BLOCKED_APPS] = if (block) cur + pkg else cur - pkg
+    }
+    suspend fun setLockdownMode(v: Boolean) = store.edit { it[LOCKDOWN_MODE] = v }
+    suspend fun setAnomalyGuard(v: Boolean) = store.edit { it[ANOMALY_GUARD] = v }
 
     suspend fun setExcluded(pkg: String, excluded: Boolean) = store.edit {
         val cur = it[EXCLUDED] ?: emptySet()
@@ -616,6 +630,10 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val PUBLIC_WIFI_GUARD = booleanPreferencesKey("public_wifi_guard")
         private val BLOCK_NEW_APPS = booleanPreferencesKey("block_new_apps")
         private val CELLULAR_BLOCKED_APPS = stringSetPreferencesKey("cellular_blocked_apps")
+        private val DNS_TRANSPORT = stringPreferencesKey("dns_transport")
+        private val SCREEN_OFF_BLOCKED_APPS = stringSetPreferencesKey("screen_off_blocked_apps")
+        private val LOCKDOWN_MODE = booleanPreferencesKey("lockdown_mode")
+        private val ANOMALY_GUARD = booleanPreferencesKey("anomaly_guard")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

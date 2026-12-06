@@ -179,6 +179,21 @@ internal fun BankingProfileCard(data: NetworkData, actions: NetworkActions) {
                 )
             }
 
+            val vpnOn = data.state.vpn.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON
+            val bankingNow = data.state.vpn.isBankingMode()
+            if (vpnOn || bankingNow) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = if (bankingNow) actions.onResumeBankingMode else actions.onStartBankingMode,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        stringResource(
+                            if (bankingNow) R.string.vpn_resume_now else R.string.bank_mode_5m_btn,
+                        ),
+                    )
+                }
+            }
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,

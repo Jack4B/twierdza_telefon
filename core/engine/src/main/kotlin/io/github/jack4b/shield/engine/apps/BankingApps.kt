@@ -90,7 +90,9 @@ object BankingApps {
         Entry("uk.co.santander.santanderuk", "Santander UK", Region.UK),
         Entry("uk.co.santander.businessuk", "Santander Business UK", Region.UK),
         Entry("co.uk.Nationwide.Mobile", "Nationwide", Region.UK),
-        Entry("uk.co.tsb.mobilebank", "TSB Mobile Banking", Region.UK),
+        Entry("uk.co.tsb.newmobilebank", "TSB Mobile Banking", Region.UK),
+        Entry("uk.co.tsb.businessmobilebank", "TSB Business Mobile", Region.UK),
+        Entry("uk.co.tsb.mobilebank", "TSB Mobile Banking (legacy)", Region.UK),
         Entry("uk.co.metrobankonline.mobile.android.production", "Metro Bank", Region.UK),
         Entry("uk.co.virginmoney.mobile", "Virgin Money", Region.UK),
         Entry("com.clydesdalebank.mobile", "Virgin / Clydesdale Bank", Region.UK),
@@ -273,6 +275,7 @@ object BankingApps {
 
     private val BANKING_EXACT_TOKENS = setOf(
         "mobilebanking",
+        "mobilebank",
         "onlinebanking",
         "mbanking",
         "ibanking",

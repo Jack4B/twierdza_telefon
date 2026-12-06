@@ -19,6 +19,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GppMaybe
@@ -80,6 +82,7 @@ fun SecurityToolsScreen(
     onBack: () -> Unit,
     onOpenAudit: () -> Unit = {},
     onOpenTrackerRadar: () -> Unit = {},
+    onOpenHardening: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -98,9 +101,32 @@ fun SecurityToolsScreen(
         cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
     }.getOrDefault("")
 
+    fun wipeClipboard() {
+        runCatching {
+            val cm = context.getSystemService(ClipboardManager::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                cm?.clearPrimaryClip()
+            } else {
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
+            }
+            android.widget.Toast.makeText(context, context.getString(R.string.tools_clip_wiped), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun dial(number: String) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$number"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
     SecurityToolsContent(
         onBack = onBack,
         onReadClipboard = ::readClipboard,
+        onWipeClipboard = ::wipeClipboard,
+        onDial = ::dial,
         checkingPassword = checkingPwd,
         passwordResult = pwdResult,
         passwordError = pwdError,
@@ -123,6 +149,7 @@ fun SecurityToolsScreen(
         onPickPhotoForExif = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onOpenAudit = onOpenAudit,
         onOpenTrackerRadar = onOpenTrackerRadar,
+        onOpenHardening = onOpenHardening,
     )
 }
 
@@ -131,6 +158,8 @@ fun SecurityToolsScreen(
 fun SecurityToolsContent(
     onBack: () -> Unit,
     onReadClipboard: () -> String = { "" },
+    onWipeClipboard: () -> Unit = {},
+    onDial: (String) -> Unit = {},
     checkingPassword: Boolean = false,
     passwordResult: PasswordCheckResult? = null,
     passwordError: String? = null,
@@ -139,6 +168,7 @@ fun SecurityToolsContent(
     onPickPhotoForExif: () -> Unit = {},
     onOpenAudit: () -> Unit = {},
     onOpenTrackerRadar: () -> Unit = {},
+    onOpenHardening: () -> Unit = {},
 ) {
     val s = ShieldTheme.status
     var accountInput by rememberSaveable { mutableStateOf("") }
@@ -369,15 +399,42 @@ fun SecurityToolsContent(
                 }
             }
 
-            // 3. Czyszczenie EXIF / GPS + Szybkie audyty
+            // 3. Skaner załączników (RLO / podwójne rozszerzenia) i nagłówków e-mail
+            item { SectionHeader(stringResource(R.string.tools_att_header)) }
+            item { AttachmentInspectorCard(onReadClipboard = onReadClipboard) }
+
+            // 4. Oficjalne infolinie bankowe PL / UK (100% offline weryfikator)
+            item { SectionHeader(stringResource(R.string.tools_helplines_header)) }
+            item { OfficialHelplinesCard(onDial = onDial) }
+
+            // 5. Higiena prywatności + Szybkie audyty
             item { SectionHeader(stringResource(R.string.tools_privacy_header)) }
             item {
                 GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.tools_clip_wipe_btn),
+                        subtitle = stringResource(R.string.tools_clip_wipe_sub),
+                        leading = {
+                            IconBubble(
+                                androidx.compose.material.icons.Icons.Rounded.CleaningServices,
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer,
+                                size = 36,
+                            )
+                        },
+                        modifier = Modifier.clickable(onClick = onWipeClipboard),
+                    )
                     ListRow(
                         title = stringResource(R.string.exif_title),
                         subtitle = stringResource(R.string.tools_exif_sub),
                         leading = { IconBubble(Icons.Rounded.LocationOff, container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.primary, size = 36) },
                         modifier = Modifier.clickable(onClick = onPickPhotoForExif),
+                    )
+                    ListRow(
+                        title = stringResource(R.string.hardening_title),
+                        subtitle = stringResource(R.string.hardening_tile_sub),
+                        leading = { IconBubble(Icons.Rounded.VerifiedUser, container = s.safe.container, content = s.safe.onContainer, size = 36) },
+                        modifier = Modifier.clickable(onClick = onOpenHardening),
                     )
                     ListRow(
                         title = stringResource(R.string.pa_anti_trojan_title),
@@ -393,6 +450,120 @@ fun SecurityToolsContent(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentInspectorCard(onReadClipboard: () -> String) {
+    val s = ShieldTheme.status
+    var input by rememberSaveable { mutableStateOf("") }
+    GroupCard {
+        GroupItem(Modifier.padding(Spacing.l)) {
+            Text(
+                stringResource(R.string.tools_att_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text(stringResource(R.string.tools_att_label)) },
+                maxLines = 4,
+                trailingIcon = {
+                    IconButton(onClick = { input = onReadClipboard() }) {
+                        Icon(Icons.Rounded.ContentPaste, stringResource(R.string.action_paste))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (input.isNotBlank()) {
+                val report = remember(input) { io.github.jack4b.shield.engine.security.AttachmentInspector.inspect(input) }
+                if (report.dangerous) {
+                    val lines = report.findings.map { f ->
+                        val title = when (f.code) {
+                            io.github.jack4b.shield.engine.security.AttachmentFindingCode.RLO_SPOOFING -> R.string.att_rlo
+                            io.github.jack4b.shield.engine.security.AttachmentFindingCode.DOUBLE_EXTENSION -> R.string.att_double_ext
+                            io.github.jack4b.shield.engine.security.AttachmentFindingCode.DANGEROUS_EXTENSION -> R.string.att_danger_ext
+                            io.github.jack4b.shield.engine.security.AttachmentFindingCode.EMAIL_REPLY_MISMATCH -> R.string.att_reply_mismatch
+                            io.github.jack4b.shield.engine.security.AttachmentFindingCode.EMAIL_AUTH_FAIL -> R.string.att_auth_fail
+                            io.github.jack4b.shield.engine.security.AttachmentFindingCode.EMBEDDED_USSD -> R.string.att_ussd
+                        }
+                        "• ${stringResource(title)}: ${f.detail}"
+                    }
+                    StatusCard(
+                        icon = Icons.Rounded.GppBad,
+                        color = s.danger,
+                        title = stringResource(R.string.tools_att_danger_title),
+                        subtitle = lines.joinToString("\n"),
+                    )
+                } else {
+                    StatusCard(
+                        icon = Icons.Rounded.VerifiedUser,
+                        color = s.safe,
+                        title = stringResource(R.string.tools_att_safe_title),
+                        subtitle = stringResource(R.string.tools_att_safe_sub),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfficialHelplinesCard(onDial: (String) -> Unit) {
+    val s = ShieldTheme.status
+    var query by rememberSaveable { mutableStateOf("") }
+    val verified = remember(query) { io.github.jack4b.shield.engine.security.OfficialHelplines.verify(query) }
+    val matches = remember(query) { io.github.jack4b.shield.engine.security.OfficialHelplines.search(query).take(6) }
+    GroupCard {
+        GroupItem(Modifier.padding(Spacing.l)) {
+            Text(
+                stringResource(R.string.tools_helplines_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.tools_helplines_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (verified != null) {
+                StatusCard(
+                    icon = Icons.Rounded.VerifiedUser,
+                    color = s.safe,
+                    title = stringResource(R.string.tools_helpline_verified, verified.institution),
+                    subtitle = verified.numberDisplay + if (verified.note.isNotBlank()) " · ${verified.note}" else "",
+                ) {
+                    OutlinedButton(onClick = { onDial(verified.numberDisplay) }) {
+                        Text(stringResource(R.string.tools_helpline_dial))
+                    }
+                }
+            } else if (query.count { it.isDigit() } >= 7) {
+                StatusCard(
+                    icon = Icons.Rounded.GppMaybe,
+                    color = s.suspicious,
+                    title = stringResource(R.string.tools_helpline_unknown),
+                    subtitle = stringResource(R.string.tools_helpline_unknown_sub),
+                )
+            }
+        }
+        matches.forEach { h ->
+            ListRow(
+                title = h.institution,
+                subtitle = "${h.numberDisplay} · ${h.region.name}" + if (h.note.isNotBlank()) " · ${h.note}" else "",
+                leading = {
+                    IconBubble(
+                        androidx.compose.material.icons.Icons.Rounded.Call,
+                        container = if (h.emergency) s.danger.container else MaterialTheme.colorScheme.primaryContainer,
+                        content = if (h.emergency) s.danger.onContainer else MaterialTheme.colorScheme.primary,
+                        size = 36,
+                    )
+                },
+                modifier = Modifier.clickable { onDial(h.numberDisplay) },
+            )
         }
     }
 }

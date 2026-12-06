@@ -117,13 +117,26 @@ sealed interface SubscribeResult {
     data class Failed(val message: String) : SubscribeResult
 }
 
+/** Sposób transportu zapytań DNS do wybranego dostawcy. */
+enum class DnsTransport(@androidx.annotation.StringRes val label: Int) {
+    DOH(R.string.dns_tr_doh),
+    DOT(R.string.dns_tr_dot),
+    UDP(R.string.dns_tr_udp),
+}
+
 /** Serwer DNS, do którego Tarcza przekazuje dozwolone zapytania. */
-enum class DnsUpstream(@androidx.annotation.StringRes val label: Int, @androidx.annotation.StringRes val description: Int, val servers: List<String>, val doh: String? = null) {
+enum class DnsUpstream(
+    @androidx.annotation.StringRes val label: Int,
+    @androidx.annotation.StringRes val description: Int,
+    val servers: List<String>,
+    val doh: String? = null,
+    val dotHost: String? = null,
+) {
     SYSTEM(R.string.dns_system, R.string.dns_system_text, emptyList()),
-    QUAD9(R.string.dns_quad9, R.string.dns_quad9_text, listOf("9.9.9.9", "149.112.112.112"), "https://dns.quad9.net/dns-query"),
-    CLOUDFLARE(R.string.dns_cloudflare, R.string.dns_cloudflare_text, listOf("1.1.1.1", "1.0.0.1"), "https://cloudflare-dns.com/dns-query"),
-    ADGUARD(R.string.dns_adguard, R.string.dns_adguard_text, listOf("94.140.14.140", "94.140.14.141"), "https://unfiltered.adguard-dns.com/dns-query"),
-    GOOGLE(R.string.dns_google, R.string.dns_google_text, listOf("8.8.8.8", "8.8.4.4"), "https://dns.google/dns-query"),
+    QUAD9(R.string.dns_quad9, R.string.dns_quad9_text, listOf("9.9.9.9", "149.112.112.112"), "https://dns.quad9.net/dns-query", "dns.quad9.net"),
+    CLOUDFLARE(R.string.dns_cloudflare, R.string.dns_cloudflare_text, listOf("1.1.1.1", "1.0.0.1"), "https://cloudflare-dns.com/dns-query", "cloudflare-dns.com"),
+    ADGUARD(R.string.dns_adguard, R.string.dns_adguard_text, listOf("94.140.14.140", "94.140.14.141"), "https://unfiltered.adguard-dns.com/dns-query", "unfiltered.adguard-dns.com"),
+    GOOGLE(R.string.dns_google, R.string.dns_google_text, listOf("8.8.8.8", "8.8.4.4"), "https://dns.google/dns-query", "dns.google"),
     /** Własny serwer DoH (np. NextDNS, własny AdGuard Home); zapasowo DNS sieci. */
     CUSTOM(R.string.dns_custom, R.string.dns_custom_text, emptyList()),
 }
@@ -169,8 +182,10 @@ data class AdblockSettings(
     val notificationStats: Boolean = true,
     /** Pamięć podręczna odpowiedzi DNS (s); 0 = wyłączona. */
     val cacheSeconds: Int = 60,
-    /** Szyfrowany DNS (DNS przez HTTPS) do wybranego serwera — operator nie widzi zapytań. */
+    /** Szyfrowany DNS (DNS przez HTTPS/TLS) do wybranego serwera — operator nie widzi zapytań. */
     val encryptedDns: Boolean = true,
+    /** Wybrany protokół szyfrowanego DNS (DoH 443 / DoT 853 / UDP 53). */
+    val dnsTransport: DnsTransport = DnsTransport.DOH,
     /** Raport aplikacji (które aplikacje łączą się z reklamami/trackerami) — tylko na telefonie, 7 dni. */
     val statsEnabled: Boolean = true,
     val family: FamilySettings = FamilySettings(),
@@ -193,6 +208,12 @@ data class AdblockSettings(
     val blockNewApps: Boolean = false,
     /** Zapora Wi-Fi vs Dane komórkowe: aplikacje działające tylko na Wi-Fi (zablokowany transfer LTE/5G). */
     val cellularBlockedApps: Set<String> = emptySet(),
+    /** Zapora przy zgaszonym ekranie (Screen-Off Firewall): aplikacje odcinane od sieci po wygaszeniu ekranu. */
+    val screenOffBlockedApps: Set<String> = emptySet(),
+    /** Tryb Paniki (Kill-Switch / Lockdown): odcina internet wszystkim aplikacjom spoza systemu. */
+    val lockdownMode: Boolean = false,
+    /** Alarm anomalii DNS (wykrywanie lawiny zapytań DGA/C2 z jednej aplikacji). */
+    val anomalyGuard: Boolean = true,
 ) {
     /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
     fun isAllowedInApp(pkg: String?, host: String): Boolean {
@@ -206,9 +227,18 @@ data class AdblockSettings(
         }
     }
 
-    /** Adres DoH do użycia albo null (DNS bez szyfrowania). */
+    /** Adres DoH do użycia albo null (DNS bez szyfrowania lub wybrany DoT). */
     val dohUrl: String?
-        get() = if (!encryptedDns) null else if (upstream == DnsUpstream.CUSTOM) customDoh.trim().takeIf(DohClient::isValidUrl) else upstream.doh
+        get() = if (!encryptedDns || dnsTransport == DnsTransport.UDP || dnsTransport == DnsTransport.DOT) null
+        else if (upstream == DnsUpstream.CUSTOM) customDoh.trim().takeIf(DohClient::isValidUrl) else upstream.doh
+
+    /** Host DNS-over-TLS (port 853), jeśli wybrano DoT. */
+    val dotHost: String?
+        get() = if (!encryptedDns || dnsTransport != DnsTransport.DOT) null else upstream.dotHost
+
+    /** Czy DNS wychodzący jest szyfrowany (DoH lub DoT). */
+    val isDnsEncryptedEffective: Boolean
+        get() = dohUrl != null || dotHost != null
     /** Zablokowane teraz (tymczasowe odblokowanie zdejmuje blokadę na czas odliczania). */
     fun effectiveBlockedApps(now: Long = System.currentTimeMillis()): Set<String> =
         blockedApps - tempExcluded.filterValues { it > now }.keys

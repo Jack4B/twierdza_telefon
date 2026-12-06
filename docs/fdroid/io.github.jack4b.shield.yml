@@ -81,6 +81,12 @@ Builds:
     subdir: app
     gradle:
       - yes
+  - versionName: 2.1.0
+    versionCode: 58
+    commit: v2.1.0
+    subdir: app
+    gradle:
+      - yes
 
 # Powtarzalny build: F-Droid buduje sam, porównuje z APK z GitHuba i publikuje go z podpisem autora
 # (sprawdzone dla 1.0.0: apksigcopier compare → identyczne, JDK 17 na GitHubie i JDK 21 lokalnie).
@@ -89,5 +95,5 @@ AllowedAPKSigningKeys: 167567d26fb8b276b131157d1adc97abbdc7ff3dee5b39f25e102d7d7
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 2.0.2
-CurrentVersionCode: 57
+CurrentVersion: 2.1.0
+CurrentVersionCode: 58

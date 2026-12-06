@@ -29,11 +29,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
@@ -101,6 +105,8 @@ fun HomeScreen(
     onOpenCallManager: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
     onOpenTools: () -> Unit = {},
+    onOpenPanic: () -> Unit = {},
+    onOpenHardening: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
@@ -123,11 +129,24 @@ fun HomeScreen(
         onOpenRules = onOpenRules,
         onPauseAdblock = viewModel::pauseAdblock,
         onResumeAdblock = viewModel::resumeAdblock,
+        onBankingMode = {
+            when {
+                state.isBankingMode -> io.github.jack4b.shield.feature.adblock.ShieldVpnService.resumeBankingMode(context)
+                state.adblockOn && !state.adblockLocked -> {
+                    io.github.jack4b.shield.feature.adblock.ShieldVpnService.startBankingMode(context, 5)
+                    android.widget.Toast.makeText(context, context.getString(R.string.bank_mode_started_toast), android.widget.Toast.LENGTH_SHORT).show()
+                }
+                else -> onOpenAdblock()
+            }
+        },
+        onDisableLockdown = { viewModel.setLockdownMode(false) },
         onCheckNumber = onCheckNumber,
         onCheckMessage = onCheckMessage,
         onOpenCallManager = onOpenCallManager,
         onOpenNetwork = onOpenNetwork,
         onOpenTools = onOpenTools,
+        onOpenPanic = onOpenPanic,
+        onOpenHardening = onOpenHardening,
         onSelectProfile = { profile ->
             viewModel.selectProfile(profile)
             val label = context.getString(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(profile))
@@ -138,9 +157,9 @@ fun HomeScreen(
 }
 
 /**
- * Start (2.0.0): nagłówek z marką i stanem baz, kafelek stanu z animowanym pierścieniem ochrony,
- * pasek profili 1-tap (Codzienny / Maksymalna prywatność / Podróż), pole „Sprawdź link, numer lub SMS”,
- * aktywność dnia z wykresem Béziera 7 dni i oszczędzonym transferem, 4 liczniki i szybkie akcje.
+ * Start (2.1.0): centrum dowodzenia Twierdzą — animowany pierścień ochrony, baner aktywnego Trybu Bankowego / Lockdown,
+ * pasek profili 1-tap, efektowne kafelki 2×2 (Tryb Bankowy 5 min, Tryb Paniki, Twardość systemu, Narzędzia Pro),
+ * uniwersalne pole sprawdzania, wykres 7 dni i 4 liczniki.
  */
 @Composable
 fun HomeContent(
@@ -157,11 +176,15 @@ fun HomeContent(
     onOpenRules: () -> Unit = {},
     onPauseAdblock: () -> Unit = {},
     onResumeAdblock: () -> Unit = {},
+    onBankingMode: () -> Unit = {},
+    onDisableLockdown: () -> Unit = {},
     onCheckNumber: (String) -> Unit = {},
     onCheckMessage: (String) -> Unit = {},
     onOpenCallManager: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
     onOpenTools: () -> Unit = {},
+    onOpenPanic: () -> Unit = {},
+    onOpenHardening: () -> Unit = {},
     onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit = {},
     stats: HomeStats = HomeStats(),
     animate: Boolean = true,
@@ -209,8 +232,47 @@ fun HomeContent(
                     onClick = if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }),
                 )
             }
-            item { ProfileStrip(active = state.activeProfile, onSelect = onSelectProfile, onOpenTools = onOpenTools) }
+            if (state.lockdownMode) {
+                item {
+                    val s = ShieldTheme.status
+                    io.github.jack4b.shield.ui.components.StatusCard(
+                        icon = androidx.compose.material.icons.Icons.Rounded.Lock,
+                        color = s.danger,
+                        title = stringResource(R.string.vpn_title_lockdown),
+                        subtitle = stringResource(R.string.vpn_text_lockdown),
+                    ) {
+                        androidx.compose.material3.FilledTonalButton(onClick = onDisableLockdown) {
+                            Text(stringResource(R.string.panic_lockdown_off_btn))
+                        }
+                    }
+                }
+            } else if (state.isBankingMode) {
+                item {
+                    val s = ShieldTheme.status
+                    val untilStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(state.bankingModeUntil))
+                    io.github.jack4b.shield.ui.components.StatusCard(
+                        icon = androidx.compose.material.icons.Icons.Rounded.AccountBalance,
+                        color = s.suspicious,
+                        title = stringResource(R.string.vpn_title_banking, untilStr),
+                        subtitle = stringResource(R.string.vpn_text_banking),
+                    ) {
+                        androidx.compose.material3.FilledTonalButton(onClick = onBankingMode) {
+                            Text(stringResource(R.string.vpn_resume_now))
+                        }
+                    }
+                }
+            }
+            item { ProfileStrip(active = state.activeProfile, onSelect = onSelectProfile) }
             item { UniversalCheck(onCheck = check, onScanQr = onScanQr) }
+            item {
+                CommandTiles(
+                    state = state,
+                    onBankingMode = onBankingMode,
+                    onOpenPanic = onOpenPanic,
+                    onOpenHardening = onOpenHardening,
+                    onOpenTools = onOpenTools,
+                )
+            }
             if (state.feedEntries == 0) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
@@ -240,13 +302,12 @@ fun HomeContent(
     }
 }
 
-/** Pasek profili 1-tap + szybki skrót do Narzędzi bezpieczeństwa (IBAN/HIBP/EXIF). */
+/** Pasek 3 profili ochrony 1-tap (Codzienny / Prywatność / Podróż). */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileStrip(
     active: io.github.jack4b.shield.engine.backup.ProtectionProfile,
     onSelect: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit,
-    onOpenTools: () -> Unit,
 ) {
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -260,11 +321,70 @@ private fun ProfileStrip(
                 label = { Text(stringResource(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(p))) },
             )
         }
-        androidx.compose.material3.AssistChip(
-            onClick = onOpenTools,
-            label = { Text(stringResource(R.string.tools_chip_label)) },
-        )
     }
+}
+
+/** Efektowna siatka 2×2 centrum dowodzenia Twierdzą: Tryb Bankowy, Tryb Paniki, Twardość systemu, Narzędzia Pro. */
+@Composable
+private fun CommandTiles(
+    state: HomeUiState,
+    onBankingMode: () -> Unit,
+    onOpenPanic: () -> Unit,
+    onOpenHardening: () -> Unit,
+    onOpenTools: () -> Unit,
+) {
+    val a = io.github.jack4b.shield.ui.components.TileAccents
+    val bankingSubtitle = when {
+        state.isBankingMode -> {
+            val untilStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(state.bankingModeUntil))
+            stringResource(R.string.cmd_bank_active, untilStr)
+        }
+        state.adblockOn -> stringResource(R.string.cmd_bank_5m)
+        else -> stringResource(R.string.cmd_bank_off)
+    }
+    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+        { m ->
+            io.github.jack4b.shield.ui.components.ActionTile(
+                icon = androidx.compose.material.icons.Icons.Rounded.AccountBalance,
+                title = stringResource(R.string.cmd_bank_title),
+                subtitle = bankingSubtitle,
+                accent = if (state.isBankingMode) a.warn else a.safe,
+                onClick = onBankingMode,
+                modifier = m,
+            )
+        },
+        { m ->
+            io.github.jack4b.shield.ui.components.ActionTile(
+                icon = androidx.compose.material.icons.Icons.Rounded.GppBad,
+                title = stringResource(R.string.panic_title),
+                subtitle = stringResource(if (state.lockdownMode) R.string.cmd_panic_on else R.string.cmd_panic_sub),
+                accent = a.danger,
+                onClick = onOpenPanic,
+                modifier = m,
+            )
+        },
+        { m ->
+            io.github.jack4b.shield.ui.components.ActionTile(
+                icon = Icons.Rounded.VerifiedUser,
+                title = stringResource(R.string.hardening_tile_short),
+                subtitle = stringResource(R.string.hardening_tile_sub),
+                accent = a.primary,
+                onClick = onOpenHardening,
+                modifier = m,
+            )
+        },
+        { m ->
+            io.github.jack4b.shield.ui.components.ActionTile(
+                icon = androidx.compose.material.icons.Icons.Rounded.Security,
+                title = stringResource(R.string.tools_chip_label),
+                subtitle = stringResource(R.string.cmd_tools_sub),
+                accent = a.tertiary,
+                onClick = onOpenTools,
+                modifier = m,
+            )
+        },
+    )
+    TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
 }
 
 /** Nagłówek: znak Tarczy, nazwa, techniczny podpis (stan baz) i skrót do Testu działania. */

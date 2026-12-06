@@ -137,6 +137,10 @@ data class NetworkActions(
     val onFavorite: (String, Boolean) -> Unit = { _, _ -> },
     val onExcludeBankingApps: (Boolean) -> Unit = {},
     val onToggleBankingApp: (String, Boolean) -> Unit = { _, _ -> },
+    val onStartBankingMode: () -> Unit = {},
+    val onResumeBankingMode: () -> Unit = {},
+    val onDismissAnomaly: () -> Unit = {},
+    val onBlockAnomalyApp: (String) -> Unit = {},
     val onStats: (Boolean) -> Unit = {},
     val onClearStats: () -> Unit = {},
     val log: LogActions = LogActions(),
@@ -196,6 +200,13 @@ fun NetworkScreen(
                 if (bypass) gate.guard { vm.setBankingForceFiltered(pkg, false) }
                 else vm.setBankingForceFiltered(pkg, true)
             },
+            onStartBankingMode = { gate.guard { vm.startBankingMode(context, 5) } },
+            onResumeBankingMode = { vm.resumeBankingMode(context) },
+            onDismissAnomaly = vm::dismissAnomalyAlert,
+            onBlockAnomalyApp = { pkg ->
+                vm.blockApp(pkg)
+                vm.dismissAnomalyAlert()
+            },
             onStats = { v -> scope.launch { c.adblockRepository.setStatsEnabled(v) } },
             onClearStats = {
                 scope.launch {
@@ -214,10 +225,49 @@ fun NetworkScreen(
                 onUnblockApp = { pkg, m -> gate.guard { vm.unblockApp(pkg, m) } },
                 onBlockApp = vm::blockApp,
                 onExplain = { d, pkg, label -> explain(DomainTarget(d, pkg?.takeIf(::isRealPackage), label)) },
+                onExportCsv = {
+                    scope.launch {
+                        exportDnsLogCsv(context, state.log)
+                    }
+                },
             ),
             apps = appActions.copy(onOpenApp = onOpenApp),
         ),
     )
+}
+
+private suspend fun exportDnsLogCsv(context: android.content.Context, entries: List<io.github.jack4b.shield.data.adblock.QueryLogEntry>) {
+    if (entries.isEmpty()) return
+    val uri = withContext(Dispatchers.IO) {
+        val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+        val out = java.io.File(dir, "tarcza-dns-log.csv")
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+        fun esc(s: String?) = "\"" + (s ?: "").replace("\"", "\"\"") + "\""
+        out.bufferedWriter().use { w ->
+            w.appendLine("time,domain,verdict,reason,app,package")
+            entries.forEach { e ->
+                w.appendLine(
+                    listOf(
+                        esc(fmt.format(java.util.Date(e.time))),
+                        esc(e.name),
+                        if (e.blocked) "BLOCKED" else "ALLOWED",
+                        esc(e.reason),
+                        esc(e.app),
+                        esc(e.packageName),
+                    ).joinToString(","),
+                )
+            }
+        }
+        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", out)
+    }
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/csv"
+        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching {
+        context.startActivity(android.content.Intent.createChooser(send, context.getString(R.string.log_export_csv)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 }
 
 /** 7 dni z plików + dziś z usługi na żywo (pliki zapisują się co minutę). */
@@ -418,8 +468,50 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // Bloker wyłączony lub w gotowości — karta stanu z 1-tap „Włącz bloker”.
-        if (state.vpn.status != VpnStatus.ON) item { BlockerStatus(state, actions.onQuickEnable ?: actions.onOpenBlocker, actions.onOpenBlocker) }
+        // Tryb Bankowy (5 min): tunel tun0 całkowicie zamknięty dla restrykcyjnych banków (TSB UK / AppShield).
+        if (state.vpn.isBankingMode()) {
+            item {
+                val st = ShieldTheme.status
+                val untilStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(state.vpn.bankingModeUntil))
+                io.github.jack4b.shield.ui.components.StatusCard(
+                    icon = Icons.Rounded.ShieldMoon,
+                    color = st.suspicious,
+                    title = stringResource(R.string.vpn_title_banking, untilStr),
+                    subtitle = stringResource(R.string.vpn_text_banking),
+                ) {
+                    FilledTonalButton(onClick = actions.onResumeBankingMode) {
+                        Text(stringResource(R.string.vpn_resume_now))
+                    }
+                }
+            }
+        } else if (state.vpn.status != VpnStatus.ON) {
+            // Bloker wyłączony lub w gotowości — karta stanu z 1-tap „Włącz bloker”.
+            item { BlockerStatus(state, actions.onQuickEnable ?: actions.onOpenBlocker, actions.onOpenBlocker) }
+        }
+        // Detektor anomalii DNS (DGA / malware): nagła lawina losowych domen z jednej aplikacji.
+        state.vpn.anomalyAlert?.let { anomaly ->
+            item {
+                val st = ShieldTheme.status
+                io.github.jack4b.shield.ui.components.StatusCard(
+                    icon = Icons.Rounded.Warning,
+                    color = st.danger,
+                    title = stringResource(R.string.dns_anomaly_title, anomaly.appLabel),
+                    subtitle = stringResource(R.string.dns_anomaly_text, anomaly.uniqueSuspiciousCount, anomaly.sampleDomain),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        FilledTonalButton(onClick = { actions.onBlockAnomalyApp(anomaly.packageName) }) {
+                            Text(stringResource(R.string.dns_anomaly_block_btn))
+                        }
+                        TextButton(onClick = { actions.onOpenApp(anomaly.packageName) }) {
+                            Text(stringResource(R.string.dns_anomaly_inspect_btn))
+                        }
+                        TextButton(onClick = actions.onDismissAnomaly) {
+                            Text(stringResource(R.string.action_close))
+                        }
+                    }
+                }
+            }
+        }
         // Public Hotspot Guard: alert dla otwartego Wi-Fi, portalu logowania lub podejrzanego DNS.
         state.vpn.wifiAlert?.let { alert ->
             item {

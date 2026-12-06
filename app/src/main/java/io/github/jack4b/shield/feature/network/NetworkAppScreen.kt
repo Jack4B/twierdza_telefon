@@ -122,6 +122,10 @@ fun NetworkAppScreen(packageName: String, onBack: () -> Unit) {
         onBack = onBack,
         onExplain = explain,
         onFavorite = { on -> scope.launch { c.adblockRepository.setFavorite(packageName, on) } },
+        onScreenOffBlocked = { block ->
+            if (!block) gate.guard { vm.setAppScreenOffBlocked(packageName, false) }
+            else vm.setAppScreenOffBlocked(packageName, true)
+        },
         trackerResult = trackerResult,
     )
 }
@@ -138,6 +142,7 @@ fun NetworkAppContent(
     onBack: () -> Unit,
     onExplain: (DomainTarget) -> Unit = {},
     onFavorite: (Boolean) -> Unit = {},
+    onScreenOffBlocked: (Boolean) -> Unit = {},
     trackerResult: io.github.jack4b.shield.data.privacy.CachedTrackerResult? = null,
 ) {
     val s = ShieldTheme.status
@@ -250,6 +255,13 @@ fun NetworkAppContent(
                             }
                         }
                     }
+                    io.github.jack4b.shield.ui.components.SwitchRow(
+                        title = stringResource(R.string.neta_screen_off_title),
+                        subtitle = stringResource(R.string.neta_screen_off_desc),
+                        checked = packageName in settings.screenOffBlockedApps,
+                        onCheckedChange = onScreenOffBlocked,
+                        enabled = mode != AppMode.BYPASS && mode != AppMode.BLOCKED,
+                    )
                 }
             }
             if (real && trackerResult != null) {

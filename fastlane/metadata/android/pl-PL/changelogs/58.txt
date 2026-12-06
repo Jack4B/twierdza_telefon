@@ -1,0 +1,7 @@
+Tarcza 2.1.0 — „Twierdza nie do przejścia” + redesign UI/UX:
+• Tryb Bankowy (5 min) i zgodność TSB UK: 1-tap całkowite ukrycie interfejsu VPN (tun0) na 5 min z automatycznym powrotem ochrony + zaktualizowane pakiety TSB UK (newmobilebank / businessmobilebank).
+• Tryb Paniki („Podejrzewam atak!”): natychmiastowy Kill-Switch / Lockdown odcinający internet aplikacjom użytkownika, błyskawiczny skan Anti-Trojan, 1-tap czyszczenie schowka, skróty obronne Androida i offline numery alarmowe (Zastrzegam.pl +48 828 828 828, Stop Scams UK 159, CERT 8080).
+• Audyt Twardości Telefonu (Hardening Score 0–100%, offline): blokada ekranu, USB Debugging/ADB, profil służbowy (wektor Vwork), obce instalatory APK, wiek łatek bezpieczeństwa, proxy HTTP, certyfikaty CA i 1-tap naprawa.
+• Firewall 3.0 i DNS-over-TLS (DoT, port 853): Zapora przy zgaszonym ekranie (Screen-Off Firewall), detektor anomalii DNS (entropia DGA), wybór transportu DoH / DoT / UDP i eksport dziennika DNS do CSV.
+• Anti-Phishing 2.1 i Narzędzia Pro: typosquatting marek (Levenshtein), wykrywanie podrobionych nadawców SMS (Spoofed Sender ID), strażnik złośliwych kodów USSD w QR/SMS, skaner załączników (RLO / podwójne rozszerzenia) i nagłówków e-mail (From/Reply-To/SPF/DKIM/DMARC), weryfikator oficjalnych infolinii bankowych PL/UK oraz 1-tap czyszczenie schowka.
+• Nowe, prostsze menu i efektowne kafelki: Centrum Dowodzenia 2×2 na Starcie, Szybkie Ustawienia 1-tap w Ochronie oraz uporządkowany 3-grupowy ekran Blokera.

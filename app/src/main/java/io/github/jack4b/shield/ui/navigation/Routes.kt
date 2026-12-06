@@ -71,6 +71,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SecurityToolsRoute
 
+@Serializable data object PanicRoute
+
+@Serializable data object HardeningRoute
+
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(
     val route: Any,

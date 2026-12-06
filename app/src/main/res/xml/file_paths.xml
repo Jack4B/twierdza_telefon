@@ -6,4 +6,6 @@
     <cache-path name="clean_photos" path="clean_photos/" />
     <!-- Pobrane i zweryfikowane aktualizacje APK z GitHub Releases — tylko w cache, sprzątane przed kolejnym pobraniem. -->
     <cache-path name="updates" path="updates/" />
+    <!-- Eksportowane raporty CSV (dziennik DNS) — tylko w cache. -->
+    <cache-path name="exports" path="exports/" />
 </paths>

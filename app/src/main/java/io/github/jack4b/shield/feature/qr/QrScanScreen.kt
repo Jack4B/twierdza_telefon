@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -183,16 +184,34 @@ fun QrScanContent(
                     }
                 }
                 is QrResult.Text -> item {
-                    GroupCard {
-                        GroupItem(Modifier.padding(Spacing.l)) {
-                            Text(stringResource(R.string.qr_6), style = MaterialTheme.typography.titleMedium)
-                            SelectionContainer { Text(result.text, style = MaterialTheme.typography.bodyLarge) }
-                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                Text(
-                                    if (LinkExtractor.extract(result.text).isEmpty()) stringResource(R.string.qr_7) else stringResource(R.string.qr_8),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                OutlinedButton(onClick = { onCopy(result.text) }) { Text(stringResource(R.string.action_copy)) }
+                    val ussd = io.github.jack4b.shield.engine.security.UssdGuard.inspect(result.text)
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                        if (ussd != null) {
+                            StatusCard(
+                                icon = androidx.compose.material.icons.Icons.Rounded.Warning,
+                                color = s.danger,
+                                title = stringResource(
+                                    if (ussd.risk == io.github.jack4b.shield.engine.security.UssdRisk.CALL_FORWARDING) R.string.ussd_danger_forward_title
+                                    else R.string.ussd_danger_service_title,
+                                ),
+                                subtitle = if (ussd.forwardingTarget != null) {
+                                    stringResource(R.string.ussd_danger_forward_target, ussd.code, ussd.forwardingTarget!!)
+                                } else {
+                                    stringResource(R.string.ussd_danger_generic_sub, ussd.code)
+                                },
+                            )
+                        }
+                        GroupCard {
+                            GroupItem(Modifier.padding(Spacing.l)) {
+                                Text(stringResource(R.string.qr_6), style = MaterialTheme.typography.titleMedium)
+                                SelectionContainer { Text(result.text, style = MaterialTheme.typography.bodyLarge) }
+                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    Text(
+                                        if (LinkExtractor.extract(result.text).isEmpty()) stringResource(R.string.qr_7) else stringResource(R.string.qr_8),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    OutlinedButton(onClick = { onCopy(result.text) }) { Text(stringResource(R.string.action_copy)) }
+                                }
                             }
                         }
                     }

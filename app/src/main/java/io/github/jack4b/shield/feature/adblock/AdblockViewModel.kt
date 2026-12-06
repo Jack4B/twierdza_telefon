@@ -177,6 +177,17 @@ class AdblockViewModel(
     fun setNotificationStats(v: Boolean) = launch { repo.setNotificationStats(v) }
     fun setCacheSeconds(v: Int) = launch { repo.setCacheSeconds(v) }
     fun setEncryptedDns(v: Boolean) = launch { repo.setEncryptedDns(v) }
+    fun setDnsTransport(v: io.github.jack4b.shield.data.adblock.DnsTransport) = launch { repo.setDnsTransport(v) }
+    fun setAppScreenOffBlocked(pkg: String, block: Boolean) = launch { repo.setAppScreenOffBlocked(pkg, block) }
+    fun setLockdownMode(v: Boolean) = launch { repo.setLockdownMode(v) }
+    fun setAnomalyGuard(v: Boolean) = launch { repo.setAnomalyGuard(v) }
+    fun startBankingMode(context: Context, minutes: Int = 5) {
+        ShieldVpnService.startBankingMode(context.applicationContext, minutes)
+    }
+    fun resumeBankingMode(context: Context) {
+        ShieldVpnService.resumeBankingMode(context.applicationContext)
+    }
+    fun dismissAnomalyAlert() = runtime.update { it.copy(anomalyAlert = null) }
     fun addDomain(domain: String, block: Boolean) = launch {
         val ok = repo.addUserDomain(domain, block)
         message(if (ok) null else io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_not_domain))

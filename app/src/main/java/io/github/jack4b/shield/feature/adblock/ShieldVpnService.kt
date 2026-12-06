@@ -77,10 +77,14 @@ class ShieldVpnService : VpnService() {
     @Volatile private var settings = AdblockSettings()
     @Volatile private var upstreams: List<InetAddress> = emptyList()
     @Volatile private var onCellular: Boolean = false
+    @Volatile private var screenOff: Boolean = false
+    private val anomalyDetector = io.github.jack4b.shield.engine.dns.DnsAnomalyDetector()
     private var watchers: Job? = null
     private var standbyJob: Job? = null
+    private var bankingJob: Job? = null
     private var activeNetCallback: ConnectivityManager.NetworkCallback? = null
     private var standbyVpnCallback: ConnectivityManager.NetworkCallback? = null
+    private var screenReceiver: android.content.BroadcastReceiver? = null
 
     private val container get() = applicationContext.appContainer
 
@@ -88,14 +92,34 @@ class ShieldVpnService : VpnService() {
         when (intent?.action) {
             ACTION_STOP -> {
                 standbyJob?.cancel()
+                bankingJob?.cancel()
                 unregisterStandbyCallback()
                 scope.launch { container.adblockRepository.setEnabled(false) }
                 shutdown()
                 return START_NOT_STICKY
             }
+            ACTION_BANKING_MODE -> {
+                val mins = intent.getIntExtra(EXTRA_MINUTES, 5).coerceIn(1, 30)
+                bankingJob?.cancel()
+                bankingJob = scope.launch { enterBankingMode(mins) }
+                return START_STICKY
+            }
+            ACTION_RESUME_BANKING -> {
+                bankingJob?.cancel()
+                bankingJob = null
+                container.adblockRuntime.update { it.copy(bankingModeUntil = 0L) }
+                if (!running.get()) {
+                    runCatching { showNotification(initial = true) }
+                    scope.launch { start() }
+                }
+                return START_STICKY
+            }
             else -> if (!running.get()) {
                 standbyJob?.cancel()
+                bankingJob?.cancel()
+                bankingJob = null
                 unregisterStandbyCallback()
+                container.adblockRuntime.update { it.copy(bankingModeUntil = 0L) }
                 NotificationManagerCompat.from(this).cancel(RESUME_NOTIFICATION_ID)
                 // Od razu powiadomienie pierwszoplanowe (start z widżetu/kafelka/boot przez startForegroundService).
                 runCatching { showNotification(initial = true) }
@@ -105,9 +129,63 @@ class ShieldVpnService : VpnService() {
         return START_STICKY
     }
 
+    /**
+     * Tryb Bankowy: całkowicie zamyka interfejs `tun0` na [minutes] minut (żeby restrykcyjne
+     * aplikacje bankowe typu TSB UK / AppShield nie widziały żadnego VPN w systemie),
+     * a po upływie czasu samoczynnie wznawia ochronę.
+     */
+    private suspend fun enterBankingMode(minutes: Int) {
+        val until = System.currentTimeMillis() + minutes * 60_000L
+        watchers?.cancel()
+        unregisterActiveNetworkCallback()
+        unregisterScreenReceiver()
+        saveDayStats()
+        runCatching { saveDayReport() }
+        closeTunnel()
+        container.adblockRuntime.update { it.copy(status = VpnStatus.STANDBY, bankingModeUntil = until, error = null) }
+        showNotification(initial = true)
+        runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
+        delay((until - System.currentTimeMillis()).coerceAtLeast(1_000L))
+        container.adblockRuntime.update { it.copy(bankingModeUntil = 0L) }
+        if (VpnService.prepare(this) == null) {
+            start()
+        } else {
+            showResumeNeededNotification()
+            shutdown()
+        }
+    }
+
+    private fun registerScreenReceiver() {
+        unregisterScreenReceiver()
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        screenOff = pm != null && !pm.isInteractive
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> screenOff = true
+                    Intent.ACTION_SCREEN_ON -> screenOff = false
+                }
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, r, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            screenReceiver = r
+        }
+    }
+
+    private fun unregisterScreenReceiver() {
+        val r = screenReceiver ?: return
+        screenReceiver = null
+        runCatching { unregisterReceiver(r) }
+    }
+
     private suspend fun start() {
         val runtime = container.adblockRuntime
-        runtime.update { it.copy(status = VpnStatus.STARTING, error = null) }
+        runtime.update { it.copy(status = VpnStatus.STARTING, error = null, bankingModeUntil = 0L) }
         settings = container.adblockRepository.current()
         container.adblockRepository.setEnabled(true)
         val filter = container.adblockRepository.rebuild(settings)
@@ -126,6 +204,7 @@ class ShieldVpnService : VpnService() {
         runtime.update { it.copy(status = VpnStatus.ON, startedAt = System.currentTimeMillis()) }
         showNotification(initial = true)
         registerActiveNetworkCallback()
+        registerScreenReceiver()
         runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
         watchSettings()
     }
@@ -237,9 +316,16 @@ class ShieldVpnService : VpnService() {
             }
             launch {
                 container.adblockRepository.settings.collect { next ->
-                    val wifiGuardChanged = next.publicWifiGuard != settings.publicWifiGuard || next.dohUrl != settings.dohUrl
+                    val wifiGuardChanged = next.publicWifiGuard != settings.publicWifiGuard || next.dohUrl != settings.dohUrl || next.dotHost != settings.dotHost
+                    val lockdownChanged = next.lockdownMode != settings.lockdownMode
+                    val transportChanged = next.dnsTransport != settings.dnsTransport || next.upstream != settings.upstream
                     settings = next
+                    if (transportChanged) {
+                        dohBackoffUntil = 0L
+                        dotBackoffUntil = 0L
+                    }
                     if (wifiGuardChanged) refreshUnderlyingNetwork()
+                    if (lockdownChanged) showNotification()
                 }
             }
             launch {
@@ -322,14 +408,17 @@ class ShieldVpnService : VpnService() {
         // zamyka gniazdo i Android nie zna już aplikacji.
         val blockedApps = s.effectiveBlockedApps()
         val cellularBlocked = if (onCellular) s.effectiveCellularBlockedApps() else emptySet()
+        val screenOffBlocked = if (screenOff) s.screenOffBlockedApps else emptySet()
         val quiet = if (s.isPaused()) emptyList() else quietRules
-        val needOwner = blockedApps.isNotEmpty() || cellularBlocked.isNotEmpty() || quiet.isNotEmpty() || s.logEnabled || s.statsEnabled || s.appAllowed.isNotEmpty()
+        val needOwner = s.lockdownMode || blockedApps.isNotEmpty() || cellularBlocked.isNotEmpty() || screenOffBlocked.isNotEmpty() || quiet.isNotEmpty() || s.anomalyGuard || s.logEnabled || s.statsEnabled || s.appAllowed.isNotEmpty()
         val owner = if (needOwner) ownerApp(packet) else null
-        // Aplikacja bez internetu (na stałe, tylko Wi-Fi na danych LTE/5G albo w cichych godzinach): każde zapytanie → NXDOMAIN.
+        // Aplikacja bez internetu (Tryb Paniki / Lockdown, na stałe, tylko Wi-Fi na danych LTE/5G, zgaszony ekran albo ciche godziny): NXDOMAIN.
         val cutReason = when {
             owner == null -> null
+            s.lockdownMode && !owner.system && owner.pkg != packageName -> getString(R.string.vpn_reason_lockdown)
             owner.pkg in blockedApps -> getString(R.string.vpn_reason_no_internet)
             owner.pkg in cellularBlocked -> getString(R.string.vpn_reason_wifi_only)
+            owner.pkg in screenOffBlocked -> getString(R.string.vpn_reason_screen_off)
             else -> quiet.firstOrNull { it.cuts(owner.pkg, owner.system) }?.let { getString(R.string.vpn_reason_quiet, it.name) }
         }
         if (owner != null && cutReason != null) {
@@ -340,6 +429,13 @@ class ShieldVpnService : VpnService() {
             runtime.domainCounter.record(query.name)
             write(output, packet.reply(query.blockedResponse(nxdomain = true)))
             return
+        }
+        // Detektor anomalii DNS (DGA / malware): nagła lawina losowych domen z jednej aplikacji → alarm offline.
+        if (s.anomalyGuard && !s.isPaused() && owner != null && !owner.system) {
+            anomalyDetector.record(owner.pkg, owner.label, query.name)?.let { alert ->
+                runtime.update { it.copy(anomalyAlert = alert) }
+                showAnomalyNotification(alert)
+            }
         }
         // Tryb rodzinny: bezpieczne wyszukiwanie — Google/Bing/YouTube dostają adres wersji z filtrem treści.
         if (s.family.enabled && s.family.safeSearch) {
@@ -472,18 +568,24 @@ class ShieldVpnService : VpnService() {
     }
 
     private fun forward(payload: ByteArray): ByteArray? {
-        // DNS przez HTTPS (RFC 8484), jeśli wybrano serwer z DoH; przy błędzie — zwykły UDP.
+        // Szyfrowany DNS: DoT (port 853) lub DoH (HTTPS RFC 8484); przy błędzie (portal Wi-Fi) — awaryjnie zwykły UDP przez 5 min.
         val s = settings
+        val now = System.currentTimeMillis()
+        val dot = s.dotHost
+        if (dot != null && now > dotBackoffUntil) {
+            io.github.jack4b.shield.data.adblock.DotClient.query(dot, payload)?.let { return it }
+            dotBackoffUntil = now + 5 * 60_000
+        }
         val doh = s.dohUrl
-        if (doh != null && System.currentTimeMillis() > dohBackoffUntil) {
+        if (doh != null && now > dohBackoffUntil) {
             DohClient.query(doh, payload)?.let { return it }
-            // DoH nie działa (sieć firmowa, portal Wi-Fi) — przez 5 min od razu zwykły DNS, bez czekania na limit czasu.
-            dohBackoffUntil = System.currentTimeMillis() + 5 * 60_000
+            dohBackoffUntil = now + 5 * 60_000
         }
         return udpForward(payload)
     }
 
     @Volatile private var dohBackoffUntil = 0L
+    @Volatile private var dotBackoffUntil = 0L
 
     private fun udpForward(payload: ByteArray): ByteArray? {
         for (server in upstreams.ifEmpty { FALLBACK }) {
@@ -521,10 +623,11 @@ class ShieldVpnService : VpnService() {
         val uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_UDP, local, remote)
         if (uid < 0) return null
         val pkgs = packageManager.getPackagesForUid(uid).orEmpty()
-        // Kilka pakietów z jednym UID: preferuj zablokowany (lub tylko Wi-Fi na LTE/5G), żeby blokada działała.
+        // Kilka pakietów z jednym UID: preferuj zablokowany (lub tylko Wi-Fi / zgaszony ekran), żeby blokada działała.
         val effBlocked = settings.effectiveBlockedApps()
         val effCellular = if (onCellular) settings.effectiveCellularBlockedApps() else emptySet()
-        val preferred = pkgs.firstOrNull { it in effBlocked || it in effCellular }
+        val effScreenOff = if (screenOff) settings.screenOffBlockedApps else emptySet()
+        val preferred = pkgs.firstOrNull { it in effBlocked || it in effCellular || it in effScreenOff }
         if (preferred != null) return describe(uid, preferred, pkgs.size)
         ownerCache.getOrPut(uid) { pkgs.firstOrNull()?.let { describe(uid, it, pkgs.size) } ?: systemOwner(uid) }
     }.getOrNull()
@@ -582,14 +685,18 @@ class ShieldVpnService : VpnService() {
             )
         }
         val s = settings
-        val status = container.adblockRuntime.state.value.status
-        val isStandby = status == VpnStatus.STANDBY
+        val vpnState = container.adblockRuntime.state.value
+        val status = vpnState.status
+        val isBanking = vpnState.isBankingMode()
+        val isStandby = status == VpnStatus.STANDBY && !isBanking
         val today = container.adblockRuntime.today.value
-        val paused = !isStandby && s.isPaused()
+        val paused = !isStandby && !isBanking && s.isPaused()
         val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
         val schedules = container.adblockRuntime.activeSchedules.value
         val title = when {
+            isBanking -> getString(R.string.vpn_title_banking, time.format(java.util.Date(vpnState.bankingModeUntil)))
             isStandby -> getString(R.string.vpn_title_standby)
+            s.lockdownMode -> getString(R.string.vpn_title_lockdown)
             paused -> getString(R.string.vpn_title_paused, time.format(java.util.Date(s.pausedUntil)))
             schedules.isNotEmpty() -> getString(R.string.vpn_title_on) + " · " + schedules.joinToString()
             s.family.enabled -> getString(R.string.vpn_title_on) + " · " + getString(R.string.vpn_title_family)
@@ -599,16 +706,19 @@ class ShieldVpnService : VpnService() {
         val savedToday = DataSaved.formatBytes(
             DataSaved.estimateBytesForDomains(container.adblockRuntime.domainsToday.value, today.blockedSum.toLong()),
         )
-        val text = if (isStandby) {
-            getString(R.string.vpn_text_standby)
-        } else {
-            (if (s.notificationStats) {
-                getString(R.string.vpn_text_stats_saved, fmt(today.blockedSum), savedToday, fmt(today.totalSum))
-            } else {
-                getString(R.string.vpn_text_plain)
-            }) +
-                (if (s.notificationStats && lifetime > 0) " · " + getString(R.string.vpn_text_lifetime, fmtLong(lifetime)) else "") +
-                (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · " + getString(R.string.vpn_text_temp, it) } ?: "")
+        val text = when {
+            isBanking -> getString(R.string.vpn_text_banking)
+            isStandby -> getString(R.string.vpn_text_standby)
+            s.lockdownMode -> getString(R.string.vpn_text_lockdown)
+            else -> {
+                (if (s.notificationStats) {
+                    getString(R.string.vpn_text_stats_saved, fmt(today.blockedSum), savedToday, fmt(today.totalSum))
+                } else {
+                    getString(R.string.vpn_text_plain)
+                }) +
+                    (if (s.notificationStats && lifetime > 0) " · " + getString(R.string.vpn_text_lifetime, fmtLong(lifetime)) else "") +
+                    (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · " + getString(R.string.vpn_text_temp, it) } ?: "")
+            }
         }
         if (!initial && text + title == lastNotificationText) return
         lastNotificationText = text + title
@@ -627,7 +737,9 @@ class ShieldVpnService : VpnService() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openAppIntent(log = false))
-        if (!isStandby) {
+        if (isBanking) {
+            builder.addAction(0, getString(R.string.vpn_resume_now), broadcast(AdblockActionReceiver.ACTION_RESUME_BANKING, 4))
+        } else if (!isStandby) {
             // Tryb rodzinny z PIN-em: z powiadomienia nie da się wstrzymać ani wyłączyć.
             if (!s.family.locked) {
                 if (paused) builder.addAction(0, getString(R.string.action_resume), broadcast(AdblockActionReceiver.ACTION_RESUME, 3))
@@ -651,6 +763,27 @@ class ShieldVpnService : VpnService() {
         }
         @Suppress("MissingPermission")
         runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, n) }
+    }
+
+    /** Alarm offline o podejrzanej lawinie losowych zapytań DNS (DGA / malware) z jednej aplikacji. */
+    private fun showAnomalyNotification(alert: io.github.jack4b.shield.engine.dns.DnsAnomalyAlert) {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            NotificationChannel(ANOMALY_CHANNEL, getString(R.string.ch_dns_anomaly), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = getString(R.string.ch_dns_anomaly_desc)
+            },
+        )
+        val n = NotificationCompat.Builder(this, ANOMALY_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_shield)
+            .setContentTitle(getString(R.string.dns_anomaly_title, alert.appLabel))
+            .setContentText(getString(R.string.dns_anomaly_text, alert.uniqueSuspiciousCount, alert.sampleDomain))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(getString(R.string.dns_anomaly_text, alert.uniqueSuspiciousCount, alert.sampleDomain)))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(openAppIntent(log = true))
+            .build()
+        @Suppress("MissingPermission")
+        runCatching { NotificationManagerCompat.from(this).notify(ANOMALY_NOTIFICATION_ID, n) }
     }
 
     /** Gdy inny VPN się rozłączył, a system wymaga 1-tap potwierdzenia zgody VPN — pokaż szybkie powiadomienie. */
@@ -722,14 +855,16 @@ class ShieldVpnService : VpnService() {
     private fun shutdown() {
         watchers?.cancel()
         standbyJob?.cancel()
+        bankingJob?.cancel()
         unregisterActiveNetworkCallback()
         unregisterStandbyCallback()
+        unregisterScreenReceiver()
         saveDayStats()
         runCatching { saveDayReport() }
         closeTunnel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID)
-        container.adblockRuntime.update { it.copy(status = VpnStatus.OFF) }
+        container.adblockRuntime.update { it.copy(status = VpnStatus.OFF, bankingModeUntil = 0L) }
         runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
         stopSelf()
     }
@@ -741,7 +876,9 @@ class ShieldVpnService : VpnService() {
      */
     override fun onRevoke() {
         watchers?.cancel()
+        bankingJob?.cancel()
         unregisterActiveNetworkCallback()
+        unregisterScreenReceiver()
         saveDayStats()
         runCatching { saveDayReport() }
         closeTunnel()
@@ -835,6 +972,7 @@ class ShieldVpnService : VpnService() {
     override fun onDestroy() {
         unregisterActiveNetworkCallback()
         unregisterStandbyCallback()
+        unregisterScreenReceiver()
         closeTunnel()
         pool.shutdownNow()
         scope.cancel()
@@ -854,11 +992,16 @@ class ShieldVpnService : VpnService() {
         const val V6_CLIENT = "fd00:7a72::2"
         const val V6_DNS = "fd00:7a72::1"
         const val ACTION_STOP = "io.github.jack4b.shield.adblock.STOP"
+        const val ACTION_BANKING_MODE = "io.github.jack4b.shield.adblock.BANKING_MODE"
+        const val ACTION_RESUME_BANKING = "io.github.jack4b.shield.adblock.RESUME_BANKING"
+        const val EXTRA_MINUTES = "minutes"
         private const val CHANNEL = "adblock_status"
         private const val OLD_CHANNEL = "adblock"
         private const val RESUME_CHANNEL = "adblock_resume"
+        private const val ANOMALY_CHANNEL = "dns_anomaly"
         private const val NOTIFICATION_ID = 7_007
         const val RESUME_NOTIFICATION_ID = 7_008
+        private const val ANOMALY_NOTIFICATION_ID = 7_009
         private val FALLBACK = listOf(InetAddress.getByAddress(byteArrayOf(9, 9, 9, 9)))
 
         /** Czy w systemie działa obecnie jakikolwiek aktywny interfejs VPN (inny niż zamknięty tunel Tarczy). */
@@ -876,6 +1019,22 @@ class ShieldVpnService : VpnService() {
 
         fun stop(context: Context) {
             context.startService(Intent(context, ShieldVpnService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun startBankingMode(context: Context, minutes: Int = 5) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, ShieldVpnService::class.java)
+                    .setAction(ACTION_BANKING_MODE)
+                    .putExtra(EXTRA_MINUTES, minutes),
+            )
+        }
+
+        fun resumeBankingMode(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, ShieldVpnService::class.java).setAction(ACTION_RESUME_BANKING),
+            )
         }
     }
 }

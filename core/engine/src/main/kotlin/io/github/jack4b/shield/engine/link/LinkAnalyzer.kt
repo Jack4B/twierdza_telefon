@@ -119,13 +119,64 @@ class LinkAnalyzer(
             addAll(tokens)
             for (size in 2..3) tokens.windowed(size).forEach { add(it.joinToString("")) }
         }
+        // Bez końcowego TLD dla sprawdzania literówek (żeby .com/.pl nie dopasowało się do marek).
+        val hostNoTldTokens = unicodeHost.substringBeforeLast('.').split('.', '-').filter { it.isNotEmpty() }
         for ((keyword, official) in KnownLists.BRANDS) {
-            val mentions = candidates.any { it == keyword || it.startsWith(keyword) }
-            if (!mentions) continue
             val isOfficial = official.any { Domains.isSameOrSubdomain(asciiHost, it) }
-            if (!isOfficial) return LinkFinding(FindingCode.BRAND_IMPERSONATION, Severity.HIGH, keyword)
+            if (isOfficial) continue
+            val exactOrPrefix = candidates.any { tok ->
+                if (keyword.length <= 3) tok == keyword else (tok == keyword || tok.startsWith(keyword))
+            }
+            if (exactOrPrefix) {
+                return LinkFinding(FindingCode.BRAND_IMPERSONATION, Severity.HIGH, keyword)
+            }
+            // Wykrywanie literówek ASCII (typosquatting, np. lnpost, mbnak, pkobpp, barclavs, rev0lut)
+            if (keyword.length >= 5) {
+                val typoHit = hostNoTldTokens.any { tok ->
+                    tok.length >= 5 &&
+                        tok.all { it in 'a'..'z' || it in '0'..'9' } &&
+                        kotlin.math.abs(tok.length - keyword.length) <= 1 &&
+                        levenshteinAtMost1(tok, keyword)
+                }
+                if (typoHit) {
+                    return LinkFinding(FindingCode.BRAND_IMPERSONATION, Severity.HIGH, keyword)
+                }
+            }
         }
         return null
+    }
+
+    /** Szybkie sprawdzenie odległości Levenshteina ≤ 1 (zamiana, usunięcie, wstawienie lub transpozycja 2 sąsiednich znaków). */
+    private fun levenshteinAtMost1(a: String, b: String): Boolean {
+        if (a == b) return true
+        val la = a.length
+        val lb = b.length
+        if (kotlin.math.abs(la - lb) > 1) return false
+        var i = 0
+        var j = 0
+        var diffs = 0
+        while (i < la && j < lb) {
+            if (a[i] == b[j]) {
+                i++; j++
+            } else {
+                // Sąsiednia transpozycja (np. "mbnak" vs "mbank") — 1 błąd
+                if (la == lb && i + 1 < la && a[i] == b[j + 1] && a[i + 1] == b[j]) {
+                    diffs++
+                    if (diffs > 1) return false
+                    i += 2; j += 2
+                    continue
+                }
+                diffs++
+                if (diffs > 1) return false
+                when {
+                    la > lb -> i++
+                    lb > la -> j++
+                    else -> { i++; j++ }
+                }
+            }
+        }
+        if (i < la || j < lb) diffs++
+        return diffs <= 1
     }
 
     companion object {

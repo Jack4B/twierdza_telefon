@@ -98,6 +98,8 @@ fun ShieldNavHost(
                     onOpenCallManager = { navController.navigateToTopLevel(TopLevelDestination.CALLS) },
                     onOpenNetwork = { navController.navigateToTopLevel(TopLevelDestination.NETWORK) },
                     onOpenTools = { navController.navigate(SecurityToolsRoute) },
+                    onOpenPanic = { navController.navigate(PanicRoute) },
+                    onOpenHardening = { navController.navigate(HardeningRoute) },
                 )
             }
             composable<CallManagerRoute> { entry ->
@@ -130,6 +132,8 @@ fun ShieldNavHost(
                     onOpenNotifications = { navController.navigate(NotificationsRoute) },
                     onOpenRules = { navController.navigate(RulesRoute) },
                     onOpenTools = { navController.navigate(SecurityToolsRoute) },
+                    onOpenPanic = { navController.navigate(PanicRoute) },
+                    onOpenHardening = { navController.navigate(HardeningRoute) },
                     onScanQr = { navController.navigate(QrRoute) },
                     onOpenSection = { navController.navigate(SettingsSectionRoute(it.name)) },
                 )
@@ -203,6 +207,22 @@ fun ShieldNavHost(
             }
             composable<SecurityToolsRoute> {
                 io.github.jack4b.shield.feature.tools.SecurityToolsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenAudit = { navController.navigate(PermissionAuditRoute) },
+                    onOpenTrackerRadar = { navController.navigate(TrackerRadarRoute) },
+                    onOpenHardening = { navController.navigate(HardeningRoute) },
+                )
+            }
+            composable<PanicRoute> {
+                io.github.jack4b.shield.feature.security.PanicScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenAudit = { navController.navigate(PermissionAuditRoute) },
+                    onOpenHardening = { navController.navigate(HardeningRoute) },
+                    onOpenTools = { navController.navigate(SecurityToolsRoute) },
+                )
+            }
+            composable<HardeningRoute> {
+                io.github.jack4b.shield.feature.security.HardeningScreen(
                     onBack = { navController.popBackStack() },
                     onOpenAudit = { navController.navigate(PermissionAuditRoute) },
                     onOpenTrackerRadar = { navController.navigate(TrackerRadarRoute) },

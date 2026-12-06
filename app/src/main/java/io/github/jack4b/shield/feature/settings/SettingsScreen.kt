@@ -36,7 +36,9 @@ import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.Card
@@ -86,6 +88,8 @@ fun SettingsScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenRules: () -> Unit = {},
     onOpenTools: () -> Unit = {},
+    onOpenPanic: () -> Unit = {},
+    onOpenHardening: () -> Unit = {},
     onScanQr: () -> Unit = {},
     section: SettingsSection? = null,
     onOpenSection: (SettingsSection) -> Unit = {},
@@ -114,12 +118,17 @@ fun SettingsScreen(
         onOpenNotifications = onOpenNotifications,
         onOpenRules = onOpenRules,
         onOpenTools = onOpenTools,
+        onOpenPanic = onOpenPanic,
+        onOpenHardening = onOpenHardening,
         autoRefresh = { AutoRefreshCardConnected(state.settings) },
         backup = { BackupSection(onScanQr = onScanQr) },
         onThemeMode = viewModel::setThemeMode,
         onThemePalette = viewModel::setThemePalette,
         onDynamicColor = viewModel::setDynamicColor,
         onLinkShield = viewModel::setLinkShieldEnabled,
+        onToggleRebinding = home::setDnsRebindingGuard,
+        onToggleWifiGuard = home::setPublicWifiGuard,
+        onToggleBlockNew = home::setBlockNewApps,
     )
 }
 
@@ -140,12 +149,17 @@ fun SettingsContent(
     onOpenNotifications: () -> Unit = {},
     onOpenRules: () -> Unit = {},
     onOpenTools: () -> Unit = {},
+    onOpenPanic: () -> Unit = {},
+    onOpenHardening: () -> Unit = {},
     autoRefresh: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
     onThemeMode: (ThemeMode) -> Unit,
     onThemePalette: (io.github.jack4b.shield.data.settings.ThemePalette) -> Unit = {},
     onDynamicColor: (Boolean) -> Unit,
     onLinkShield: (Boolean) -> Unit,
+    onToggleRebinding: (Boolean) -> Unit = {},
+    onToggleWifiGuard: (Boolean) -> Unit = {},
+    onToggleBlockNew: (Boolean) -> Unit = {},
 ) {
     val settings = state.settings
     TopLevelScaffold(
@@ -159,23 +173,92 @@ fun SettingsContent(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
           if (section == null) {
-            item { ModuleGrid(modules, settings.linkShieldEnabled, onOpenLinks, onOpenCallShield, onOpenMessageShield, onOpenAdblock, onOpenScanner, onOpenRules) }
+            // 1. Szybkie ustawienia (1-tap przełączniki kluczowych tarcz)
+            item { SectionHeader(stringResource(R.string.prot_quick_settings)) }
             item {
-                io.github.jack4b.shield.ui.components.GroupCard {
-                    ListRow(
-                        title = stringResource(R.string.tools_title),
-                        subtitle = stringResource(R.string.tools_settings_sub),
-                        leading = { IconBubble(Icons.Rounded.Shield, container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.primary, size = 36) },
-                        modifier = Modifier.clickable(onClick = onOpenTools),
+                GroupCard {
+                    io.github.jack4b.shield.ui.components.SwitchRow(
+                        title = stringResource(R.string.module_links),
+                        subtitle = stringResource(R.string.qs_links_sub),
+                        checked = settings.linkShieldEnabled,
+                        onCheckedChange = onLinkShield,
+                        icon = Icons.Rounded.Link,
                     )
-                    ListRow(
-                        title = stringResource(R.string.home_selftest),
-                        subtitle = stringResource(R.string.set_t_selftest),
-                        leading = { IconBubble(Icons.Rounded.MonitorHeart, container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.primary, size = 36) },
-                        modifier = Modifier.clickable(onClick = onOpenDiagnostics),
+                    io.github.jack4b.shield.ui.components.SwitchRow(
+                        title = stringResource(R.string.ab_rebind_title),
+                        subtitle = stringResource(R.string.qs_rebind_sub),
+                        checked = modules.dnsRebindingGuard,
+                        onCheckedChange = onToggleRebinding,
+                        icon = Icons.Rounded.Dns,
+                    )
+                    io.github.jack4b.shield.ui.components.SwitchRow(
+                        title = stringResource(R.string.ab_wifi_guard_title),
+                        subtitle = stringResource(R.string.qs_wifi_sub),
+                        checked = modules.publicWifiGuard,
+                        onCheckedChange = onToggleWifiGuard,
+                        icon = Icons.Rounded.Shield,
+                    )
+                    io.github.jack4b.shield.ui.components.SwitchRow(
+                        title = stringResource(R.string.ab_block_new_title),
+                        subtitle = stringResource(R.string.qs_block_new_sub),
+                        checked = modules.blockNewApps,
+                        onCheckedChange = onToggleBlockNew,
+                        icon = Icons.Rounded.Lock,
                     )
                 }
             }
+            // 2. Moduły ochrony (2×3 kafelki statusowe)
+            item { SectionHeader(stringResource(R.string.prot_modules_header)) }
+            item { ModuleGrid(modules, settings.linkShieldEnabled, onOpenLinks, onOpenCallShield, onOpenMessageShield, onOpenAdblock, onOpenScanner, onOpenRules) }
+            // 3. Centrum Bezpieczeństwa (2×2 efektowne kafelki z gradientem)
+            item { SectionHeader(stringResource(R.string.prot_center_header)) }
+            item {
+                val a = io.github.jack4b.shield.ui.components.TileAccents
+                val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+                    { m ->
+                        ActionTile(
+                            androidx.compose.material.icons.Icons.Rounded.GppBad,
+                            stringResource(R.string.panic_title),
+                            stringResource(R.string.cmd_panic_sub),
+                            a.danger,
+                            onOpenPanic,
+                            m,
+                        )
+                    },
+                    { m ->
+                        ActionTile(
+                            androidx.compose.material.icons.Icons.Rounded.VerifiedUser,
+                            stringResource(R.string.hardening_tile_short),
+                            stringResource(R.string.hardening_tile_sub),
+                            a.safe,
+                            onOpenHardening,
+                            m,
+                        )
+                    },
+                    { m ->
+                        ActionTile(
+                            Icons.Rounded.Shield,
+                            stringResource(R.string.tools_chip_label),
+                            stringResource(R.string.cmd_tools_sub),
+                            a.primary,
+                            onOpenTools,
+                            m,
+                        )
+                    },
+                    { m ->
+                        ActionTile(
+                            Icons.Rounded.MonitorHeart,
+                            stringResource(R.string.home_selftest),
+                            stringResource(R.string.set_t_selftest),
+                            a.tertiary,
+                            onOpenDiagnostics,
+                            m,
+                        )
+                    },
+                )
+                TileGrid(tiles, columns = 2)
+            }
+            // 4. Ustawienia aplikacji (czytelna lista z ikonami)
             item { SectionHeader(stringResource(R.string.prot_settings)) }
             item {
                 val theme = stringResource(
@@ -186,20 +269,22 @@ fun SettingsContent(
                     },
                 )
                 val pal = stringResource(paletteLabelRes(settings.themePalette))
+                data class SettingNavRow(val icon: ImageVector, val title: Int, val value: String, val onClick: () -> Unit)
                 val rows = listOf(
-                    Triple(R.string.set_services, pluralStringResource(R.plurals.prot_keys, state.savedKeys.size, state.savedKeys.size), { onOpenSection(SettingsSection.SERVICES) }),
-                    Triple(R.string.onb_perm_notifications, stringResource(R.string.set_t_notifications), onOpenNotifications),
-                    Triple(R.string.set_appearance, "$theme · $pal", { onOpenSection(SettingsSection.APPEARANCE) }),
-                    Triple(R.string.set_backup, stringResource(R.string.prot_backup_sub), { onOpenSection(SettingsSection.BACKUP) }),
-                    Triple(R.string.set_updates, stringResource(R.string.set_updates_sub, BuildConfig.VERSION_NAME), { onOpenSection(SettingsSection.UPDATES) }),
-                    Triple(R.string.set_about, "v" + BuildConfig.VERSION_NAME, { onOpenSection(SettingsSection.ABOUT) }),
+                    SettingNavRow(Icons.Rounded.Cloud, R.string.set_services, pluralStringResource(R.plurals.prot_keys, state.savedKeys.size, state.savedKeys.size)) { onOpenSection(SettingsSection.SERVICES) },
+                    SettingNavRow(Icons.Rounded.Notifications, R.string.onb_perm_notifications, stringResource(R.string.set_t_notifications), onOpenNotifications),
+                    SettingNavRow(Icons.Rounded.Palette, R.string.set_appearance, "$theme · $pal") { onOpenSection(SettingsSection.APPEARANCE) },
+                    SettingNavRow(Icons.Rounded.Download, R.string.set_backup, stringResource(R.string.prot_backup_sub)) { onOpenSection(SettingsSection.BACKUP) },
+                    SettingNavRow(Icons.Rounded.TaskAlt, R.string.set_updates, stringResource(R.string.set_updates_sub, BuildConfig.VERSION_NAME)) { onOpenSection(SettingsSection.UPDATES) },
+                    SettingNavRow(Icons.Rounded.Shield, R.string.set_about, "v" + BuildConfig.VERSION_NAME) { onOpenSection(SettingsSection.ABOUT) },
                 )
-                io.github.jack4b.shield.ui.components.GroupCard {
-                    rows.forEach { (title, value, onClick) ->
+                GroupCard {
+                    rows.forEach { row ->
                         ListRow(
-                            title = stringResource(title),
-                            supporting = { Text(value, style = io.github.jack4b.shield.ui.theme.TechType.value, color = ShieldTheme.muted) },
-                            modifier = Modifier.clickable(onClick = onClick),
+                            title = stringResource(row.title),
+                            leading = { IconBubble(row.icon, size = 36) },
+                            supporting = { Text(row.value, style = io.github.jack4b.shield.ui.theme.TechType.value, color = ShieldTheme.muted) },
+                            modifier = Modifier.clickable(onClick = row.onClick),
                         )
                     }
                 }

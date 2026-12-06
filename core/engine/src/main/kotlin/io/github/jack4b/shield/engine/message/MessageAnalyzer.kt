@@ -43,6 +43,9 @@ enum class MessageSignal(val points: Int) {
     /** Treść podaje się za firmę, a przyszła ze zwykłego numeru komórkowego. */
     BRAND_FROM_PHONE_NUMBER(2),
 
+    /** Podszyty nadawca alfanumeryczny (np. InP0st, mBanlk, PK0BP, TSB-Alert) albo kod USSD przekierowania. */
+    SPOOFED_SENDER(5),
+
     /** Paczka / przesyłka / kurier (samo w sobie neutralne, wzmacnia inne sygnały). */
     PARCEL(1),
 }
@@ -104,12 +107,22 @@ class MessageAnalyzer(private val linkAnalyzer: LinkAnalyzer = LinkAnalyzer()) {
 
         if (sender != null && looksLikeMobileNumber(sender) && Patterns.BRAND.find(normalized) != null) {
             findings += MessageFinding(MessageSignal.BRAND_FROM_PHONE_NUMBER, Patterns.BRAND.find(normalized)?.value)
+        } else if (sender != null && !looksLikeMobileNumber(sender)) {
+            detectSpoofedAlphanumericSender(sender)?.let { brand ->
+                findings += MessageFinding(MessageSignal.SPOOFED_SENDER, "$sender → $brand")
+            }
+        }
+
+        io.github.jack4b.shield.engine.security.UssdGuard.inspect(text)?.let { ussd ->
+            if (ussd.risk == io.github.jack4b.shield.engine.security.UssdRisk.CALL_FORWARDING) {
+                findings += MessageFinding(MessageSignal.SPOOFED_SENDER, "USSD ${ussd.code}")
+            }
         }
 
         val score = findings.sumOf { it.signal.points }
         val strong = findings.any {
             it.signal == MessageSignal.DANGEROUS_LINK || it.signal == MessageSignal.USER_KEYWORD ||
-                it.signal == MessageSignal.CREDENTIALS_REQUEST
+                it.signal == MessageSignal.CREDENTIALS_REQUEST || it.signal == MessageSignal.SPOOFED_SENDER
         }
         val verdict = when {
             score >= DANGEROUS_SCORE && strong -> Verdict.DANGEROUS
@@ -117,6 +130,62 @@ class MessageAnalyzer(private val linkAnalyzer: LinkAnalyzer = LinkAnalyzer()) {
             else -> Verdict.SAFE
         }
         return MessageReport(sender, text, verdict, score, findings.sortedByDescending { it.signal.points }, links)
+    }
+
+    /** Wykrywa podszytego nadawcę alfanumerycznego (np. `InP0st`, `mBanlk`, `PK0BP`, `TSB-Security`, `BLlK`). */
+    private fun detectSpoofedAlphanumericSender(rawSender: String): String? {
+        val trimmed = rawSender.trim()
+        if (trimmed.length < 3 || trimmed.none { it.isLetter() }) return null
+        val lowerAscii = trimmed.lowercase().filter { it.isLetterOrDigit() }
+        // Dokładna oficjalna nazwa nadawcy (bez podmian znaków) — nie alarmujemy.
+        if (lowerAscii in OFFICIAL_SENDERS) return null
+
+        val skeleton = io.github.jack4b.shield.engine.link.Confusables.skeleton(trimmed)
+            .lowercase()
+            .replace('0', 'o')
+            .replace('1', 'l')
+            .replace("rn", "m")
+            .filter { it.isLetterOrDigit() }
+
+        // 1. Homograf lub podmieniona cyfra (np. InP0st → inpost, PK0BP → pkobp, cyrylica „а”)
+        if (skeleton != lowerAscii && skeleton in OFFICIAL_SENDERS) {
+            return skeleton
+        }
+        // 2. Podejrzany doklejony sufiks alertowy do znanej marki (np. TSB-Alert, mBank-Verify, InPost-Pay)
+        val alertSuffixes = listOf("alert", "verify", "security", "pay", "info", "support", "help", "bonus", "refund", "block")
+        for (brand in OFFICIAL_SENDERS) {
+            if (brand.length >= 3 && skeleton.startsWith(brand) && skeleton.length > brand.length) {
+                val tail = skeleton.removePrefix(brand)
+                if (alertSuffixes.any { tail.startsWith(it) }) return brand
+            }
+        }
+        // 3. Literówka 1 znak (np. mBanlk, Inpoost, RevoIut) dla marek ≥ 5 znaków
+        if (skeleton.length >= 5) {
+            for (brand in OFFICIAL_SENDERS) {
+                if (brand.length >= 5 && kotlin.math.abs(skeleton.length - brand.length) <= 1 && isEditDistance1(skeleton, brand)) {
+                    return brand
+                }
+            }
+        }
+        return null
+    }
+
+    private fun isEditDistance1(a: String, b: String): Boolean {
+        if (a == b) return false
+        var i = 0; var j = 0; var diffs = 0
+        while (i < a.length && j < b.length) {
+            if (a[i] == b[j]) { i++; j++ } else {
+                diffs++
+                if (diffs > 1) return false
+                when {
+                    a.length > b.length -> i++
+                    b.length > a.length -> j++
+                    else -> { i++; j++ }
+                }
+            }
+        }
+        if (i < a.length || j < b.length) diffs++
+        return diffs == 1
     }
 
     companion object {
@@ -140,6 +209,15 @@ class MessageAnalyzer(private val linkAnalyzer: LinkAnalyzer = LinkAnalyzer()) {
             if (sender.any { it.isLetter() }) return false
             return sender.count { it.isDigit() } >= 9
         }
+
+        private val OFFICIAL_SENDERS = setOf(
+            "inpost", "allegro", "olx", "vinted", "pkobp", "ipko", "mbank", "santander",
+            "pekao", "millennium", "alior", "aliorbank", "ing", "ingbank", "velobank",
+            "bnpparibas", "creditagricole", "nestbank", "revolut", "wise", "blik", "dpd",
+            "dhl", "orlen", "pocztapolska", "mobywatel", "mojeikp", "govpl", "zus", "hmrc",
+            "tsb", "barclays", "lloyds", "halifax", "hsbc", "natwest", "nationwide", "monzo",
+            "starling", "paypal", "apple", "google", "netflix", "amazon",
+        )
     }
 }
 
