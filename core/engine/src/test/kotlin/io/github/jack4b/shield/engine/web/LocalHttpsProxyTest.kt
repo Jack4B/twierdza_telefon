@@ -1,0 +1,428 @@
+package io.github.jack4b.shield.engine.web
+
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.nio.file.Files
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.DeflaterOutputStream
+import java.util.zip.GZIPOutputStream
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManagerFactory
+import kotlin.concurrent.thread
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * Pełny zestaw testów integracyjnych End-to-End dla [LocalHttpsProxy] (prawdziwy TLS po obu stronach,
+ * bez dostępu do internetu):
+ * - gzip + chunked + UTF-8 + wstrzyknięcie CSS + blokada reklam 1st-party + keep-alive,
+ * - ClearURLs w locie (wycinanie fbclid / utm_* przed wysłaniem do serwera),
+ * - Anty-Phishing HTML (blokada fałszywego formularza BLIK),
+ * - Rygorystyczna weryfikacja certyfikatu serwera (502 przy złym certyfikacie, NIGDY ciche obejście),
+ * - Ochrona tokenem authToken przed nieautoryzowanymi lokalnymi połączeniami,
+ * - Automatyczny wyłącznik awaryjny (Circuit Breaker) dla aplikacji z Certificate Pinning,
+ * - Edge-case'y HTTP/1.1: HEAD, 204, 304, POST z body, deflate, binaria, WebSocket 101,
+ * - Test obciążeniowy: 20 równoległych połączeń TLS z wieloma żądaniami keep-alive.
+ */
+class LocalHttpsProxyTest {
+    private val dir: File = Files.createTempDirectory("tarcza-https-proxy").toFile()
+    private val upstreamCa = LocalCa(File(dir, "upstream-ca")).apply {
+        generate(emptySet(), CaMode.BROAD)
+    }
+    private val seenTargets = Collections.synchronizedList(mutableListOf<String>())
+    private val seenPostBodies = Collections.synchronizedList(mutableListOf<String>())
+    private val seenEncodings = Collections.synchronizedList(mutableListOf<String>())
+
+    private val upstreamWp: SSLServerSocket =
+        upstreamCa.serverContext("www.wp.pl").serverSocketFactory.createServerSocket(0) as SSLServerSocket
+    private val upstreamPhish: SSLServerSocket =
+        upstreamCa.serverContext("inpost-odbior24.example.org").serverSocketFactory.createServerSocket(0) as SSLServerSocket
+
+    private val proxies = mutableListOf<LocalHttpsProxy>()
+
+    init {
+        startFakeServer(upstreamWp, phishing = false)
+        startFakeServer(upstreamPhish, phishing = true)
+    }
+
+    private fun startFakeServer(server: SSLServerSocket, phishing: Boolean) {
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val c = runCatching { server.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) {
+                    runCatching { serveFake(c, phishing) }
+                    runCatching { c.close() }
+                }
+            }
+        }
+    }
+
+    private fun serveFake(c: Socket, phishing: Boolean) {
+        val i = BufferedInputStream(c.getInputStream())
+        val o = c.getOutputStream()
+        while (true) {
+            val req = HttpCodec.readHead(i) ?: return
+            seenTargets += req.target
+            seenEncodings += req.header("accept-encoding").orEmpty()
+            val reqBody = if (req.method == "POST") {
+                val len = req.header("content-length")?.toIntOrNull() ?: 0
+                ByteArray(len).also { buf ->
+                    var off = 0
+                    while (off < len) {
+                        val r = i.read(buf, off, len - off)
+                        if (r < 0) break
+                        off += r
+                    }
+                }.toString(Charsets.UTF_8).also { seenPostBodies += it }
+            } else {
+                ""
+            }
+
+            if (phishing) {
+                val html = """<!doctype html><html><head><title>InPost Paczkomat</title></head><body>
+                    <form method="post"><label>Wpisz 6-cyfrowy kod BLIK:</label>
+                    <input type="tel" name="blik_code" maxlength="6"></form></body></html>"""
+                HttpCodec.writeSimple(o, 200, "OK", html, "text/html; charset=utf-8", keepAlive = true)
+                continue
+            }
+
+            when {
+                req.method == "HEAD" -> {
+                    o.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 9999\r\nConnection: keep-alive\r\n\r\n".toByteArray())
+                }
+                req.target.startsWith("/artykul") -> {
+                    val html = "<!doctype html><html><head><title>Artykuł — zażółć</title></head><body><div class=\"wp-ad\">REKLAMA</div><p>OK:${req.target}</p></body></html>"
+                    val gz = ByteArrayOutputStream().also { b -> GZIPOutputStream(b).use { it.write(html.toByteArray()) } }.toByteArray()
+                    o.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray())
+                    val half = gz.size / 2
+                    listOf(gz.copyOfRange(0, half), gz.copyOfRange(half, gz.size)).forEach { part ->
+                        o.write("${Integer.toHexString(part.size)}\r\n".toByteArray())
+                        o.write(part)
+                        o.write("\r\n".toByteArray())
+                    }
+                    o.write("0\r\n\r\n".toByteArray())
+                }
+                req.target == "/deflate" -> {
+                    val html = "<html><head></head><body><p>Deflate OK</p></body></html>"
+                    val df = ByteArrayOutputStream().also { b -> DeflaterOutputStream(b).use { it.write(html.toByteArray()) } }.toByteArray()
+                    o.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Encoding: deflate\r\nContent-Length: ${df.size}\r\n\r\n".toByteArray())
+                    o.write(df)
+                }
+                req.target == "/no-content" -> {
+                    o.write("HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n".toByteArray())
+                }
+                req.target == "/not-modified" -> {
+                    o.write("HTTP/1.1 304 Not Modified\r\nConnection: keep-alive\r\n\r\n".toByteArray())
+                }
+                req.target == "/echo-post" -> {
+                    HttpCodec.writeSimple(o, 200, "OK", "ECHO:$reqBody", "text/plain; charset=utf-8", keepAlive = true)
+                }
+                req.target == "/binary.bin" -> {
+                    val payload = ByteArray(4096) { (it * 31).toByte() }
+                    o.write("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: ${payload.size}\r\n\r\n".toByteArray())
+                    o.write(payload)
+                }
+                req.target == "/ws" -> {
+                    o.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n".toByteArray())
+                    o.flush()
+                    val buf = ByteArray(1024)
+                    val r = i.read(buf)
+                    if (r > 0) {
+                        o.write("WS-ECHO:".toByteArray() + buf.copyOf(r))
+                        o.flush()
+                    }
+                    return
+                }
+                req.target == "/app.js" -> {
+                    HttpCodec.writeSimple(o, 200, "OK", "console.log(1)", "application/javascript", keepAlive = true)
+                }
+                else -> {
+                    HttpCodec.writeSimple(o, 200, "OK", "REKLAMA-PRZESZLA", "application/javascript", keepAlive = true)
+                }
+            }
+            o.flush()
+        }
+    }
+
+    private fun trustContext(cert: X509Certificate): SSLContext {
+        val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setCertificateEntry("ca", cert) }
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(ks) }
+        return SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }
+    }
+
+    private fun startProxy(
+        mode: CaMode = CaMode.PORTALS,
+        trustUpstream: Boolean = true,
+        sites: Set<String> = setOf("wp.pl"),
+    ): Pair<LocalCa, LocalHttpsProxy> {
+        val ca = LocalCa(File(dir, "ca-${proxies.size}")).apply { generate(sites, mode) }
+        val filter = WebFilter.Builder()
+            .addList("wp.pl##.wp-ad\n||www.wp.pl/ads/\n##.cookie-banner\n")
+            .build()
+        val proxy = LocalHttpsProxy(
+            ca = ca,
+            initialFilter = filter,
+            protectSocket = { true },
+            upstreamTls = { if (trustUpstream) trustContext(upstreamCa.cert!!) else SSLContext.getDefault() },
+            resolveUpstream = { host, _, _ ->
+                val targetPort = if (host.contains("inpost")) upstreamPhish.localPort else upstreamWp.localPort
+                InetSocketAddress("127.0.0.1", targetPort)
+            },
+        )
+        assertTrue(proxy.start() > 0)
+        proxies += proxy
+        return ca to proxy
+    }
+
+    private fun openTlsClient(ca: LocalCa, proxy: LocalHttpsProxy, host: String, pkg: String = "com.android.chrome"): Pair<SSLSocket, BufferedInputStream> {
+        val raw = Socket()
+        raw.connect(InetSocketAddress("127.0.0.1", proxy.port), 3_000)
+        raw.soTimeout = 10_000
+        raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, host, "127.0.0.1", 443, pkg))
+        raw.getOutputStream().flush()
+        val tls = trustContext(ca.cert!!).socketFactory.createSocket(raw, host, 443, true) as SSLSocket
+        tls.sslParameters = tls.sslParameters.apply {
+            endpointIdentificationAlgorithm = "HTTPS"
+            serverNames = listOf(SNIHostName(host))
+        }
+        tls.startHandshake()
+        return tls to BufferedInputStream(tls.inputStream)
+    }
+
+    private fun sendGet(
+        tls: SSLSocket,
+        inp: BufferedInputStream,
+        host: String,
+        path: String,
+        dest: String,
+        extra: String = "",
+    ): Pair<HttpCodec.Head, ByteArray> {
+        tls.outputStream.write(
+            "GET $path HTTP/1.1\r\nHost: $host\r\nSec-Fetch-Dest: $dest\r\nAccept-Encoding: gzip, deflate, br, zstd\r\n$extra\r\n".toByteArray(),
+        )
+        tls.outputStream.flush()
+        val head = assertNotNull(HttpCodec.readResponseHead(inp))
+        val body = assertNotNull(HttpCodec.readBody(inp, head, "GET"))
+        return head to body
+    }
+
+    @AfterTest
+    fun tearDown() {
+        proxies.forEach { it.stop() }
+        runCatching { upstreamWp.close() }
+        runCatching { upstreamPhish.close() }
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun `pelny przeplyw HTTPS - gzip chunked, kosmetyka CSS, ClearURLs, blokada reklamy 1st-party, keep-alive i selfTest`() {
+        val (ca, proxy) = startProxy()
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+
+        // 1. HTML (gzip + chunked) z parametrami śledzącymi ClearURLs (fbclid, utm_source)
+        val (h, body) = sendGet(tls, inp, "www.wp.pl", "/artykul?id=7&fbclid=TRACK999&utm_source=fb", "document")
+        val html = body.toString(Charsets.UTF_8)
+        assertEquals(200, h.status)
+        assertTrue("<head><link rel=\"stylesheet\" href=\"/__tarcza__/c.css?v=" in html, html)
+        assertTrue("zażółć" in html, "UTF-8 musi zostać nienaruszone po dekompresji gzip")
+        assertTrue("OK:/artykul?id=7" in html, "ClearURLs powinno wyciąć fbclid i utm_source przed wysłaniem na serwer: $html")
+        assertFalse("fbclid" in html)
+        assertFalse("utm_source" in html)
+        assertEquals(null, h.header("content-encoding"))
+        assertEquals(body.size.toString(), h.header("content-length"))
+        assertEquals(2L, proxy.cleanedParams.get())
+
+        // 2. Pobranie arkusza kosmetycznego /__tarcza__/c.css
+        val cssHref = html.substringAfter("href=\"").substringBefore('"')
+        val (cssHead, cssBody) = sendGet(tls, inp, "www.wp.pl", cssHref, "style")
+        assertEquals(200, cssHead.status)
+        val cssText = cssBody.toString(Charsets.UTF_8)
+        assertTrue(".wp-ad{display:none!important}" in cssText)
+        assertTrue(".cookie-banner{display:none!important}" in cssText)
+
+        // 3. Blokada reklamy first-party na tej samej domenie (DNS tego nie potrafi!)
+        val (adHead, adBody) = sendGet(tls, inp, "www.wp.pl", "/ads/banner.js", "script", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(403, adHead.status)
+        assertFalse("REKLAMA-PRZESZLA" in adBody.toString(Charsets.UTF_8))
+        assertEquals(1L, proxy.blockedRequests.get())
+
+        // 4. Zwykły zasób na tym samym połączeniu keep-alive działa bez problemu
+        val (jsHead, jsBody) = sendGet(tls, inp, "www.wp.pl", "/app.js", "script", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(200, jsHead.status)
+        assertEquals("console.log(1)", jsBody.toString(Charsets.UTF_8))
+        tls.close()
+
+        // 5. Offline self-test
+        assertTrue(proxy.selfTest("www.wp.pl").isSuccess)
+    }
+
+    @Test
+    fun `anty-phishing HTML blokuje falszywy formularz BLIK na nieznanej domenie`() {
+        val (ca, proxy) = startProxy(mode = CaMode.BROAD, sites = emptySet())
+        val (tls, inp) = openTlsClient(ca, proxy, "inpost-odbior24.example.org")
+
+        val (h, body) = sendGet(tls, inp, "inpost-odbior24.example.org", "/", "document")
+        assertEquals(403, h.status)
+        val text = body.toString(Charsets.UTF_8)
+        assertTrue("Tarcza zablokowała podejrzaną stronę" in text, text)
+        assertFalse("blik_code" in text)
+        assertEquals(1L, proxy.phishingBlocked.get())
+        tls.close()
+    }
+
+    @Test
+    fun `nieprawidlowy certyfikat serwera zwraca 502 i nigdy nie przepuszcza ruchu po cichu`() {
+        val (ca, proxy) = startProxy(trustUpstream = false)
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+
+        val (h, body) = sendGet(tls, inp, "www.wp.pl", "/artykul", "document")
+        assertEquals(502, h.status)
+        val text = body.toString(Charsets.UTF_8)
+        assertTrue("Tarcza zatrzymała niebezpieczne połączenie" in text)
+        assertFalse("Artykuł" in text)
+        tls.close()
+    }
+
+    @Test
+    fun `nieautoryzowane polaczenie bez poprawnego authToken zostaje natychmiast zamkniete`() {
+        val (_, proxy) = startProxy()
+        Socket("127.0.0.1", proxy.port).use { s ->
+            s.soTimeout = 3_000
+            s.getOutputStream().write("TARCZA1 zly_token www.wp.pl 127.0.0.1 443 evil.app\n".toByteArray())
+            s.getOutputStream().flush()
+            assertEquals(-1, s.getInputStream().read(), "Proxy musi natychmiast zamknąć połączenie ze złym tokenem")
+        }
+    }
+
+    @Test
+    fun `wyłącznik awaryjny (Circuit Breaker) wykrywa odrzucenie certyfikatu przez aplikacje z Certificate Pinning`() {
+        val (_, proxy) = startProxy()
+        // Symulujemy aplikację, która nie ufa naszemu lokalnemu CA (używa domyślnego TrustManagera systemu!)
+        Socket("127.0.0.1", proxy.port).use { raw ->
+            raw.soTimeout = 5_000
+            raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, "www.wp.pl", "127.0.0.1", 443, "com.pinned.app"))
+            raw.getOutputStream().flush()
+            val ssl = SSLContext.getDefault().socketFactory.createSocket(raw, "www.wp.pl", 443, true) as SSLSocket
+            val failed = runCatching { ssl.startHandshake() }.isFailure
+            assertTrue(failed, "Klient bez zaufania do lokalnego CA musi odrzucić handshake")
+        }
+        // Dajmy wątkowi proxy krótką chwilę na zapis do mapy autoBypass
+        val deadline = System.currentTimeMillis() + 2_000
+        while (!proxy.isAutoBypassed("com.pinned.app", "www.wp.pl") && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+        }
+        assertTrue(proxy.isAutoBypassed("com.pinned.app", "www.wp.pl"), "Host musi trafić do auto-bypass po błędzie TLS")
+        assertTrue("www.wp.pl" in proxy.autoBypassedHosts())
+    }
+
+    @Test
+    fun `edge case'y HTTP - HEAD, 204, 304, POST z cialem, deflate, binaria i WebSocket 101`() {
+        val (ca, proxy) = startProxy()
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+
+        // HEAD nie wiesza się czekając na Content-Length: 9999
+        tls.outputStream.write("HEAD /artykul HTTP/1.1\r\nHost: www.wp.pl\r\n\r\n".toByteArray())
+        tls.outputStream.flush()
+        val headResp = assertNotNull(HttpCodec.readResponseHead(inp))
+        assertEquals(200, headResp.status)
+        assertEquals("9999", headResp.header("content-length"))
+
+        // 204 No Content & 304 Not Modified
+        val (h204, b204) = sendGet(tls, inp, "www.wp.pl", "/no-content", "empty")
+        assertEquals(204, h204.status)
+        assertEquals(0, b204.size)
+
+        val (h304, b304) = sendGet(tls, inp, "www.wp.pl", "/not-modified", "script")
+        assertEquals(304, h304.status)
+        assertEquals(0, b304.size)
+
+        // POST z ciałem
+        val payload = "klucz=wartosc&bez_zmian=1"
+        tls.outputStream.write(
+            "POST /echo-post HTTP/1.1\r\nHost: www.wp.pl\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${payload.length}\r\n\r\n$payload".toByteArray(),
+        )
+        tls.outputStream.flush()
+        val postHead = assertNotNull(HttpCodec.readResponseHead(inp))
+        val postBody = assertNotNull(HttpCodec.readBody(inp, postHead, "POST")).toString(Charsets.UTF_8)
+        assertEquals("ECHO:$payload", postBody)
+
+        // HTML skompresowany deflate
+        val (defHead, defBody) = sendGet(tls, inp, "www.wp.pl", "/deflate", "document")
+        assertEquals(200, defHead.status)
+        assertTrue("Deflate OK" in defBody.toString(Charsets.UTF_8))
+        assertTrue("/__tarcza__/c.css" in defBody.toString(Charsets.UTF_8))
+
+        // Plik binarny — nietknięty bajt w bajt
+        val (binHead, binBody) = sendGet(tls, inp, "www.wp.pl", "/binary.bin", "other")
+        assertEquals(200, binHead.status)
+        assertContentEquals(ByteArray(4096) { (it * 31).toByte() }, binBody)
+        tls.close()
+
+        // WebSocket 101 Switching Protocols — pełny dwukierunkowy tunel
+        val (wsTls, wsIn) = openTlsClient(ca, proxy, "www.wp.pl")
+        wsTls.outputStream.write("GET /ws HTTP/1.1\r\nHost: www.wp.pl\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n".toByteArray())
+        wsTls.outputStream.flush()
+        val wsHead = assertNotNull(HttpCodec.readResponseHead(wsIn))
+        assertEquals(101, wsHead.status)
+        wsTls.outputStream.write("PING-123".toByteArray())
+        wsTls.outputStream.flush()
+        val echoBuf = ByteArray(64)
+        val read = wsIn.read(echoBuf)
+        assertEquals("WS-ECHO:PING-123", String(echoBuf, 0, read))
+        wsTls.close()
+    }
+
+    @Test
+    fun `test obciazeniowy - 20 rownoleglych klientow TLS bez ERR_CONNECTION_RESET i zawieszen`() {
+        val (ca, proxy) = startProxy()
+        val threads = 20
+        val exec = Executors.newFixedThreadPool(threads)
+        val latch = CountDownLatch(threads)
+        val okCount = AtomicInteger(0)
+        val failures = Collections.synchronizedList(mutableListOf<Throwable>())
+
+        repeat(threads) { idx ->
+            exec.execute {
+                try {
+                    val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+                    tls.use {
+                        repeat(3) { reqIdx ->
+                            val (h, body) = sendGet(tls, inp, "www.wp.pl", "/artykul?t=$idx&r=$reqIdx&utm_medium=test", "document")
+                            assertEquals(200, h.status)
+                            assertTrue("/__tarcza__/c.css" in body.toString(Charsets.UTF_8))
+                            val (jsH, jsB) = sendGet(tls, inp, "www.wp.pl", "/app.js", "script")
+                            assertEquals(200, jsH.status)
+                            assertEquals("console.log(1)", jsB.toString(Charsets.UTF_8))
+                        }
+                    }
+                    okCount.incrementAndGet()
+                } catch (t: Throwable) {
+                    failures += t
+                } finally {
+                    latch.countDown()
+                }
+            }
+        }
+        assertTrue(latch.await(20, TimeUnit.SECONDS), "Test obciążeniowy przekroczył timeout!")
+        exec.shutdownNow()
+        assertTrue(failures.isEmpty(), "Błędy współbieżności: ${failures.map { it.message }}")
+        assertEquals(threads, okCount.get())
+    }
+}

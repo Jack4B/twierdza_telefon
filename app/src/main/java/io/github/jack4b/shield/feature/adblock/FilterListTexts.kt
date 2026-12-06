@@ -11,6 +11,7 @@ object FilterListTexts {
         "majkiit_ads" -> R.string.fl_majkiit_ads
         "majkiit_scam" -> R.string.fl_majkiit_scam
         "majkiit_abp" -> R.string.fl_majkiit_abp
+        "pl_cookies" -> R.string.fl_pl_cookies
         "kad_przekrety" -> R.string.fl_kad_przekrety
         "hagezi_gambling" -> R.string.fl_hagezi_gambling
         "hagezi_nsfw" -> R.string.fl_hagezi_nsfw
@@ -26,6 +27,7 @@ object FilterListTexts {
         "majkiit_ads" -> R.string.fl_majkiit_ads_text
         "majkiit_scam" -> R.string.fl_majkiit_scam_text
         "majkiit_abp" -> R.string.fl_majkiit_abp_text
+        "pl_cookies" -> R.string.fl_pl_cookies_text
         "kad_przekrety" -> R.string.fl_kad_przekrety_text
         "kadhosts" -> R.string.fl_kadhosts_text
         "hagezi_light" -> R.string.fl_hagezi_light_text

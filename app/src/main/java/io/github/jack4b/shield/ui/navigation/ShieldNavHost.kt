@@ -166,7 +166,11 @@ fun ShieldNavHost(
                     onOpenLists = { navController.navigate(AdblockListsRoute()) },
                     onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
                     onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
+                    onOpenHttpsShield = { navController.navigate(HttpsShieldRoute) },
                 )
+            }
+            composable<HttpsShieldRoute> {
+                io.github.jack4b.shield.feature.adblock.HttpsShieldScreen(onBack = { navController.popBackStack() })
             }
             composable<NetworkRoute> { entry ->
                 io.github.jack4b.shield.feature.network.NetworkScreen(

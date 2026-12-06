@@ -42,6 +42,20 @@ data class VpnState(
     val sniBlocked: Int = 0,
     /** Liczba pakietów QUIC (UDP 443) zablokowanych w bieżącej sesji. */
     val quicBlocked: Int = 0,
+    /** 3.0.0: Czy działa Lokalna Tarcza HTTPS (wymaga Pełnej Zapory + zainstalowanego lokalnego CA). */
+    val httpsActive: Boolean = false,
+    /** Liczba reklam/trackerów 1st-party zablokowanych w locie przez Tarczę HTTPS. */
+    val httpsBlocked: Int = 0,
+    /** Liczba stron HTML oczyszczonych z ramek/RODO (wstrzyknięty CSS). */
+    val httpsPagesCleaned: Int = 0,
+    /** Liczba parametrów śledzących ClearURLs wyciętych w locie z zapytań HTTPS. */
+    val httpsParamsCleaned: Int = 0,
+    /** Liczba pułapek phishingowych HTML (fałszywy BLIK/bank) zatrzymanych przez Tarczę HTTPS. */
+    val httpsPhishingBlocked: Int = 0,
+    /** Liczba reguł kosmetycznych i sieciowych załadowanych w silniku WebFilter. */
+    val httpsRulesCount: Int = 0,
+    /** Domeny automatycznie wykluczone przez Circuit Breaker po wykryciu Certificate Pinning. */
+    val httpsBypassedHosts: Set<String> = emptySet(),
 ) {
     fun isBankingMode(now: Long = System.currentTimeMillis()): Boolean = bankingModeUntil > now
 }

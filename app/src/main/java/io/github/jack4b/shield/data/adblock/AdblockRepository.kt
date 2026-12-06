@@ -95,6 +95,13 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             fullFirewall = p[FULL_FIREWALL] ?: false,
             sniBlocking = p[SNI_BLOCKING] ?: true,
             blockQuic = p[BLOCK_QUIC] ?: true,
+            httpsFiltering = p[HTTPS_FILTERING] ?: false,
+            httpsCaMode = p[HTTPS_CA_MODE]?.let { runCatching { io.github.jack4b.shield.engine.web.CaMode.valueOf(it) }.getOrNull() }
+                ?: io.github.jack4b.shield.engine.web.CaMode.PORTALS,
+            httpsSites = p[HTTPS_SITES] ?: io.github.jack4b.shield.engine.web.LocalCa.DEFAULT_PORTAL_SITES,
+            httpsCosmeticCss = p[HTTPS_COSMETIC_CSS] ?: true,
+            httpsClearUrls = p[HTTPS_CLEAR_URLS] ?: true,
+            httpsPhishingGuard = p[HTTPS_PHISHING_GUARD] ?: true,
         )
     }
 
@@ -230,6 +237,17 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun setFullFirewall(v: Boolean) = store.edit { it[FULL_FIREWALL] = v }
     suspend fun setSniBlocking(v: Boolean) = store.edit { it[SNI_BLOCKING] = v }
     suspend fun setBlockQuic(v: Boolean) = store.edit { it[BLOCK_QUIC] = v }
+    suspend fun setHttpsFiltering(v: Boolean) = store.edit {
+        it[HTTPS_FILTERING] = v
+        if (v) it[FULL_FIREWALL] = true
+    }
+    suspend fun setHttpsCaMode(mode: io.github.jack4b.shield.engine.web.CaMode) = store.edit { it[HTTPS_CA_MODE] = mode.name }
+    suspend fun setHttpsSites(sites: Set<String>) = store.edit {
+        it[HTTPS_SITES] = io.github.jack4b.shield.engine.web.LocalCa.normalizeSites(sites)
+    }
+    suspend fun setHttpsCosmeticCss(v: Boolean) = store.edit { it[HTTPS_COSMETIC_CSS] = v }
+    suspend fun setHttpsClearUrls(v: Boolean) = store.edit { it[HTTPS_CLEAR_URLS] = v }
+    suspend fun setHttpsPhishingGuard(v: Boolean) = store.edit { it[HTTPS_PHISHING_GUARD] = v }
 
     suspend fun setExcluded(pkg: String, excluded: Boolean) = store.edit {
         val cur = it[EXCLUDED] ?: emptySet()
@@ -468,7 +486,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                     c.disconnect()
                 }
                 val parsed = tmp.bufferedReader().useLines { FilterListParser.parseLines(it) }
-                val count = parsed.blocked.size
+                val browserRules = parsed.cosmetic + parsed.pathRules
+                val count = if (parsed.blocked.isNotEmpty()) parsed.blocked.size else if (list.id in COSMETIC_CAPABLE_LISTS) browserRules else 0
                 if (count == 0) {
                     throw IOException(noDomainsMessage(parsed))
                 }
@@ -477,7 +496,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                     tmp.copyTo(target, overwrite = true)
                     tmp.delete()
                 }
-                meta.edit().putInt("${list.id}.count", count).putInt("${list.id}.browser", parsed.cosmetic + parsed.pathRules)
+                meta.edit().putInt("${list.id}.count", count).putInt("${list.id}.browser", browserRules)
                     .putLong("${list.id}.updated", System.currentTimeMillis()).apply()
                 _status.value = readStatus()
                 count
@@ -574,7 +593,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
 
     companion object {
         private const val MAX_BYTES = 32L * 1024 * 1024
-        private val COSMETIC_CAPABLE_LISTS = setOf("majkiit_abp", "easylist", "easyprivacy", "adguard_dns")
+        private val COSMETIC_CAPABLE_LISTS = setOf("majkiit_abp", "pl_cookies", "easylist", "easyprivacy", "adguard_dns")
         private val UNIVERSAL_COSMETIC_RULES = listOf(
             "##iframe[src*=\"doubleclick.net\"]",
             "##iframe[src*=\"googlesyndication.com\"]",
@@ -651,6 +670,12 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val FULL_FIREWALL = booleanPreferencesKey("full_firewall")
         private val SNI_BLOCKING = booleanPreferencesKey("sni_blocking")
         private val BLOCK_QUIC = booleanPreferencesKey("block_quic")
+        private val HTTPS_FILTERING = booleanPreferencesKey("https_filtering")
+        private val HTTPS_CA_MODE = stringPreferencesKey("https_ca_mode")
+        private val HTTPS_SITES = stringSetPreferencesKey("https_sites")
+        private val HTTPS_COSMETIC_CSS = booleanPreferencesKey("https_cosmetic_css")
+        private val HTTPS_CLEAR_URLS = booleanPreferencesKey("https_clear_urls")
+        private val HTTPS_PHISHING_GUARD = booleanPreferencesKey("https_phishing_guard")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

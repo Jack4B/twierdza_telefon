@@ -113,6 +113,7 @@ data class AdblockActions(
     val onOpenLists: () -> Unit = {},
     val onOpenFamily: () -> Unit = {},
     val onOpenSchedule: () -> Unit = {},
+    val onOpenHttpsShield: () -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
     val onAddDomain: (String, Boolean) -> Unit = { _, _ -> },
     val onRemoveDomain: (String) -> Unit = {},
@@ -153,6 +154,7 @@ fun AdblockScreen(
     onOpenLists: () -> Unit = {},
     onOpenFamily: () -> Unit = {},
     onOpenSchedule: () -> Unit = {},
+    onOpenHttpsShield: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
@@ -175,6 +177,7 @@ fun AdblockScreen(
         actions = AdblockActions(
             onOpenFamily = onOpenFamily,
             onOpenSchedule = onOpenSchedule,
+            onOpenHttpsShield = onOpenHttpsShield,
             onOpenUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
             onEnable = {
                 if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -431,6 +434,23 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
             item { SectionHeader(stringResource(R.string.ab_sec_shields)) }
             item {
                 GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.https_title),
+                        subtitle = if (vpn.httpsActive) {
+                            stringResource(R.string.https_entry_sub_on, vpn.httpsBlocked, vpn.httpsPagesCleaned, vpn.httpsParamsCleaned)
+                        } else {
+                            stringResource(R.string.https_entry_sub_off)
+                        },
+                        leading = {
+                            IconBubble(
+                                Icons.Rounded.Security,
+                                container = if (vpn.httpsActive) s.safe.container else MaterialTheme.colorScheme.secondaryContainer,
+                                content = if (vpn.httpsActive) s.safe.onContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                size = 40,
+                            )
+                        },
+                        modifier = Modifier.clickable(onClick = actions.onOpenHttpsShield),
+                    )
                     SwitchRow(
                         title = stringResource(R.string.ab_full_fw_title),
                         subtitle = stringResource(R.string.ab_full_fw_desc),

@@ -18,6 +18,8 @@ kotlin {
 dependencies {
     // Parsowanie odpowiedzi API feedów (czysty Kotlin, bez Androida).
     implementation(libs.kotlinx.serialization.json)
+    // Lokalny urząd certyfikacji X.509v3 z Name Constraints (wspólny dla Androida i Windows).
+    implementation(libs.bouncycastle.pkix)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
 }

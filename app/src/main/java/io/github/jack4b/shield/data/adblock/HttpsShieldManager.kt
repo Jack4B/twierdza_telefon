@@ -1,0 +1,143 @@
+package io.github.jack4b.shield.data.adblock
+
+import android.content.Context
+import android.content.Intent
+import android.security.KeyChain
+import io.github.jack4b.shield.engine.web.CaMode
+import io.github.jack4b.shield.engine.web.LocalCa
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+
+data class HttpsCaStatus(
+    val generated: Boolean = false,
+    val installedInSystem: Boolean = false,
+    val mode: CaMode = CaMode.PORTALS,
+    val sitesCount: Int = 0,
+    val sha256Short: String? = null,
+    val expiresAtMillis: Long? = null,
+    val needsRegeneration: Boolean = false,
+)
+
+/**
+ * Zarządca lokalnego certyfikatu CA Tarczy 3.0.0 na Androidzie:
+ * - przechowuje klucz pośredni wyłącznie w prywatnym katalogu aplikacji (`filesDir/https_ca`),
+ * - sprawdza po pełnym 256-bitowym odcisku SHA-256 czy certyfikat główny Tarczy jest zainstalowany w `AndroidCAStore`,
+ * - pozwala [PermissionAudit] bezpiecznie rozpoznać własny CA Tarczy (bez wyłączania wykrywania obcych CA MITM!),
+ * - ogranicza filtrowanie HTTPS wyłącznie do znanych przeglądarek ([isSupportedBrowser]), nigdy aplikacji natywnych.
+ */
+class HttpsShieldManager(context: Context) {
+    private val app = context.applicationContext
+    val ca = LocalCa(File(app.filesDir, "https_ca"))
+
+    private val _status = MutableStateFlow(computeStatus(LocalCa.DEFAULT_PORTAL_SITES, CaMode.PORTALS))
+    val status: StateFlow<HttpsCaStatus> = _status.asStateFlow()
+
+    fun refresh(sites: Set<String> = ca.sites().ifEmpty { LocalCa.DEFAULT_PORTAL_SITES }, mode: CaMode = ca.mode()): HttpsCaStatus {
+        val st = computeStatus(sites, mode)
+        _status.value = st
+        return st
+    }
+
+    fun generate(sites: Set<String>, mode: CaMode): HttpsCaStatus {
+        ca.generate(sites, mode)
+        return refresh(sites, mode)
+    }
+
+    fun delete(): HttpsCaStatus {
+        ca.delete()
+        return refresh(LocalCa.DEFAULT_PORTAL_SITES, CaMode.PORTALS)
+    }
+
+    /** Oficjalny intencja Androida do 1-kliknięciowej instalacji certyfikatu CA użytkownika (KeyChain). */
+    fun createInstallIntent(): Intent? {
+        val der = ca.rootCertDer() ?: return null
+        return KeyChain.createInstallIntent().apply {
+            putExtra(KeyChain.EXTRA_CERTIFICATE, der)
+            putExtra(KeyChain.EXTRA_NAME, "Tarcza HTTPS Shield")
+        }
+    }
+
+    /** Czy podany certyfikat z `AndroidCAStore` to DOKŁADNIE nasz lokalny CA (porównanie pełnego SHA-256). */
+    fun isOwnCaCertificate(cert: X509Certificate): Boolean {
+        val expected = ca.sha256Full() ?: return false
+        return runCatching { LocalCa.sha256FullOf(cert) == expected }.getOrDefault(false)
+    }
+
+    /** Czy nasz lokalny CA jest faktycznie zainstalowany i aktywny w magazynie użytkownika (`AndroidCAStore`). */
+    fun isCaInstalledInSystem(): Boolean {
+        val expected = ca.sha256Full() ?: return false
+        return runCatching {
+            val ks = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+            val aliases = ks.aliases()
+            while (aliases.hasMoreElements()) {
+                val alias = aliases.nextElement()
+                if (!alias.startsWith("user:")) continue
+                val cert = ks.getCertificate(alias) as? X509Certificate ?: continue
+                if (LocalCa.sha256FullOf(cert) == expected) return@runCatching true
+            }
+            false
+        }.getOrDefault(false)
+    }
+
+    private fun computeStatus(desiredSites: Set<String>, desiredMode: CaMode): HttpsCaStatus {
+        val ready = ca.isReady
+        return HttpsCaStatus(
+            generated = ready,
+            installedInSystem = ready && isCaInstalledInSystem(),
+            mode = ca.mode(),
+            sitesCount = ca.sites().size,
+            sha256Short = ca.sha256Short(),
+            expiresAtMillis = ca.expiresAtMillis(),
+            needsRegeneration = ready && ca.needsNew(desiredSites, desiredMode),
+        )
+    }
+
+    companion object {
+        /**
+         * Przeglądarki wspierające certyfikaty CA użytkownika na Androidzie 10–16.
+         * Aplikacje natywne (banki, komunikatory, sklepy, media społecznościowe) NIGDY nie są przechwytywane —
+         * ich ruch TLS zawsze idzie czystym Passthrough (zero ryzyka zepsucia Certificate Pinning).
+         */
+        val KNOWN_BROWSER_PACKAGES: Set<String> = setOf(
+            "com.android.chrome",
+            "com.chrome.beta",
+            "com.chrome.dev",
+            "com.chrome.canary",
+            "com.brave.browser",
+            "com.brave.browser_beta",
+            "com.brave.browser_nightly",
+            "com.microsoft.emmx",
+            "com.microsoft.emmx.beta",
+            "com.sec.android.app.sbrowser",
+            "com.sec.android.app.sbrowser.beta",
+            "com.opera.browser",
+            "com.opera.browser.beta",
+            "com.opera.mini.native",
+            "com.opera.gx",
+            "com.vivaldi.browser",
+            "com.kiwibrowser.browser",
+            "org.cromite.cromite",
+            "org.bromite.bromite",
+            "com.duckduckgo.mobile.android",
+            "org.mozilla.firefox",
+            "org.mozilla.fenix",
+            "org.mozilla.firefox_beta",
+            "us.spotco.fennec_dos",
+            "io.github.forkmaintainers.iceraven",
+            "com.ecosia.android",
+            "com.mi.globalbrowser",
+            "com.android.browser",
+            "com.yandex.browser",
+            "com.qwant.liberty",
+            "com.kagi.orion",
+            "net.waterfox.android.release",
+        )
+
+        fun isSupportedBrowser(packageName: String?): Boolean =
+            packageName != null && packageName in KNOWN_BROWSER_PACKAGES
+    }
+}

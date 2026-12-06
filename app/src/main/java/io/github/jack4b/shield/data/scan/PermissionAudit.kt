@@ -146,6 +146,9 @@ class PermissionAudit(private val context: Context) {
 
     /** Odczytuje obce certyfikaty CA dodane przez użytkownika (`AndroidCAStore`, aliasy `user:*` — ryzyko MITM). */
     fun userCaCertificates(): List<UserCaCertificate> = runCatching {
+        val ownCa = runCatching {
+            (context.applicationContext as? io.github.jack4b.shield.ShieldApp)?.container?.httpsShieldManager
+        }.getOrNull()
         val ks = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
         val list = mutableListOf<UserCaCertificate>()
         val aliases = ks.aliases()
@@ -153,6 +156,9 @@ class PermissionAudit(private val context: Context) {
             val alias = aliases.nextElement()
             if (!alias.startsWith("user:")) continue
             val cert = ks.getCertificate(alias) as? X509Certificate ?: continue
+            // Własny lokalny CA Tarczy (porównanie pełnego 256-bitowego SHA-256!) — nie zgłaszamy fałszywego alarmu na siebie;
+            // KAŻDY inny certyfikat użytkownika nadal wywołuje krytyczny alarm Anty-Trojan!
+            if (ownCa != null && ownCa.isOwnCaCertificate(cert)) continue
             val sha = runCatching {
                 MessageDigest.getInstance("SHA-256").digest(cert.encoded)
                     .take(8)

@@ -32,6 +32,7 @@ import io.github.jack4b.shield.engine.dns.DnsQuery
 import io.github.jack4b.shield.engine.dns.DnsResponse
 import io.github.jack4b.shield.engine.dns.DnsVerdict
 import io.github.jack4b.shield.engine.dns.IpUdpPacket
+import io.github.jack4b.shield.engine.dns.PacketFirewall
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,6 +82,7 @@ class ShieldVpnService : VpnService() {
     @Volatile private var tunnelIpv6Routed: Boolean = false
     @Volatile private var screenOff: Boolean = false
     @Volatile private var packetFirewall: PacketFirewall? = null
+    @Volatile private var httpsProxy: io.github.jack4b.shield.engine.web.LocalHttpsProxy? = null
     private val anomalyDetector = io.github.jack4b.shield.engine.dns.DnsAnomalyDetector()
     private var watchers: Job? = null
     private var standbyJob: Job? = null
@@ -352,6 +354,11 @@ class ShieldVpnService : VpnService() {
                         refreshSchedules()
                         cache.clear()
                         container.adblockRuntime.update { s -> s.copy(blockedDomains = f.blockedCount) }
+                        httpsProxy?.let { proxy ->
+                            val wf = container.adblockRepository.buildWebFilter()
+                            proxy.updateFilter(wf)
+                            container.adblockRuntime.update { s -> s.copy(httpsRulesCount = wf.networkRules + wf.cosmeticRules) }
+                        }
                     }
             }
             launch {
@@ -382,7 +389,7 @@ class ShieldVpnService : VpnService() {
                     },
                 ) { s, catalogBanking ->
                     val banking = catalogBanking ?: installedBankingPackages()
-                    listOf(s.effectiveExcluded(installedBanking = banking), s.upstream, s.ipv6, s.fullFirewall)
+                    listOf(s.effectiveExcluded(installedBanking = banking), s.upstream, s.ipv6, s.fullFirewall, s.httpsFiltering)
                 }
                     .distinctUntilChanged().drop(1)
                     .collect { restartTunnel() }
@@ -426,6 +433,61 @@ class ShieldVpnService : VpnService() {
         val input = FileInputStream(fd.fileDescriptor)
         val output = FileOutputStream(fd.fileDescriptor)
         val buf = ByteArray(32_767)
+        val httpsMgr = container.httpsShieldManager
+        val proxy = if (fullFirewall && settings.httpsFiltering && httpsMgr.ca.isReady && httpsMgr.isCaInstalledInSystem()) {
+            runCatching {
+                io.github.jack4b.shield.engine.web.LocalHttpsProxy(
+                    ca = httpsMgr.ca,
+                    protectSocket = { protect(it) },
+                    isClearUrlsEnabled = { settings.httpsClearUrls && !settings.isPaused() },
+                    isPhishingGuardEnabled = { settings.httpsPhishingGuard && !settings.isPaused() },
+                    isCosmeticEnabled = { settings.httpsCosmeticCss && !settings.isPaused() },
+                    onRequestBlocked = { host, path, rule, pkg ->
+                        val runtime = container.adblockRuntime
+                        runtime.count(true)
+                        runtime.blocked.incrementAndGet()
+                        runtime.update { it.copy(httpsBlocked = it.httpsBlocked + 1) }
+                        if (settings.logEnabled) {
+                            runtime.record(QueryLogEntry(System.currentTimeMillis(), "$host${path.take(48)}", true, "HTTPS · $rule", pkg, pkg))
+                        }
+                    },
+                    onPageCleaned = { _, _ ->
+                        container.adblockRuntime.update { it.copy(httpsPagesCleaned = it.httpsPagesCleaned + 1) }
+                    },
+                    onParamsCleaned = { _, count, _ ->
+                        container.adblockRuntime.update { it.copy(httpsParamsCleaned = it.httpsParamsCleaned + count) }
+                    },
+                    onPhishingBlocked = { host, finding, pkg ->
+                        val runtime = container.adblockRuntime
+                        runtime.count(true)
+                        runtime.blocked.incrementAndGet()
+                        runtime.update { it.copy(httpsPhishingBlocked = it.httpsPhishingBlocked + 1) }
+                        if (settings.logEnabled) {
+                            runtime.record(QueryLogEntry(System.currentTimeMillis(), host, true, "Phishing HTML · ${finding.brand}", pkg, pkg))
+                        }
+                    },
+                    onAutoBypassAdded = { _, _ ->
+                        httpsProxy?.let { p ->
+                            container.adblockRuntime.update { it.copy(httpsBypassedHosts = p.autoBypassedHosts()) }
+                        }
+                    },
+                ).also { p ->
+                    p.start()
+                    httpsProxy = p
+                    activeHttpsProxy = p
+                    container.adblockRuntime.update { it.copy(httpsActive = true, httpsBypassedHosts = p.autoBypassedHosts()) }
+                    scope.launch(Dispatchers.Default) {
+                        val wf = container.adblockRepository.buildWebFilter()
+                        p.updateFilter(wf)
+                        container.adblockRuntime.update { it.copy(httpsRulesCount = wf.networkRules + wf.cosmeticRules) }
+                    }
+                }
+            }.onFailure { Log.w(TAG, "LocalHttpsProxy start failed", it) }.getOrNull()
+        } else {
+            container.adblockRuntime.update { it.copy(httpsActive = false) }
+            null
+        }
+
         val fw = if (fullFirewall) {
             PacketFirewall(
                 protectTcp = { protect(it) },
@@ -447,6 +509,24 @@ class ShieldVpnService : VpnService() {
                 isBlockQuicEnabled = { settings.blockQuic && !settings.isPaused() },
                 isBlockBrowserDohEnabled = { settings.blockBrowserDoh && !settings.isPaused() },
                 hasGlobalIpv6 = { hasGlobalIpv6 },
+                httpsInterceptor = if (proxy != null) {
+                    { sniHost, _, dstPort, owner ->
+                        val s = settings
+                        val pkg = owner?.pkg
+                        if (dstPort == 443 &&
+                            proxy.isRunning &&
+                            s.httpsFiltering &&
+                            !s.isPaused() &&
+                            io.github.jack4b.shield.data.adblock.HttpsShieldManager.isSupportedBrowser(pkg) &&
+                            httpsMgr.ca.covers(sniHost) &&
+                            !proxy.isAutoBypassed(pkg, sniHost)
+                        ) {
+                            PacketFirewall.HttpsInterceptTarget(proxy.port, proxy.authToken)
+                        } else {
+                            null
+                        }
+                    }
+                } else null,
                 onDnsPacket = { udpPkt ->
                     DnsQuery.parse(udpPkt.payload)?.let { q -> handle(udpPkt, q, output) }
                 },
@@ -493,6 +573,10 @@ class ShieldVpnService : VpnService() {
         } finally {
             fw?.stop()
             if (packetFirewall === fw) packetFirewall = null
+            proxy?.stop()
+            if (httpsProxy === proxy) httpsProxy = null
+            if (activeHttpsProxy === proxy) activeHttpsProxy = null
+            container.adblockRuntime.update { it.copy(httpsActive = false) }
         }
     }
 
@@ -1149,6 +1233,18 @@ class ShieldVpnService : VpnService() {
                     .setAction(ACTION_BANKING_MODE)
                     .putExtra(EXTRA_MINUTES, minutes),
             )
+        }
+
+        @Volatile private var activeHttpsProxy: io.github.jack4b.shield.engine.web.LocalHttpsProxy? = null
+
+        fun runHttpsSelfTest(host: String): Result<String> {
+            val p = activeHttpsProxy ?: return Result.failure(IllegalStateException("Tarcza HTTPS nie jest jeszcze uruchomiona"))
+            return p.selfTest(host)
+        }
+
+        fun clearHttpsAutoBypass(runtime: io.github.jack4b.shield.data.adblock.AdblockRuntime) {
+            activeHttpsProxy?.clearAutoBypass()
+            runtime.update { it.copy(httpsBypassedHosts = emptySet()) }
         }
 
         fun resumeBankingMode(context: Context) {

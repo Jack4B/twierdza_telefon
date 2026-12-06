@@ -1,8 +1,5 @@
-package io.github.jack4b.shield.feature.adblock
+package io.github.jack4b.shield.engine.dns
 
-import io.github.jack4b.shield.engine.dns.IpTcpPacket
-import io.github.jack4b.shield.engine.dns.IpUdpPacket
-import io.github.jack4b.shield.engine.dns.TlsSniExtractor
 import java.io.ByteArrayOutputStream
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -19,13 +16,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Stabilna, czysto Kotlinowa Zapora Pakietowa TCP/UDP (2.3.1) oparta na pojedynczym `Selector` NIO:
+ * Stabilna, czysto Kotlinowa Zapora Pakietowa TCP/UDP (3.0.0) oparta na pojedynczym `Selector` NIO:
  * - prawidłowe 4-etapowe zamykanie TCP (`FIN_WAIT` / `CLOSING` z 10 s karencją zamiast przedwczesnego RST),
  * - kontrola przepływu (backpressure) wg rzeczywistego okna odbiorczego klienta (`clientWindow` + `clientAck`),
  * - składanie wielosegmentowego `TLS 1.3 ClientHello` (ML-KEM / Post-Quantum > 1360 B) przed inspekcją SNI,
- * - kontrola QUIC (UDP:443) oraz natychmiastowy kill-switch (TCP RST) przy zgaszonym ekranie / Lockdown.
+ * - kontrola QUIC (UDP:443), natychmiastowy kill-switch (TCP RST) przy zgaszonym ekranie / Lockdown
+ *   oraz bezpieczny most loopback do [io.github.jack4b.shield.engine.web.LocalHttpsProxy].
  */
-internal class PacketFirewall(
+class PacketFirewall(
     private val protectTcp: (Socket) -> Boolean,
     private val protectUdp: (DatagramSocket) -> Boolean,
     private val writeTun: (ByteArray) -> Unit,
@@ -36,10 +34,13 @@ internal class PacketFirewall(
     private val isBlockQuicEnabled: () -> Boolean,
     private val isBlockBrowserDohEnabled: () -> Boolean,
     private val hasGlobalIpv6: () -> Boolean = { true },
+    private val httpsInterceptor: ((sniHost: String, dstIp: String, dstPort: Int, owner: FirewallOwner?) -> HttpsInterceptTarget?)? = null,
     private val onDnsPacket: (IpUdpPacket) -> Unit,
     private val onBlockedEvent: (hostOrTarget: String, reason: String, owner: FirewallOwner?, isSni: Boolean, isQuic: Boolean) -> Unit,
 ) {
     data class FirewallOwner(val pkg: String, val label: String, val system: Boolean)
+
+    data class HttpsInterceptTarget(val proxyPort: Int, val authToken: String)
 
     private data class FlowKey(
         val ipv6: Boolean,
@@ -64,6 +65,7 @@ internal class PacketFirewall(
         var readPaused: Boolean = false,
         var clientFin: Boolean = false,
         var outputShutdown: Boolean = false,
+        var localProxyPort: Int = 0,
         @Volatile var serverFin: Boolean = false,
         @Volatile var closingSince: Long = 0L,
         @Volatile var closed: Boolean = false,
@@ -372,12 +374,12 @@ internal class PacketFirewall(
         }
         if (cutReasonHit != null) {
             closeTcp(session, sendRst = true)
-            onBlockedEvent(formatTarget(pkt.destination, pkt.destinationPort), cutReasonHit!!, session.owner, false, false)
+            onBlockedEvent(formatTarget(pkt.destination, pkt.destinationPort), cutReasonHit, session.owner, false, false)
             return
         }
         if (sniBlockedHost != null) {
             closeTcp(session, sendRst = true)
-            onBlockedEvent(sniBlockedHost!!, "SNI · ${sniBlockedReason.orEmpty()}", session.owner, true, false)
+            onBlockedEvent(sniBlockedHost, "SNI · ${sniBlockedReason.orEmpty()}", session.owner, true, false)
             return
         }
         if (shouldStartUpstream) startTcpUpstream(session)
@@ -399,26 +401,51 @@ internal class PacketFirewall(
 
     /**
      * Inspekcja początkowych bajtów (TLS ClientHello SNI / HTTP Host) — wywoływana pod `synchronized(session)`.
-     * Obsługuje również wielosegmentowe TLS 1.3 Post-Quantum ClientHello (Chrome ML-KEM > 1360 B),
-     * buforując fragment do pełnego rekordu TLS (max 4 KB) zanim zdecyduje i otworzy połączenie.
+     * Obsługuje wielosegmentowe TLS 1.3 Post-Quantum ClientHello (Chrome ML-KEM > 1360 B),
+     * blokowanie SNI oraz opcjonalne kierowanie ruchu HTTPS przeglądarki do lokalnego [LocalHttpsProxy].
      */
     private fun inspectInitialPayloadLocked(session: TcpSession, payload: ByteArray): InitialPayloadOutcome {
         session.sniBuffer.write(payload)
         val data = session.sniBuffer.toByteArray()
+        val sniEnabled = isSniBlockingEnabled()
+        val interceptor = httpsInterceptor
 
-        if (isSniBlockingEnabled()) {
+        if (sniEnabled || (interceptor != null && session.key.dstPort == 443)) {
             if (data.size >= 5 && (data[0].toInt() and 0xFF) == 0x16 && (data[1].toInt() and 0xFF) == 0x03) {
                 val recordLen = 5 + (((data[3].toInt() and 0xFF) shl 8) or (data[4].toInt() and 0xFF))
                 if (data.size < recordLen && data.size < MAX_SNI_BUFFER && recordLen <= MAX_SNI_BUFFER) {
                     return InitialPayloadOutcome.WaitMore
                 }
             }
-            val host = TlsSniExtractor.extractSni(data) ?: TlsSniExtractor.extractHttpHost(data)
-            if (host != null) {
+            val tlsSni = TlsSniExtractor.extractSni(data)
+            val host = tlsSni ?: TlsSniExtractor.extractHttpHost(data)
+            if (sniEnabled && host != null) {
                 val blockReason = shouldBlockSni(host, session.owner)
                 if (blockReason != null) {
                     session.sniBuffer.reset()
                     return InitialPayloadOutcome.Block(host, blockReason)
+                }
+            }
+            // Warstwa 3 (Tarcza 3.0.0): jeśli aktywny jest Lokalny Filtr HTTPS i host+przeglądarka kwalifikują się,
+            // kierujemy to połączenie na loopback 127.0.0.1:<proxyPort> z 1-liniowym tokenem autoryzacji.
+            if (interceptor != null && session.key.dstPort == 443 && tlsSni != null) {
+                val dstIp = runCatching { InetAddress.getByAddress(session.dstBytes).hostAddress }.getOrNull()
+                if (dstIp != null) {
+                    val target = interceptor(tlsSni, dstIp, session.key.dstPort, session.owner)
+                    if (target != null && target.proxyPort > 0) {
+                        session.localProxyPort = target.proxyPort
+                        val preamble = io.github.jack4b.shield.engine.web.LocalHttpsProxy.buildPreamble(
+                            authToken = target.authToken,
+                            host = tlsSni,
+                            dstIp = dstIp,
+                            dstPort = session.key.dstPort,
+                            pkg = session.owner?.pkg,
+                        )
+                        session.sniBuffer.reset()
+                        session.pendingWrites.add(ByteBuffer.wrap(preamble))
+                        session.pendingWrites.add(ByteBuffer.wrap(data))
+                        return InitialPayloadOutcome.Forward
+                    }
                 }
             }
         }
@@ -432,14 +459,20 @@ internal class PacketFirewall(
         runCatching {
             val ch = SocketChannel.open()
             ch.configureBlocking(false)
-            if (!protectTcp(ch.socket())) {
-                ch.close()
-                closeTcp(session, sendRst = true)
-                return
+            val proxyPort = synchronized(session) { session.localProxyPort }
+            val remote = if (proxyPort > 0) {
+                // Loopback 127.0.0.1 nie wchodzi w tunel TUN — nie wymaga protectTcp().
+                InetSocketAddress(InetAddress.getByName("127.0.0.1"), proxyPort)
+            } else {
+                if (!protectTcp(ch.socket())) {
+                    ch.close()
+                    closeTcp(session, sendRst = true)
+                    return
+                }
+                InetSocketAddress(InetAddress.getByAddress(session.dstBytes), session.key.dstPort)
             }
             ch.socket().tcpNoDelay = true
             session.channel = ch
-            val remote = InetSocketAddress(InetAddress.getByAddress(session.dstBytes), session.key.dstPort)
             val immediate = ch.connect(remote)
             pendingRegistrations.add {
                 val closed = synchronized(session) { session.closed }

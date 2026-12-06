@@ -67,7 +67,7 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
-## Stan projektu (06.12.2026) — **wersja 2.3.1** (Android 2.3.1: poprawka stabilności Pełnej Zapory TCP/UDP — 4-etapowe zamykanie FIN_WAIT/CLOSING bez fałszywego ERR_CONNECTION_RESET, backpressure wg okna odbiorczego TCP, składanie wielosegmentowego TLS 1.3 PQ ClientHello, limit 1024 sesji TCP; 2.3.0: Pełna Zapora TCP/UDP + SNI + QUIC + opcjonalny Tryb Shizuku Pro; 2.2.0: spójny Start Hero Cockpit, odchudzona Sieć → Aplikacje + 16 kategorii offline, zamiana Sieć ↔ Zdarzenia; Windows: 1.4.1)
+## Stan projektu (06.12.2026) — **wersja 3.0.0** (Android 3.0.0: Lokalna Tarcza HTTPS — wspólny 2-poziomowy lokalny CA EC P-256 z krytycznymi X.509 Name Constraints w `core/engine`, Tryb Portale + Tryb Szeroki z wykluczeniem banków/eID/gov.pl, `LocalHttpsProxy` + autoryzowany most loopback z `PacketFirewall`, kosmetyka CSS + lista Polskie Filtry RODO-Ciasteczkowe, ClearURLs w locie, Anty-Phishing HTML BLIK/banki, wyłącznik Certificate Pinning, auto-rozpoznanie własnego CA po SHA-256 w Audycie Anty-Trojan, 3-krokowy kreator `HttpsShieldScreen` z offline self-testem TLS oraz pełne testy `LocalCaTest`, `HtmlPhishingGuardTest`, `LocalHttpsProxyTest` i `PacketFirewallTest`; 2.3.1: poprawka stabilności Pełnej Zapory TCP/UDP + IPv6; 2.3.0: Pełna Zapora TCP/UDP + SNI + QUIC + Tryb Shizuku Pro; 2.2.0: Start Hero Cockpit, odchudzona Sieć → Aplikacje + 16 kategorii offline; Windows: 1.4.1)
 
 | Etap | Status |
 |------|--------|

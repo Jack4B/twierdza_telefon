@@ -120,6 +120,10 @@ class AppContainer(context: Context) {
     val shizukuManager: io.github.jack4b.shield.data.shizuku.ShizukuManager by lazy {
         io.github.jack4b.shield.data.shizuku.ShizukuManager(context.applicationContext)
     }
+    // 3.0.0: Lokalna Tarcza HTTPS (2-poziomowy lokalny CA z Name Constraints + kosmetyka CSS + ClearURLs + Anty-Phishing HTML)
+    val httpsShieldManager: io.github.jack4b.shield.data.adblock.HttpsShieldManager by lazy {
+        io.github.jack4b.shield.data.adblock.HttpsShieldManager(context.applicationContext)
+    }
 }
 
 class ShieldApp : Application() {

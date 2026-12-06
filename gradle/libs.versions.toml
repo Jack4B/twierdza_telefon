@@ -1,7 +1,7 @@
 [versions]
 composeMultiplatform = "1.9.3"
 orgJson = "20250517"
-bouncycastle = "1.80"
+bouncycastle = "1.80.2"
 jna = "5.15.0"
 agp = "9.5.3"
 kotlin = "2.4.21"

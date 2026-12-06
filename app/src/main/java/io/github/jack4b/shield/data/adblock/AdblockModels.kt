@@ -48,8 +48,10 @@ object FilterCatalog {
             "$GH/MajkiIT/polish-ads-filter/master/polish-pihole-filters/adservers.txt", "CC BY-NC-SA 4.0", ListCategory.POLISH, defaultOn = true),
         FilterList("majkiit_scam", "Polskie Filtry — oszustwa", "Fałszywe serwisy informacyjne i inne przekręty (MajkiIT).",
             "$GH/MajkiIT/polish-ads-filter/master/polish-pihole-filters/hostfile.txt", "CC BY-NC-SA 4.0", ListCategory.POLISH, defaultOn = true),
-        FilterList("majkiit_abp", "Polskie Filtry — reguły domenowe", "Domenowe reguły z głównej listy Polskich Filtrów (kosmetyczne są pomijane).",
+        FilterList("majkiit_abp", "Polskie Filtry — reguły domenowe i kosmetyczne", "Główna lista Polskich Filtrów (reguły domenowe + kosmetyczne dla Tarczy HTTPS).",
             "$GH/MajkiIT/polish-ads-filter/master/polish-adblock-filters/adblock.txt", "CC BY-NC-SA 4.0", ListCategory.POLISH, defaultOn = true),
+        FilterList("pl_cookies", "Polskie Filtry RODO-Ciasteczkowe", "Ukrywa wyskakujące banery RODO i zgody na ciasteczka na polskich stronach (dla Tarczy HTTPS).",
+            "$GH/MajkiIT/polish-ads-filter/master/cookies_filters/adblock_cookies.txt", "CC BY-NC-SA 4.0", ListCategory.POLISH),
         FilterList("kad_przekrety", "KAD — Przekręty", "Polska lista przekrętów: subskrypcje SMS, fałszywe sklepy, wyłudzenia (FiltersHeroes, ok. 1 tys.).",
             "$GH/FiltersHeroes/KAD/master/sections/przekrety.txt", "CC BY-SA 4.0", ListCategory.POLISH, defaultOn = true),
         FilterList("kadhosts", "KADhosts", "Pełna lista KAD: przekręty, ostrzeżenia KNF, nielegalny hazard, piractwo (ok. 25 tys.).",
@@ -220,6 +222,18 @@ data class AdblockSettings(
     val sniBlocking: Boolean = true,
     /** 2.3.0: Blokada QUIC (UDP:443) w trybie Pełnej Zapory — wymusza bezpieczny fallback przeglądarek na TCP HTTPS. */
     val blockQuic: Boolean = true,
+    /** 3.0.0: Lokalna Tarcza HTTPS (opcjonalna, opt-in — wymaga Pełnej Zapory i zainstalowanego lokalnego CA). */
+    val httpsFiltering: Boolean = false,
+    /** 3.0.0: Tryb zakresu lokalnego CA: PORTALS (tylko portale — 0% ryzyka banków) lub BROAD (z wykluczeniem banków/gov.pl). */
+    val httpsCaMode: io.github.jack4b.shield.engine.web.CaMode = io.github.jack4b.shield.engine.web.CaMode.PORTALS,
+    /** 3.0.0: Lista domen filtrowanych przez Tarczę HTTPS w trybie Portale. */
+    val httpsSites: Set<String> = io.github.jack4b.shield.engine.web.LocalCa.DEFAULT_PORTAL_SITES,
+    /** 3.0.0: Wstrzykiwanie lekkiego CSS kosmetycznego (wycinanie pustych ramek i banerów RODO). */
+    val httpsCosmeticCss: Boolean = true,
+    /** 3.0.0: Usuwanie parametrów śledzących ClearURLs (fbclid, gclid, utm_*) w locie. */
+    val httpsClearUrls: Boolean = true,
+    /** 3.0.0: Lokalna analiza anty-phishingowa HTML (wykrywanie fałszywych formularzy BLIK i banków). */
+    val httpsPhishingGuard: Boolean = true,
 ) {
     /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
     fun isAllowedInApp(pkg: String?, host: String): Boolean {

@@ -1,0 +1,131 @@
+package io.github.jack4b.shield.engine.web
+
+import java.io.File
+import java.nio.file.Files
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManagerFactory
+import kotlin.concurrent.thread
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * Rygorystyczne testy kryptograficzne 2-poziomowego lokalnego CA ([LocalCa]):
+ * - klucz Root CA nigdy nie jest zapisywany na dysku,
+ * - krytyczne X.509 Name Constraints odrzucają banki, eID i adresy IP podczas prawdziwego handshake'u TLS,
+ * - zarówno w trybie PORTALS (domyślnym), jak i w trybie BROAD.
+ */
+class LocalCaTest {
+    private val dir: File = Files.createTempDirectory("tarcza-localca-test").toFile()
+
+    @AfterTest
+    fun cleanup() {
+        dir.deleteRecursively()
+    }
+
+    private fun trustContext(root: X509Certificate): SSLContext {
+        val ks = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setCertificateEntry("ca", root)
+        }
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(ks) }
+        return SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }
+    }
+
+    private fun handshakeAccepted(ca: LocalCa, host: String): Boolean {
+        val serverCtx = ca.serverContext(host)
+        val server = serverCtx.serverSocketFactory.createServerSocket(0)
+        val t = thread(isDaemon = true) {
+            runCatching {
+                (server.accept() as SSLSocket).use { s ->
+                    s.soTimeout = 5_000
+                    s.startHandshake()
+                }
+            }
+        }
+        val accepted = runCatching {
+            val client = trustContext(ca.cert!!).socketFactory.createSocket("127.0.0.1", server.localPort) as SSLSocket
+            client.use { c ->
+                c.soTimeout = 5_000
+                c.sslParameters = c.sslParameters.apply {
+                    endpointIdentificationAlgorithm = "HTTPS"
+                    serverNames = listOf(SNIHostName(host))
+                }
+                c.startHandshake()
+            }
+        }.isSuccess
+        runCatching { server.close() }
+        t.join(1_000)
+        return accepted
+    }
+
+    @Test
+    fun `tryb PORTALS akceptuje portale i kryptograficznie odrzuca banki oraz inne domeny`() {
+        val ca = LocalCa(File(dir, "portals"))
+        ca.generate(setOf("wp.pl", "onet.pl"), CaMode.PORTALS)
+        assertTrue(ca.isReady)
+        assertEquals(CaMode.PORTALS, ca.mode())
+
+        // Klucz główny (Root) NIGDY nie może leżeć na dysku
+        val files = File(dir, "portals").listFiles()?.map { it.name }?.toSet().orEmpty()
+        assertFalse(files.any { "root" in it.lowercase() && it.endsWith(".key") }, "Klucz Root CA nie może trafiać na dysk: $files")
+        assertTrue("tarcza-ca.cer" in files)
+        assertTrue("tarcza-ca-intermediate.key" in files)
+
+        // Prawdziwy handshake TLS: portale z listy przechodzą
+        assertTrue(handshakeAccepted(ca, "www.wp.pl"), "www.wp.pl musi zostać zaakceptowane")
+        assertTrue(handshakeAccepted(ca, "wiadomosci.onet.pl"), "subdomena onet.pl musi zostać zaakceptowana")
+
+        // Prawdziwy handshake TLS: bank i domena spoza listy MUSZĄ zostać odrzucone kryptograficznie przez Name Constraints!
+        assertFalse(handshakeAccepted(ca, "www.mbank.pl"), "mbank.pl MUSI zostać odrzucony przez Name Constraints")
+        assertFalse(handshakeAccepted(ca, "ipko.pl"), "ipko.pl MUSI zostać odrzucony przez Name Constraints")
+        assertFalse(handshakeAccepted(ca, "example.com"), "domena spoza listy MUSI zostać odrzucona w trybie PORTALS")
+
+        // Odciski SHA-256 i ponowne wczytanie z dysku
+        val shaShort = assertNotNull(ca.sha256Short())
+        val shaFull = assertNotNull(ca.sha256Full())
+        assertEquals(64, shaFull.length)
+        assertTrue(shaShort.count { it == ':' } == 7)
+
+        val reloaded = LocalCa(File(dir, "portals"))
+        assertTrue(reloaded.isReady)
+        assertEquals(shaFull, reloaded.sha256Full())
+        assertEquals(CaMode.PORTALS, reloaded.mode())
+        assertFalse(reloaded.needsNew(setOf("wp.pl", "onet.pl"), CaMode.PORTALS))
+        assertTrue(reloaded.needsNew(setOf("wp.pl", "onet.pl", "interia.pl"), CaMode.PORTALS))
+        assertTrue(reloaded.needsNew(setOf("wp.pl", "onet.pl"), CaMode.BROAD))
+    }
+
+    @Test
+    fun `tryb BROAD akceptuje zwykle strony ale kryptograficznie odrzuca banki, BLIK i gov_pl`() {
+        val ca = LocalCa(File(dir, "broad"))
+        ca.generate(emptySet(), CaMode.BROAD)
+        assertTrue(ca.isReady)
+        assertEquals(CaMode.BROAD, ca.mode())
+
+        assertTrue(handshakeAccepted(ca, "example.org"), "zwykła strona musi działać w trybie BROAD")
+        assertTrue(handshakeAccepted(ca, "czyjtonumer.info.pl"), "polska strona spoza listy musi działać w trybie BROAD")
+
+        // Twarde Name Constraints excludedSubtrees MUSZĄ odrzucić banki, bramki płatnicze i gov.pl!
+        assertFalse(handshakeAccepted(ca, "www.mbank.pl"), "mbank.pl MUSI być odrzucony nawet w trybie BROAD")
+        assertFalse(handshakeAccepted(ca, "online.ipko.pl"), "subdomena ipko.pl MUSI być odrzucona")
+        assertFalse(handshakeAccepted(ca, "obywatel.gov.pl"), "gov.pl MUSI być odrzucone")
+        assertFalse(handshakeAccepted(ca, "pay.przelewy24.pl"), "przelewy24.pl MUSI być odrzucone")
+        assertFalse(handshakeAccepted(ca, "api.blik.com"), "blik.com MUSI być odrzucone")
+
+        // covers() dodatkowo wyklucza IP, localhost i banki w warstwie kodu
+        assertFalse(ca.covers("192.168.1.1"))
+        assertFalse(ca.covers("localhost"))
+        assertFalse(ca.covers("router.local"))
+        assertFalse(ca.covers("www.mbank.pl"))
+        assertFalse(ca.covers("login.gov.pl"))
+        assertTrue(ca.covers("example.org"))
+    }
+}

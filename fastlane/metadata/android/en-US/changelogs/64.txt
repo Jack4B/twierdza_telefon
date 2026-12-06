@@ -1,0 +1,6 @@
+Tarcza 3.0.0 — Local HTTPS Shield (AdGuard-level, 100% FOSS & on-device):
+• 2-tier Local CA (EC P-256) with critical X.509 Name Constraints: the Root CA key is immediately discarded from RAM (never written to disk), and the Intermediate CA defaults to Portals Mode cryptographically restricted ONLY to selected portals (0% risk for banks or eID). Optional Broad Mode cryptographically excludes banks, BLIK, payment gateways & gov.pl.
+• Cosmetic CSS frame & GDPR cookie banner stripping (new Polish GDPR Cookie Filters + MajkiIT + EasyList) plus first-party URL ad blocking.
+• On-the-fly ClearURLs tracking parameter stripping (fbclid, gclid, utm_*) and offline HTML Anti-Phishing guard blocking fake BLIK & bank login traps.
+• Built for stability: intercepts browsers only (native apps & banking apps always stay untouched passthrough), automatic Certificate Pinning circuit breaker, and full SHA-256 self-CA recognition in Anti-Trojan Audit (foreign MITM CAs still trigger CRITICAL alerts).
+• Verified with cryptographic Name Constraints tests, real-TLS end-to-end & 20-thread concurrency tests, and full PacketFirewall TCP state-machine tests (128 KB backpressure, 4-way FIN, PSH+ACK+FIN, multi-segment TLS 1.3 Post-Quantum).
