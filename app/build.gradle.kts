@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 66
-        versionName = "3.0.2"
+        versionCode = 67
+        versionName = "3.0.3"
     }
 
     signingConfigs {

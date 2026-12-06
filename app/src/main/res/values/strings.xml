@@ -2175,6 +2175,10 @@
     <!-- 3.0.0: Local HTTPS Shield (2-tier Name-Constrained CA + Cosmetic CSS + ClearURLs + HTML Phishing Guard) -->
     <string name="fl_pl_cookies">Polish GDPR Cookie Filters</string>
     <string name="fl_pl_cookies_text">Hides GDPR cookie consent popups on Polish sites (used by Local HTTPS Shield).</string>
+    <string name="fl_majkiit_ublock">Polish Filters — CSS/uBO Extensions</string>
+    <string name="fl_majkiit_ublock_text">Extra CSS rules (scroll unlock, blur removal and WP/Onet/Interia ad cleanup for HTTPS Shield).</string>
+    <string name="fl_pl_annoy">Polish Annoyance Filters</string>
+    <string name="fl_pl_annoy_text">Hides empty frames, newsletters, pop-ups and sponsored boxes on Polish portals (FiltersHeroes).</string>
     <string name="https_title">Local HTTPS Shield</string>
     <string name="https_entry_sub_on">Active · %1$d ads · %2$d pages · %3$d params</string>
     <string name="https_entry_sub_ready">CA installed — tap to enable CSS &amp; 1st-party ad blocking</string>
@@ -2187,9 +2191,15 @@
     <string name="https_hero_desc_on">Browsers are filtered locally with zero telemetry. Banking apps, eID and native apps always stay untouched passthrough.</string>
     <string name="https_hero_desc_off">Removes ad frames, GDPR banners, first-party ads and tracking params in browsers using a private 2-tier Name-Constrained CA generated on your phone.</string>
     <string name="https_stat_ads">1st-party ads</string>
-    <string name="https_stat_pages">CSS pages</string>
+    <string name="https_stat_pages">Pages cleaned</string>
     <string name="https_stat_params">ClearURLs</string>
     <string name="https_stat_phish">Phishing</string>
+    <string name="https_rules_loaded">Loaded HTTPS rules: %1$d network · %2$d CSS</string>
+    <string name="https_pack_ready">All 5 HTTPS filter lists active &amp; downloaded</string>
+    <string name="https_pack_desc">Enable &amp; download Polish Filters (ABP + uBO CSS), GDPR Cookies, Annoyances &amp; EasyList for strong ad &amp; frame removal on wp.pl / onet.pl.</string>
+    <string name="https_pack_btn">Download &amp; enable HTTPS filter pack</string>
+    <string name="https_pack_done_toast">HTTPS filter pack active (%1$d rules loaded)</string>
+    <string name="https_diag_gecko_hint">Tip: IronFox resets security.enterprise_roots.enabled to false on restart by design (and already bundles uBlock Origin). Chromium browsers (Chrome, Brave, Edge, Vivaldi, Opera, Samsung Internet) trust Android\'s user CA natively.</string>
     <string name="https_sec_wizard">3-step setup</string>
     <string name="https_step1_title">1. Generate local CA (EC P-256)</string>
     <string name="https_step1_ready">Generated · SHA-256: %1$s</string>

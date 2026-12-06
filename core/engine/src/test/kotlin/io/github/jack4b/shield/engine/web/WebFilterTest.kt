@@ -93,4 +93,43 @@ class WebFilterTest {
         assertEquals(Type.SCRIPT, WebFilter.typeFromFetchDest("script"))
         assertEquals(Type.XHR, WebFilter.typeFromFetchDest("empty"))
     }
+
+    @Test
+    fun `reguly CSS style i AdGuard #$# z filtrem bezpieczenstwa i wykluczeniami domen`() {
+        val wf = WebFilter.Builder().addList(
+            """
+            www.wp.pl###root:style(filter: none!important)
+            www.wp.pl##body:style(overflow: visible!important)
+            ~www.wp.pl,wp.pl##html:style(overflow: auto!important)
+            wp.pl#${'$'}#.pub_300x250 { display: block!important; }
+            wp.pl##body:style(background: url(https://evil.test/x.png))
+            wp.pl#${'$'}#body { background: url(https://evil.test/y.png); }
+            """.trimIndent(),
+        ).build()
+
+        val wwwWp = wf.cosmeticCss("www.wp.pl")
+        assertTrue("#root{filter: none!important}" in wwwWp, wwwWp)
+        assertTrue("body{overflow: visible!important}" in wwwWp, wwwWp)
+        assertTrue(".pub_300x250{display: block!important;}" in wwwWp, wwwWp)
+        assertFalse("overflow: auto" in wwwWp, "~www.wp.pl musi wykluczać www.wp.pl")
+        assertFalse("evil.test" in wwwWp, "Reguły CSS z url() muszą być odrzucone")
+
+        val subWp = wf.cosmeticCss("wiadomosci.wp.pl")
+        assertTrue("html{overflow: auto!important}" in subWp, subWp)
+    }
+
+    @Test
+    fun `allowSelfStyleInCsp dodaje self tylko do style-src bez oslabiania script-src`() {
+        val patched1 = WebFilter.allowSelfStyleInCsp("default-src https://v.wpimg.pl; style-src https://v.wpimg.pl; script-src 'none'")
+        assertTrue("style-src 'self' https://v.wpimg.pl" in patched1, patched1)
+        assertTrue("script-src 'none'" in patched1, patched1)
+
+        val patched2 = WebFilter.allowSelfStyleInCsp("default-src 'none'; script-src https://cdn.example")
+        assertTrue("default-src 'none'" in patched2, patched2)
+        assertTrue("style-src 'self'" in patched2, patched2)
+        assertTrue("script-src https://cdn.example" in patched2, patched2)
+
+        val untouched = WebFilter.allowSelfStyleInCsp("default-src 'self'; style-src 'self' 'unsafe-inline'")
+        assertEquals("default-src 'self'; style-src 'self' 'unsafe-inline'", untouched)
+    }
 }

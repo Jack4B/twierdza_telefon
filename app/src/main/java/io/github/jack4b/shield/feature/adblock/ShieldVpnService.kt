@@ -357,7 +357,13 @@ class ShieldVpnService : VpnService() {
                         httpsProxy?.let { proxy ->
                             val wf = container.adblockRepository.buildWebFilter()
                             proxy.updateFilter(wf)
-                            container.adblockRuntime.update { s -> s.copy(httpsRulesCount = wf.networkRules + wf.cosmeticRules) }
+                            container.adblockRuntime.update { s ->
+                                s.copy(
+                                    httpsRulesCount = wf.networkRules + wf.cosmeticRules,
+                                    httpsNetworkRules = wf.networkRules,
+                                    httpsCosmeticRules = wf.cosmeticRules,
+                                )
+                            }
                         }
                     }
             }
@@ -489,9 +495,28 @@ class ShieldVpnService : VpnService() {
                         it.copy(httpsActive = true, httpsBypassedHosts = p.autoBypassedHosts(), httpsLastError = null)
                     }
                     scope.launch(Dispatchers.Default) {
-                        val wf = container.adblockRepository.buildWebFilter()
-                        p.updateFilter(wf)
-                        container.adblockRuntime.update { it.copy(httpsRulesCount = wf.networkRules + wf.cosmeticRules) }
+                        val initialWf = container.adblockRepository.buildWebFilter()
+                        p.updateFilter(initialWf)
+                        container.adblockRuntime.update {
+                            it.copy(
+                                httpsRulesCount = initialWf.networkRules + initialWf.cosmeticRules,
+                                httpsNetworkRules = initialWf.networkRules,
+                                httpsCosmeticRules = initialWf.cosmeticRules,
+                            )
+                        }
+                        // Jeśli włączone listy kosmetyczne nie zostały jeszcze pobrane na dysk, pobieramy je w tle i odświeżamy filtr!
+                        val fetched = container.adblockRepository.ensureHttpsFilterLists(enableCorePack = false)
+                        if (fetched > 0 && p.isRunning) {
+                            val updatedWf = container.adblockRepository.buildWebFilter()
+                            p.updateFilter(updatedWf)
+                            container.adblockRuntime.update {
+                                it.copy(
+                                    httpsRulesCount = updatedWf.networkRules + updatedWf.cosmeticRules,
+                                    httpsNetworkRules = updatedWf.networkRules,
+                                    httpsCosmeticRules = updatedWf.cosmeticRules,
+                                )
+                            }
+                        }
                     }
                 }
             }.onFailure { err ->
@@ -1262,6 +1287,21 @@ class ShieldVpnService : VpnService() {
         fun clearHttpsAutoBypass(runtime: io.github.jack4b.shield.data.adblock.AdblockRuntime) {
             activeHttpsProxy?.clearAutoBypass()
             runtime.update { it.copy(httpsBypassedHosts = emptySet()) }
+        }
+
+        suspend fun reloadHttpsWebFilter(
+            repo: io.github.jack4b.shield.data.adblock.AdblockRepository,
+            runtime: io.github.jack4b.shield.data.adblock.AdblockRuntime,
+        ) {
+            val wf = repo.buildWebFilter()
+            activeHttpsProxy?.updateFilter(wf)
+            runtime.update {
+                it.copy(
+                    httpsRulesCount = wf.networkRules + wf.cosmeticRules,
+                    httpsNetworkRules = wf.networkRules,
+                    httpsCosmeticRules = wf.cosmeticRules,
+                )
+            }
         }
 
         fun resumeBankingMode(context: Context) {

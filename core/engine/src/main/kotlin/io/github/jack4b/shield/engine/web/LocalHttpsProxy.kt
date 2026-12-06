@@ -195,12 +195,14 @@ class LocalHttpsProxy(
             s.startHandshake()
             s
         } catch (e: SSLException) {
-            onDiagnosticError("client_tls", pre.host, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
-            // Klient odrzucił nasz certyfikat (np. Certificate Pinning) → automatyczne obejście dla kolejnych prób!
+            val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
+            onDiagnosticError("client_tls", hostTag, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+            // Klient odrzucił nasz certyfikat (np. Certificate Pinning / IronFox enterprise_roots) → automatyczne obejście!
             recordAutoBypass(pre.pkg, pre.host)
             return
         } catch (e: Exception) {
-            onDiagnosticError("client_tls", pre.host, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+            val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
+            onDiagnosticError("client_tls", hostTag, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             return
         }
 
@@ -210,9 +212,20 @@ class LocalHttpsProxy(
         var upIn: BufferedInputStream? = null
         var upOut: OutputStream? = null
 
+        var handledAnyRequest = false
         try {
             while (running.get()) {
-                val req = HttpCodec.readHead(bIn) ?: break
+                val req = try {
+                    HttpCodec.readHead(bIn)
+                } catch (e: SSLException) {
+                    if (!handledAnyRequest) {
+                        val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
+                        onDiagnosticError("client_tls", hostTag, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+                        recordAutoBypass(pre.pkg, pre.host)
+                    }
+                    break
+                } ?: break
+                handledAnyRequest = true
                 var path = req.target.ifEmpty { "/" }
 
                 // 1. Wewnętrzne zasoby Tarczy (arkusz CSS kosmetyczny + offline self-test ping)
@@ -250,8 +263,9 @@ class LocalHttpsProxy(
                     continue
                 }
 
-                // 4. Dla dokumentów HTML żądamy gzip/deflate (bez br/zstd), żeby móc wstrzyknąć CSS i sprawdzić phishing.
+                // 4. Dla dokumentów HTML i ramek iframe żądamy gzip/deflate (bez br/zstd), żeby móc wstrzyknąć CSS i sprawdzić phishing.
                 val wantsHtml = type == WebFilter.Type.DOCUMENT ||
+                    type == WebFilter.Type.SUBDOCUMENT ||
                     (type == WebFilter.Type.OTHER && req.header("accept")?.contains("text/html", true) == true)
                 if (wantsHtml) {
                     req.set("accept-encoding", "gzip, deflate")
@@ -339,11 +353,23 @@ class LocalHttpsProxy(
                         }
 
                         // 8. Kosmetyka CSS (usunięcie reklamowych ramek, białych dziur i banerów RODO)
+                        var injectedCss = false
                         val body = if (isCosmeticEnabled()) {
                             val css = css(pre.host)
-                            if (css.second.isEmpty()) decoded else WebFilter.injectStylesheet(decoded, "/__tarcza__/c.css?v=${css.first}")
+                            if (css.second.isEmpty()) {
+                                decoded
+                            } else {
+                                injectedCss = true
+                                WebFilter.injectStylesheet(decoded, "/__tarcza__/c.css?v=${css.first}")
+                            }
                         } else {
                             decoded
+                        }
+                        if (injectedCss) {
+                            // Upewnij się, że Content-Security-Policy portalu nie zablokuje naszego same-origin `/__tarcza__/c.css`.
+                            resp.header("content-security-policy")?.let { csp ->
+                                resp.set("Content-Security-Policy", WebFilter.allowSelfStyleInCsp(csp))
+                            }
                         }
                         cleanedPages.incrementAndGet()
                         onPageCleaned(pre.host, pre.pkg)

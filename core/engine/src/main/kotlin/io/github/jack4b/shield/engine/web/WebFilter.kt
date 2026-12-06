@@ -15,7 +15,8 @@ class WebFilter private constructor(
     private val exceptionsByToken: Map<String, List<NetRule>>,
     private val exceptionsUntokenized: List<NetRule>,
     private val genericHide: List<GenericSelector>,
-    private val specificHide: Map<String, List<String>>,
+    private val specificHide: Map<String, List<GenericSelector>>,
+    private val specificStyles: Map<String, List<StyleRule>>,
     private val genericExceptions: Set<String>,
     private val specificExceptions: Map<String, Set<String>>,
     private val noGenericHide: List<NetRule>,
@@ -51,7 +52,7 @@ class WebFilter private constructor(
         return Match(block.text)
     }
 
-    /** Arkusz CSS ukrywający reklamy na stronie [host] (każdy selektor osobno — błędny nie psuje pozostałych). */
+    /** Arkusz CSS ukrywający reklamy i nakładki na stronie [host] (każdy selektor osobno — błędny nie psuje pozostałych). */
     fun cosmeticCss(host: String): String {
         val h = host.lowercase()
         val page = Request("https://$h/", Type.DOCUMENT, h)
@@ -62,9 +63,21 @@ class WebFilter private constructor(
         fun add(sel: String) {
             if (sel !in exceptions && seen.add(sel)) out.append(sel).append("{display:none!important}\n")
         }
-        suffixes(h).forEach { d -> specificHide[d]?.forEach(::add) }
+        suffixes(h).forEach { d ->
+            specificHide[d]?.forEach { g ->
+                if (g.excluded.none { h == it || h.endsWith(".$it") }) add(g.selector)
+            }
+        }
         if (noGenericHide.none { it.matches(page) }) {
             genericHide.forEach { g -> if (g.excluded.none { h == it || h.endsWith(".$it") }) add(g.selector) }
+        }
+        val seenStyle = HashSet<String>()
+        suffixes(h).forEach { d ->
+            specificStyles[d]?.forEach { sr ->
+                if (sr.excluded.none { h == it || h.endsWith(".$it") } && seenStyle.add(sr.cssRule)) {
+                    out.append(sr.cssRule).append('\n')
+                }
+            }
         }
         return out.toString()
     }
@@ -95,6 +108,7 @@ class WebFilter private constructor(
     }
 
     internal class GenericSelector(val selector: String, val excluded: Set<String>)
+    internal class StyleRule(val cssRule: String, val excluded: Set<String>)
 
     class Builder {
         private val byToken = HashMap<String, MutableList<NetRule>>()
@@ -102,7 +116,8 @@ class WebFilter private constructor(
         private val exByToken = HashMap<String, MutableList<NetRule>>()
         private val exUntokenized = mutableListOf<NetRule>()
         private val generic = mutableListOf<GenericSelector>()
-        private val specific = HashMap<String, MutableList<String>>()
+        private val specific = HashMap<String, MutableList<GenericSelector>>()
+        private val styles = HashMap<String, MutableList<StyleRule>>()
         private val genericEx = HashSet<String>()
         private val specificEx = HashMap<String, MutableSet<String>>()
         private val noGeneric = mutableListOf<NetRule>()
@@ -123,27 +138,68 @@ class WebFilter private constructor(
             // Reguła kosmetyczna nigdy nie zaczyna się od „/” ani „@@” (domena tak nie wygląda), a sieciowa z „##”
             // w wyrażeniu regularnym — tak.
             if (line.startsWith("/") || line.startsWith("@@")) return null
-            return listOf("#@#", "##", "#?#", "#@?#", "#$#", "#@$#", "#%#", "#@%#", "\$\$", "\$@\$").firstOrNull { it in line }
+            return listOf("#@#", "#$#", "#@$#", "#?#", "#@?#", "#%#", "#@%#", "\$\$", "\$@\$", "##").firstOrNull { it in line }
         }
 
         private fun addCosmetic(line: String) {
             val marker = cosmeticMarker(line)!!
-            if (marker != "##" && marker != "#@#") return skip()
             val domainsPart = line.substringBefore(marker)
-            val selector = line.substringAfter(marker).trim()
-            if (selector.isEmpty() || selector.startsWith("+js") || selector.startsWith("^") || UNSUPPORTED_CSS.any { it in selector }) return skip()
+            val body = line.substringAfter(marker).trim()
+            if (body.isEmpty() || body.startsWith("+js") || body.startsWith("^")) return skip()
+
             val domains = domainsPart.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             val positive = domains.filterNot { it.startsWith('~') }
             val negative = domains.filter { it.startsWith('~') }.map { it.drop(1) }.toSet()
             if (positive.any { '*' in it || '/' in it }) return skip()
+
+            // 1. Bezpieczne reguły czystego CSS z AdGuard: `domena#$#selektor { deklaracje }` (np. odblokowanie przewijania / rozmycia RODO)
+            if (marker == "#$#") {
+                if (positive.isEmpty() || '{' !in body || !body.endsWith('}')) return skip()
+                val sel = body.substringBefore('{').trim()
+                val decl = body.substringAfter('{').dropLast(1).trim()
+                if (sel.isEmpty() || decl.isEmpty() || UNSUPPORTED_CSS.any { it in sel } || !isSafeCssDeclaration(decl)) return skip()
+                cosmetic++
+                val rule = StyleRule("$sel{$decl}", negative)
+                positive.forEach { styles.getOrPut(it) { mutableListOf() } += rule }
+                return
+            }
+
+            if (marker != "##" && marker != "#@#") return skip()
+
+            // 2. Bezpieczne reguły czystego CSS z uBO: `domena##selektor:style(deklaracje)`
+            val styleIdx = body.indexOf(":style(")
+            if (marker == "##" && styleIdx > 0 && body.endsWith(')')) {
+                val sel = body.substring(0, styleIdx).trim()
+                val decl = body.substring(styleIdx + 7, body.length - 1).trim()
+                if (positive.isEmpty() || sel.isEmpty() || decl.isEmpty() || UNSUPPORTED_CSS.any { it in sel } || !isSafeCssDeclaration(decl)) return skip()
+                cosmetic++
+                val rule = StyleRule("$sel{$decl}", negative)
+                positive.forEach { styles.getOrPut(it) { mutableListOf() } += rule }
+                return
+            }
+
+            if (UNSUPPORTED_CSS.any { it in body } || ":style(" in body) return skip()
             cosmetic++
             if (marker == "#@#") {
-                if (positive.isEmpty()) genericEx += selector else positive.forEach { specificEx.getOrPut(it) { HashSet() } += selector }
+                if (positive.isEmpty()) genericEx += body else positive.forEach { specificEx.getOrPut(it) { HashSet() } += body }
             } else if (positive.isEmpty()) {
-                generic += GenericSelector(selector, negative)
+                generic += GenericSelector(body, negative)
             } else {
-                positive.forEach { specific.getOrPut(it) { mutableListOf() } += selector }
+                val entry = GenericSelector(body, negative)
+                positive.forEach { specific.getOrPut(it) { mutableListOf() } += entry }
             }
+        }
+
+        private fun isSafeCssDeclaration(decl: String): Boolean {
+            val lower = decl.lowercase()
+            return "url(" !in lower &&
+                "@import" !in lower &&
+                "expression(" !in lower &&
+                "javascript:" !in lower &&
+                "behavior:" !in lower &&
+                "-moz-binding" !in lower &&
+                '{' !in decl &&
+                '}' !in decl
         }
 
         private fun addNetwork(line: String) {
@@ -210,12 +266,12 @@ class WebFilter private constructor(
             skipped++
         }
 
-        fun build() = WebFilter(byToken, untokenized, exByToken, exUntokenized, generic, specific, genericEx, specificEx, noGeneric, noElem, net, cosmetic, skipped)
+        fun build() = WebFilter(byToken, untokenized, exByToken, exUntokenized, generic, specific, styles, genericEx, specificEx, noGeneric, noElem, net, cosmetic, skipped)
     }
 
     companion object {
         private val UNSUPPORTED_CSS = listOf(
-            ":-abp-", ":has-text(", ":contains(", ":xpath(", ":upward(", ":remove(", ":style(", ":matches-css", ":min-text-length(",
+            ":-abp-", ":has-text(", ":contains(", ":xpath(", ":upward(", ":remove(", ":matches-css", ":min-text-length(",
             ":watch-attr(", ":matches-path(", ":others(", ":if(", ":if-not(", ":nth-ancestor(", ":matches-attr(", ":matches-prop(",
             ":remove-attr(", ":remove-class(", ":matches-media(", ":shadow(", ":spath(",
         )
@@ -328,6 +384,54 @@ class WebFilter private constructor(
                 ?: Regex("<html(\\s[^>]*)?>").find(lower)?.range?.last?.plus(1)
                 ?: 0
             return (s.substring(0, at) + tag + s.substring(at)).toByteArray(Charsets.ISO_8859_1)
+        }
+
+        /**
+         * Zapewnia, że lokalny arkusz `/__tarcza__/c.css` (same-origin `'self'`) nie zostanie zablokowany przez
+         * nagłówek `Content-Security-Policy` portalu (bez osłabiania `script-src` ani innych dyrektyw!).
+         */
+        fun allowSelfStyleInCsp(csp: String): String {
+            val rawDirectives = csp.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+            if (rawDirectives.isEmpty()) return csp
+            var hasStyleSrc = false
+            var hasStyleSrcElem = false
+            var defaultSrcValues: String? = null
+            val patched = rawDirectives.map { dir ->
+                val name = dir.substringBefore(' ').lowercase()
+                val rest = dir.substringAfter(' ', "").trim()
+                val tokens = rest.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                when (name) {
+                    "style-src" -> {
+                        hasStyleSrc = true
+                        ensureSelfToken(name, tokens)
+                    }
+                    "style-src-elem" -> {
+                        hasStyleSrcElem = true
+                        ensureSelfToken(name, tokens)
+                    }
+                    "default-src" -> {
+                        defaultSrcValues = rest
+                        dir
+                    }
+                    else -> dir
+                }
+            }.toMutableList()
+            val defVal = defaultSrcValues
+            if (!hasStyleSrc && !hasStyleSrcElem && defVal != null) {
+                val defTokens = defVal.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                if (defTokens.none { it.equals("'self'", true) || it == "*" }) {
+                    patched += ensureSelfToken("style-src", defTokens)
+                }
+            }
+            return patched.joinToString("; ")
+        }
+
+        private fun ensureSelfToken(directive: String, tokens: List<String>): String {
+            if (tokens.any { it.equals("'self'", true) || it == "*" }) {
+                return if (tokens.isEmpty()) directive else "$directive ${tokens.joinToString(" ")}"
+            }
+            val cleaned = tokens.filterNot { it.equals("'none'", true) }
+            return "$directive 'self'" + if (cleaned.isEmpty()) "" else " ${cleaned.joinToString(" ")}"
         }
     }
 }

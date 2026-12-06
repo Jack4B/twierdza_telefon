@@ -150,6 +150,15 @@ class LocalHttpsProxyTest {
                     }
                     return
                 }
+                req.target == "/csp-strict" -> {
+                    val html = "<html><head></head><body><div class=\"wp-ad\">AD</div></body></html>".toByteArray()
+                    o.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
+                            "Content-Security-Policy: default-src https://v.wpimg.pl; style-src https://v.wpimg.pl; script-src 'none'\r\n" +
+                            "Content-Length: ${html.size}\r\n\r\n").toByteArray(),
+                    )
+                    o.write(html)
+                }
                 req.target == "/app.js" -> {
                     HttpCodec.writeSimple(o, 200, "OK", "console.log(1)", "application/javascript", keepAlive = true)
                 }
@@ -498,5 +507,18 @@ class LocalHttpsProxyTest {
         val deadline = System.currentTimeMillis() + 2_000
         while (errors.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
         assertTrue(errors.any { it.first == "upstream_connect" && it.second == "www.wp.pl" && "protectSocket" in it.third }, "Błędy: $errors")
+    }
+
+    @Test
+    fun `wstrzykniecie arkusza CSS aktualizuje Content-Security-Policy o self w style-src bez oslabiania script-src`() {
+        val (ca, proxy) = startProxy()
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+        val (h, body) = sendGet(tls, inp, "www.wp.pl", "/csp-strict", "document")
+        assertEquals(200, h.status)
+        assertTrue("/__tarcza__/c.css" in body.toString(Charsets.UTF_8))
+        val csp = assertNotNull(h.header("content-security-policy"))
+        assertTrue("style-src 'self' https://v.wpimg.pl" in csp, csp)
+        assertTrue("script-src 'none'" in csp, csp)
+        tls.close()
     }
 }

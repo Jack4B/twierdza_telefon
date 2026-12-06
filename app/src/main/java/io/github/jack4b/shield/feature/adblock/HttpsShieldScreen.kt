@@ -442,6 +442,17 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                                 subtitle = diag,
                                 modifier = Modifier.padding(top = Spacing.s),
                             )
+                            val lowerDiag = diag.lowercase()
+                            if ("unknown_ca" in lowerDiag &&
+                                ("ironfox" in lowerDiag || "firefox" in lowerDiag || "fenix" in lowerDiag || "fennec" in lowerDiag)
+                            ) {
+                                Text(
+                                    stringResource(R.string.https_diag_gecko_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = Spacing.xs),
+                                )
+                            }
                             OutlinedButton(
                                 onClick = { runtime.update { it.copy(httpsLastError = null) } },
                                 modifier = Modifier.padding(top = Spacing.xs),
@@ -453,11 +464,46 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                 }
             }
 
-            // 3. Ochrona w locie (Kosmetyka CSS + ClearURLs + Anty-Phishing HTML + lista RODO)
+            // 3. Ochrona w locie (Kosmetyka CSS + ClearURLs + Anty-Phishing HTML + pełny pakiet filtrów HTTPS)
             item { SectionHeader(stringResource(R.string.https_sec_features)) }
             item {
                 val rodoOn = "pl_cookies" in settings.lists
+                val fullPackReady = remember(settings.lists, vpn.httpsRulesCount) { repo.hasFullHttpsPack(settings) }
                 GroupCard {
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Text(
+                            stringResource(R.string.https_rules_loaded, vpn.httpsNetworkRules, vpn.httpsCosmeticRules),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (vpn.httpsRulesCount >= 1000) s.safe.content else s.suspicious.content,
+                        )
+                        Text(
+                            stringResource(if (fullPackReady) R.string.https_pack_ready else R.string.https_pack_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = Spacing.xs),
+                        )
+                        if (!fullPackReady) {
+                            FilledTonalButton(
+                                onClick = {
+                                    if (busy) return@FilledTonalButton
+                                    busy = true
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            repo.ensureHttpsFilterLists(enableCorePack = true)
+                                            ShieldVpnService.reloadHttpsWebFilter(repo, runtime)
+                                        }
+                                        busy = false
+                                        val total = runtime.state.value.httpsRulesCount
+                                        snackbar.showSnackbar(context.getString(R.string.https_pack_done_toast, total))
+                                    }
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth().padding(top = Spacing.s),
+                            ) {
+                                Text(stringResource(R.string.https_pack_btn))
+                            }
+                        }
+                    }
                     SwitchRow(
                         title = stringResource(R.string.https_css_title),
                         subtitle = stringResource(R.string.https_css_desc),
@@ -491,12 +537,20 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                             )
                         },
                         modifier = Modifier.clickable {
+                            if (busy) return@clickable
+                            busy = true
                             scope.launch {
                                 val next = !rodoOn
                                 repo.setList("pl_cookies", next)
                                 if (next) {
-                                    FilterCatalog.byId("pl_cookies")?.let { repo.download(it) }
+                                    withContext(Dispatchers.IO) {
+                                        FilterCatalog.byId("pl_cookies")?.let { repo.download(it) }
+                                    }
                                 }
+                                withContext(Dispatchers.IO) {
+                                    ShieldVpnService.reloadHttpsWebFilter(repo, runtime)
+                                }
+                                busy = false
                             }
                         },
                     )

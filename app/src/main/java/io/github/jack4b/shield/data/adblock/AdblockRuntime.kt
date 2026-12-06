@@ -54,6 +54,8 @@ data class VpnState(
     val httpsPhishingBlocked: Int = 0,
     /** Liczba reguł kosmetycznych i sieciowych załadowanych w silniku WebFilter. */
     val httpsRulesCount: Int = 0,
+    val httpsNetworkRules: Int = 0,
+    val httpsCosmeticRules: Int = 0,
     /** Domeny automatycznie wykluczone przez Circuit Breaker po wykryciu Certificate Pinning. */
     val httpsBypassedHosts: Set<String> = emptySet(),
     /** Ostatni błąd diagnostyczny lokalnego filtra HTTPS (null = brak błędów). */

@@ -67,7 +67,7 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
-## Stan projektu (06.12.2026) — **wersja 3.0.2** (Android 3.0.2: naprawa krytycznego błędu Androida `VpnService.protect(new Socket())` przez `raw.bind()` przed `protect()` w `LocalHttpsProxy`, bezpośredni `X509ExtendedKeyManager` zgodny z Conscrypt i RFC 8446 [leaf, intermediate], serwerowy `SSLSocket` bez client `peerHost` + negocjacja ALPN `http/1.1` + retry keep-alive, obsługa **IronFox** i automatyczne wykrywanie wszystkich przeglądarek w `HttpsShieldManager` oraz karta diagnostyki błędów i wykrytych przeglądarek w `HttpsShieldScreen`; 3.0.1: eksport CA `Downloads/tarcza-ca.crt` + `ScanAlertStore` + edytowalne profile ochrony; 3.0.0: Lokalna Tarcza HTTPS; Windows: 1.4.1)
+## Stan projektu (06.12.2026) — **wersja 3.0.3** (Android 3.0.3: obsługa czystych reguł CSS `:style()` i AdGuard `#$#` w `WebFilter`, bezpieczne dopisanie `'self'` w `Content-Security-Policy` `style-src` dla `/__tarcza__/c.css`, czyszczenie ramek `iframe`, nowe listy `majkiit_ublock` + `pl_annoy`, automatyczne pobieranie brakujących list HTTPS + przycisk 1-tap „Pełny pakiet filtrów HTTPS” + licznik załadowanych reguł sieciowych/CSS na `HttpsShieldScreen` i diagnostyka z nazwą pakietu przeglądarki + podpowiedzią IronFox/Gecko; 3.0.2: naprawa `bind()` przed `VpnService.protect`, `X509ExtendedKeyManager`, IronFox + auto-wykrywanie przeglądarek; 3.0.0–3.0.1: Lokalna Tarcza HTTPS + `ScanAlertStore` + edytowalne profile; Windows: 1.4.1)
 
 | Etap | Status |
 |------|--------|
