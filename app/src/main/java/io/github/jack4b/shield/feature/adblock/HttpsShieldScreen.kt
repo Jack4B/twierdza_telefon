@@ -467,8 +467,13 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
             // 3. Ochrona w locie (Kosmetyka CSS + ClearURLs + Anty-Phishing HTML + pełny pakiet filtrów HTTPS)
             item { SectionHeader(stringResource(R.string.https_sec_features)) }
             item {
+                val listStatus by repo.listStatus.collectAsStateWithLifecycle()
                 val rodoOn = "pl_cookies" in settings.lists
-                val fullPackReady = remember(settings.lists, vpn.httpsRulesCount) { repo.hasFullHttpsPack(settings) }
+                val fullPackReady = remember(settings.lists, listStatus) {
+                    io.github.jack4b.shield.data.adblock.AdblockRepository.HTTPS_CORE_LISTS.all {
+                        it in settings.lists && it in listStatus
+                    }
+                }
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
                         Text(

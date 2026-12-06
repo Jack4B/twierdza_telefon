@@ -132,4 +132,46 @@ class WebFilterTest {
         val untouched = WebFilter.allowSelfStyleInCsp("default-src 'self'; style-src 'self' 'unsafe-inline'")
         assertEquals("default-src 'self'; style-src 'self' 'unsafe-inline'", untouched)
     }
+
+    @Test
+    fun `test obciazeniowy 120 tys regul bez Regex - szybkie budowanie i niskie zuzycie pamieci`() {
+        System.gc()
+        val rt = Runtime.getRuntime()
+        val beforeBytes = rt.totalMemory() - rt.freeMemory()
+        val t0 = System.nanoTime()
+
+        val b = WebFilter.Builder()
+        // 60 tys. czystych reguł domenowych (jak AdGuard / EasyList / EasyPrivacy)
+        for (i in 0 until 60_000) b.addLine("||ad-network-$i.example.com^")
+        // 30 tys. reguł ścieżkowych i z opcjami (jak MajkiIT + EasyList)
+        for (i in 0 until 30_000) b.addLine("||portal-$i.pl/ads/banner_*.js\$script,third-party")
+        // 30 tys. reguł kosmetycznych (w tym duplikaty z wielu list)
+        for (i in 0 until 15_000) {
+            b.addLine("##.ad-slot-$i")
+            b.addLine("##.ad-slot-$i") // duplikat — musi zostać zdeduplikowany
+        }
+        b.addLine("@@||ad-network-42.example.com^")
+        b.addLine("|https://exact.test/pixel.gif|")
+        b.addLine("||sub.wp.pl/reklama^")
+
+        val wf = b.build()
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+        System.gc()
+        val retainedMb = ((rt.totalMemory() - rt.freeMemory()) - beforeBytes).coerceAtLeast(0L) / (1024 * 1024)
+
+        assertTrue(elapsedMs < 5_000, "Zbudowanie 120 tys. reguł trwało za długo: ${elapsedMs} ms")
+        assertTrue(retainedMb < 48, "120 tys. reguł zajęło za dużo RAM: ${retainedMb} MB")
+        assertEquals(90_003, wf.networkRules)
+        assertEquals(15_000, wf.cosmeticRules, "Duplikaty ogólnych selektorów powinny zostać zdeduplikowane")
+
+        // Weryfikacja dopasowań O(1) dla domen, wyjątków, kotwic i wildcardów
+        assertNotNull(wf.match(WebFilter.Request("https://cdn.ad-network-59999.example.com/a.js", WebFilter.Type.SCRIPT, "wp.pl")))
+        assertNull(wf.match(WebFilter.Request("https://ad-network-42.example.com/a.js", WebFilter.Type.SCRIPT, "wp.pl")))
+        assertNotNull(wf.match(WebFilter.Request("https://portal-12345.pl/ads/banner_top.js", WebFilter.Type.SCRIPT, "onet.pl")))
+        assertNull(wf.match(WebFilter.Request("https://portal-12345.pl/ads/banner_top.js", WebFilter.Type.SCRIPT, "portal-12345.pl")))
+        assertNotNull(wf.match(WebFilter.Request("https://exact.test/pixel.gif", WebFilter.Type.IMAGE, "wp.pl")))
+        assertNull(wf.match(WebFilter.Request("https://exact.test/pixel.gif?x=1", WebFilter.Type.IMAGE, "wp.pl")))
+        assertNotNull(wf.match(WebFilter.Request("https://x.sub.wp.pl/reklama?id=1", WebFilter.Type.XHR, "wp.pl")))
+        assertNull(wf.match(WebFilter.Request("https://x.sub.wp.pl/reklama2", WebFilter.Type.XHR, "wp.pl")))
+    }
 }

@@ -348,7 +348,7 @@ class ShieldVpnService : VpnService() {
                 container.adblockRepository.settings
                     .map { listOf(it.lists, it.userBlocked, it.userAllowed, it.securityFeeds, it.blockBrowserDoh, it.customLists, it.neededCategories) }
                     .distinctUntilChanged().drop(1)
-                    .collect {
+                    .collectLatest {
                         container.adblockRepository.ensureCategoryLists(container.adblockRepository.current())
                         val f = container.adblockRepository.rebuild()
                         refreshSchedules()

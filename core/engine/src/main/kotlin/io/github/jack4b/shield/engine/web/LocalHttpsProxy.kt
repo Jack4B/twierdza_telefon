@@ -18,7 +18,6 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SNIHostName
@@ -65,14 +64,29 @@ class LocalHttpsProxy(
     /** Jednorazowy 128-bitowy token sesji chroniący port loopback przed innymi aplikacjami na urządzeniu. */
     val authToken: String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
+    private data class CachedCss(val hash: String, val gzipBytes: ByteArray, val isEmpty: Boolean)
+
     @Volatile private var filter: WebFilter = initialFilter
-    private val cssCache = ConcurrentHashMap<String, Pair<String, String>>() // host -> (hash, css)
+    private val cssCache: MutableMap<String, CachedCss> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, CachedCss>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedCss>?): Boolean = size > 16
+        },
+    )
     private val autoBypassed = ConcurrentHashMap<String, Long>() // "pkg|host" -> timestamp
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
-    private val pool = Executors.newCachedThreadPool { r ->
-        Thread(r, "tarcza-https-worker").apply { isDaemon = true }
-    }
+    @Volatile private var pool: java.util.concurrent.ThreadPoolExecutor = newWorkerPool()
+
+    private fun newWorkerPool(): java.util.concurrent.ThreadPoolExecutor =
+        java.util.concurrent.ThreadPoolExecutor(
+            8,
+            48,
+            30L,
+            java.util.concurrent.TimeUnit.SECONDS,
+            java.util.concurrent.LinkedBlockingQueue(128),
+            { r -> Thread(r, "tarcza-https-worker").apply { isDaemon = true } },
+            java.util.concurrent.ThreadPoolExecutor.AbortPolicy(),
+        ).apply { allowCoreThreadTimeOut(true) }
 
     val blockedRequests = AtomicLong(0)
     val cleanedPages = AtomicLong(0)
@@ -84,7 +98,7 @@ class LocalHttpsProxy(
 
     fun updateFilter(newFilter: WebFilter) {
         filter = newFilter
-        cssCache.clear()
+        synchronized(cssCache) { cssCache.clear() }
     }
 
     /** Czy dany `(pkg, host)` został automatycznie wykluczony po błędzie TLS (np. Certificate Pinning). */
@@ -108,6 +122,7 @@ class LocalHttpsProxy(
     @Synchronized
     fun start(): Int {
         if (isRunning) return port
+        if (pool.isShutdown) pool = newWorkerPool()
         val s = ServerSocket().apply {
             reuseAddress = true
             bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 128)
@@ -126,16 +141,21 @@ class LocalHttpsProxy(
         running.set(false)
         runCatching { serverSocket?.close() }
         serverSocket = null
+        synchronized(cssCache) { cssCache.clear() }
+        runCatching { pool.shutdownNow() }
     }
 
     private fun acceptLoop(s: ServerSocket) {
         while (running.get() && !s.isClosed) {
             val client = runCatching { s.accept() }.getOrNull() ?: break
-            pool.execute {
-                runCatching { handleClient(client) }
-                    .onFailure { e -> onDiagnosticError("worker", "-", "${e.javaClass.simpleName}: ${e.message.orEmpty()}") }
-                runCatching { client.close() }
-            }
+            val submitted = runCatching {
+                pool.execute {
+                    runCatching { handleClient(client) }
+                        .onFailure { e -> onDiagnosticError("worker", "-", "${e.javaClass.simpleName}: ${e.message.orEmpty()}") }
+                    runCatching { client.close() }
+                }
+            }.isSuccess
+            if (!submitted) runCatching { client.close() }
         }
     }
 
@@ -230,7 +250,8 @@ class LocalHttpsProxy(
 
                 // 1. Wewnętrzne zasoby Tarczy (arkusz CSS kosmetyczny + offline self-test ping)
                 if (path.startsWith("/__tarcza__/")) {
-                    serveOwn(pre.host, path, bOut)
+                    val acceptsGzip = req.header("accept-encoding")?.contains("gzip", ignoreCase = true) == true
+                    serveOwn(pre.host, path, acceptsGzip, bOut)
                     HttpCodec.skipBody(bIn, req, isRequest = true)
                     if (req.header("connection")?.equals("close", true) == true) break
                     continue
@@ -356,11 +377,11 @@ class LocalHttpsProxy(
                         var injectedCss = false
                         val body = if (isCosmeticEnabled()) {
                             val css = css(pre.host)
-                            if (css.second.isEmpty()) {
+                            if (css.isEmpty) {
                                 decoded
                             } else {
                                 injectedCss = true
-                                WebFilter.injectStylesheet(decoded, "/__tarcza__/c.css?v=${css.first}")
+                                WebFilter.injectStylesheet(decoded, "/__tarcza__/c.css?v=${css.hash}")
                             }
                         } else {
                             decoded
@@ -456,18 +477,49 @@ class LocalHttpsProxy(
         }
     }
 
-    private fun serveOwn(host: String, path: String, out: OutputStream) {
+    private fun serveOwn(host: String, path: String, acceptsGzip: Boolean, out: OutputStream) {
         if (path.startsWith("/__tarcza__/c.css")) {
-            HttpCodec.writeSimple(out, 200, "OK", css(host).second, "text/css; charset=utf-8", keepAlive = true, cache = true)
+            val cached = css(host)
+            if (cached.isEmpty) {
+                HttpCodec.writeBytes(out, 200, "OK", ByteArray(0), "text/css; charset=utf-8", keepAlive = true, cache = true)
+            } else if (acceptsGzip) {
+                HttpCodec.writeBytes(
+                    out,
+                    200,
+                    "OK",
+                    cached.gzipBytes,
+                    "text/css; charset=utf-8",
+                    keepAlive = true,
+                    cache = true,
+                    contentEncoding = "gzip",
+                )
+            } else {
+                val plain = java.util.zip.GZIPInputStream(cached.gzipBytes.inputStream()).use { it.readBytes() }
+                HttpCodec.writeBytes(out, 200, "OK", plain, "text/css; charset=utf-8", keepAlive = true, cache = true)
+            }
         } else {
             HttpCodec.writeSimple(out, 200, "OK", "tarcza", keepAlive = true)
         }
     }
 
-    private fun css(host: String): Pair<String, String> = cssCache.getOrPut(host) {
-        val css = filter.cosmeticCss(host)
-        val hash = MessageDigest.getInstance("SHA-1").digest(css.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
-        hash to css
+    private fun css(host: String): CachedCss {
+        synchronized(cssCache) {
+            cssCache[host]?.let { return it }
+        }
+        val cssStr = filter.cosmeticCss(host)
+        val created = if (cssStr.isEmpty()) {
+            CachedCss("0", ByteArray(0), true)
+        } else {
+            val utf8 = cssStr.toByteArray(Charsets.UTF_8)
+            val hash = MessageDigest.getInstance("SHA-1").digest(utf8).take(6).joinToString("") { "%02x".format(it) }
+            val gzOut = ByteArrayOutputStream(utf8.size / 6 + 64)
+            java.util.zip.GZIPOutputStream(gzOut).use { it.write(utf8) }
+            CachedCss(hash, gzOut.toByteArray(), false)
+        }
+        synchronized(cssCache) {
+            cssCache[host] = created
+        }
+        return created
     }
 
     private fun cleanRequestPath(host: String, path: String): Pair<String, Int>? {

@@ -31,7 +31,6 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
 import java.util.Date
-import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedKeyManager
@@ -77,7 +76,11 @@ class LocalCa(private val dir: File) {
     @Volatile private var currentSites: Set<String> = emptySet()
 
     private val leafKey: KeyPair by lazy { ecKeyPair() }
-    private val contexts = ConcurrentHashMap<String, SSLContext>()
+    private val contexts: MutableMap<String, SSLContext> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, SSLContext>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SSLContext>?): Boolean = size > 64
+        },
+    )
 
     init {
         load()
@@ -226,51 +229,56 @@ class LocalCa(private val dir: File) {
         contexts.clear()
     }
 
-    /** Kontekst TLS z certyfikatem liściowym dla [host] (EC P-256, 90 dni, z pamięcią podręczną). */
+    /** Kontekst TLS z certyfikatem liściowym dla [host] (EC P-256, 90 dni, z ograniczoną pamięcią podręczną LRU). */
     fun serverContext(host: String): SSLContext {
         val cleanHost = host.trim().lowercase().trimEnd('.')
-        return contexts.getOrPut(cleanHost) {
-            require(cert != null) { "Brak certyfikatu głównego CA" }
-            val ca = intermediate ?: error("Brak certyfikatu pośredniego CA")
-            val caKey = key ?: error("Brak klucza certyfikatu pośredniego")
-            val now = System.currentTimeMillis()
-            val b = JcaX509v3CertificateBuilder(
-                ca,
-                serial(),
-                Date(now - 3_600_000L),
-                Date(now + 90L * 86_400_000L),
-                X500Name("CN=$cleanHost"),
-                leafKey.public,
-            )
-            val ext = JcaX509ExtensionUtils()
-            b.addExtension(Extension.basicConstraints, true, BasicConstraints(false))
-            b.addExtension(Extension.keyUsage, true, KeyUsage(KeyUsage.digitalSignature))
-            b.addExtension(Extension.extendedKeyUsage, false, ExtendedKeyUsage(KeyPurposeId.id_kp_serverAuth))
-            b.addExtension(Extension.subjectAlternativeName, false, GeneralNames(GeneralName(GeneralName.dNSName, cleanHost)))
-            b.addExtension(Extension.authorityKeyIdentifier, false, ext.createAuthorityKeyIdentifier(ca))
-            b.addExtension(Extension.subjectKeyIdentifier, false, ext.createSubjectKeyIdentifier(leafKey.public))
-            val leaf = JcaX509CertificateConverter()
-                .getCertificate(b.build(JcaContentSignerBuilder("SHA256withECDSA").build(caKey)))
-            // Bezpośredni X509ExtendedKeyManager zamiast KeyStore("PKCS12") — zero problemów z hasłem/dostawcą
-            // na Android Conscrypt (API 29–36), szybszy start i zgodny z RFC 8446 łańcuch [leaf, intermediate].
-            val chain = arrayOf(leaf, ca)
-            val km = object : X509ExtendedKeyManager() {
-                private fun matchesEc(keyType: String?): Boolean =
-                    keyType == null || keyType.equals("EC", ignoreCase = true) || keyType.startsWith("EC_", ignoreCase = true)
-
-                override fun getClientAliases(keyType: String?, issuers: Array<Principal>?): Array<String>? = null
-                override fun chooseClientAlias(keyType: Array<String>?, issuers: Array<Principal>?, socket: Socket?): String? = null
-                override fun getServerAliases(keyType: String?, issuers: Array<Principal>?): Array<String>? =
-                    if (matchesEc(keyType)) arrayOf("k") else null
-                override fun chooseServerAlias(keyType: String?, issuers: Array<Principal>?, socket: Socket?): String? =
-                    if (matchesEc(keyType)) "k" else null
-                override fun chooseEngineServerAlias(keyType: String?, issuers: Array<Principal>?, engine: SSLEngine?): String? =
-                    if (matchesEc(keyType)) "k" else null
-                override fun getCertificateChain(alias: String?): Array<X509Certificate>? = if (alias == "k") chain else null
-                override fun getPrivateKey(alias: String?): PrivateKey? = if (alias == "k") leafKey.private else null
-            }
-            SSLContext.getInstance("TLS").apply { init(arrayOf(km), null, null) }
+        synchronized(contexts) {
+            contexts[cleanHost]?.let { return it }
         }
+        require(cert != null) { "Brak certyfikatu głównego CA" }
+        val ca = intermediate ?: error("Brak certyfikatu pośredniego CA")
+        val caKey = key ?: error("Brak klucza certyfikatu pośredniego")
+        val now = System.currentTimeMillis()
+        val b = JcaX509v3CertificateBuilder(
+            ca,
+            serial(),
+            Date(now - 3_600_000L),
+            Date(now + 90L * 86_400_000L),
+            X500Name("CN=$cleanHost"),
+            leafKey.public,
+        )
+        val ext = JcaX509ExtensionUtils()
+        b.addExtension(Extension.basicConstraints, true, BasicConstraints(false))
+        b.addExtension(Extension.keyUsage, true, KeyUsage(KeyUsage.digitalSignature))
+        b.addExtension(Extension.extendedKeyUsage, false, ExtendedKeyUsage(KeyPurposeId.id_kp_serverAuth))
+        b.addExtension(Extension.subjectAlternativeName, false, GeneralNames(GeneralName(GeneralName.dNSName, cleanHost)))
+        b.addExtension(Extension.authorityKeyIdentifier, false, ext.createAuthorityKeyIdentifier(ca))
+        b.addExtension(Extension.subjectKeyIdentifier, false, ext.createSubjectKeyIdentifier(leafKey.public))
+        val leaf = JcaX509CertificateConverter()
+            .getCertificate(b.build(JcaContentSignerBuilder("SHA256withECDSA").build(caKey)))
+        // Bezpośredni X509ExtendedKeyManager zamiast KeyStore("PKCS12") — zero problemów z hasłem/dostawcą
+        // na Android Conscrypt (API 29–36), szybszy start i zgodny z RFC 8446 łańcuch [leaf, intermediate].
+        val chain = arrayOf(leaf, ca)
+        val km = object : X509ExtendedKeyManager() {
+            private fun matchesEc(keyType: String?): Boolean =
+                keyType == null || keyType.equals("EC", ignoreCase = true) || keyType.startsWith("EC_", ignoreCase = true)
+
+            override fun getClientAliases(keyType: String?, issuers: Array<Principal>?): Array<String>? = null
+            override fun chooseClientAlias(keyType: Array<String>?, issuers: Array<Principal>?, socket: Socket?): String? = null
+            override fun getServerAliases(keyType: String?, issuers: Array<Principal>?): Array<String>? =
+                if (matchesEc(keyType)) arrayOf("k") else null
+            override fun chooseServerAlias(keyType: String?, issuers: Array<Principal>?, socket: Socket?): String? =
+                if (matchesEc(keyType)) "k" else null
+            override fun chooseEngineServerAlias(keyType: String?, issuers: Array<Principal>?, engine: SSLEngine?): String? =
+                if (matchesEc(keyType)) "k" else null
+            override fun getCertificateChain(alias: String?): Array<X509Certificate>? = if (alias == "k") chain else null
+            override fun getPrivateKey(alias: String?): PrivateKey? = if (alias == "k") leafKey.private else null
+        }
+        val created = SSLContext.getInstance("TLS").apply { init(arrayOf(km), null, null) }
+        synchronized(contexts) {
+            contexts[cleanHost] = created
+        }
+        return created
     }
 
     /**

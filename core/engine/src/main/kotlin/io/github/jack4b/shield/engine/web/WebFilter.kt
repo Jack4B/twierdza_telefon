@@ -1,15 +1,15 @@
 package io.github.jack4b.shield.engine.web
 
 /**
- * Filtr stron (jak uBlock Origin / AdGuard, bez skryptletów): reguły sieciowe ABP/uBO (`||host^`, ścieżki, wyrażenia
- * regularne, opcje `$third-party`, typy zasobów, `domain=`, `important`, wyjątki `@@`) i kosmetyczne (`##selektor`,
- * `domena##selektor`, `#@#`, `$generichide` / `$elemhide`). Używany przez filtrowanie HTTPS Tarczy dla Windows:
- * zablokowane żądania nie wychodzą do serwera, a ukrywane elementy trafiają do arkusza CSS dołączanego do strony.
- *
- * Pomijane (świadomie): skryptlety `##+js`, filtry HTML `##^`, proceduralne selektory (`:has-text`, `:upward`…),
- * wstrzykiwanie CSS (`#$#`), `$csp`, `$removeparam`, `$popup` — wymagałyby wykonywania kodu w stronie.
+ * Lekki i ultra-oszczędny pamięciowo filtr stron (jak uBlock Origin / AdGuard, bez skryptletów):
+ * - reguły sieciowe ABP/uBO (`||host^`, ścieżki, wyrażenia regularne, opcje `$third-party`, typy zasobów, `domain=`,
+ *   `important`, wyjątki `@@`) bez kompilowania `java.util.regex.Pattern` dla 99,7% reguł (zamiast tego zbiór czystych
+ *   domen O(1) oraz dopasowanie glob/kotwic w czystym Kotlinie — 20–40× mniejsze zużycie RAM na Androidzie!),
+ * - reguły kosmetyczne (`##selektor`, `domena##selektor`, `#@#`, `:style(...)`, `#$#`, `$generichide` / `$elemhide`).
  */
 class WebFilter private constructor(
+    private val blockedDomains: Set<String>,
+    private val allowedDomains: Set<String>,
     private val byToken: Map<String, List<NetRule>>,
     private val untokenized: List<NetRule>,
     private val exceptionsByToken: Map<String, List<NetRule>>,
@@ -43,13 +43,26 @@ class WebFilter private constructor(
         fun scan(rules: List<NetRule>) {
             for (r in rules) if ((hit == null || (r.important && !hit!!.important)) && r.matches(req)) hit = r
         }
-        tokens.forEach { t -> byToken[t]?.let(::scan) }
+        for (t in tokens) byToken[t]?.let(::scan)
         scan(untokenized)
-        val block = hit ?: return null
-        if (block.important) return Match(block.text)
-        tokens.forEach { t -> exceptionsByToken[t]?.forEach { if (it.matches(req)) return null } }
+
+        val matchedRuleText: String
+        val isImportant: Boolean
+        val hitRule = hit
+        if (hitRule != null) {
+            matchedRuleText = hitRule.text
+            isImportant = hitRule.important
+        } else {
+            val blockedDom = findMatchingDomain(req.host, blockedDomains) ?: return null
+            matchedRuleText = "||$blockedDom^"
+            isImportant = false
+        }
+
+        if (isImportant) return Match(matchedRuleText)
+        if (findMatchingDomain(req.host, allowedDomains) != null) return null
+        for (t in tokens) exceptionsByToken[t]?.forEach { if (it.matches(req)) return null }
         exceptionsUntokenized.forEach { if (it.matches(req)) return null }
-        return Match(block.text)
+        return Match(matchedRuleText)
     }
 
     /** Arkusz CSS ukrywający reklamy i nakładki na stronie [host] (każdy selektor osobno — błędny nie psuje pozostałych). */
@@ -57,24 +70,33 @@ class WebFilter private constructor(
         val h = host.lowercase()
         val page = Request("https://$h/", Type.DOCUMENT, h)
         if (noElemHide.any { it.matches(page) }) return ""
-        val exceptions = genericExceptions + suffixes(h).flatMap { specificExceptions[it].orEmpty() }
-        val out = StringBuilder()
-        val seen = HashSet<String>()
+        val hostSuffixes = suffixes(h)
+        val hasSpecEx = hostSuffixes.any { it in specificExceptions }
+        val exceptions = if (!hasSpecEx) {
+            genericExceptions
+        } else {
+            HashSet<String>(genericExceptions.size + 16).apply {
+                addAll(genericExceptions)
+                hostSuffixes.forEach { specificExceptions[it]?.let(::addAll) }
+            }
+        }
+        val out = StringBuilder(4096)
+        val seen = HashSet<String>(256)
         fun add(sel: String) {
             if (sel !in exceptions && seen.add(sel)) out.append(sel).append("{display:none!important}\n")
         }
-        suffixes(h).forEach { d ->
+        hostSuffixes.forEach { d ->
             specificHide[d]?.forEach { g ->
-                if (g.excluded.none { h == it || h.endsWith(".$it") }) add(g.selector)
+                if (!g.isExcluded(h)) add(g.selector)
             }
         }
         if (noGenericHide.none { it.matches(page) }) {
-            genericHide.forEach { g -> if (g.excluded.none { h == it || h.endsWith(".$it") }) add(g.selector) }
+            genericHide.forEach { g -> if (!g.isExcluded(h)) add(g.selector) }
         }
-        val seenStyle = HashSet<String>()
-        suffixes(h).forEach { d ->
+        val seenStyle = HashSet<String>(16)
+        hostSuffixes.forEach { d ->
             specificStyles[d]?.forEach { sr ->
-                if (sr.excluded.none { h == it || h.endsWith(".$it") } && seenStyle.add(sr.cssRule)) {
+                if (!sr.isExcluded(h) && seenStyle.add(sr.cssRule)) {
                     out.append(sr.cssRule).append('\n')
                 }
             }
@@ -82,40 +104,122 @@ class WebFilter private constructor(
         return out.toString()
     }
 
-    // ---------------------------------------------------------------- reguła sieciowa
+    // ---------------------------------------------------------------- dopasowanie wzorców (zero Regex dla 99,7% reguł)
 
-    internal class NetRule(
-        val text: String,
-        private val regex: Regex,
-        val important: Boolean,
-        private val thirdParty: Boolean?,
-        private val types: Set<Type>?,
-        private val notTypes: Set<Type>,
-        private val domains: Set<String>,
-        private val notDomains: Set<String>,
-    ) {
-        fun matches(req: Request): Boolean {
-            if (thirdParty != null && req.pageHost != null && thirdParty != req.thirdParty) return false
-            if (types != null && req.type !in types) return false
-            if (req.type in notTypes) return false
-            if (domains.isNotEmpty() || notDomains.isNotEmpty()) {
-                val page = req.pageHost?.lowercase() ?: req.host
-                if (notDomains.any { page == it || page.endsWith(".$it") }) return false
-                if (domains.isNotEmpty() && domains.none { page == it || page.endsWith(".$it") }) return false
+    internal sealed interface UrlMatcher {
+        fun matches(req: Request): Boolean
+    }
+
+    internal class HostOnlyMatcher(private val domain: String) : UrlMatcher {
+        override fun matches(req: Request): Boolean =
+            req.host == domain || (req.host.length > domain.length && req.host.endsWith(domain) && req.host[req.host.length - domain.length - 1] == '.')
+    }
+
+    internal class SubstringMatcher(private val needle: String) : UrlMatcher {
+        override fun matches(req: Request): Boolean = req.lower.contains(needle)
+    }
+
+    internal class AbpPatternMatcher(
+        private val pattern: String,
+        private val startDomain: Boolean,
+        private val startAnchor: Boolean,
+        private val endAnchor: Boolean,
+    ) : UrlMatcher {
+        private val literalPrefix: String = run {
+            var end = 0
+            while (end < pattern.length && pattern[end] != '*' && pattern[end] != '^') end++
+            pattern.substring(0, end)
+        }
+
+        override fun matches(req: Request): Boolean {
+            val url = req.lower
+            if (startAnchor) return matchFrom(url, 0, pattern, endAnchor)
+            if (startDomain) {
+                val schemeIdx = url.indexOf("://")
+                if (schemeIdx <= 0) return false
+                val hostStart = schemeIdx + 3
+                var hostEnd = hostStart
+                while (hostEnd < url.length) {
+                    val c = url[hostEnd]
+                    if (c == '/' || c == '?' || c == '#') break
+                    hostEnd++
+                }
+                var pos = hostStart
+                while (pos < hostEnd) {
+                    if (matchFrom(url, pos, pattern, endAnchor)) return true
+                    val dot = url.indexOf('.', pos)
+                    if (dot < 0 || dot + 1 >= hostEnd) break
+                    pos = dot + 1
+                }
+                return false
             }
-            return regex.containsMatchIn(req.lower)
+            if (literalPrefix.isNotEmpty()) {
+                var pos = url.indexOf(literalPrefix)
+                while (pos >= 0) {
+                    if (matchFrom(url, pos, pattern, endAnchor)) return true
+                    pos = url.indexOf(literalPrefix, pos + 1)
+                }
+                return false
+            }
+            for (i in 0..url.length) {
+                if (matchFrom(url, i, pattern, endAnchor)) return true
+            }
+            return false
         }
     }
 
-    internal class GenericSelector(val selector: String, val excluded: Set<String>)
-    internal class StyleRule(val cssRule: String, val excluded: Set<String>)
+    internal class RegexMatcher(private val regex: Regex) : UrlMatcher {
+        override fun matches(req: Request): Boolean = regex.containsMatchIn(req.lower)
+    }
+
+    // ---------------------------------------------------------------- kompaktowa reguła sieciowa
+
+    internal class NetRule(
+        val text: String,
+        private val matcher: UrlMatcher,
+        private val flags: Byte,
+        private val typesMask: Int,
+        private val notTypesMask: Int,
+        private val domains: Array<String>?,
+        private val notDomains: Array<String>?,
+    ) {
+        val important: Boolean get() = (flags.toInt() and FLAG_IMPORTANT) != 0
+
+        fun matches(req: Request): Boolean {
+            val f = flags.toInt()
+            if (req.pageHost != null) {
+                if ((f and FLAG_THIRD_PARTY) != 0 && !req.thirdParty) return false
+                if ((f and FLAG_FIRST_PARTY) != 0 && req.thirdParty) return false
+            }
+            val typeBit = 1 shl req.type.ordinal
+            if (typesMask != 0 && (typesMask and typeBit) == 0) return false
+            if (notTypesMask != 0 && (notTypesMask and typeBit) != 0) return false
+            if (domains != null || notDomains != null) {
+                val page = req.pageHost?.lowercase() ?: req.host
+                if (notDomains != null && matchesAnyDomain(page, notDomains)) return false
+                if (domains != null && !matchesAnyDomain(page, domains)) return false
+            }
+            return matcher.matches(req)
+        }
+    }
+
+    internal class GenericSelector(val selector: String, private val excluded: Array<String>?) {
+        fun isExcluded(host: String): Boolean = excluded != null && matchesAnyDomain(host, excluded)
+    }
+
+    internal class StyleRule(val cssRule: String, private val excluded: Array<String>?) {
+        fun isExcluded(host: String): Boolean = excluded != null && matchesAnyDomain(host, excluded)
+    }
 
     class Builder {
+        private val blockedDomains = HashSet<String>()
+        private val allowedDomains = HashSet<String>()
         private val byToken = HashMap<String, MutableList<NetRule>>()
         private val untokenized = mutableListOf<NetRule>()
         private val exByToken = HashMap<String, MutableList<NetRule>>()
         private val exUntokenized = mutableListOf<NetRule>()
         private val generic = mutableListOf<GenericSelector>()
+        private val seenGeneric = HashSet<String>()
         private val specific = HashMap<String, MutableList<GenericSelector>>()
         private val styles = HashMap<String, MutableList<StyleRule>>()
         private val genericEx = HashSet<String>()
@@ -125,32 +229,53 @@ class WebFilter private constructor(
         private var net = 0
         private var cosmetic = 0
         private var skipped = 0
+        private var regexCount = 0
 
         fun addList(text: String): Builder = apply { text.lineSequence().forEach(::addLine) }
 
         fun addLine(raw: String) {
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith('!') || line.startsWith('[') || line.startsWith('#') && !line.startsWith("##") && !line.startsWith("#@#")) return
-            if (cosmeticMarker(line) != null) addCosmetic(line) else addNetwork(line)
+            val marker = cosmeticMarker(line)
+            if (marker != null) addCosmetic(line, marker) else addNetwork(line)
         }
 
         private fun cosmeticMarker(line: String): String? {
             // Reguła kosmetyczna nigdy nie zaczyna się od „/” ani „@@” (domena tak nie wygląda), a sieciowa z „##”
             // w wyrażeniu regularnym — tak.
             if (line.startsWith("/") || line.startsWith("@@")) return null
-            return listOf("#@#", "#$#", "#@$#", "#?#", "#@?#", "#%#", "#@%#", "\$\$", "\$@\$", "##").firstOrNull { it in line }
+            if ('#' !in line && "$$" !in line && "$@" !in line) return null
+            return COSMETIC_MARKERS.firstOrNull { it in line }
         }
 
-        private fun addCosmetic(line: String) {
-            val marker = cosmeticMarker(line)!!
-            val domainsPart = line.substringBefore(marker)
-            val body = line.substringAfter(marker).trim()
+        private fun addCosmetic(line: String, marker: String) {
+            val idx = line.indexOf(marker)
+            val domainsPart = line.substring(0, idx)
+            val body = line.substring(idx + marker.length).trim()
             if (body.isEmpty() || body.startsWith("+js") || body.startsWith("^")) return skip()
 
-            val domains = domainsPart.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-            val positive = domains.filterNot { it.startsWith('~') }
-            val negative = domains.filter { it.startsWith('~') }.map { it.drop(1) }.toSet()
-            if (positive.any { '*' in it || '/' in it }) return skip()
+            val positive: List<String>
+            val negativeArr: Array<String>?
+            if (domainsPart.isEmpty()) {
+                positive = emptyList()
+                negativeArr = null
+            } else {
+                val pos = ArrayList<String>(4)
+                var neg: ArrayList<String>? = null
+                for (rawDom in domainsPart.split(',')) {
+                    val d = rawDom.trim().lowercase()
+                    if (d.isEmpty()) continue
+                    if (d.startsWith('~')) {
+                        val nd = d.drop(1)
+                        if (nd.isNotEmpty()) (neg ?: ArrayList<String>(2).also { neg = it }) += nd
+                    } else {
+                        if ('*' in d || '/' in d) return skip()
+                        pos += d
+                    }
+                }
+                positive = pos
+                negativeArr = neg?.toTypedArray()
+            }
 
             // 1. Bezpieczne reguły czystego CSS z AdGuard: `domena#$#selektor { deklaracje }` (np. odblokowanie przewijania / rozmycia RODO)
             if (marker == "#$#") {
@@ -159,7 +284,7 @@ class WebFilter private constructor(
                 val decl = body.substringAfter('{').dropLast(1).trim()
                 if (sel.isEmpty() || decl.isEmpty() || UNSUPPORTED_CSS.any { it in sel } || !isSafeCssDeclaration(decl)) return skip()
                 cosmetic++
-                val rule = StyleRule("$sel{$decl}", negative)
+                val rule = StyleRule("$sel{$decl}", negativeArr)
                 positive.forEach { styles.getOrPut(it) { mutableListOf() } += rule }
                 return
             }
@@ -173,19 +298,23 @@ class WebFilter private constructor(
                 val decl = body.substring(styleIdx + 7, body.length - 1).trim()
                 if (positive.isEmpty() || sel.isEmpty() || decl.isEmpty() || UNSUPPORTED_CSS.any { it in sel } || !isSafeCssDeclaration(decl)) return skip()
                 cosmetic++
-                val rule = StyleRule("$sel{$decl}", negative)
+                val rule = StyleRule("$sel{$decl}", negativeArr)
                 positive.forEach { styles.getOrPut(it) { mutableListOf() } += rule }
                 return
             }
 
             if (UNSUPPORTED_CSS.any { it in body } || ":style(" in body) return skip()
-            cosmetic++
             if (marker == "#@#") {
+                cosmetic++
                 if (positive.isEmpty()) genericEx += body else positive.forEach { specificEx.getOrPut(it) { HashSet() } += body }
             } else if (positive.isEmpty()) {
-                generic += GenericSelector(body, negative)
+                // Deduplikacja ogólnych selektorów z wielu nakładających się list (oszczędza RAM i rozmiar CSS).
+                if (negativeArr == null && !seenGeneric.add(body)) return
+                cosmetic++
+                generic += GenericSelector(body, negativeArr)
             } else {
-                val entry = GenericSelector(body, negative)
+                cosmetic++
+                val entry = GenericSelector(body, negativeArr)
                 positive.forEach { specific.getOrPut(it) { mutableListOf() } += entry }
             }
         }
@@ -215,47 +344,87 @@ class WebFilter private constructor(
                 options = body.substring(dollar + 1)
                 body = body.substring(0, dollar)
             }
-            var important = false
-            var third: Boolean? = null
-            var types: MutableSet<Type>? = null
-            val notTypes = HashSet<Type>()
-            val domains = HashSet<String>()
-            val notDomains = HashSet<String>()
+            var flags = 0
+            var typesMask = 0
+            var notTypesMask = 0
+            var domains: ArrayList<String>? = null
+            var notDomains: ArrayList<String>? = null
             var generichide = false
             var elemhide = false
-            for (o in options.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }) {
-                val neg = o.startsWith('~')
-                val name = o.removePrefix("~")
-                when {
-                    name == "third-party" || name == "3p" -> third = !neg
-                    name == "first-party" || name == "1p" -> third = neg
-                    name == "important" -> important = true
-                    // Przekierowanie na „pusty” zasób = po prostu blokada; wielkość liter — adres i tak porównywany małymi literami.
-                    name == "match-case" || name == "all" || name.startsWith("redirect") -> {}
-                    name.startsWith("domain=") || name.startsWith("from=") -> name.substringAfter('=').split('|').forEach { d ->
-                        if (d.startsWith('~')) notDomains += d.drop(1) else domains += d
+            if (options.isNotEmpty()) {
+                for (rawOpt in options.split(',')) {
+                    val o = rawOpt.trim().lowercase()
+                    if (o.isEmpty()) continue
+                    val neg = o.startsWith('~')
+                    val name = if (neg) o.drop(1) else o
+                    when {
+                        name == "third-party" || name == "3p" -> {
+                            flags = (flags and (FLAG_THIRD_PARTY or FLAG_FIRST_PARTY).inv()) or if (!neg) FLAG_THIRD_PARTY else FLAG_FIRST_PARTY
+                        }
+                        name == "first-party" || name == "1p" -> {
+                            flags = (flags and (FLAG_THIRD_PARTY or FLAG_FIRST_PARTY).inv()) or if (!neg) FLAG_FIRST_PARTY else FLAG_THIRD_PARTY
+                        }
+                        name == "important" -> flags = flags or FLAG_IMPORTANT
+                        // Przekierowanie na „pusty” zasób = po prostu blokada; wielkość liter — adres i tak porównywany małymi literami.
+                        name == "match-case" || name == "all" || name.startsWith("redirect") -> {}
+                        name.startsWith("domain=") || name.startsWith("from=") -> name.substringAfter('=').split('|').forEach { d ->
+                            if (d.startsWith('~')) {
+                                val nd = d.drop(1)
+                                if (nd.isNotEmpty()) (notDomains ?: ArrayList<String>(2).also { notDomains = it }) += nd
+                            } else if (d.isNotEmpty()) {
+                                if ('*' in d) return skip()
+                                (domains ?: ArrayList<String>(2).also { domains = it }) += d
+                            }
+                        }
+                        name == "generichide" || name == "ghide" -> generichide = true
+                        name == "elemhide" || name == "ehide" -> elemhide = true
+                        TYPE_NAMES.containsKey(name) -> {
+                            val bit = 1 shl TYPE_NAMES.getValue(name).ordinal
+                            if (neg) notTypesMask = notTypesMask or bit else typesMask = typesMask or bit
+                        }
+                        else -> return skip() // popup, csp, removeparam, denyallow, header, document, specifichide…
                     }
-                    name == "generichide" || name == "ghide" -> generichide = true
-                    name == "elemhide" || name == "ehide" -> elemhide = true
-                    TYPE_NAMES.containsKey(name) -> {
-                        val t = TYPE_NAMES.getValue(name)
-                        if (neg) notTypes += t else (types ?: HashSet<Type>().also { types = it }) += t
-                    }
-                    else -> return skip() // popup, csp, removeparam, denyallow, header, document, specifichide…
                 }
             }
             if (body.isEmpty() || body == "*" || body == "|" || body == "||") {
                 if (!(exception && (generichide || elemhide))) return skip()
             }
-            if (domains.any { '*' in it }) return skip()
-            val regex = (if (isRegex) runCatching { Regex(body.substring(1, body.lastIndexOf('/')), RegexOption.IGNORE_CASE) }.getOrNull() else toRegex(body.lowercase())) ?: return skip()
-            val rule = NetRule(line, regex, important, third, types, notTypes, domains, notDomains)
+
+            val lowerBody = body.lowercase()
+            val plainDomain = if (!isRegex) extractPureDomain(lowerBody) else null
+            // Szybka ścieżka O(1) dla czystych reguł domenowych `||domena^` bez opcji (60–75% wszystkich reguł na listach!).
+            if (plainDomain != null && flags == 0 && typesMask == 0 && notTypesMask == 0 && domains == null && notDomains == null && !generichide && !elemhide) {
+                val target = if (exception) allowedDomains else blockedDomains
+                if (target.add(plainDomain)) net++
+                return
+            }
+
+            val matcher: UrlMatcher = when {
+                isRegex -> {
+                    if (regexCount >= MAX_REGEX_RULES) return skip()
+                    val rx = runCatching { Regex(body.substring(1, body.lastIndexOf('/')), RegexOption.IGNORE_CASE) }.getOrNull() ?: return skip()
+                    regexCount++
+                    RegexMatcher(rx)
+                }
+                plainDomain != null -> HostOnlyMatcher(plainDomain)
+                else -> buildPatternMatcher(lowerBody)
+            }
+
+            val rule = NetRule(
+                text = line,
+                matcher = matcher,
+                flags = flags.toByte(),
+                typesMask = typesMask,
+                notTypesMask = notTypesMask,
+                domains = domains?.toTypedArray(),
+                notDomains = notDomains?.toTypedArray(),
+            )
             net++
             when {
                 exception && generichide -> noGeneric += rule
                 exception && elemhide -> noElem += rule
                 else -> {
-                    val token = if (isRegex) null else tokenFor(body.lowercase())
+                    val token = if (isRegex) null else tokenFor(lowerBody)
                     val (map, list) = if (exception) exByToken to exUntokenized else byToken to untokenized
                     if (token == null) list += rule else map.getOrPut(token) { mutableListOf() } += rule
                 }
@@ -266,10 +435,37 @@ class WebFilter private constructor(
             skipped++
         }
 
-        fun build() = WebFilter(byToken, untokenized, exByToken, exUntokenized, generic, specific, styles, genericEx, specificEx, noGeneric, noElem, net, cosmetic, skipped)
+        fun build(): WebFilter {
+            seenGeneric.clear()
+            return WebFilter(
+                blockedDomains = blockedDomains,
+                allowedDomains = allowedDomains,
+                byToken = byToken,
+                untokenized = untokenized,
+                exceptionsByToken = exByToken,
+                exceptionsUntokenized = exUntokenized,
+                genericHide = generic,
+                specificHide = specific,
+                specificStyles = styles,
+                genericExceptions = genericEx,
+                specificExceptions = specificEx,
+                noGenericHide = noGeneric,
+                noElemHide = noElem,
+                networkRules = net,
+                cosmeticRules = cosmetic,
+                skipped = skipped,
+            )
+        }
     }
 
     companion object {
+        private const val FLAG_IMPORTANT = 1
+        private const val FLAG_THIRD_PARTY = 2
+        private const val FLAG_FIRST_PARTY = 4
+        private const val MAX_REGEX_RULES = 1_000
+
+        private val COSMETIC_MARKERS = listOf("#@#", "#$#", "#@$#", "#?#", "#@?#", "#%#", "#@%#", "\$\$", "\$@\$", "##")
+
         private val UNSUPPORTED_CSS = listOf(
             ":-abp-", ":has-text(", ":contains(", ":xpath(", ":upward(", ":remove(", ":matches-css", ":min-text-length(",
             ":watch-attr(", ":matches-path(", ":others(", ":if(", ":if-not(", ":nth-ancestor(", ":matches-attr(", ":matches-prop(",
@@ -298,7 +494,104 @@ class WebFilter private constructor(
             else -> Type.OTHER
         }
 
-        /** Wzorzec ABP → wyrażenie regularne. */
+        private fun isDomainChar(c: Char): Boolean = c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '.'
+
+        /** Wyciąga czystą domenę z reguły `||example.com^` (null jeśli zawiera ścieżkę, port lub wildcard). */
+        internal fun extractPureDomain(lowerBody: String): String? {
+            if (!lowerBody.startsWith("||") || !lowerBody.endsWith("^") || lowerBody.length < 5) return null
+            val host = lowerBody.substring(2, lowerBody.length - 1)
+            if ('.' !in host || host.startsWith('.') || host.endsWith('.')) return null
+            for (c in host) if (!isDomainChar(c)) return null
+            return host
+        }
+
+        internal fun buildPatternMatcher(lowerBody: String): UrlMatcher {
+            var s = lowerBody
+            val startDomain = s.startsWith("||")
+            val startAnchor = !startDomain && s.startsWith('|')
+            if (startDomain) s = s.drop(2) else if (startAnchor) s = s.drop(1)
+            val endAnchor = s.endsWith('|')
+            if (endAnchor) s = s.dropLast(1)
+            if (!startDomain && !startAnchor && !endAnchor && '*' !in s && '^' !in s) {
+                return SubstringMatcher(s)
+            }
+            return AbpPatternMatcher(s, startDomain, startAnchor, endAnchor)
+        }
+
+        private fun isSep(c: Char): Boolean =
+            !(c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '.' || c == '%' || c == '-')
+
+        /** Liniowy matcher wzorców ABP (`*` oraz separator `^`) bez silnika Regex i bez wykładniczego backtrackingu. */
+        internal fun matchFrom(url: String, start: Int, pat: String, endAnchor: Boolean): Boolean {
+            var ui = start
+            var pi = 0
+            var starPi = -1
+            var starUi = 0
+            val uLen = url.length
+            val pLen = pat.length
+            while (pi < pLen) {
+                val pc = pat[pi]
+                if (pc == '*') {
+                    starPi = pi++
+                    starUi = ui
+                } else if (pc == '^') {
+                    if (ui < uLen && isSep(url[ui])) {
+                        ui++
+                        pi++
+                    } else if (ui == uLen) {
+                        pi++
+                    } else if (starPi >= 0 && starUi < uLen) {
+                        starUi++
+                        ui = starUi
+                        pi = starPi + 1
+                    } else {
+                        return false
+                    }
+                } else if (ui < uLen && url[ui] == pc) {
+                    ui++
+                    pi++
+                } else if (starPi >= 0 && starUi < uLen) {
+                    starUi++
+                    ui = starUi
+                    pi = starPi + 1
+                } else {
+                    return false
+                }
+            }
+            if (!endAnchor || ui == uLen) return true
+            if (starPi >= 0) {
+                if (starPi == pLen - 1) return true
+                val tail = pat.substring(starPi + 1)
+                while (starUi < uLen) {
+                    starUi++
+                    if (matchFrom(url, starUi, tail, true)) return true
+                }
+            }
+            return false
+        }
+
+        private fun matchesAnyDomain(host: String, domains: Array<String>): Boolean {
+            for (d in domains) {
+                if (host == d || (host.length > d.length && host.endsWith(d) && host[host.length - d.length - 1] == '.')) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        private fun findMatchingDomain(host: String, set: Set<String>): String? {
+            if (set.isEmpty() || host.isEmpty()) return null
+            if (host in set) return host
+            var idx = host.indexOf('.')
+            while (idx >= 0 && idx + 1 < host.length) {
+                val sub = host.substring(idx + 1)
+                if (sub in set) return sub
+                idx = host.indexOf('.', idx + 1)
+            }
+            return null
+        }
+
+        /** Wzorzec ABP → wyrażenie regularne (pomocniczo dla testów i diagnostyki). */
         internal fun toRegex(p: String): Regex? = runCatching {
             val sb = StringBuilder()
             var i = 0

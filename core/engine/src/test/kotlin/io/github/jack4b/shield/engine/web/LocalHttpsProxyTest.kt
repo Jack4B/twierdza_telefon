@@ -258,13 +258,14 @@ class LocalHttpsProxyTest {
         assertEquals(body.size.toString(), h.header("content-length"))
         assertEquals(2L, proxy.cleanedParams.get())
 
-        // 2. Pobranie arkusza kosmetycznego /__tarcza__/c.css
+        // 2. Pobranie arkusza kosmetycznego /__tarcza__/c.css (sendGet wysyła Accept-Encoding: gzip)
         val cssHref = html.substringAfter("href=\"").substringBefore('"')
         val (cssHead, cssBody) = sendGet(tls, inp, "www.wp.pl", cssHref, "style")
         assertEquals(200, cssHead.status)
-        val cssText = cssBody.toString(Charsets.UTF_8)
-        assertTrue(".wp-ad{display:none!important}" in cssText)
-        assertTrue(".cookie-banner{display:none!important}" in cssText)
+        val cssBytes = HttpCodec.decodeBody(cssBody, cssHead.header("content-encoding")) ?: cssBody
+        val cssText = cssBytes.toString(Charsets.UTF_8)
+        assertTrue(".wp-ad{display:none!important}" in cssText, cssText)
+        assertTrue(".cookie-banner{display:none!important}" in cssText, cssText)
 
         // 3. Blokada reklamy first-party na tej samej domenie (DNS tego nie potrafi!)
         val (adHead, adBody) = sendGet(tls, inp, "www.wp.pl", "/ads/banner.js", "script", "Referer: https://www.wp.pl/\r\n")
@@ -519,6 +520,33 @@ class LocalHttpsProxyTest {
         val csp = assertNotNull(h.header("content-security-policy"))
         assertTrue("style-src 'self' https://v.wpimg.pl" in csp, csp)
         assertTrue("script-src 'none'" in csp, csp)
+        tls.close()
+    }
+
+    @Test
+    fun `arkusz kosmetyczny c_css jest serwowany z kompresja gzip dla przegladarek i bez gzip dla prostych klientow`() {
+        val (ca, proxy) = startProxy()
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+        tls.outputStream.write(
+            "GET /__tarcza__/c.css?v=1 HTTP/1.1\r\nHost: www.wp.pl\r\nAccept-Encoding: gzip, deflate, br\r\n\r\n".toByteArray(),
+        )
+        tls.outputStream.flush()
+        val head = assertNotNull(HttpCodec.readResponseHead(inp))
+        assertEquals(200, head.status)
+        assertEquals("gzip", head.header("content-encoding"))
+        val raw = assertNotNull(HttpCodec.readBody(inp, head, "GET"))
+        val decoded = assertNotNull(HttpCodec.decodeBody(raw, "gzip")).toString(Charsets.UTF_8)
+        assertTrue(".wp-ad{display:none!important}" in decoded, decoded)
+        assertTrue(".cookie-banner{display:none!important}" in decoded, decoded)
+
+        // Klient bez Accept-Encoding: gzip otrzymuje czysty text/css
+        tls.outputStream.write("GET /__tarcza__/c.css?v=1 HTTP/1.1\r\nHost: www.wp.pl\r\n\r\n".toByteArray())
+        tls.outputStream.flush()
+        val plainHead = assertNotNull(HttpCodec.readResponseHead(inp))
+        assertEquals(200, plainHead.status)
+        assertEquals(null, plainHead.header("content-encoding"))
+        val plainBody = assertNotNull(HttpCodec.readBody(inp, plainHead, "GET")).toString(Charsets.UTF_8)
+        assertTrue(".wp-ad{display:none!important}" in plainBody, plainBody)
         tls.close()
     }
 }

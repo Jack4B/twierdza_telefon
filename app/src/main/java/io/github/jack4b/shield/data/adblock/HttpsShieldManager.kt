@@ -40,7 +40,7 @@ class HttpsShieldManager(context: Context) {
     @Volatile private var dynamicBrowserPackages: Set<String> = emptySet()
     @Volatile private var dynamicBrowserLabels: List<String> = emptyList()
 
-    private val _status = MutableStateFlow(computeStatus(LocalCa.DEFAULT_PORTAL_SITES, CaMode.PORTALS))
+    private val _status = MutableStateFlow(HttpsCaStatus())
     val status: StateFlow<HttpsCaStatus> = _status.asStateFlow()
 
     /**

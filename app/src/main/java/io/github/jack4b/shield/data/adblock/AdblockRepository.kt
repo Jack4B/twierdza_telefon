@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -571,14 +572,20 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         ).also(filterRef::set)
     }
 
+    private val webFilterMutex = kotlinx.coroutines.sync.Mutex()
+
     /**
      * Pobiera brakujące listy kosmetyczne/ABP używane przez Lokalną Tarczę HTTPS.
-     * Gdy [enableCorePack] = true (akcja użytkownika „Pobierz pełny pakiet filtrów HTTPS”), włącza i pobiera
-     * komplet: Polskie Filtry (ABP + uBO CSS), RODO-Ciasteczkowe, Elementy Irytujące oraz EasyList.
+     * Gdy [enableCorePack] = true (akcja użytkownika „Pobierz pełny pakiet filtrów HTTPS”), włącza atomowo
+     * (jednym zapisem DataStore!) i pobiera komplet: Polskie Filtry (ABP + uBO CSS), RODO-Ciasteczkowe,
+     * Elementy Irytujące oraz EasyList.
      */
     suspend fun ensureHttpsFilterLists(enableCorePack: Boolean = false): Int = withContext(Dispatchers.IO) {
         val targetIds = if (enableCorePack) {
-            HTTPS_CORE_LISTS.forEach { setList(it, true) }
+            store.edit {
+                it[LISTS] = (it[LISTS] ?: FilterCatalog.defaults) + HTTPS_CORE_LISTS
+                it[HIDDEN] = it[HIDDEN].orEmpty() - HTTPS_CORE_LISTS.toSet()
+            }
             HTTPS_CORE_LISTS
         } else {
             current().lists.filter { it in COSMETIC_CAPABLE_LISTS }
@@ -601,28 +608,33 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     /**
      * Buduje lekki filtr kosmetyczny i sieciowy ([io.github.jack4b.shield.engine.web.WebFilter]) dla Lokalnej Tarczy HTTPS
      * oraz trybu „Otwórz czysto” (wycinanie ramek reklamowych, banerów RODO, reguł :style() i reklam 1st-party).
+     * Chroniony przez [webFilterMutex], aby równoległe wywołania nigdy nie alokowały dwóch filtrów naraz.
      */
-    suspend fun buildWebFilter(): io.github.jack4b.shield.engine.web.WebFilter = withContext(Dispatchers.Default) {
-        val s = current()
-        val builder = io.github.jack4b.shield.engine.web.WebFilter.Builder()
-        // Uniwersalne reguły kosmetyczne (wycinają puste ramki reklamowe, boksy sponsorowane i nakładki).
-        UNIVERSAL_COSMETIC_RULES.forEach(builder::addLine)
-        for (id in s.lists) {
-            if (id in COSMETIC_CAPABLE_LISTS || id.startsWith("custom_")) {
-                val f = file(id)
-                if (f.exists() && f.length() <= 12L * 1024 * 1024) {
-                    runCatching { f.bufferedReader().useLines { lines -> lines.forEach(builder::addLine) } }
+    suspend fun buildWebFilter(): io.github.jack4b.shield.engine.web.WebFilter = webFilterMutex.withLock {
+        withContext(Dispatchers.Default) {
+            val s = current()
+            val builder = io.github.jack4b.shield.engine.web.WebFilter.Builder()
+            // Uniwersalne reguły kosmetyczne (wycinają puste ramki reklamowe, boksy sponsorowane i nakładki).
+            UNIVERSAL_COSMETIC_RULES.forEach(builder::addLine)
+            for (id in s.lists) {
+                if (id in COSMETIC_CAPABLE_LISTS || id.startsWith("custom_")) {
+                    val f = file(id)
+                    if (f.exists() && f.length() <= 12L * 1024 * 1024) {
+                        runCatching { f.bufferedReader().useLines { lines -> lines.forEach(builder::addLine) } }
+                    }
                 }
             }
+            builder.build()
         }
-        builder.build()
     }
 
     companion object {
         private const val MAX_BYTES = 32L * 1024 * 1024
         val HTTPS_CORE_LISTS = listOf("majkiit_abp", "majkiit_ublock", "pl_cookies", "pl_annoy", "easylist")
+        // Tylko listy zawierające reguły kosmetyczne CSS lub ścieżkowe URL; czyste listy DNS (np. adguard_dns — 195 tys.
+        // domen) są już aktywne w DnsFilter / SNI i nie muszą obciążać WebFiltera.
         private val COSMETIC_CAPABLE_LISTS = setOf(
-            "majkiit_abp", "majkiit_ublock", "pl_cookies", "pl_annoy", "easylist", "easyprivacy", "adguard_dns",
+            "majkiit_abp", "majkiit_ublock", "pl_cookies", "pl_annoy", "easylist", "easyprivacy",
         )
         private val UNIVERSAL_COSMETIC_RULES = listOf(
             "##iframe[src*=\"doubleclick.net\"]",

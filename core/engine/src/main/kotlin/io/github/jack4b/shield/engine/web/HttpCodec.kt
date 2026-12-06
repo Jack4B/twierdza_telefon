@@ -15,7 +15,7 @@ import java.util.zip.InflaterInputStream
 object HttpCodec {
     private const val MAX_LINE_BYTES = 65_536
     private const val MAX_HEADERS = 200
-    private const val MAX_HTML_BODY_BYTES = 16 * 1024 * 1024
+    private const val MAX_HTML_BODY_BYTES = 6 * 1024 * 1024
 
     class Head(var first: String, val headers: MutableList<Pair<String, String>>) {
         val method: String get() = first.substringBefore(' ').uppercase()
@@ -144,16 +144,27 @@ object HttpCodec {
         type: String = "text/plain; charset=utf-8",
         keepAlive: Boolean = false,
         cache: Boolean = false,
+    ) = writeBytes(o, code, reason, body.toByteArray(Charsets.UTF_8), type, keepAlive, cache, null)
+
+    fun writeBytes(
+        o: OutputStream,
+        code: Int,
+        reason: String,
+        body: ByteArray,
+        type: String = "text/plain; charset=utf-8",
+        keepAlive: Boolean = false,
+        cache: Boolean = false,
+        contentEncoding: String? = null,
     ) {
-        val b = body.toByteArray(Charsets.UTF_8)
         val h = buildString {
-            append("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${b.size}\r\n")
+            append("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n")
+            if (!contentEncoding.isNullOrBlank()) append("Content-Encoding: $contentEncoding\r\nVary: Accept-Encoding\r\n")
             append(if (cache) "Cache-Control: max-age=3600\r\n" else "Cache-Control: no-store\r\n")
             append(if (keepAlive) "Connection: keep-alive\r\n" else "Connection: close\r\n")
             append("\r\n")
         }
         o.write(h.toByteArray(Charsets.ISO_8859_1))
-        o.write(b)
+        o.write(body)
         o.flush()
     }
 
