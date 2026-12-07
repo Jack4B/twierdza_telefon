@@ -482,7 +482,12 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
                         Text(
-                            stringResource(R.string.https_rules_loaded, vpn.httpsNetworkRules, vpn.httpsCosmeticRules),
+                            stringResource(
+                                R.string.https_rules_loaded,
+                                vpn.httpsNetworkRules,
+                                vpn.httpsCosmeticRules,
+                                vpn.httpsProceduralRules,
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (vpn.httpsRulesCount >= 1000) s.safe.content else s.suspicious.content,
                         )

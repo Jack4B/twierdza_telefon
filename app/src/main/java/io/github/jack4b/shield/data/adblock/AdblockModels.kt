@@ -68,6 +68,8 @@ object FilterCatalog {
             "$GH/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt", "GPL-3.0", ListCategory.ADS),
         FilterList("adguard_dns", "AdGuard DNS filter", "Lista AdGuard DNS — reklamy i trackery z całego świata (ok. 195 tys.).",
             "$GH/AdguardTeam/AdGuardSDNSFilter/gh-pages/Filters/filter.txt", "GPL-3.0", ListCategory.ADS),
+        FilterList("adguard_mobile", "AdGuard Mobile Ads", "Mobilne reklamy, pływające banery dolne i puste ramki w przeglądarkach na Androidzie (AdGuard, dla Tarczy HTTPS).",
+            "https://filters.adtidy.org/extension/ublock/filters/11.txt", "GPL-3.0", ListCategory.ADS),
         FilterList("stevenblack", "StevenBlack hosts", "Klasyczny plik hosts: reklamy i malware (ok. 82 tys.).",
             "$GH/StevenBlack/hosts/master/hosts", "MIT", ListCategory.ADS),
         FilterList("onehosts_lite", "1Hosts Lite", "Reklamy i trackery, nastawiona na brak fałszywych blokad (ok. 100 tys.).",

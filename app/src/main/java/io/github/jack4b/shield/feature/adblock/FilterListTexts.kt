@@ -38,6 +38,7 @@ object FilterListTexts {
         "hagezi_multi" -> R.string.fl_hagezi_multi_text
         "hagezi_pro" -> R.string.fl_hagezi_pro_text
         "adguard_dns" -> R.string.fl_adguard_dns_text
+        "adguard_mobile" -> R.string.fl_adguard_mobile_text
         "stevenblack" -> R.string.fl_stevenblack_text
         "onehosts_lite" -> R.string.fl_onehosts_lite_text
         "oisd_small" -> R.string.fl_oisd_small_text

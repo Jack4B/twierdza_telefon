@@ -2207,6 +2207,7 @@
     <string name="fl_majkiit_ublock_text">Dodatkowe reguły CSS (odblokowanie przewijania, usuwanie rozmycia i reklam WP/Onet/Interia dla Tarczy HTTPS).</string>
     <string name="fl_pl_annoy">Polskie Filtry Elementów Irytujących</string>
     <string name="fl_pl_annoy_text">Ukrywa puste ramki, newslettery, wyskakujące okna i boksy sponsorowane na polskich portalach (FiltersHeroes).</string>
+    <string name="fl_adguard_mobile_text">Mobilne reklamy, pływające banery dolne i puste ramki w przeglądarkach na Androidzie (AdGuard, dla Tarczy HTTPS).</string>
     <string name="https_title">Lokalna Tarcza HTTPS</string>
     <string name="https_entry_sub_on">Aktywna · %1$d reklam · %2$d stron · %3$d parametrów</string>
     <string name="https_entry_sub_ready">CA zainstalowany — dotknij, aby włączyć wycinanie ramek CSS i reklam 1st-party</string>
@@ -2222,9 +2223,9 @@
     <string name="https_stat_pages">Oczyszczone strony</string>
     <string name="https_stat_params">ClearURLs</string>
     <string name="https_stat_phish">Phishing</string>
-    <string name="https_rules_loaded">Załadowane reguły HTTPS: %1$d sieciowych · %2$d CSS</string>
-    <string name="https_pack_ready">Wszystkie 5 list HTTPS włączone i pobrane</string>
-    <string name="https_pack_desc">Włącza i pobiera Polskie Filtry (ABP + uBO CSS), RODO-Ciasteczkowe, Elementy Irytujące i EasyList dla skutecznego wycinania reklam na wp.pl i onet.pl.</string>
+    <string name="https_rules_loaded">Załadowane reguły HTTPS: %1$d sieciowych · %2$d CSS (%3$d Extended CSS)</string>
+    <string name="https_pack_ready">Wszystkie 6 list HTTPS aktywne i pobrane (w tym AdGuard Mobile + Extended CSS)</string>
+    <string name="https_pack_desc">Włącza i pobiera Polskie Filtry (ABP + uBO CSS), RODO-Ciasteczkowe, Elementy Irytujące, AdGuard Mobile Ads i EasyList — usuwa reklamy i zwija puste ramki na wp.pl i onet.pl.</string>
     <string name="https_pack_btn">Pobierz i włącz pełny pakiet filtrów HTTPS</string>
     <string name="https_pack_done_toast">Pakiet filtrów HTTPS aktywny (%1$d reguł)</string>
     <string name="https_diag_gecko_hint">Wskazówka: IronFox celowo resetuje flagę security.enterprise_roots.enabled po restarcie (ma już wbudowanego uBlock Origin). Przeglądarki Chromium (Chrome, Brave, Edge, Vivaldi, Opera, Samsung Internet) ufają certyfikatowi CA użytkownika natywnie.</string>

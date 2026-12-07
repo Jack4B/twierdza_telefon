@@ -81,7 +81,9 @@ class WebFilterTest {
         assertTrue(".ad-box{" in onet && ".sponsor{" in onet)
         assertFalse(".wp-ad{" in onet)
         assertFalse(".ad-box{" in f.cosmeticCss("nohide.example"), "\$generichide")
-        assertTrue(f.skipped >= 4)
+        assertTrue(".x:has(.y){display:none!important}" in f.cosmeticCss("example.com"))
+        assertTrue(f.skipped >= 2)
+        assertTrue(f.proceduralRules >= 1, "Domenowe :has-text() jest teraz obsługiwane w Extended CSS")
     }
 
     @Test
@@ -188,5 +190,49 @@ class WebFilterTest {
         assertFalse(".gen-4{display:none!important}" in css, "Selektory ponad budżet ogólny powinny być pominięte")
         assertTrue(".onet-ad{display:none!important}" in css, "Reguły domenowe nie mogą być ucinane budżetem ogólnym")
         assertTrue("body{overflow: auto!important}" in css, "Reguły :style() nie mogą być ucinane budżetem ogólnym")
+    }
+
+    @Test
+    fun `Extended CSS - natywne has oraz reguly proceduralne has-text upward matches-css remove i CSP nonce`() {
+        val wf = WebFilter.Builder().addList(
+            """
+            onet.pl#?#div.slot:-abp-has(> iframe[src*="ad"])
+            wp.pl##span:has-text(/^REKLAMA$/i):upward(3)
+            wp.pl#?#div:-abp-contains(Materiał sponsorowany):remove()
+            wp.pl##div:matches-css-before(content: REKLAMA):upward(article)
+            wp.pl##article:has(span:has-text(</script>PROMO))
+            wp.pl##div:matches-attr(data-ad-unit=/^box_/i)
+            ~www.wp.pl,wp.pl##section:has-text(Tylko subdomeny)
+            """.trimIndent(),
+        ).build()
+
+        // 1. `:-abp-has(...)` bez operatorów proceduralnych trafia do natywnego CSS `:has(...)`!
+        val onetCss = wf.cosmeticCss("www.onet.pl")
+        assertTrue("div.slot:has(> iframe[src*=\"ad\"]){display:none!important}" in onetCss, onetCss)
+
+        // 2. Reguły proceduralne dla www.wp.pl (bez wykluczonej `~www.wp.pl`)
+        val rules = wf.proceduralRulesFor("www.wp.pl")
+        assertEquals(5, rules.size)
+        val js = wf.extendedScript("www.wp.pl")
+        assertTrue("REKLAMA" in js, js)
+        assertTrue("\"t\":\"up\",\"n\":3" in js, js)
+        assertTrue("\"t\":\"up\",\"q\":\"article\"" in js, js)
+        assertTrue("\"ps\":\"::before\"" in js, js)
+        assertTrue("\\u003c/script\\u003ePROMO" in js, "Znaki HTML w regule muszą być bezpiecznie zakodowane przed XSS")
+        assertFalse("</script>" in js)
+        assertFalse("Tylko subdomeny" in js, "~www.wp.pl musi wykluczać www.wp.pl")
+
+        // 3. CSP: `script-src 'none'` blokuje wstrzykiwanie JS, a `'nonce-...'` jest odczytywany bez osłabiania CSP!
+        assertTrue(WebFilter.isScriptBlockedByCsp("default-src 'self'; script-src 'none'"))
+        assertFalse(WebFilter.isScriptBlockedByCsp("default-src 'self'; script-src 'nonce-abc12345' https://cdn.onet.pl"))
+        assertEquals("abc12345", WebFilter.extractScriptNonce("script-src 'nonce-abc12345' https://cdn.onet.pl"))
+        val nonceCsp = WebFilter.allowSelfAssetsInCsp(
+            "style-src https://ocdn.eu; script-src 'nonce-abc12345' https://ocdn.eu",
+            allowStyle = true,
+            allowScript = true,
+        )
+        assertTrue("style-src 'self' https://ocdn.eu" in nonceCsp, nonceCsp)
+        assertTrue("script-src 'nonce-abc12345' https://ocdn.eu" in nonceCsp, "Dyrektywa z nonce nie powinna być osłabiana")
+        assertFalse("unsafe-inline" in nonceCsp)
     }
 }

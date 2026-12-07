@@ -577,4 +577,47 @@ class LocalHttpsProxyTest {
             idleKeepAlives.forEach { runCatching { it.close() } }
         }
     }
+
+    @Test
+    fun `wstrzykuje lokalny skrypt Extended CSS e_js oraz zwraca czyste zaslepki dla zablokowanych ramek iframe i obrazow`() {
+        val wf = WebFilter.Builder().addList(
+            """
+            ||wp.pl/ads/
+            wp.pl##.wp-ad
+            wp.pl##span:has-text(/^REKLAMA$/i):upward(2)
+            """.trimIndent(),
+        ).build()
+        val (ca, proxy) = startProxy()
+        proxy.updateFilter(wf)
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+
+        // 1. HTML zawiera zarówno arkusz CSS, jak i lekki skrypt Extended CSS / Element Collapser `/__tarcza__/e.js`
+        val (h, body) = sendGet(tls, inp, "www.wp.pl", "/artykul", "document")
+        assertEquals(200, h.status)
+        val html = (HttpCodec.decodeBody(body, h.header("content-encoding")) ?: body).toString(Charsets.UTF_8)
+        assertTrue("/__tarcza__/c.css?v=" in html, html)
+        assertTrue("<script defer src=\"/__tarcza__/e.js?v=" in html, html)
+
+        // 2. Skrypt `/__tarcza__/e.js` jest serwowany z gzip i zawiera regułę proceduralną + Element Collapser
+        val jsHref = html.substringAfter("src=\"").substringBefore('"')
+        val (jsHead, jsBody) = sendGet(tls, inp, "www.wp.pl", jsHref, "script")
+        assertEquals(200, jsHead.status)
+        assertEquals("gzip", jsHead.header("content-encoding"))
+        val jsText = assertNotNull(HttpCodec.decodeBody(jsBody, "gzip")).toString(Charsets.UTF_8)
+        assertTrue("REKLAMA" in jsText, jsText)
+        assertTrue("collapseEmptyParents" in jsText, jsText)
+
+        // 3. Zablokowana ramka iframe dostaje czysty pusty HTML (zero szarego okna błędu 403)
+        val (ifHead, ifBody) = sendGet(tls, inp, "www.wp.pl", "/ads/frame.html", "iframe")
+        assertEquals(200, ifHead.status)
+        assertTrue(ifHead.header("content-type")?.contains("text/html") == true)
+        assertTrue("display:none" in ifBody.toString(Charsets.UTF_8))
+
+        // 4. Zablokowany obrazek reklamowy dostaje przezroczysty GIF 1x1 (zero ikony uszkodzonego obrazka)
+        val (imgHead, imgBody) = sendGet(tls, inp, "www.wp.pl", "/ads/banner.png", "image")
+        assertEquals(200, imgHead.status)
+        assertEquals("image/gif", imgHead.header("content-type"))
+        assertEquals("GIF89a", imgBody.copyOfRange(0, 6).toString(Charsets.US_ASCII))
+        tls.close()
+    }
 }

@@ -18,12 +18,14 @@ class WebFilter private constructor(
     private val genericHide: List<GenericSelector>,
     private val specificHide: Map<String, List<GenericSelector>>,
     private val specificStyles: Map<String, List<StyleRule>>,
+    private val specificProcedural: Map<String, List<ExtendedCssScript.ProceduralRule>>,
     private val genericExceptions: Set<String>,
     private val specificExceptions: Map<String, Set<String>>,
     private val noGenericHide: List<NetRule>,
     private val noElemHide: List<NetRule>,
     val networkRules: Int,
     val cosmeticRules: Int,
+    val proceduralRules: Int,
     val skipped: Int,
 ) {
     /** Typ zasobu (z nagłówka `Sec-Fetch-Dest` przeglądarki). */
@@ -116,6 +118,31 @@ class WebFilter private constructor(
             }
         }
         return out.toString()
+    }
+
+    /** Lista domenowych reguł proceduralnych Extended CSS dla [host] (pusta jeśli `$elemhide`). */
+    fun proceduralRulesFor(host: String): List<ExtendedCssScript.ProceduralRule> {
+        val h = host.lowercase()
+        val page = Request("https://$h/", Type.DOCUMENT, h)
+        if (noElemHide.any { it.matches(page) }) return emptyList()
+        val out = ArrayList<ExtendedCssScript.ProceduralRule>()
+        suffixes(h).forEach { d ->
+            specificProcedural[d]?.forEach { r ->
+                if (!r.isExcluded(h)) out += r
+            }
+        }
+        return out
+    }
+
+    /**
+     * Zwraca lekki, lokalny skrypt Extended CSS + Element Collapser (`/__tarcza__/e.js`) dla [host]
+     * (pusty łańcuch, jeśli dla domeny obowiązuje wyjątek `$elemhide`).
+     */
+    fun extendedScript(host: String): String {
+        val h = host.lowercase()
+        val page = Request("https://$h/", Type.DOCUMENT, h)
+        if (noElemHide.any { it.matches(page) }) return ""
+        return ExtendedCssScript.buildScript(proceduralRulesFor(h))
     }
 
     // ---------------------------------------------------------------- dopasowanie wzorców (zero Regex dla 99,7% reguł)
@@ -237,12 +264,14 @@ class WebFilter private constructor(
         private val seenGeneric = HashSet<String>()
         private val specific = HashMap<String, MutableList<GenericSelector>>()
         private val styles = HashMap<String, MutableList<StyleRule>>()
+        private val procedural = HashMap<String, MutableList<ExtendedCssScript.ProceduralRule>>()
         private val genericEx = HashSet<String>()
         private val specificEx = HashMap<String, MutableSet<String>>()
         private val noGeneric = mutableListOf<NetRule>()
         private val noElem = mutableListOf<NetRule>()
         private var net = 0
         private var cosmetic = 0
+        private var proceduralCount = 0
         private var skipped = 0
         private var regexCount = 0
 
@@ -250,7 +279,7 @@ class WebFilter private constructor(
 
         fun addLine(raw: String) {
             val line = raw.trim()
-            if (line.isEmpty() || line.startsWith('!') || line.startsWith('[') || line.startsWith('#') && !line.startsWith("##") && !line.startsWith("#@#")) return
+            if (line.isEmpty() || line.startsWith('!') || line.startsWith('[') || line.startsWith('#') && !line.startsWith("##") && !line.startsWith("#@#") && !line.startsWith("#?#")) return
             val marker = cosmeticMarker(line)
             if (marker != null) addCosmetic(line, marker) else addNetwork(line)
         }
@@ -295,7 +324,7 @@ class WebFilter private constructor(
             // 1. Bezpieczne reguły czystego CSS z AdGuard: `domena#$#selektor { deklaracje }` (np. odblokowanie przewijania / rozmycia RODO)
             if (marker == "#$#") {
                 if (positive.isEmpty() || '{' !in body || !body.endsWith('}')) return skip()
-                val sel = body.substringBefore('{').trim()
+                val sel = ExtendedCssScript.tryNormalizeToNativeCss(body.substringBefore('{').trim()) ?: return skip()
                 val decl = body.substringAfter('{').dropLast(1).trim()
                 if (sel.isEmpty() || decl.isEmpty() || UNSUPPORTED_CSS.any { it in sel } || !isSafeCssDeclaration(decl)) return skip()
                 cosmetic++
@@ -304,34 +333,49 @@ class WebFilter private constructor(
                 return
             }
 
-            if (marker != "##" && marker != "#@#") return skip()
+            if (marker != "##" && marker != "#@#" && marker != "#?#") return skip()
 
-            // 2. Bezpieczne reguły czystego CSS z uBO: `domena##selektor:style(deklaracje)`
-            val styleIdx = body.indexOf(":style(")
-            if (marker == "##" && styleIdx > 0 && body.endsWith(')')) {
-                val sel = body.substring(0, styleIdx).trim()
-                val decl = body.substring(styleIdx + 7, body.length - 1).trim()
-                if (positive.isEmpty() || sel.isEmpty() || decl.isEmpty() || UNSUPPORTED_CSS.any { it in sel } || !isSafeCssDeclaration(decl)) return skip()
+            // Normalizacja `:-abp-has(...)` → natywne CSS `:has(...)` (obsługiwane sprzętowo w Brave/Chrome/Firefox!).
+            val normalizedBody = ExtendedCssScript.tryNormalizeToNativeCss(body) ?: body
+            val hasProceduralOp = UNSUPPORTED_CSS.any { it in normalizedBody }
+
+            // 2. Bezpieczne reguły czystego CSS z uBO: `domena##selektor:style(deklaracje)` (bez operatorów proceduralnych)
+            val styleIdx = normalizedBody.indexOf(":style(")
+            if ((marker == "##" || marker == "#?#") && !hasProceduralOp && styleIdx > 0 && normalizedBody.endsWith(')')) {
+                val sel = normalizedBody.substring(0, styleIdx).trim()
+                val decl = normalizedBody.substring(styleIdx + 7, normalizedBody.length - 1).trim()
+                if (positive.isEmpty() || sel.isEmpty() || decl.isEmpty() || !isSafeCssDeclaration(decl)) return skip()
                 cosmetic++
                 val rule = StyleRule("$sel{$decl}", negativeArr)
                 positive.forEach { styles.getOrPut(it) { mutableListOf() } += rule }
                 return
             }
 
-            if (UNSUPPORTED_CSS.any { it in body } || ":style(" in body) return skip()
+            // 3. Reguły proceduralne Extended CSS (`:has-text`, `:-abp-contains`, `:upward`, `:matches-css`, `:remove`...)
+            //    Wykonywane per-domena w lokalnym `/__tarcza__/e.js` (kluczowe na wp.pl, onet.pl, interia.pl!).
+            if (hasProceduralOp) {
+                if (marker == "#@#" || positive.isEmpty()) return skip()
+                val parsed = ExtendedCssScript.parseProcedural(body, negativeArr, ::isSafeCssDeclaration) ?: return skip()
+                cosmetic++
+                proceduralCount++
+                positive.forEach { procedural.getOrPut(it) { mutableListOf() } += parsed }
+                return
+            }
+
+            if (":style(" in normalizedBody) return skip()
             if (marker == "#@#") {
                 cosmetic++
-                if (positive.isEmpty()) genericEx += body else positive.forEach { specificEx.getOrPut(it) { HashSet() } += body }
+                if (positive.isEmpty()) genericEx += normalizedBody else positive.forEach { specificEx.getOrPut(it) { HashSet() } += normalizedBody }
             } else if (positive.isEmpty()) {
                 // Budżet selektorów ogólnych (chroni przeglądarkę mobilną przed 35 tys. globalnych reguł CSS z EasyList).
                 if (generic.size >= maxGenericSelectors) return skip()
                 // Deduplikacja ogólnych selektorów z wielu nakładających się list (oszczędza RAM i rozmiar CSS).
-                if (negativeArr == null && !seenGeneric.add(body)) return
+                if (negativeArr == null && !seenGeneric.add(normalizedBody)) return
                 cosmetic++
-                generic += GenericSelector(body, negativeArr)
+                generic += GenericSelector(normalizedBody, negativeArr)
             } else {
                 cosmetic++
-                val entry = GenericSelector(body, negativeArr)
+                val entry = GenericSelector(normalizedBody, negativeArr)
                 positive.forEach { specific.getOrPut(it) { mutableListOf() } += entry }
             }
         }
@@ -466,12 +510,14 @@ class WebFilter private constructor(
                 genericHide = generic,
                 specificHide = specific,
                 specificStyles = styles,
+                specificProcedural = procedural,
                 genericExceptions = genericEx,
                 specificExceptions = specificEx,
                 noGenericHide = noGeneric,
                 noElemHide = noElem,
                 networkRules = net,
                 cosmeticRules = cosmetic,
+                proceduralRules = proceduralCount,
                 skipped = skipped,
             )
         }
@@ -688,15 +734,32 @@ class WebFilter private constructor(
 
         private val HEAD_TAG_REGEX = Regex("<head(\\s[^>]*)?>")
         private val HTML_TAG_REGEX = Regex("<html(\\s[^>]*)?>")
+        private val CSP_NONCE_REGEX = Regex("""'nonce-([A-Za-z0-9+/=_-]{6,128})'""")
 
         /** Dołącza arkusz CSS na początku `<head>` (skanuje tylko pierwsze 8 KB HTML — zero kopiowania całego dokumentu!). */
-        fun injectStylesheet(html: ByteArray, href: String): ByteArray {
+        fun injectStylesheet(html: ByteArray, href: String): ByteArray =
+            injectAssets(html, cssHref = href, jsHref = null, scriptNonce = null)
+
+        /**
+         * Dołącza lokalny arkusz CSS (`/__tarcza__/c.css`) i opcjonalnie skrypt Extended CSS (`/__tarcza__/e.js`)
+         * na początku `<head>`, z poszanowaniem istniejącego `nonce` CSP strony.
+         */
+        fun injectAssets(html: ByteArray, cssHref: String?, jsHref: String?, scriptNonce: String? = null): ByteArray {
+            if (cssHref == null && jsHref == null) return html
             val probeLen = minOf(html.size, 8_192)
             val probeLower = String(html, 0, probeLen, Charsets.ISO_8859_1).lowercase()
             val at = HEAD_TAG_REGEX.find(probeLower)?.range?.last?.plus(1)
                 ?: HTML_TAG_REGEX.find(probeLower)?.range?.last?.plus(1)
                 ?: 0
-            val tagBytes = "<link rel=\"stylesheet\" href=\"$href\">".toByteArray(Charsets.ISO_8859_1)
+            val tags = buildString {
+                if (cssHref != null) append("<link rel=\"stylesheet\" href=\"").append(cssHref).append("\">")
+                if (jsHref != null) {
+                    append("<script defer src=\"").append(jsHref).append("\"")
+                    if (!scriptNonce.isNullOrBlank()) append(" nonce=\"").append(scriptNonce).append("\"")
+                    append("></script>")
+                }
+            }
+            val tagBytes = tags.toByteArray(Charsets.ISO_8859_1)
             val out = ByteArray(html.size + tagBytes.size)
             html.copyInto(out, 0, 0, at)
             tagBytes.copyInto(out, at)
@@ -704,15 +767,52 @@ class WebFilter private constructor(
             return out
         }
 
+        /** Czy strona całkowicie blokuje JavaScript (`script-src 'none'` / `script-src-elem 'none'`) — wtedy nie wstrzykujemy `/__tarcza__/e.js`. */
+        fun isScriptBlockedByCsp(csp: String?): Boolean {
+            if (csp.isNullOrBlank()) return false
+            for (rawDir in csp.split(';')) {
+                val dir = rawDir.trim()
+                if (dir.isEmpty()) continue
+                val name = dir.substringBefore(' ').lowercase()
+                if (name == "script-src" || name == "script-src-elem") {
+                    val tokens = dir.substringAfter(' ', "").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    if (tokens.size == 1 && tokens[0].equals("'none'", true)) return true
+                }
+            }
+            return false
+        }
+
+        /** Wyciąga istniejący token `'nonce-...'` z dyrektywy `script-src` / `script-src-elem` (jeśli strona go używa). */
+        fun extractScriptNonce(csp: String?): String? {
+            if (csp.isNullOrBlank()) return null
+            for (rawDir in csp.split(';')) {
+                val dir = rawDir.trim()
+                val name = dir.substringBefore(' ').lowercase()
+                if (name == "script-src-elem" || name == "script-src") {
+                    CSP_NONCE_REGEX.find(dir)?.groupValues?.getOrNull(1)?.let { return it }
+                }
+            }
+            return null
+        }
+
         /**
          * Zapewnia, że lokalny arkusz `/__tarcza__/c.css` (same-origin `'self'`) nie zostanie zablokowany przez
          * nagłówek `Content-Security-Policy` portalu (bez osłabiania `script-src` ani innych dyrektyw!).
          */
-        fun allowSelfStyleInCsp(csp: String): String {
+        fun allowSelfStyleInCsp(csp: String): String =
+            allowSelfAssetsInCsp(csp, allowStyle = true, allowScript = false)
+
+        /**
+         * Bezpiecznie dopisuje `'self'` (nigdy `'unsafe-inline'` ani `'unsafe-eval'`) do dyrektyw `style-src`
+         * i (gdy [allowScript] = true oraz strona nie ma `script-src 'none'` ani nonca) do `script-src`.
+         */
+        fun allowSelfAssetsInCsp(csp: String, allowStyle: Boolean, allowScript: Boolean): String {
             val rawDirectives = csp.split(';').map { it.trim() }.filter { it.isNotEmpty() }
             if (rawDirectives.isEmpty()) return csp
             var hasStyleSrc = false
             var hasStyleSrcElem = false
+            var hasScriptSrc = false
+            var hasScriptSrcElem = false
             var defaultSrcValues: String? = null
             val patched = rawDirectives.map { dir ->
                 val name = dir.substringBefore(' ').lowercase()
@@ -721,11 +821,19 @@ class WebFilter private constructor(
                 when (name) {
                     "style-src" -> {
                         hasStyleSrc = true
-                        ensureSelfToken(name, tokens)
+                        if (allowStyle) ensureSelfToken(name, tokens) else dir
                     }
                     "style-src-elem" -> {
                         hasStyleSrcElem = true
-                        ensureSelfToken(name, tokens)
+                        if (allowStyle) ensureSelfToken(name, tokens) else dir
+                    }
+                    "script-src" -> {
+                        hasScriptSrc = true
+                        if (allowScript && !isNoneOnly(tokens) && CSP_NONCE_REGEX.find(dir) == null) ensureSelfToken(name, tokens) else dir
+                    }
+                    "script-src-elem" -> {
+                        hasScriptSrcElem = true
+                        if (allowScript && !isNoneOnly(tokens) && CSP_NONCE_REGEX.find(dir) == null) ensureSelfToken(name, tokens) else dir
                     }
                     "default-src" -> {
                         defaultSrcValues = rest
@@ -735,14 +843,21 @@ class WebFilter private constructor(
                 }
             }.toMutableList()
             val defVal = defaultSrcValues
-            if (!hasStyleSrc && !hasStyleSrcElem && defVal != null) {
+            if (defVal != null) {
                 val defTokens = defVal.split(Regex("\\s+")).filter { it.isNotEmpty() }
-                if (defTokens.none { it.equals("'self'", true) || it == "*" }) {
+                val defAllowsSelf = defTokens.any { it.equals("'self'", true) || it == "*" }
+                if (allowStyle && !hasStyleSrc && !hasStyleSrcElem && !defAllowsSelf) {
                     patched += ensureSelfToken("style-src", defTokens)
+                }
+                if (allowScript && !hasScriptSrc && !hasScriptSrcElem && !defAllowsSelf && !isNoneOnly(defTokens)) {
+                    patched += ensureSelfToken("script-src", defTokens)
                 }
             }
             return patched.joinToString("; ")
         }
+
+        private fun isNoneOnly(tokens: List<String>): Boolean =
+            tokens.size == 1 && tokens[0].equals("'none'", true)
 
         private fun ensureSelfToken(directive: String, tokens: List<String>): String {
             if (tokens.any { it.equals("'self'", true) || it == "*" }) {

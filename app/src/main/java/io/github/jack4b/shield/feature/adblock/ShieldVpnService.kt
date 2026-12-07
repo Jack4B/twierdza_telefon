@@ -362,6 +362,7 @@ class ShieldVpnService : VpnService() {
                                     httpsRulesCount = wf.networkRules + wf.cosmeticRules,
                                     httpsNetworkRules = wf.networkRules,
                                     httpsCosmeticRules = wf.cosmeticRules,
+                                    httpsProceduralRules = wf.proceduralRules,
                                 )
                             }
                         }
@@ -502,6 +503,7 @@ class ShieldVpnService : VpnService() {
                                 httpsRulesCount = initialWf.networkRules + initialWf.cosmeticRules,
                                 httpsNetworkRules = initialWf.networkRules,
                                 httpsCosmeticRules = initialWf.cosmeticRules,
+                                httpsProceduralRules = initialWf.proceduralRules,
                             )
                         }
                         // Jeśli włączone listy kosmetyczne nie zostały jeszcze pobrane na dysk, pobieramy je w tle i odświeżamy filtr!
@@ -514,6 +516,7 @@ class ShieldVpnService : VpnService() {
                                     httpsRulesCount = updatedWf.networkRules + updatedWf.cosmeticRules,
                                     httpsNetworkRules = updatedWf.networkRules,
                                     httpsCosmeticRules = updatedWf.cosmeticRules,
+                                    httpsProceduralRules = updatedWf.proceduralRules,
                                 )
                             }
                         }
@@ -1319,6 +1322,7 @@ class ShieldVpnService : VpnService() {
                     httpsRulesCount = wf.networkRules + wf.cosmeticRules,
                     httpsNetworkRules = wf.networkRules,
                     httpsCosmeticRules = wf.cosmeticRules,
+                    httpsProceduralRules = wf.proceduralRules,
                 )
             }
         }
