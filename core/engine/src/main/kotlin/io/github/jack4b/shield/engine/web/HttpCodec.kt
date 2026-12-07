@@ -15,7 +15,7 @@ import java.util.zip.InflaterInputStream
 object HttpCodec {
     private const val MAX_LINE_BYTES = 65_536
     private const val MAX_HEADERS = 200
-    private const val MAX_HTML_BODY_BYTES = 6 * 1024 * 1024
+    internal const val MAX_HTML_BODY_BYTES = 6 * 1024 * 1024
 
     class Head(var first: String, val headers: MutableList<Pair<String, String>>) {
         val method: String get() = first.substringBefore(' ').uppercase()
@@ -39,6 +39,13 @@ object HttpCodec {
         fun set(name: String, value: String) {
             remove(name)
             headers += name to value
+        }
+
+        fun mapHeader(name: String, transform: (String) -> String) {
+            for (i in headers.indices) {
+                val (k, v) = headers[i]
+                if (k.equals(name, true)) headers[i] = k to transform(v)
+            }
         }
 
         fun bytes(): ByteArray = buildString {

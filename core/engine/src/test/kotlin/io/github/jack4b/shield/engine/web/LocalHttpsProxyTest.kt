@@ -549,4 +549,32 @@ class LocalHttpsProxyTest {
         assertTrue(".wp-ad{display:none!important}" in plainBody, plainBody)
         tls.close()
     }
+
+    @Test
+    fun `ponad 12 jednoczesnych polaczen keep-alive nie powoduje kolejkowania ani ERR_TIMED_OUT`() {
+        val (ca, proxy) = startProxy()
+        val idleKeepAlives = mutableListOf<SSLSocket>()
+        try {
+            // 12 połączeń otwiera keep-alive i pozostaje bezczynnych (jak przeglądarka Brave/Chrome na onet.pl/wp.pl)
+            repeat(12) {
+                val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+                val (h, _) = sendGet(tls, inp, "www.wp.pl", "/app.js", "script")
+                assertEquals(200, h.status)
+                idleKeepAlives += tls
+            }
+            // Połączenia #13..#16 MUSZĄ przejść natychmiast (< 3 s), a nie wisieć w kolejce za 8 wątkami!
+            val t0 = System.nanoTime()
+            repeat(4) {
+                val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+                val (h, body) = sendGet(tls, inp, "www.wp.pl", "/artykul", "document")
+                assertEquals(200, h.status)
+                assertTrue("/__tarcza__/c.css" in body.toString(Charsets.UTF_8))
+                tls.close()
+            }
+            val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+            assertTrue(elapsedMs < 3_000, "Połączenia #13–#16 czekały za długo (${elapsedMs} ms) — regresja puli wątków!")
+        } finally {
+            idleKeepAlives.forEach { runCatching { it.close() } }
+        }
+    }
 }

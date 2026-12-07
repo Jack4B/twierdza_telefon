@@ -672,10 +672,10 @@ class ShieldVpnService : VpnService() {
             }
         }
         val decision = decide(query.name, s, owner?.pkg)
-        val blocked = decision?.verdict == DnsVerdict.BLOCK
+        val blocked = decision != null && decision.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)
-        if (blocked) {
-            val d = decision!!
+        if (blocked && decision != null) {
+            val d = decision
             val domainKey = d.reason.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name
             runtime.domainCounter.record(domainKey)
             val wantStats = s.statsEnabled
@@ -840,19 +840,32 @@ class ShieldVpnService : VpnService() {
 
     private data class Owner(val pkg: String, val label: String, val system: Boolean)
 
+    private data class PolicySets(
+        val source: AdblockSettings,
+        val blocked: Set<String>,
+        val cellularBlocked: Set<String>,
+    )
+
     private val ownerCache = java.util.concurrent.ConcurrentHashMap<Int, Owner>()
+    private val uidPackagesCache = java.util.concurrent.ConcurrentHashMap<Int, List<String>>()
+    @Volatile private var cachedConnMgr: ConnectivityManager? = null
+    @Volatile private var policySets: PolicySets? = null
+
+    private fun policySetsFor(s: AdblockSettings): PolicySets {
+        val cur = policySets
+        if (cur != null && cur.source === s) return cur
+        return PolicySets(s, s.effectiveBlockedApps(), s.effectiveCellularBlockedApps()).also { policySets = it }
+    }
 
     private fun cutReasonFor(owner: Owner?, s: AdblockSettings): String? {
         if (owner == null) return null
-        val blockedApps = s.effectiveBlockedApps()
-        val cellularBlocked = if (onCellular) s.effectiveCellularBlockedApps() else emptySet()
-        val screenOffBlocked = if (screenOff) s.screenOffBlockedApps else emptySet()
+        val sets = policySetsFor(s)
         val quiet = if (s.isPaused()) emptyList() else quietRules
         return when {
             s.lockdownMode && !owner.system && owner.pkg != packageName -> getString(R.string.vpn_reason_lockdown)
-            owner.pkg in blockedApps -> getString(R.string.vpn_reason_no_internet)
-            owner.pkg in cellularBlocked -> getString(R.string.vpn_reason_wifi_only)
-            owner.pkg in screenOffBlocked -> getString(R.string.vpn_reason_screen_off)
+            owner.pkg in sets.blocked -> getString(R.string.vpn_reason_no_internet)
+            onCellular && owner.pkg in sets.cellularBlocked -> getString(R.string.vpn_reason_wifi_only)
+            screenOff && owner.pkg in s.screenOffBlockedApps -> getString(R.string.vpn_reason_screen_off)
             else -> quiet.firstOrNull { it.cuts(owner.pkg, owner.system) }?.let { getString(R.string.vpn_reason_quiet, it.name) }
         }
     }
@@ -862,18 +875,24 @@ class ShieldVpnService : VpnService() {
         ownerAppFor(OsConstants.IPPROTO_UDP, packet.source, packet.sourcePort, packet.destination, packet.destinationPort)
 
     private fun ownerAppFor(proto: Int, src: ByteArray, srcPort: Int, dst: ByteArray, dstPort: Int): Owner? = runCatching {
-        val cm = getSystemService(ConnectivityManager::class.java)
+        val cm = cachedConnMgr ?: getSystemService(ConnectivityManager::class.java)?.also { cachedConnMgr = it } ?: return null
         val local = InetSocketAddress(InetAddress.getByAddress(src), srcPort)
         val remote = InetSocketAddress(InetAddress.getByAddress(dst), dstPort)
         val uid = cm.getConnectionOwnerUid(proto, local, remote)
         if (uid < 0) return null
-        val pkgs = packageManager.getPackagesForUid(uid).orEmpty()
+        val pkgs = uidPackagesCache.getOrPut(uid) {
+            if (uidPackagesCache.size > 512) uidPackagesCache.clear()
+            packageManager.getPackagesForUid(uid)?.toList().orEmpty()
+        }
         // Kilka pakietów z jednym UID: preferuj zablokowany (lub tylko Wi-Fi / zgaszony ekran), żeby blokada działała.
-        val effBlocked = settings.effectiveBlockedApps()
-        val effCellular = if (onCellular) settings.effectiveCellularBlockedApps() else emptySet()
-        val effScreenOff = if (screenOff) settings.screenOffBlockedApps else emptySet()
-        val preferred = pkgs.firstOrNull { it in effBlocked || it in effCellular || it in effScreenOff }
-        if (preferred != null) return describe(uid, preferred, pkgs.size)
+        if (pkgs.size > 1) {
+            val s = settings
+            val sets = policySetsFor(s)
+            val preferred = pkgs.firstOrNull {
+                it in sets.blocked || (onCellular && it in sets.cellularBlocked) || (screenOff && it in s.screenOffBlockedApps)
+            }
+            if (preferred != null) return describe(uid, preferred, pkgs.size)
+        }
         ownerCache.getOrPut(uid) { pkgs.firstOrNull()?.let { describe(uid, it, pkgs.size) } ?: systemOwner(uid) }
     }.getOrNull()
 

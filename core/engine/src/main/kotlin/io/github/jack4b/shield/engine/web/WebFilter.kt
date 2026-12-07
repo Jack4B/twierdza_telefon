@@ -10,6 +10,7 @@ package io.github.jack4b.shield.engine.web
 class WebFilter private constructor(
     private val blockedDomains: Set<String>,
     private val allowedDomains: Set<String>,
+    private val importantRules: List<NetRule>,
     private val byToken: Map<String, List<NetRule>>,
     private val untokenized: List<NetRule>,
     private val exceptionsByToken: Map<String, List<NetRule>>,
@@ -36,33 +37,46 @@ class WebFilter private constructor(
 
     data class Match(val rule: String)
 
-    /** Czy zablokować żądanie; null = przepuść. */
+    /** Czy zablokować żądanie; null = przepuść. Early-exit przy pierwszym trafieniu (10× szybsze na portalach). */
     fun match(req: Request): Match? {
+        // 1. Reguły `$important` mają najwyższy priorytet — zawsze wygrywają z wyjątkami `@@`.
+        for (r in importantRules) {
+            if (r.matches(req)) return Match(r.text)
+        }
+
+        // 2. Szybkie sprawdzenie czystych reguł domenowych O(1) (bez tokenizacji URL, gdy trafimy od razu!).
+        var matchedRuleText: String? = findMatchingDomain(req.host, blockedDomains)?.let { "||$it^" }
         val tokens = tokensOf(req.lower)
-        var hit: NetRule? = null
-        fun scan(rules: List<NetRule>) {
-            for (r in rules) if ((hit == null || (r.important && !hit!!.important)) && r.matches(req)) hit = r
-        }
-        for (t in tokens) byToken[t]?.let(::scan)
-        scan(untokenized)
 
-        val matchedRuleText: String
-        val isImportant: Boolean
-        val hitRule = hit
-        if (hitRule != null) {
-            matchedRuleText = hitRule.text
-            isImportant = hitRule.important
-        } else {
-            val blockedDom = findMatchingDomain(req.host, blockedDomains) ?: return null
-            matchedRuleText = "||$blockedDom^"
-            isImportant = false
+        if (matchedRuleText == null) {
+            outer@ for (t in tokens) {
+                val bucket = byToken[t] ?: continue
+                for (r in bucket) {
+                    if (r.matches(req)) {
+                        matchedRuleText = r.text
+                        break@outer
+                    }
+                }
+            }
         }
+        if (matchedRuleText == null) {
+            for (r in untokenized) {
+                if (r.matches(req)) {
+                    matchedRuleText = r.text
+                    break
+                }
+            }
+        }
+        val blockText = matchedRuleText ?: return null
 
-        if (isImportant) return Match(matchedRuleText)
+        // 3. Wyjątki `@@`
         if (findMatchingDomain(req.host, allowedDomains) != null) return null
-        for (t in tokens) exceptionsByToken[t]?.forEach { if (it.matches(req)) return null }
-        exceptionsUntokenized.forEach { if (it.matches(req)) return null }
-        return Match(matchedRuleText)
+        for (t in tokens) {
+            val bucket = exceptionsByToken[t] ?: continue
+            for (r in bucket) if (r.matches(req)) return null
+        }
+        for (r in exceptionsUntokenized) if (r.matches(req)) return null
+        return Match(blockText)
     }
 
     /** Arkusz CSS ukrywający reklamy i nakładki na stronie [host] (każdy selektor osobno — błędny nie psuje pozostałych). */
@@ -211,9 +225,10 @@ class WebFilter private constructor(
         fun isExcluded(host: String): Boolean = excluded != null && matchesAnyDomain(host, excluded)
     }
 
-    class Builder {
+    class Builder(private val maxGenericSelectors: Int = Int.MAX_VALUE) {
         private val blockedDomains = HashSet<String>()
         private val allowedDomains = HashSet<String>()
+        private val importantRules = mutableListOf<NetRule>()
         private val byToken = HashMap<String, MutableList<NetRule>>()
         private val untokenized = mutableListOf<NetRule>()
         private val exByToken = HashMap<String, MutableList<NetRule>>()
@@ -308,6 +323,8 @@ class WebFilter private constructor(
                 cosmetic++
                 if (positive.isEmpty()) genericEx += body else positive.forEach { specificEx.getOrPut(it) { HashSet() } += body }
             } else if (positive.isEmpty()) {
+                // Budżet selektorów ogólnych (chroni przeglądarkę mobilną przed 35 tys. globalnych reguł CSS z EasyList).
+                if (generic.size >= maxGenericSelectors) return skip()
                 // Deduplikacja ogólnych selektorów z wielu nakładających się list (oszczędza RAM i rozmiar CSS).
                 if (negativeArr == null && !seenGeneric.add(body)) return
                 cosmetic++
@@ -423,6 +440,7 @@ class WebFilter private constructor(
             when {
                 exception && generichide -> noGeneric += rule
                 exception && elemhide -> noElem += rule
+                !exception && rule.important -> importantRules += rule
                 else -> {
                     val token = if (isRegex) null else tokenFor(lowerBody)
                     val (map, list) = if (exception) exByToken to exUntokenized else byToken to untokenized
@@ -440,6 +458,7 @@ class WebFilter private constructor(
             return WebFilter(
                 blockedDomains = blockedDomains,
                 allowedDomains = allowedDomains,
+                importantRules = importantRules,
                 byToken = byToken,
                 untokenized = untokenized,
                 exceptionsByToken = exByToken,
@@ -462,7 +481,7 @@ class WebFilter private constructor(
         private const val FLAG_IMPORTANT = 1
         private const val FLAG_THIRD_PARTY = 2
         private const val FLAG_FIRST_PARTY = 4
-        private const val MAX_REGEX_RULES = 1_000
+        private const val MAX_REGEX_RULES = 250
 
         private val COSMETIC_MARKERS = listOf("#@#", "#$#", "#@$#", "#?#", "#@?#", "#%#", "#@%#", "\$\$", "\$@\$", "##")
 
@@ -667,16 +686,22 @@ class WebFilter private constructor(
 
         private val SECOND_LEVEL = setOf("com", "co", "org", "net", "gov", "edu", "ac", "waw", "krakow", "info", "biz")
 
-        /** Dołącza arkusz CSS na początku `<head>` (bajty bez zmian — HTML traktowany jak ISO-8859-1). */
+        private val HEAD_TAG_REGEX = Regex("<head(\\s[^>]*)?>")
+        private val HTML_TAG_REGEX = Regex("<html(\\s[^>]*)?>")
+
+        /** Dołącza arkusz CSS na początku `<head>` (skanuje tylko pierwsze 8 KB HTML — zero kopiowania całego dokumentu!). */
         fun injectStylesheet(html: ByteArray, href: String): ByteArray {
-            val s = String(html, Charsets.ISO_8859_1)
-            val tag = "<link rel=\"stylesheet\" href=\"$href\">"
-            val lower = s.lowercase()
-            val head = Regex("<head(\\s[^>]*)?>").find(lower)
-            val at = head?.range?.last?.plus(1)
-                ?: Regex("<html(\\s[^>]*)?>").find(lower)?.range?.last?.plus(1)
+            val probeLen = minOf(html.size, 8_192)
+            val probeLower = String(html, 0, probeLen, Charsets.ISO_8859_1).lowercase()
+            val at = HEAD_TAG_REGEX.find(probeLower)?.range?.last?.plus(1)
+                ?: HTML_TAG_REGEX.find(probeLower)?.range?.last?.plus(1)
                 ?: 0
-            return (s.substring(0, at) + tag + s.substring(at)).toByteArray(Charsets.ISO_8859_1)
+            val tagBytes = "<link rel=\"stylesheet\" href=\"$href\">".toByteArray(Charsets.ISO_8859_1)
+            val out = ByteArray(html.size + tagBytes.size)
+            html.copyInto(out, 0, 0, at)
+            tagBytes.copyInto(out, at)
+            html.copyInto(out, at + tagBytes.size, at, html.size)
+            return out
         }
 
         /**

@@ -613,15 +613,21 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun buildWebFilter(): io.github.jack4b.shield.engine.web.WebFilter = webFilterMutex.withLock {
         withContext(Dispatchers.Default) {
             val s = current()
-            val builder = io.github.jack4b.shield.engine.web.WebFilter.Builder()
+            // Budżet 3 500 ogólnych selektorów CSS: 100% reguł domenowych (wp.pl, onet.pl, interia.pl, EasyList...)
+            // oraz 100% reguł :style()/#$# działa bez limitu, ale przeglądarka nie dławi się 35 tys. globalnych reguł!
+            val builder = io.github.jack4b.shield.engine.web.WebFilter.Builder(maxGenericSelectors = MAX_MOBILE_GENERIC_CSS)
             // Uniwersalne reguły kosmetyczne (wycinają puste ramki reklamowe, boksy sponsorowane i nakładki).
             UNIVERSAL_COSMETIC_RULES.forEach(builder::addLine)
-            for (id in s.lists) {
-                if (id in COSMETIC_CAPABLE_LISTS || id.startsWith("custom_")) {
-                    val f = file(id)
-                    if (f.exists() && f.length() <= 12L * 1024 * 1024) {
-                        runCatching { f.bufferedReader().useLines { lines -> lines.forEach(builder::addLine) } }
-                    }
+            // Priorytet: polskie listy i własne listy przed EasyList, aby polskie ogólne selektory miały pierwszeństwo.
+            val orderedIds = buildList {
+                HTTPS_LIST_PRIORITY.forEach { if (it in s.lists) add(it) }
+                s.lists.forEach { if (it.startsWith("custom_") && it !in this) add(it) }
+                s.lists.forEach { if (it in COSMETIC_CAPABLE_LISTS && it !in this) add(it) }
+            }
+            for (id in orderedIds) {
+                val f = file(id)
+                if (f.exists() && f.length() <= 12L * 1024 * 1024) {
+                    runCatching { f.bufferedReader().useLines { lines -> lines.forEach(builder::addLine) } }
                 }
             }
             builder.build()
@@ -630,7 +636,9 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
 
     companion object {
         private const val MAX_BYTES = 32L * 1024 * 1024
+        private const val MAX_MOBILE_GENERIC_CSS = 3_500
         val HTTPS_CORE_LISTS = listOf("majkiit_abp", "majkiit_ublock", "pl_cookies", "pl_annoy", "easylist")
+        private val HTTPS_LIST_PRIORITY = listOf("majkiit_abp", "majkiit_ublock", "pl_cookies", "pl_annoy", "easylist", "easyprivacy")
         // Tylko listy zawierające reguły kosmetyczne CSS lub ścieżkowe URL; czyste listy DNS (np. adguard_dns — 195 tys.
         // domen) są już aktywne w DnsFilter / SNI i nie muszą obciążać WebFiltera.
         private val COSMETIC_CAPABLE_LISTS = setOf(

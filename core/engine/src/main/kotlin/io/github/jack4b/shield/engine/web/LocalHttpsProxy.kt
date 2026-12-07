@@ -79,14 +79,14 @@ class LocalHttpsProxy(
 
     private fun newWorkerPool(): java.util.concurrent.ThreadPoolExecutor =
         java.util.concurrent.ThreadPoolExecutor(
-            8,
-            48,
-            30L,
+            0,
+            192,
+            15L,
             java.util.concurrent.TimeUnit.SECONDS,
-            java.util.concurrent.LinkedBlockingQueue(128),
+            java.util.concurrent.SynchronousQueue(),
             { r -> Thread(r, "tarcza-https-worker").apply { isDaemon = true } },
             java.util.concurrent.ThreadPoolExecutor.AbortPolicy(),
-        ).apply { allowCoreThreadTimeOut(true) }
+        )
 
     val blockedRequests = AtomicLong(0)
     val cleanedPages = AtomicLong(0)
@@ -191,10 +191,10 @@ class LocalHttpsProxy(
     }
 
     private fun handleClient(client: Socket) {
-        client.soTimeout = 15_000
+        client.soTimeout = 10_000
         client.tcpNoDelay = true
         val pre = readPreamble(client.getInputStream()) ?: return
-        client.soTimeout = 120_000
+        client.soTimeout = 20_000
 
         // Zestawienie TLS z przeglądarką (certyfikat z lokalnego CA).
         val tls: SSLSocket = try {
@@ -285,6 +285,7 @@ class LocalHttpsProxy(
                 }
 
                 // 4. Dla dokumentów HTML i ramek iframe żądamy gzip/deflate (bez br/zstd), żeby móc wstrzyknąć CSS i sprawdzić phishing.
+                val clientAcceptsGzip = req.header("accept-encoding")?.contains("gzip", ignoreCase = true) == true
                 val wantsHtml = type == WebFilter.Type.DOCUMENT ||
                     type == WebFilter.Type.SUBDOCUMENT ||
                     (type == WebFilter.Type.OTHER && req.header("accept")?.contains("text/html", true) == true)
@@ -348,9 +349,11 @@ class LocalHttpsProxy(
                     return
                 }
 
+                val declaredHtmlLen = resp.header("content-length")?.trim()?.toLongOrNull()
                 val isHtmlDoc = resp.status == 200 &&
                     req.method != "HEAD" &&
                     wantsHtml &&
+                    (declaredHtmlLen == null || declaredHtmlLen <= HttpCodec.MAX_HTML_BODY_BYTES) &&
                     resp.header("content-type")?.lowercase()?.contains("text/html") == true
 
                 if (isHtmlDoc) {
@@ -387,19 +390,23 @@ class LocalHttpsProxy(
                             decoded
                         }
                         if (injectedCss) {
-                            // Upewnij się, że Content-Security-Policy portalu nie zablokuje naszego same-origin `/__tarcza__/c.css`.
-                            resp.header("content-security-policy")?.let { csp ->
-                                resp.set("Content-Security-Policy", WebFilter.allowSelfStyleInCsp(csp))
-                            }
+                            // Upewnij się, że żaden nagłówek Content-Security-Policy portalu nie zablokuje same-origin `/__tarcza__/c.css`.
+                            resp.mapHeader("content-security-policy") { WebFilter.allowSelfStyleInCsp(it) }
+                            cleanedPages.incrementAndGet()
+                            onPageCleaned(pre.host, pre.pkg)
                         }
-                        cleanedPages.incrementAndGet()
-                        onPageCleaned(pre.host, pre.pkg)
                         resp.remove("content-encoding")
                         resp.remove("transfer-encoding")
                         resp.remove("content-length")
-                        resp.set("content-length", body.size.toString())
+                        val outBody = if (clientAcceptsGzip && body.size >= 1_024) {
+                            resp.set("Content-Encoding", "gzip")
+                            gzipFast(body)
+                        } else {
+                            body
+                        }
+                        resp.set("content-length", outBody.size.toString())
                         bOut.write(resp.bytes())
-                        bOut.write(body)
+                        bOut.write(outBody)
                     } else {
                         resp.remove("transfer-encoding")
                         resp.set("content-length", raw.size.toString())
@@ -435,6 +442,14 @@ class LocalHttpsProxy(
         }
     }
 
+    private fun gzipFast(data: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream(data.size / 4 + 64)
+        object : java.util.zip.GZIPOutputStream(out) {
+            init { def.setLevel(java.util.zip.Deflater.BEST_SPEED) }
+        }.use { it.write(data) }
+        return out.toByteArray()
+    }
+
     private fun connectUpstream(host: String, ip: String, port: Int): SSLSocket {
         val remote = resolveUpstream(host, ip, port)
         val raw = Socket()
@@ -451,8 +466,8 @@ class LocalHttpsProxy(
             if (!protectSocket(raw)) {
                 throw IOException("VPN protectSocket() returned false")
             }
-            raw.connect(remote, 15_000)
-            raw.soTimeout = 120_000
+            raw.connect(remote, 10_000)
+            raw.soTimeout = 25_000
             val ssl = upstreamTls().socketFactory.createSocket(raw, host, port, true) as SSLSocket
             ssl.sslParameters = ssl.sslParameters.apply {
                 endpointIdentificationAlgorithm = "HTTPS"

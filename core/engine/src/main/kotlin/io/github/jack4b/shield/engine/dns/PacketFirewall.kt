@@ -462,7 +462,7 @@ class PacketFirewall(
             val proxyPort = synchronized(session) { session.localProxyPort }
             val remote = if (proxyPort > 0) {
                 // Loopback 127.0.0.1 nie wchodzi w tunel TUN — nie wymaga protectTcp().
-                InetSocketAddress(InetAddress.getByName("127.0.0.1"), proxyPort)
+                InetSocketAddress(LOOPBACK_INET, proxyPort)
             } else {
                 if (!protectTcp(ch.socket())) {
                     ch.close()
@@ -534,7 +534,7 @@ class PacketFirewall(
     // ---------- Selector I/O Loop ----------
 
     private fun ioLoop() {
-        val readBuf = ByteBuffer.allocate(8_192)
+        val readBuf = ByteBuffer.allocate(32_768)
         var lastGc = System.currentTimeMillis()
         while (running.get()) {
             try {
@@ -785,15 +785,16 @@ class PacketFirewall(
 
     companion object {
         private const val MSS_CHUNK = 1360
-        private const val MIN_WINDOW_FLOOR = 4_096
-        private const val MAX_IN_FLIGHT = 48_000
-        private const val MAX_SNI_BUFFER = 4_096
+        private const val MIN_WINDOW_FLOOR = 8_192
+        private const val MAX_IN_FLIGHT = 64_000
+        private const val MAX_SNI_BUFFER = 8_192
         private const val MAX_TCP_SESSIONS = 1024
         private const val MAX_UDP_SESSIONS = 512
         private const val TCP_CLOSING_MS = 10_000L
         private const val TCP_IDLE_MS = 120_000L
         private const val UDP_IDLE_MS = 45_000L
         private const val HEX = "0123456789abcdef"
+        private val LOOPBACK_INET: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
         private val SNI_INSPECT_PORTS = setOf(80, 443, 8080, 8443)
     }
 }

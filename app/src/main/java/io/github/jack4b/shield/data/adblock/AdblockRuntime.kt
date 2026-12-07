@@ -137,14 +137,24 @@ class AdblockRuntime {
         _today.value = stats
     }
 
-    fun update(transform: (VpnState) -> VpnState) { _state.value = transform(_state.value) }
+    fun update(transform: (VpnState) -> VpnState) {
+        while (true) {
+            val cur = _state.value
+            val next = transform(cur)
+            if (_state.compareAndSet(cur, next)) return
+        }
+    }
 
     fun publishCounters() = update { it.copy(blocked = blocked.get(), total = total.get()) }
 
     @Synchronized
     fun record(entry: QueryLogEntry) {
         val cur = _log.value
-        _log.value = (listOf(entry) + cur).take(MAX_LOG)
+        val next = ArrayList<QueryLogEntry>(minOf(cur.size + 1, MAX_LOG))
+        next.add(entry)
+        val keep = minOf(cur.size, MAX_LOG - 1)
+        for (i in 0 until keep) next.add(cur[i])
+        _log.value = next
     }
 
     fun clearLog() { _log.value = emptyList() }

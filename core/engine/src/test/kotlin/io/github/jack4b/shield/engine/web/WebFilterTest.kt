@@ -174,4 +174,19 @@ class WebFilterTest {
         assertNotNull(wf.match(WebFilter.Request("https://x.sub.wp.pl/reklama?id=1", WebFilter.Type.XHR, "wp.pl")))
         assertNull(wf.match(WebFilter.Request("https://x.sub.wp.pl/reklama2", WebFilter.Type.XHR, "wp.pl")))
     }
+
+    @Test
+    fun `budzet ogolnych selektorow CSS ogranicza globalne reguly ale zachowuje 100 procent domenowych i style`() {
+        val b = WebFilter.Builder(maxGenericSelectors = 3)
+        for (i in 1..10) b.addLine("##.gen-$i")
+        b.addLine("onet.pl##.onet-ad")
+        b.addLine("onet.pl##body:style(overflow: auto!important)")
+        val wf = b.build()
+        val css = wf.cosmeticCss("www.onet.pl")
+        assertTrue(".gen-1{display:none!important}" in css, css)
+        assertTrue(".gen-3{display:none!important}" in css, css)
+        assertFalse(".gen-4{display:none!important}" in css, "Selektory ponad budżet ogólny powinny być pominięte")
+        assertTrue(".onet-ad{display:none!important}" in css, "Reguły domenowe nie mogą być ucinane budżetem ogólnym")
+        assertTrue("body{overflow: auto!important}" in css, "Reguły :style() nie mogą być ucinane budżetem ogólnym")
+    }
 }
