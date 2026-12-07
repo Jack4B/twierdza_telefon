@@ -22,10 +22,14 @@ class WebFilter private constructor(
     private val genericExceptions: Set<String>,
     private val specificExceptions: Map<String, Set<String>>,
     private val noGenericHide: List<NetRule>,
+    private val noSpecificHide: List<NetRule>,
     private val noElemHide: List<NetRule>,
+    private val removeParamList: List<RemoveParamRule>,
+    private val removeParamExceptions: List<RemoveParamRule>,
     val networkRules: Int,
     val cosmeticRules: Int,
     val proceduralRules: Int,
+    val removeParamRules: Int,
     val skipped: Int,
 ) {
     /** Typ zasobu (z nagłówka `Sec-Fetch-Dest` przeglądarki). */
@@ -81,11 +85,63 @@ class WebFilter private constructor(
         return Match(blockText)
     }
 
+    /**
+     * Usuwa parametry śledzące dopasowane przez reguły `$removeparam=...` (AdGuard / uBO) z [url].
+     * Zwraca `null`, jeśli nic nie usunięto; w przeciwnym razie `oczyszczonyUrl to liczbaUsuniętych`.
+     */
+    fun removeParams(url: String, pageHost: String?): Pair<String, Int>? {
+        if (removeParamList.isEmpty()) return null
+        val qIdx = url.indexOf('?')
+        if (qIdx < 0) return null
+        val hashIdx = url.indexOf('#', qIdx + 1)
+        val query = if (hashIdx >= 0) url.substring(qIdx + 1, hashIdx) else url.substring(qIdx + 1)
+        if (query.isEmpty()) return null
+        val req = Request(url, Type.DOCUMENT, pageHost)
+        var matchedRules: ArrayList<RemoveParamRule>? = null
+        for (r in removeParamList) {
+            if (r.appliesTo(req)) {
+                (matchedRules ?: ArrayList<RemoveParamRule>(2).also { matchedRules = it }) += r
+            }
+        }
+        val active = matchedRules ?: return null
+        var matchedEx: ArrayList<RemoveParamRule>? = null
+        for (ex in removeParamExceptions) {
+            if (ex.appliesTo(req)) {
+                if (ex.isWildcard) return null
+                (matchedEx ?: ArrayList<RemoveParamRule>(2).also { matchedEx = it }) += ex
+            }
+        }
+        val parts = query.split('&')
+        val kept = ArrayList<String>(parts.size)
+        var removed = 0
+        for (seg in parts) {
+            if (seg.isEmpty()) {
+                kept += seg
+                continue
+            }
+            val eq = seg.indexOf('=')
+            val key = if (eq >= 0) seg.substring(0, eq) else seg
+            val hit = active.any { it.shouldStrip(key, seg) }
+            val exempted = hit && matchedEx?.any { it.shouldStrip(key, seg) } == true
+            if (hit && !exempted) {
+                removed++
+            } else {
+                kept += seg
+            }
+        }
+        if (removed == 0) return null
+        val base = url.substring(0, qIdx)
+        val frag = if (hashIdx >= 0) url.substring(hashIdx) else ""
+        val rebuilt = if (kept.isEmpty()) "$base$frag" else "$base?${kept.joinToString("&")}$frag"
+        return rebuilt to removed
+    }
+
     /** Arkusz CSS ukrywający reklamy i nakładki na stronie [host] (każdy selektor osobno — błędny nie psuje pozostałych). */
     fun cosmeticCss(host: String): String {
         val h = host.lowercase()
         val page = Request("https://$h/", Type.DOCUMENT, h)
         if (noElemHide.any { it.matches(page) }) return ""
+        val skipSpecific = noSpecificHide.any { it.matches(page) }
         val hostSuffixes = suffixes(h)
         val hasSpecEx = hostSuffixes.any { it in specificExceptions }
         val exceptions = if (!hasSpecEx) {
@@ -101,30 +157,34 @@ class WebFilter private constructor(
         fun add(sel: String) {
             if (sel !in exceptions && seen.add(sel)) out.append(sel).append("{display:none!important}\n")
         }
-        hostSuffixes.forEach { d ->
-            specificHide[d]?.forEach { g ->
-                if (!g.isExcluded(h)) add(g.selector)
+        if (!skipSpecific) {
+            hostSuffixes.forEach { d ->
+                specificHide[d]?.forEach { g ->
+                    if (!g.isExcluded(h)) add(g.selector)
+                }
             }
         }
         if (noGenericHide.none { it.matches(page) }) {
             genericHide.forEach { g -> if (!g.isExcluded(h)) add(g.selector) }
         }
-        val seenStyle = HashSet<String>(16)
-        hostSuffixes.forEach { d ->
-            specificStyles[d]?.forEach { sr ->
-                if (!sr.isExcluded(h) && seenStyle.add(sr.cssRule)) {
-                    out.append(sr.cssRule).append('\n')
+        if (!skipSpecific) {
+            val seenStyle = HashSet<String>(16)
+            hostSuffixes.forEach { d ->
+                specificStyles[d]?.forEach { sr ->
+                    if (!sr.isExcluded(h) && seenStyle.add(sr.cssRule)) {
+                        out.append(sr.cssRule).append('\n')
+                    }
                 }
             }
         }
         return out.toString()
     }
 
-    /** Lista domenowych reguł proceduralnych Extended CSS dla [host] (pusta jeśli `$elemhide`). */
+    /** Lista domenowych reguł proceduralnych Extended CSS dla [host] (pusta jeśli `$elemhide` lub `$specifichide`). */
     fun proceduralRulesFor(host: String): List<ExtendedCssScript.ProceduralRule> {
         val h = host.lowercase()
         val page = Request("https://$h/", Type.DOCUMENT, h)
-        if (noElemHide.any { it.matches(page) }) return emptyList()
+        if (noElemHide.any { it.matches(page) } || noSpecificHide.any { it.matches(page) }) return emptyList()
         val out = ArrayList<ExtendedCssScript.ProceduralRule>()
         suffixes(h).forEach { d ->
             specificProcedural[d]?.forEach { r ->
@@ -213,6 +273,10 @@ class WebFilter private constructor(
         override fun matches(req: Request): Boolean = regex.containsMatchIn(req.lower)
     }
 
+    internal data object MatchAllMatcher : UrlMatcher {
+        override fun matches(req: Request): Boolean = true
+    }
+
     // ---------------------------------------------------------------- kompaktowa reguła sieciowa
 
     internal class NetRule(
@@ -223,6 +287,7 @@ class WebFilter private constructor(
         private val notTypesMask: Int,
         private val domains: Array<String>?,
         private val notDomains: Array<String>?,
+        private val denyAllow: Array<String>? = null,
     ) {
         val important: Boolean get() = (flags.toInt() and FLAG_IMPORTANT) != 0
 
@@ -235,12 +300,44 @@ class WebFilter private constructor(
             val typeBit = 1 shl req.type.ordinal
             if (typesMask != 0 && (typesMask and typeBit) == 0) return false
             if (notTypesMask != 0 && (notTypesMask and typeBit) != 0) return false
+            if (denyAllow != null && matchesAnyDomain(req.host, denyAllow)) return false
             if (domains != null || notDomains != null) {
                 val page = req.pageHost?.lowercase() ?: req.host
                 if (notDomains != null && matchesAnyDomain(page, notDomains)) return false
                 if (domains != null && !matchesAnyDomain(page, domains)) return false
             }
             return matcher.matches(req)
+        }
+    }
+
+    internal class RemoveParamRule(
+        private val matcher: UrlMatcher?,
+        private val paramName: String?,
+        private val paramRegex: Regex?,
+        private val domains: Array<String>?,
+        private val notDomains: Array<String>?,
+        private val flags: Byte,
+    ) {
+        val isWildcard: Boolean get() = paramName == null && paramRegex == null
+
+        fun appliesTo(req: Request): Boolean {
+            val f = flags.toInt()
+            if (req.pageHost != null) {
+                if ((f and FLAG_THIRD_PARTY) != 0 && !req.thirdParty) return false
+                if ((f and FLAG_FIRST_PARTY) != 0 && req.thirdParty) return false
+            }
+            if (domains != null || notDomains != null) {
+                val page = req.pageHost?.lowercase() ?: req.host
+                if (notDomains != null && matchesAnyDomain(page, notDomains)) return false
+                if (domains != null && !matchesAnyDomain(page, domains)) return false
+            }
+            return matcher == null || matcher.matches(req)
+        }
+
+        fun shouldStrip(key: String, pair: String): Boolean = when {
+            paramName != null -> key == paramName
+            paramRegex != null -> paramRegex.containsMatchIn(pair)
+            else -> false
         }
     }
 
@@ -268,12 +365,17 @@ class WebFilter private constructor(
         private val genericEx = HashSet<String>()
         private val specificEx = HashMap<String, MutableSet<String>>()
         private val noGeneric = mutableListOf<NetRule>()
+        private val noSpecific = mutableListOf<NetRule>()
         private val noElem = mutableListOf<NetRule>()
+        private val removeParams = mutableListOf<RemoveParamRule>()
+        private val removeParamEx = mutableListOf<RemoveParamRule>()
         private var net = 0
         private var cosmetic = 0
         private var proceduralCount = 0
+        private var removeParamCount = 0
         private var skipped = 0
         private var regexCount = 0
+        private var removeParamRegexCount = 0
 
         fun addList(text: String): Builder = apply { text.lineSequence().forEach(::addLine) }
 
@@ -392,6 +494,26 @@ class WebFilter private constructor(
                 '}' !in decl
         }
 
+        private fun splitOptions(options: String): List<String> {
+            if ('/' !in options) return options.split(',')
+            val out = ArrayList<String>(4)
+            var start = 0
+            var inRegex = false
+            for (i in options.indices) {
+                val c = options[i]
+                if (inRegex) {
+                    if (c == '/' && (i == 0 || options[i - 1] != '\\')) inRegex = false
+                } else if (c == '/' && i > start && options[i - 1] == '=') {
+                    inRegex = true
+                } else if (c == ',') {
+                    out += options.substring(start, i)
+                    start = i + 1
+                }
+            }
+            out += options.substring(start)
+            return out
+        }
+
         private fun addNetwork(line: String) {
             val exception = line.startsWith("@@")
             var body = if (exception) line.drop(2) else line
@@ -410,12 +532,18 @@ class WebFilter private constructor(
             var notTypesMask = 0
             var domains: ArrayList<String>? = null
             var notDomains: ArrayList<String>? = null
+            var denyAllow: ArrayList<String>? = null
             var generichide = false
+            var specifichide = false
             var elemhide = false
+            var hasDocumentOpt = false
+            var hasRemoveParam = false
+            var removeParamRaw: String? = null
             if (options.isNotEmpty()) {
-                for (rawOpt in options.split(',')) {
-                    val o = rawOpt.trim().lowercase()
-                    if (o.isEmpty()) continue
+                for (rawOpt in splitOptions(options)) {
+                    val trimmed = rawOpt.trim()
+                    if (trimmed.isEmpty()) continue
+                    val o = trimmed.lowercase()
                     val neg = o.startsWith('~')
                     val name = if (neg) o.drop(1) else o
                     when {
@@ -437,30 +565,73 @@ class WebFilter private constructor(
                                 (domains ?: ArrayList<String>(2).also { domains = it }) += d
                             }
                         }
+                        name.startsWith("denyallow=") -> {
+                            if (neg) return skip()
+                            val vals = name.substringAfter('=').split('|')
+                            for (d in vals) {
+                                if (d.isEmpty()) continue
+                                if ('*' in d || d.startsWith('~')) return skip()
+                                (denyAllow ?: ArrayList<String>(2).also { denyAllow = it }) += d
+                            }
+                        }
                         name == "generichide" || name == "ghide" -> generichide = true
+                        name == "specifichide" || name == "shide" -> specifichide = true
                         name == "elemhide" || name == "ehide" -> elemhide = true
+                        name == "document" || name == "doc" -> {
+                            if (neg) return skip()
+                            hasDocumentOpt = true
+                        }
+                        name == "removeparam" -> {
+                            if (!exception) return skip() // Gołe $removeparam bez nazwy parametru — pomijamy dla bezpieczeństwa stron
+                            hasRemoveParam = true
+                        }
+                        name.startsWith("removeparam=") -> {
+                            if (neg) return skip()
+                            hasRemoveParam = true
+                            removeParamRaw = trimmed.substringAfter('=')
+                        }
                         TYPE_NAMES.containsKey(name) -> {
                             val bit = 1 shl TYPE_NAMES.getValue(name).ordinal
                             if (neg) notTypesMask = notTypesMask or bit else typesMask = typesMask or bit
                         }
-                        else -> return skip() // popup, csp, removeparam, denyallow, header, document, specifichide…
+                        else -> return skip() // popup, csp, header, badfilter…
                     }
                 }
             }
-            if (body.isEmpty() || body == "*" || body == "|" || body == "||") {
-                if (!(exception && (generichide || elemhide))) return skip()
+
+            if (hasRemoveParam) {
+                addRemoveParamRule(
+                    body = body,
+                    isRegex = isRegex,
+                    exception = exception,
+                    rawSpec = removeParamRaw,
+                    flags = flags.toByte(),
+                    domains = domains?.toTypedArray(),
+                    notDomains = notDomains?.toTypedArray(),
+                )
+                return
+            }
+
+            if (hasDocumentOpt) return skip()
+
+            val isWildcardBody = body.isEmpty() || body == "*"
+            if (isWildcardBody || body == "|" || body == "||") {
+                val allowedCosmeticEx = exception && (generichide || specifichide || elemhide)
+                val allowedScopedWildcard = isWildcardBody && domains != null && (typesMask != 0 || (flags and FLAG_THIRD_PARTY) != 0 || denyAllow != null)
+                if (!allowedCosmeticEx && !allowedScopedWildcard) return skip()
             }
 
             val lowerBody = body.lowercase()
             val plainDomain = if (!isRegex) extractPureDomain(lowerBody) else null
             // Szybka ścieżka O(1) dla czystych reguł domenowych `||domena^` bez opcji (60–75% wszystkich reguł na listach!).
-            if (plainDomain != null && flags == 0 && typesMask == 0 && notTypesMask == 0 && domains == null && notDomains == null && !generichide && !elemhide) {
+            if (plainDomain != null && flags == 0 && typesMask == 0 && notTypesMask == 0 && domains == null && notDomains == null && denyAllow == null && !generichide && !specifichide && !elemhide) {
                 val target = if (exception) allowedDomains else blockedDomains
                 if (target.add(plainDomain)) net++
                 return
             }
 
             val matcher: UrlMatcher = when {
+                isWildcardBody -> MatchAllMatcher
                 isRegex -> {
                     if (regexCount >= MAX_REGEX_RULES) return skip()
                     val rx = runCatching { Regex(body.substring(1, body.lastIndexOf('/')), RegexOption.IGNORE_CASE) }.getOrNull() ?: return skip()
@@ -479,10 +650,12 @@ class WebFilter private constructor(
                 notTypesMask = notTypesMask,
                 domains = domains?.toTypedArray(),
                 notDomains = notDomains?.toTypedArray(),
+                denyAllow = denyAllow?.toTypedArray(),
             )
             net++
             when {
                 exception && generichide -> noGeneric += rule
+                exception && specifichide -> noSpecific += rule
                 exception && elemhide -> noElem += rule
                 !exception && rule.important -> importantRules += rule
                 else -> {
@@ -491,6 +664,68 @@ class WebFilter private constructor(
                     if (token == null) list += rule else map.getOrPut(token) { mutableListOf() } += rule
                 }
             }
+        }
+
+        private fun addRemoveParamRule(
+            body: String,
+            isRegex: Boolean,
+            exception: Boolean,
+            rawSpec: String?,
+            flags: Byte,
+            domains: Array<String>?,
+            notDomains: Array<String>?,
+        ) {
+            var paramName: String? = null
+            var paramRegex: Regex? = null
+            if (rawSpec != null) {
+                if (rawSpec.isEmpty() || rawSpec.startsWith('~')) return skip()
+                if (rawSpec.startsWith('/')) {
+                    val last = rawSpec.lastIndexOf('/')
+                    if (last <= 1 || removeParamRegexCount >= MAX_REGEX_RULES) return skip()
+                    val rxFlags = rawSpec.substring(last + 1)
+                    if (!rxFlags.all { it == 'i' || it == 'm' }) return skip()
+                    val opts = if ('i' in rxFlags) setOf(RegexOption.IGNORE_CASE) else emptySet()
+                    paramRegex = runCatching { Regex(rawSpec.substring(1, last), opts) }.getOrNull() ?: return skip()
+                    removeParamRegexCount++
+                } else {
+                    paramName = rawSpec
+                }
+            } else if (!exception) {
+                return skip()
+            }
+
+            val matcher: UrlMatcher? = if (body.isEmpty() || body == "*" || body == "|" || body == "||") {
+                null
+            } else {
+                val lowerBody = body.lowercase()
+                val plainDomain = if (!isRegex) extractPureDomain(lowerBody) else null
+                when {
+                    isRegex -> {
+                        if (regexCount >= MAX_REGEX_RULES) return skip()
+                        val rx = runCatching { Regex(body.substring(1, body.lastIndexOf('/')), RegexOption.IGNORE_CASE) }.getOrNull() ?: return skip()
+                        regexCount++
+                        RegexMatcher(rx)
+                    }
+                    plainDomain != null -> HostOnlyMatcher(plainDomain)
+                    else -> buildPatternMatcher(lowerBody)
+                }
+            }
+
+            val rule = RemoveParamRule(
+                matcher = matcher,
+                paramName = paramName,
+                paramRegex = paramRegex,
+                domains = domains,
+                notDomains = notDomains,
+                flags = flags,
+            )
+            if (exception) {
+                removeParamEx += rule
+            } else {
+                removeParams += rule
+            }
+            removeParamCount++
+            net++
         }
 
         private fun skip() {
@@ -514,10 +749,14 @@ class WebFilter private constructor(
                 genericExceptions = genericEx,
                 specificExceptions = specificEx,
                 noGenericHide = noGeneric,
+                noSpecificHide = noSpecific,
                 noElemHide = noElem,
+                removeParamList = removeParams,
+                removeParamExceptions = removeParamEx,
                 networkRules = net,
                 cosmeticRules = cosmetic,
                 proceduralRules = proceduralCount,
+                removeParamRules = removeParamCount,
                 skipped = skipped,
             )
         }

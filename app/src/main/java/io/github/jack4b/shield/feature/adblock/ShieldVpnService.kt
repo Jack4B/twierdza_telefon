@@ -465,26 +465,43 @@ class ShieldVpnService : VpnService() {
                     isCosmeticEnabled = { settings.httpsCosmeticCss && !settings.isPaused() },
                     onRequestBlocked = { host, path, rule, pkg ->
                         val runtime = container.adblockRuntime
+                        val s = settings
+                        val label = appLabelFor(pkg)
                         runtime.count(true)
                         runtime.blocked.incrementAndGet()
+                        runtime.domainCounter.record(host)
                         runtime.update { it.copy(httpsBlocked = it.httpsBlocked + 1) }
-                        if (settings.logEnabled) {
-                            runtime.record(QueryLogEntry(System.currentTimeMillis(), "$host${path.take(48)}", true, "HTTPS · $rule", pkg, pkg))
+                        if (s.statsEnabled && !pkg.isNullOrBlank()) {
+                            runtime.appStats.record(pkg, label ?: pkg, host)
+                        }
+                        if (s.logEnabled) {
+                            runtime.record(QueryLogEntry(System.currentTimeMillis(), "$host${path.take(48)}", true, "HTTPS · $rule", label, pkg))
                         }
                     },
-                    onPageCleaned = { _, _ ->
-                        container.adblockRuntime.update { it.copy(httpsPagesCleaned = it.httpsPagesCleaned + 1) }
+                    onPageCleaned = { host, pkg ->
+                        val runtime = container.adblockRuntime
+                        runtime.update { it.copy(httpsPagesCleaned = it.httpsPagesCleaned + 1) }
+                        if (settings.logEnabled) {
+                            val label = appLabelFor(pkg)
+                            runtime.record(QueryLogEntry(System.currentTimeMillis(), host, false, "HTTPS · CSS + Extended CSS", label, pkg))
+                        }
                     },
                     onParamsCleaned = { _, count, _ ->
                         container.adblockRuntime.update { it.copy(httpsParamsCleaned = it.httpsParamsCleaned + count) }
                     },
                     onPhishingBlocked = { host, finding, pkg ->
                         val runtime = container.adblockRuntime
+                        val s = settings
+                        val label = appLabelFor(pkg)
                         runtime.count(true)
                         runtime.blocked.incrementAndGet()
+                        runtime.domainCounter.record(host)
                         runtime.update { it.copy(httpsPhishingBlocked = it.httpsPhishingBlocked + 1) }
-                        if (settings.logEnabled) {
-                            runtime.record(QueryLogEntry(System.currentTimeMillis(), host, true, "Phishing HTML · ${finding.brand}", pkg, pkg))
+                        if (s.statsEnabled && !pkg.isNullOrBlank()) {
+                            runtime.appStats.record(pkg, label ?: pkg, host)
+                        }
+                        if (s.logEnabled) {
+                            runtime.record(QueryLogEntry(System.currentTimeMillis(), host, true, "Phishing HTML · ${finding.brand}", label, pkg))
                         }
                     },
                     onAutoBypassAdded = { _, _ ->
@@ -560,7 +577,9 @@ class ShieldVpnService : VpnService() {
                     if (d?.verdict == DnsVerdict.BLOCK) d.reason.ifBlank { host } else null
                 },
                 isSniBlockingEnabled = { settings.sniBlocking && !settings.isPaused() },
-                isBlockQuicEnabled = { settings.blockQuic && !settings.isPaused() },
+                // Gdy działa Lokalna Tarcza HTTPS, automatycznie blokujemy QUIC (UDP:443), żeby przeglądarki
+                // nie omijały filtra HTTP/1.1 po HTTP/3 (wzorzec AdGuard).
+                isBlockQuicEnabled = { (settings.blockQuic || (settings.httpsFiltering && proxy != null)) && !settings.isPaused() },
                 isBlockBrowserDohEnabled = { settings.blockBrowserDoh && !settings.isPaused() },
                 hasGlobalIpv6 = { hasGlobalIpv6 },
                 httpsInterceptor = if (proxy != null) {
@@ -571,7 +590,7 @@ class ShieldVpnService : VpnService() {
                             proxy.isRunning &&
                             s.httpsFiltering &&
                             !s.isPaused() &&
-                            httpsMgr.isSupportedBrowser(pkg) &&
+                            httpsMgr.isSupportedBrowser(pkg, s.httpsExcludedBrowsers) &&
                             httpsMgr.ca.covers(sniHost) &&
                             !proxy.isAutoBypassed(pkg, sniHost)
                         ) {
@@ -860,8 +879,20 @@ class ShieldVpnService : VpnService() {
 
     private val ownerCache = java.util.concurrent.ConcurrentHashMap<Int, Owner>()
     private val uidPackagesCache = java.util.concurrent.ConcurrentHashMap<Int, List<String>>()
+    private val pkgLabelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var cachedConnMgr: ConnectivityManager? = null
     @Volatile private var policySets: PolicySets? = null
+
+    private fun appLabelFor(pkg: String?): String? {
+        if (pkg.isNullOrBlank()) return null
+        return pkgLabelCache.getOrPut(pkg) {
+            if (pkgLabelCache.size > 256) pkgLabelCache.clear()
+            runCatching {
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                packageManager.getApplicationLabel(info).toString()
+            }.getOrDefault(pkg)
+        }
+    }
 
     private fun policySetsFor(s: AdblockSettings): PolicySets {
         val cur = policySets

@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -365,17 +367,37 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = Spacing.xs),
                         )
-                        if (caStatus.detectedBrowsers.isNotEmpty()) {
+                        if (caStatus.detectedBrowserEntries.isNotEmpty()) {
                             Text(
-                                stringResource(
-                                    R.string.https_detected_browsers,
-                                    caStatus.detectedBrowsers.size,
-                                    caStatus.detectedBrowsers.joinToString(),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = s.safe.content,
-                                modifier = Modifier.padding(top = Spacing.xs),
+                                stringResource(R.string.https_browsers_toggle_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = Spacing.s),
                             )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                modifier = Modifier.padding(top = Spacing.xs),
+                            ) {
+                                caStatus.detectedBrowserEntries.forEach { (pkg, label) ->
+                                    val activeBrowser = pkg !in settings.httpsExcludedBrowsers
+                                    FilterChip(
+                                        selected = activeBrowser,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.toggleHttpsExcludedBrowser(pkg)
+                                                ShieldVpnService.clearHttpsAutoBypass(runtime)
+                                            }
+                                        },
+                                        label = { Text(label) },
+                                        leadingIcon = if (activeBrowser) {
+                                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
                         }
                         FilledTonalButton(
                             onClick = {
@@ -662,6 +684,31 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                                             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                         },
                                     )
+                                }
+                            }
+
+                            val missingCdns = remember(settings.httpsSites) {
+                                listOf("ocdn.eu", "wpcdn.pl", "iplsc.com", "im-g.pl").filter { it !in settings.httpsSites }
+                            }
+                            if (missingCdns.isNotEmpty()) {
+                                Text(
+                                    stringResource(R.string.https_cdn_suggestions),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = Spacing.s),
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    modifier = Modifier.padding(top = Spacing.xs),
+                                ) {
+                                    missingCdns.forEach { cdn ->
+                                        InputChip(
+                                            selected = false,
+                                            onClick = { scope.launch { repo.setHttpsSites(settings.httpsSites + cdn) } },
+                                            label = { Text("+ $cdn") },
+                                        )
+                                    }
                                 }
                             }
 

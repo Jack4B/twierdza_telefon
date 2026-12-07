@@ -2201,7 +2201,9 @@
     <string name="https_pack_btn">Download &amp; enable HTTPS filter pack</string>
     <string name="https_pack_done_toast">HTTPS filter pack active (%1$d rules loaded)</string>
     <string name="https_ca_resumed_toast">New CA active! If your browser was already open, close &amp; reopen it so it loads the new certificate.</string>
-    <string name="https_diag_gecko_hint">Tip: IronFox resets security.enterprise_roots.enabled to false on restart by design (and already bundles uBlock Origin). Chromium browsers (Chrome, Brave, Edge, Vivaldi, Opera, Samsung Internet) trust Android\'s user CA natively.</string>
+    <string name="https_diag_gecko_hint">Tip: in Firefox / IronFox enable \"Use third-party CA certificates\" and restart the browser, or toggle that browser off with 1 tap above. Chromium browsers (Chrome, Brave, Edge, Vivaldi, Opera) trust Android\'s user CA natively.</string>
+    <string name="https_browsers_toggle_title">Browsers filtered by HTTPS Shield (tap to toggle):</string>
+    <string name="https_cdn_suggestions">Quick-add portal CDN domains (Onet/Fakt, WP, Interia, Gazeta):</string>
     <string name="https_sec_wizard">3-step setup</string>
     <string name="https_step1_title">1. Generate local CA (EC P-256)</string>
     <string name="https_step1_ready">Generated · SHA-256: %1$s</string>

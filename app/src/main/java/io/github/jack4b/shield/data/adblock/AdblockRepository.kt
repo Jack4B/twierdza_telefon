@@ -103,6 +103,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             httpsCosmeticCss = p[HTTPS_COSMETIC_CSS] ?: true,
             httpsClearUrls = p[HTTPS_CLEAR_URLS] ?: true,
             httpsPhishingGuard = p[HTTPS_PHISHING_GUARD] ?: true,
+            httpsExcludedBrowsers = p[HTTPS_EXCLUDED_BROWSERS] ?: emptySet(),
         )
     }
 
@@ -249,6 +250,10 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun setHttpsCosmeticCss(v: Boolean) = store.edit { it[HTTPS_COSMETIC_CSS] = v }
     suspend fun setHttpsClearUrls(v: Boolean) = store.edit { it[HTTPS_CLEAR_URLS] = v }
     suspend fun setHttpsPhishingGuard(v: Boolean) = store.edit { it[HTTPS_PHISHING_GUARD] = v }
+    suspend fun toggleHttpsExcludedBrowser(pkg: String) = store.edit {
+        val cur = it[HTTPS_EXCLUDED_BROWSERS] ?: emptySet()
+        it[HTTPS_EXCLUDED_BROWSERS] = if (pkg in cur) cur - pkg else cur + pkg
+    }
 
     suspend fun setExcluded(pkg: String, excluded: Boolean) = store.edit {
         val cur = it[EXCLUDED] ?: emptySet()
@@ -726,6 +731,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val HTTPS_COSMETIC_CSS = booleanPreferencesKey("https_cosmetic_css")
         private val HTTPS_CLEAR_URLS = booleanPreferencesKey("https_clear_urls")
         private val HTTPS_PHISHING_GUARD = booleanPreferencesKey("https_phishing_guard")
+        private val HTTPS_EXCLUDED_BROWSERS = stringSetPreferencesKey("https_excluded_browsers")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

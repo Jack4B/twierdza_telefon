@@ -235,4 +235,42 @@ class WebFilterTest {
         assertTrue("script-src 'nonce-abc12345' https://ocdn.eu" in nonceCsp, "Dyrektywa z nonce nie powinna być osłabiana")
         assertFalse("unsafe-inline" in nonceCsp)
     }
+
+    @Test
+    fun `reguly AdGuard i uBO - denyallow, specifichide oraz removeparam`() {
+        val wf = WebFilter.Builder().addList(
+            """
+            *${'$'}third-party,script,domain=fakt.pl,denyallow=ocdn.eu|onet.pl
+            ||onet.pl^${'$'}removeparam=srcc
+            ${'$'}removeparam=/^utm_/,domain=fakt.pl|onet.pl
+            @@||onet.pl/bezpieczne^${'$'}removeparam=srcc
+            fakt.pl##.fakt-ad
+            ##.global-ad
+            @@||clean.fakt.pl^${'$'}specifichide
+            """.trimIndent(),
+        ).build()
+
+        // 1. $denyallow: blokuje obce skrypty na fakt.pl, ale przepuszcza ocdn.eu i onet.pl
+        assertNotNull(wf.match(Request("https://tracker.evil/ad.js", Type.SCRIPT, "www.fakt.pl")))
+        assertNull(wf.match(Request("https://lib.ocdn.eu/app.js", Type.SCRIPT, "www.fakt.pl")))
+        assertNull(wf.match(Request("https://www.onet.pl/js/main.js", Type.SCRIPT, "www.fakt.pl")))
+
+        // 2. $removeparam (dokładna nazwa + regex + wyjątek @@)
+        assertTrue(wf.removeParamRules >= 3)
+        val cleaned = wf.removeParams("https://www.onet.pl/artykul?id=42&srcc=fakt&utm_source=promo&keep=1#top", "www.fakt.pl")
+        assertNotNull(cleaned)
+        assertEquals("https://www.onet.pl/artykul?id=42&keep=1#top", cleaned.first)
+        assertEquals(2, cleaned.second)
+        val exempted = wf.removeParams("https://www.onet.pl/bezpieczne?srcc=ok&utm_campaign=x", "www.onet.pl")
+        assertNotNull(exempted)
+        assertEquals("https://www.onet.pl/bezpieczne?srcc=ok", exempted.first)
+        assertEquals(1, exempted.second)
+
+        // 3. $specifichide: wyłącza reguły domenowe dla clean.fakt.pl, ale zachowuje ogólne
+        val normalCss = wf.cosmeticCss("www.fakt.pl")
+        assertTrue(".fakt-ad{" in normalCss && ".global-ad{" in normalCss)
+        val specHideCss = wf.cosmeticCss("clean.fakt.pl")
+        assertFalse(".fakt-ad{" in specHideCss, "\$specifichide musi pominąć reguły domenowe")
+        assertTrue(".global-ad{" in specHideCss, "\$specifichide zachowuje reguły ogólne")
+    }
 }

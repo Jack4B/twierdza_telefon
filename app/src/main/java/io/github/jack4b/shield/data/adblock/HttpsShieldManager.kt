@@ -24,6 +24,7 @@ data class HttpsCaStatus(
     val expiresAtMillis: Long? = null,
     val needsRegeneration: Boolean = false,
     val detectedBrowsers: List<String> = emptyList(),
+    val detectedBrowserEntries: List<Pair<String, String>> = emptyList(),
 )
 
 /**
@@ -39,6 +40,7 @@ class HttpsShieldManager(context: Context) {
 
     @Volatile private var dynamicBrowserPackages: Set<String> = emptySet()
     @Volatile private var dynamicBrowserLabels: List<String> = emptyList()
+    @Volatile private var dynamicBrowserEntries: List<Pair<String, String>> = emptyList()
 
     private val _status = MutableStateFlow(HttpsCaStatus())
     val status: StateFlow<HttpsCaStatus> = _status.asStateFlow()
@@ -46,7 +48,7 @@ class HttpsShieldManager(context: Context) {
     /**
      * Wykrywa wszystkie zainstalowane przeglądarki obsługujące `https://` (`CATEGORY_BROWSABLE`),
      * dzięki czemu działają automatycznie m.in. IronFox, Fennec, Cromite, Waterfox, Chrome, Brave i Firefox —
-     * z twardym wykluczeniem aplikacji bankowych, eID i samej Tarczy.
+     * z twardym wykluczeniem aplikacji bankowych, eID, Tor Browser i samej Tarczy.
      */
     fun refreshDetectedBrowsers(): Set<String> {
         val pm = app.packageManager
@@ -56,28 +58,37 @@ class HttpsShieldManager(context: Context) {
             @Suppress("DEPRECATION")
             pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
         }.getOrDefault(emptyList())
-        val pkgs = LinkedHashSet<String>()
-        val labels = LinkedHashSet<String>()
+        val byPkg = LinkedHashMap<String, String>()
         for (ri in resolved) {
             val pkg = ri.activityInfo?.packageName ?: continue
             if (pkg == app.packageName || pkg.startsWith("io.github.jack4b.shield")) continue
             if (pkg in EXCLUDED_BROWSER_PACKAGES || BankingApps.isBankingOrEid(pkg)) continue
-            pkgs += pkg
+            if (pkg in byPkg) continue
             val label = runCatching {
                 val appInfo = pm.getApplicationInfo(pkg, 0)
                 pm.getApplicationLabel(appInfo).toString()
             }.getOrDefault(pkg)
-            labels += label
+            byPkg[pkg] = label
         }
-        dynamicBrowserPackages = pkgs
-        dynamicBrowserLabels = labels.sortedBy { it.lowercase() }
-        return pkgs
+        val sortedEntries = byPkg.entries
+            .sortedBy { it.value.lowercase() }
+            .map { it.key to it.value }
+        dynamicBrowserPackages = byPkg.keys.toSet()
+        dynamicBrowserEntries = sortedEntries
+        dynamicBrowserLabels = sortedEntries.map { it.second }
+        return dynamicBrowserPackages
     }
 
-    /** Czy [packageName] to znana lub wykryta w systemie przeglądarka (nigdy bank / eID / IronFox / Tor / aplikacja natywna). */
-    fun isSupportedBrowser(packageName: String?): Boolean {
+    /** Czy [packageName] to znana lub wykryta w systemie przeglądarka (nigdy bank / eID / Tor / wykluczona przez użytkownika). */
+    fun isSupportedBrowser(packageName: String?, excludedBrowsers: Set<String> = emptySet()): Boolean {
         if (packageName.isNullOrBlank()) return false
-        if (packageName == app.packageName || packageName in EXCLUDED_BROWSER_PACKAGES || BankingApps.isBankingOrEid(packageName)) return false
+        if (packageName == app.packageName ||
+            packageName in excludedBrowsers ||
+            packageName in EXCLUDED_BROWSER_PACKAGES ||
+            BankingApps.isBankingOrEid(packageName)
+        ) {
+            return false
+        }
         if (packageName in KNOWN_BROWSER_PACKAGES) return true
         val dyn = dynamicBrowserPackages.ifEmpty { refreshDetectedBrowsers() }
         return packageName in dyn
@@ -189,6 +200,7 @@ class HttpsShieldManager(context: Context) {
             expiresAtMillis = ca.expiresAtMillis(),
             needsRegeneration = ready && ca.needsNew(desiredSites, desiredMode),
             detectedBrowsers = dynamicBrowserLabels,
+            detectedBrowserEntries = dynamicBrowserEntries,
         )
     }
 
@@ -229,6 +241,9 @@ class HttpsShieldManager(context: Context) {
             "org.mozilla.fenix",
             "org.mozilla.firefox_beta",
             "org.mozilla.fennec_fdroid",
+            "org.ironfoxoss.ironfox",
+            "org.ironfoxoss.ironfox.nightly",
+            "us.spotco.fennec_dos",
             "io.github.forkmaintainers.iceraven",
             "net.waterfox.android.release",
             "net.waterfox.android.beta",
@@ -248,18 +263,19 @@ class HttpsShieldManager(context: Context) {
         )
 
         /**
-         * Przeglądarki, które z założenia odrzucają certyfikaty CA użytkownika Androida (Phoenix/Tor) i nie powinny
-         * być przechwytywane przez MITM (ich ruch i tak chroni DNS + SNI + QUIC; same mają wbudowany uBlock / Tor).
+         * Przeglądarki sieci Tor — nigdy nie powinny być przechwytywane przez MITM (zachowanie anonimowości obwodu Tor).
+         * Wszystkie pozostałe przeglądarki (w tym IronFox/Firefox z opcją certyfikatów innych firm) można włączać i wyłączać
+         * 1 kliknięciem na ekranie Tarczy HTTPS, a wyłącznik awaryjny i tak chroni je przed brakiem zaufania do CA.
          */
         val EXCLUDED_BROWSER_PACKAGES: Set<String> = setOf(
-            "org.ironfoxoss.ironfox",
-            "org.ironfoxoss.ironfox.nightly",
-            "us.spotco.fennec_dos",
             "org.torproject.torbrowser",
             "org.torproject.torbrowser_alpha",
         )
 
-        fun isSupportedBrowser(packageName: String?): Boolean =
-            packageName != null && packageName !in EXCLUDED_BROWSER_PACKAGES && packageName in KNOWN_BROWSER_PACKAGES
+        fun isSupportedBrowser(packageName: String?, excludedBrowsers: Set<String> = emptySet()): Boolean =
+            packageName != null &&
+                packageName !in excludedBrowsers &&
+                packageName !in EXCLUDED_BROWSER_PACKAGES &&
+                packageName in KNOWN_BROWSER_PACKAGES
     }
 }

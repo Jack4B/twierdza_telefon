@@ -2229,7 +2229,9 @@
     <string name="https_pack_btn">Pobierz i włącz pełny pakiet filtrów HTTPS</string>
     <string name="https_pack_done_toast">Pakiet filtrów HTTPS aktywny (%1$d reguł)</string>
     <string name="https_ca_resumed_toast">Nowy certyfikat CA aktywny! Jeśli przeglądarka była już otwarta, zamknij ją i otwórz ponownie, aby wczytała nowy CA.</string>
-    <string name="https_diag_gecko_hint">Wskazówka: IronFox celowo resetuje flagę security.enterprise_roots.enabled po restarcie (ma już wbudowanego uBlock Origin). Przeglądarki Chromium (Chrome, Brave, Edge, Vivaldi, Opera, Samsung Internet) ufają certyfikatowi CA użytkownika natywnie.</string>
+    <string name="https_diag_gecko_hint">Wskazówka: w Firefox / IronFox włącz opcję „Używaj certyfikatów CA innych firm” i zrestartuj przeglądarkę (lub wyłącz tę przeglądarkę 1 dotknięciem powyżej). Przeglądarki Chromium (Chrome, Brave, Edge, Vivaldi, Opera) ufają certyfikatowi CA użytkownika natywnie.</string>
+    <string name="https_browsers_toggle_title">Przeglądarki objęte Tarczą HTTPS (dotknij, aby przełączyć):</string>
+    <string name="https_cdn_suggestions">Szybkie dodanie domen CDN portali (Onet/Fakt, WP, Interia, Gazeta):</string>
     <string name="https_sec_wizard">konfiguracja w 3 krokach</string>
     <string name="https_step1_title">1. Wygeneruj lokalny CA (EC P-256)</string>
     <string name="https_step1_ready">Wygenerowany · SHA-256: %1$s</string>

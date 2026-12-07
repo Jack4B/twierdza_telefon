@@ -296,9 +296,13 @@ class LocalHttpsProxy(
                     continue
                 }
 
-                // 2. ClearURLs w locie (tylko dla bezpiecznych zapytań GET/HEAD spoza ścieżek OAuth/logowania)
+                val pageHost = req.header("referer")?.let { runCatching { URI(it).host }.getOrNull() }
+                    ?: req.header("origin")?.let { runCatching { URI(it).host }.getOrNull() }
+                    ?: pre.host
+
+                // 2. ClearURLs + $removeparam w locie (tylko dla bezpiecznych zapytań GET/HEAD spoza ścieżek OAuth/logowania)
                 if (isClearUrlsEnabled() && '?' in path && (req.method == "GET" || req.method == "HEAD") && !isAuthPath(path)) {
-                    val cleaned = cleanRequestPath(pre.host, path)
+                    val cleaned = cleanRequestPath(pre.host, path, pageHost)
                     if (cleaned != null) {
                         path = cleaned.first
                         req.target = path
@@ -309,9 +313,6 @@ class LocalHttpsProxy(
 
                 // 3. Reguły sieciowe WebFilter (blokada reklam first-party po URL, nigdy głównego dokumentu)
                 val fullUrl = "https://${pre.host}$path"
-                val pageHost = req.header("referer")?.let { runCatching { URI(it).host }.getOrNull() }
-                    ?: req.header("origin")?.let { runCatching { URI(it).host }.getOrNull() }
-                    ?: pre.host
                 val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"))
                 val match = if (type == WebFilter.Type.DOCUMENT) null else filter.match(WebFilter.Request(fullUrl, type, pageHost))
                 if (match != null) {
@@ -327,9 +328,15 @@ class LocalHttpsProxy(
                 val clientAcceptsGzip = req.header("accept-encoding")?.contains("gzip", ignoreCase = true) == true
                 val wantsHtml = type == WebFilter.Type.DOCUMENT ||
                     type == WebFilter.Type.SUBDOCUMENT ||
-                    (type == WebFilter.Type.OTHER && req.header("accept")?.contains("text/html", true) == true)
+                    (type == WebFilter.Type.OTHER && req.header("accept")?.let { it.contains("text/html", true) || it.contains("application/xhtml+xml", true) } == true)
                 if (wantsHtml) {
                     req.set("accept-encoding", "gzip, deflate")
+                    if (isCosmeticEnabled()) {
+                        // Usuwamy nagłówki warunkowe tylko dla HTML — zapobiega odpowiedziom 304 Not Modified
+                        // z pominięciem wstrzyknięcia CSS/Extended CSS przy ponownym wejściu na portal (wzorzec AdGuard).
+                        req.remove("if-none-match")
+                        req.remove("if-modified-since")
+                    }
                 }
                 req.remove("proxy-connection")
 
@@ -380,6 +387,22 @@ class LocalHttpsProxy(
                 val uIn = activeIn
                 val uOut = upOut!!
 
+                // Usuwamy Alt-Svc (h3=":443"), żeby przeglądarka nie przeskoczyła na HTTP/3 QUIC omijając lokalny filtr HTTPS.
+                resp.remove("alt-svc")
+
+                // Czyszczenie parametrów śledzących także w nagłówku przekierowania 3xx Location (np. linki między portalami).
+                if (resp.status in 300..399 && isClearUrlsEnabled()) {
+                    val loc = resp.header("location")
+                    if (loc != null && '?' in loc) {
+                        val cleanedLoc = cleanRedirectLocation(pre.host, loc, pageHost)
+                        if (cleanedLoc != null) {
+                            resp.set("Location", cleanedLoc.first)
+                            cleanedParams.addAndGet(cleanedLoc.second.toLong())
+                            onParamsCleaned(pre.host, cleanedLoc.second, pre.pkg)
+                        }
+                    }
+                }
+
                 // 6. WebSocket (101 Switching Protocols) — przezroczysty tunel w obie strony
                 if (resp.status == 101) {
                     bOut.write(resp.bytes())
@@ -389,11 +412,12 @@ class LocalHttpsProxy(
                 }
 
                 val declaredHtmlLen = resp.header("content-length")?.trim()?.toLongOrNull()
+                val ctLower = resp.header("content-type")?.lowercase().orEmpty()
                 val isHtmlDoc = resp.status == 200 &&
                     req.method != "HEAD" &&
                     wantsHtml &&
                     (declaredHtmlLen == null || declaredHtmlLen <= HttpCodec.MAX_HTML_BODY_BYTES) &&
-                    resp.header("content-type")?.lowercase()?.contains("text/html") == true
+                    ("text/html" in ctLower || "application/xhtml+xml" in ctLower)
 
                 if (isHtmlDoc) {
                     val raw = HttpCodec.readBody(uIn, resp, req.method) ?: break
@@ -439,6 +463,8 @@ class LocalHttpsProxy(
                             resp.mapHeader("content-security-policy") {
                                 WebFilter.allowSelfAssetsInCsp(it, allowStyle = injectedCss, allowScript = injectedJs)
                             }
+                            resp.remove("etag")
+                            resp.remove("last-modified")
                             cleanedPages.incrementAndGet()
                             onPageCleaned(pre.host, pre.pkg)
                         }
@@ -534,7 +560,15 @@ class LocalHttpsProxy(
 
     private fun isUnknownCaMessage(detail: String): Boolean {
         val d = detail.lowercase()
-        return "unknown_ca" in d || "certificate_unknown" in d || "bad_certificate" in d || "unrecognized_name" in d
+        return "unknown_ca" in d ||
+            "certificate_unknown" in d ||
+            "bad_certificate" in d ||
+            "unrecognized_name" in d ||
+            "handshake_failure" in d ||
+            "terminated the handshake" in d ||
+            "connection reset" in d ||
+            "broken pipe" in d ||
+            "eof" in d
     }
 
     private fun recordAutoBypass(pkg: String?, host: String, isCaRejection: Boolean = false) {
@@ -616,13 +650,62 @@ class LocalHttpsProxy(
         return created
     }
 
-    private fun cleanRequestPath(host: String, path: String): Pair<String, Int>? {
-        val parsed = ParsedUrl.parse("https://$host$path") ?: return null
-        val cleaned = UrlCleaner.cleanQuery(parsed)
-        if (cleaned.removed.isEmpty()) return null
-        val base = path.substringBefore('?')
-        val newPath = if (cleaned.query.isNullOrEmpty()) base else "$base?${cleaned.query}"
-        return newPath to cleaned.removed.size
+    private fun cleanRequestPath(host: String, path: String, pageHost: String?): Pair<String, Int>? {
+        var curPath = path
+        var totalRemoved = 0
+        ParsedUrl.parse("https://$host$curPath")?.let { parsed ->
+            val cleaned = UrlCleaner.cleanQuery(parsed)
+            if (cleaned.removed.isNotEmpty()) {
+                val base = curPath.substringBefore('?')
+                curPath = if (cleaned.query.isNullOrEmpty()) base else "$base?${cleaned.query}"
+                totalRemoved += cleaned.removed.size
+            }
+        }
+        if ('?' in curPath) {
+            filter.removeParams("https://$host$curPath", pageHost)?.let { (newUrl, count) ->
+                val prefix = "https://$host"
+                if (newUrl.startsWith(prefix)) {
+                    curPath = newUrl.substring(prefix.length).ifEmpty { "/" }
+                    totalRemoved += count
+                }
+            }
+        }
+        return if (totalRemoved > 0) curPath to totalRemoved else null
+    }
+
+    private fun cleanRedirectLocation(host: String, location: String, pageHost: String?): Pair<String, Int>? {
+        val loc = location.trim()
+        if (loc.isEmpty()) return null
+        val isAbsolute = loc.startsWith("https://", ignoreCase = true) || loc.startsWith("http://", ignoreCase = true)
+        if (!isAbsolute && !loc.startsWith("/")) return null
+        val pathPart = if (isAbsolute) {
+            val afterScheme = loc.indexOf("://") + 3
+            val slash = loc.indexOf('/', afterScheme)
+            if (slash < 0) "/" else loc.substring(slash)
+        } else {
+            loc
+        }
+        if (isAuthPath(pathPart)) return null
+        var curUrl = if (isAbsolute) loc else "https://$host$loc"
+        var totalRemoved = 0
+        ParsedUrl.parse(curUrl)?.let { parsed ->
+            val cleaned = UrlCleaner.cleanQuery(parsed)
+            if (cleaned.removed.isNotEmpty()) {
+                val base = curUrl.substringBefore('?')
+                val frag = curUrl.substringAfter('#', "").let { if (it.isEmpty()) "" else "#$it" }
+                curUrl = if (cleaned.query.isNullOrEmpty()) "$base$frag" else "$base?${cleaned.query}$frag"
+                totalRemoved += cleaned.removed.size
+            }
+        }
+        if ('?' in curUrl) {
+            filter.removeParams(curUrl, pageHost)?.let { (newUrl, count) ->
+                curUrl = newUrl
+                totalRemoved += count
+            }
+        }
+        if (totalRemoved == 0) return null
+        val resultLoc = if (isAbsolute) curUrl else curUrl.removePrefix("https://$host").ifEmpty { "/" }
+        return resultLoc to totalRemoved
     }
 
     private fun isAuthPath(path: String): Boolean {
@@ -696,7 +779,7 @@ class LocalHttpsProxy(
     companion object {
         private const val AUTO_BYPASS_TTL_MS = 6L * 3600 * 1000L
         private val EMPTY_IFRAME_HTML: ByteArray =
-            "<!doctype html><meta charset=utf-8><style>html,body{margin:0;padding:0;display:none}</style>".toByteArray(Charsets.UTF_8)
+            "<!doctype html><meta charset=utf-8><meta name=\"tarcza-blocked\" content=\"1\"><style>html,body{margin:0;padding:0;display:none}</style>".toByteArray(Charsets.UTF_8)
         // Minimalny 43-bajtowy przezroczysty GIF 1x1 (eliminuje ikony uszkodzonych obrazków po zablokowaniu banera).
         private val TRANSPARENT_GIF_1X1: ByteArray = byteArrayOf(
             0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80.toByte(), 0x00, 0x00,

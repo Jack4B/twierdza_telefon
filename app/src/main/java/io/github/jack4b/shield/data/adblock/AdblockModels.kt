@@ -240,6 +240,8 @@ data class AdblockSettings(
     val httpsClearUrls: Boolean = true,
     /** 3.0.0: Lokalna analiza anty-phishingowa HTML (wykrywanie fałszywych formularzy BLIK i banków). */
     val httpsPhishingGuard: Boolean = true,
+    /** 3.2.0: Przeglądarki ręcznie wyłączone z Lokalnej Tarczy HTTPS (1-tap przełącznik na ekranie HTTPS Shield). */
+    val httpsExcludedBrowsers: Set<String> = emptySet(),
 ) {
     /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
     fun isAllowedInApp(pkg: String?, host: String): Boolean {

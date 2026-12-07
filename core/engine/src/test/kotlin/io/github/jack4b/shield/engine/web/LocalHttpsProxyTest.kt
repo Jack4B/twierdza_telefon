@@ -159,6 +159,26 @@ class LocalHttpsProxyTest {
                     )
                     o.write(html)
                 }
+                req.target.startsWith("/alt-svc-and-etag") -> {
+                    val hasCond = req.header("if-none-match") != null || req.header("if-modified-since") != null
+                    val html = "<html><head></head><body>COND=$hasCond;TARGET=${req.target}</body></html>".toByteArray()
+                    o.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
+                            "Alt-Svc: h3=\":443\"; ma=86400\r\n" +
+                            "ETag: \"v123\"\r\n" +
+                            "Last-Modified: Mon, 07 Dec 2026 00:00:00 GMT\r\n" +
+                            "Content-Length: ${html.size}\r\n\r\n").toByteArray(),
+                    )
+                    o.write(html)
+                }
+                req.target == "/redirect-track" -> {
+                    o.write(
+                        ("HTTP/1.1 302 Found\r\n" +
+                            "Alt-Svc: h3=\":443\"\r\n" +
+                            "Location: https://www.onet.pl/artykul?id=99&srcc=fakt&fbclid=XYZ\r\n" +
+                            "Content-Length: 0\r\n\r\n").toByteArray(),
+                    )
+                }
                 req.target == "/app.js" -> {
                     HttpCodec.writeSimple(o, 200, "OK", "console.log(1)", "application/javascript", keepAlive = true)
                 }
@@ -646,5 +666,51 @@ class LocalHttpsProxyTest {
         assertTrue(proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl"))
         // Inna przeglądarka (Chrome) nadal jest filtrowana normalnie!
         assertFalse(proxy.isAutoBypassed("com.android.chrome", "www.interia.pl"))
+    }
+
+    @Test
+    fun `usuwa Alt-Svc, naglowki 304 HTML, czysci parametry removeparam i przekierowania 302 oraz oznacza zablokowane iframe`() {
+        val wf = WebFilter.Builder().addList(
+            """
+            ||wp.pl/ads/
+            wp.pl##.wp-ad
+            ||wp.pl^${'$'}removeparam=ref_track
+            ||onet.pl^${'$'}removeparam=srcc
+            """.trimIndent(),
+        ).build()
+        val (ca, proxy) = startProxy()
+        proxy.updateFilter(wf)
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl", pkg = "org.ironfoxoss.ironfox")
+
+        // 1. HTML: If-None-Match / If-Modified-Since wycięte, Alt-Svc / ETag / Last-Modified usunięte, $removeparam działa
+        val (h, body) = sendGet(
+            tls,
+            inp,
+            "www.wp.pl",
+            "/alt-svc-and-etag?id=5&ref_track=abc",
+            "document",
+            "If-None-Match: \"v123\"\r\nIf-Modified-Since: Mon, 07 Dec 2026 00:00:00 GMT\r\n",
+        )
+        assertEquals(200, h.status)
+        assertEquals(null, h.header("alt-svc"), "Alt-Svc musi zostać usunięty, by przeglądarka nie uciekła na QUIC")
+        assertEquals(null, h.header("etag"), "ETag musi zostać usunięty dla zmodyfikowanego HTML")
+        assertEquals(null, h.header("last-modified"), "Last-Modified musi zostać usunięty dla zmodyfikowanego HTML")
+        val html = (HttpCodec.decodeBody(body, h.header("content-encoding")) ?: body).toString(Charsets.UTF_8)
+        assertTrue("COND=false" in html, "Proxy musi usunąć If-None-Match/If-Modified-Since dla HTML: $html")
+        assertTrue("TARGET=/alt-svc-and-etag?id=5" in html, "\$removeparam powinien usunąć ref_track: $html")
+        assertTrue("/__tarcza__/c.css?v=" in html, html)
+
+        // 2. 302 Redirect: Alt-Svc usunięty, a nagłówek Location oczyszczony z fbclid (ClearURLs) i srcc ($removeparam)!
+        val (rHead, _) = sendGet(tls, inp, "www.wp.pl", "/redirect-track", "document")
+        assertEquals(302, rHead.status)
+        assertEquals(null, rHead.header("alt-svc"))
+        assertEquals("https://www.onet.pl/artykul?id=99", rHead.header("location"))
+        assertEquals(3L, proxy.cleanedParams.get())
+
+        // 3. Zablokowany iframe zawiera deterministyczny znacznik meta tarcza-blocked dla Element Collapsera
+        val (ifHead, ifBody) = sendGet(tls, inp, "www.wp.pl", "/ads/banner.html", "iframe")
+        assertEquals(200, ifHead.status)
+        assertTrue("meta name=\"tarcza-blocked\"" in ifBody.toString(Charsets.UTF_8))
+        tls.close()
     }
 }
