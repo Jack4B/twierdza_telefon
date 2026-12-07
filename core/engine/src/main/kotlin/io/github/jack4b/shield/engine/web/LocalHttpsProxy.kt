@@ -78,6 +78,8 @@ class LocalHttpsProxy(
         },
     )
     private val autoBypassed = ConcurrentHashMap<String, Long>() // "pkg|host" -> timestamp
+    private val autoBypassedApps = ConcurrentHashMap<String, Long>() // "pkg" -> timestamp (gdy przeglądarka odrzuca CA na >=2 hostach)
+    private val unknownCaHostsByPkg = ConcurrentHashMap<String, MutableSet<String>>()
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var pool: java.util.concurrent.ThreadPoolExecutor = newWorkerPool()
@@ -107,22 +109,33 @@ class LocalHttpsProxy(
         synchronized(jsCache) { jsCache.clear() }
     }
 
-    /** Czy dany `(pkg, host)` został automatycznie wykluczony po błędzie TLS (np. Certificate Pinning). */
+    /** Czy dany `(pkg, host)` lub cała aplikacja `pkg` zostały automatycznie wykluczone po błędzie TLS / odrzuceniu CA. */
     fun isAutoBypassed(pkg: String?, host: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (!pkg.isNullOrBlank()) {
+            val appTs = autoBypassedApps[pkg]
+            if (appTs != null) {
+                if (now - appTs <= AUTO_BYPASS_TTL_MS) return true
+                autoBypassedApps.remove(pkg, appTs)
+            }
+        }
         val h = host.trim().lowercase().trimEnd('.')
         val key = "${pkg.orEmpty()}|$h"
         val ts = autoBypassed[key] ?: return false
-        if (System.currentTimeMillis() - ts > AUTO_BYPASS_TTL_MS) {
+        if (now - ts > AUTO_BYPASS_TTL_MS) {
             autoBypassed.remove(key, ts)
             return false
         }
         return true
     }
 
-    fun autoBypassedHosts(): Set<String> = autoBypassed.keys.map { it.substringAfter('|') }.toSet()
+    fun autoBypassedHosts(): Set<String> =
+        autoBypassed.keys.map { it.substringAfter('|') }.toSet() + autoBypassedApps.keys
 
     fun clearAutoBypass() {
         autoBypassed.clear()
+        autoBypassedApps.clear()
+        unknownCaHostsByPkg.clear()
     }
 
     @Synchronized
@@ -231,9 +244,10 @@ class LocalHttpsProxy(
             s
         } catch (e: SSLException) {
             val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
-            onDiagnosticError("client_tls", hostTag, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
-            // Klient odrzucił nasz certyfikat (np. Certificate Pinning / IronFox enterprise_roots) → automatyczne obejście!
-            recordAutoBypass(pre.pkg, pre.host)
+            val detail = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+            onDiagnosticError("client_tls", hostTag, detail)
+            // Klient odrzucił nasz certyfikat (np. Certificate Pinning / przeglądarka bez user CA) → automatyczne obejście!
+            recordAutoBypass(pre.pkg, pre.host, isCaRejection = isUnknownCaMessage(detail))
             return
         } catch (e: Exception) {
             val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
@@ -255,15 +269,16 @@ class LocalHttpsProxy(
                 } catch (e: SSLException) {
                     if (!handledAnyRequest) {
                         val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
-                        onDiagnosticError("client_tls", hostTag, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
-                        recordAutoBypass(pre.pkg, pre.host)
+                        val detail = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+                        onDiagnosticError("client_tls", hostTag, detail)
+                        recordAutoBypass(pre.pkg, pre.host, isCaRejection = isUnknownCaMessage(detail))
                     }
                     break
                 } catch (e: java.net.SocketException) {
                     if (!handledAnyRequest) {
                         val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
                         onDiagnosticError("client_tls", hostTag, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
-                        recordAutoBypass(pre.pkg, pre.host)
+                        recordAutoBypass(pre.pkg, pre.host, isCaRejection = true)
                     }
                     break
                 } catch (_: java.net.SocketTimeoutException) {
@@ -517,9 +532,26 @@ class LocalHttpsProxy(
         }
     }
 
-    private fun recordAutoBypass(pkg: String?, host: String) {
-        val key = "${pkg.orEmpty()}|${host.lowercase()}"
-        if (autoBypassed.putIfAbsent(key, System.currentTimeMillis()) == null) {
+    private fun isUnknownCaMessage(detail: String): Boolean {
+        val d = detail.lowercase()
+        return "unknown_ca" in d || "certificate_unknown" in d || "bad_certificate" in d || "unrecognized_name" in d
+    }
+
+    private fun recordAutoBypass(pkg: String?, host: String, isCaRejection: Boolean = false) {
+        val h = host.trim().lowercase().trimEnd('.')
+        val now = System.currentTimeMillis()
+        val key = "${pkg.orEmpty()}|$h"
+        var added = autoBypassed.putIfAbsent(key, now) == null
+        // Jeśli przeglądarka (np. Firefox bez user-CA) odrzuca nasz certyfikat CA na 2 różnych domenach,
+        // automatycznie wykluczamy CAŁĄ przeglądarkę na 6 h, żeby nie psuć kolejnych otwieranych stron!
+        if (isCaRejection && !pkg.isNullOrBlank()) {
+            val hosts = unknownCaHostsByPkg.computeIfAbsent(pkg) { ConcurrentHashMap.newKeySet() }
+            hosts += h
+            if (hosts.size >= 2 && autoBypassedApps.putIfAbsent(pkg, now) == null) {
+                added = true
+            }
+        }
+        if (added) {
             onAutoBypassAdded(host, pkg)
         }
     }

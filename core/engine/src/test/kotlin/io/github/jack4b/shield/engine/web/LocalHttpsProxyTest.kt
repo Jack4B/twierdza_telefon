@@ -620,4 +620,31 @@ class LocalHttpsProxyTest {
         assertEquals("GIF89a", imgBody.copyOfRange(0, 6).toString(Charsets.US_ASCII))
         tls.close()
     }
+
+    @Test
+    fun `wyłącznik awaryjny automatycznie omija cala przegladarke po odrzuceniu CA na dwoch roznych domenach`() {
+        val ca = LocalCa(File(dir, "ca-app-cb")).apply { generate(setOf("wp.pl", "onet.pl", "interia.pl"), CaMode.PORTALS) }
+        val proxy = LocalHttpsProxy(ca = ca)
+        assertTrue(proxy.start() > 0)
+        proxies += proxy
+
+        // Przeglądarka bez zaufania do lokalnego CA próbuje 2 różnych domen (wp.pl i onet.pl)
+        for (host in listOf("www.wp.pl", "www.onet.pl")) {
+            Socket("127.0.0.1", proxy.port).use { raw ->
+                raw.soTimeout = 5_000
+                raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, host, "127.0.0.1", 443, "org.no.userca.browser"))
+                raw.getOutputStream().flush()
+                val ssl = SSLContext.getDefault().socketFactory.createSocket(raw, host, 443, true) as SSLSocket
+                runCatching { ssl.startHandshake() }
+            }
+        }
+        val deadline = System.currentTimeMillis() + 2_000
+        while (!proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl") && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+        }
+        // 3. nieodwiedzana wcześniej domena (interia.pl) w tej samej przeglądarce jest JUŻ automatycznie omijana!
+        assertTrue(proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl"))
+        // Inna przeglądarka (Chrome) nadal jest filtrowana normalnie!
+        assertFalse(proxy.isAutoBypassed("com.android.chrome", "www.interia.pl"))
+    }
 }

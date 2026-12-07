@@ -61,7 +61,7 @@ class HttpsShieldManager(context: Context) {
         for (ri in resolved) {
             val pkg = ri.activityInfo?.packageName ?: continue
             if (pkg == app.packageName || pkg.startsWith("io.github.jack4b.shield")) continue
-            if (BankingApps.isBankingOrEid(pkg)) continue
+            if (pkg in EXCLUDED_BROWSER_PACKAGES || BankingApps.isBankingOrEid(pkg)) continue
             pkgs += pkg
             val label = runCatching {
                 val appInfo = pm.getApplicationInfo(pkg, 0)
@@ -74,10 +74,10 @@ class HttpsShieldManager(context: Context) {
         return pkgs
     }
 
-    /** Czy [packageName] to znana lub wykryta w systemie przeglądarka (nigdy bank / eID / aplikacja natywna). */
+    /** Czy [packageName] to znana lub wykryta w systemie przeglądarka (nigdy bank / eID / IronFox / Tor / aplikacja natywna). */
     fun isSupportedBrowser(packageName: String?): Boolean {
         if (packageName.isNullOrBlank()) return false
-        if (packageName == app.packageName || BankingApps.isBankingOrEid(packageName)) return false
+        if (packageName == app.packageName || packageName in EXCLUDED_BROWSER_PACKAGES || BankingApps.isBankingOrEid(packageName)) return false
         if (packageName in KNOWN_BROWSER_PACKAGES) return true
         val dyn = dynamicBrowserPackages.ifEmpty { refreshDetectedBrowsers() }
         return packageName in dyn
@@ -229,9 +229,6 @@ class HttpsShieldManager(context: Context) {
             "org.mozilla.fenix",
             "org.mozilla.firefox_beta",
             "org.mozilla.fennec_fdroid",
-            "org.ironfoxoss.ironfox",
-            "org.ironfoxoss.ironfox.nightly",
-            "us.spotco.fennec_dos",
             "io.github.forkmaintainers.iceraven",
             "net.waterfox.android.release",
             "net.waterfox.android.beta",
@@ -250,7 +247,19 @@ class HttpsShieldManager(context: Context) {
             "org.adblockplus.browser",
         )
 
+        /**
+         * Przeglądarki, które z założenia odrzucają certyfikaty CA użytkownika Androida (Phoenix/Tor) i nie powinny
+         * być przechwytywane przez MITM (ich ruch i tak chroni DNS + SNI + QUIC; same mają wbudowany uBlock / Tor).
+         */
+        val EXCLUDED_BROWSER_PACKAGES: Set<String> = setOf(
+            "org.ironfoxoss.ironfox",
+            "org.ironfoxoss.ironfox.nightly",
+            "us.spotco.fennec_dos",
+            "org.torproject.torbrowser",
+            "org.torproject.torbrowser_alpha",
+        )
+
         fun isSupportedBrowser(packageName: String?): Boolean =
-            packageName != null && packageName in KNOWN_BROWSER_PACKAGES
+            packageName != null && packageName !in EXCLUDED_BROWSER_PACKAGES && packageName in KNOWN_BROWSER_PACKAGES
     }
 }

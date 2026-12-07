@@ -105,6 +105,7 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
     var domainInput by remember { mutableStateOf("") }
     var selfTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var pendingAutoResume by remember { mutableStateOf(false) }
 
     val saveCertLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/x-x509-ca-cert"),
@@ -121,10 +122,31 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
         }
     }
 
-    // Automatyczne odświeżenie statusu instalacji CA po powrocie z systemowego instalatora Androida.
+    // Automatyczne odświeżenie statusu instalacji CA po powrocie z systemowego instalatora Androida
+    // oraz czyste wznowienie Tarczy HTTPS z wyczyszczonym auto-bypass po instalacji nowego certyfikatu!
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        scope.launch(Dispatchers.IO) {
-            httpsMgr.refresh(settings.httpsSites, settings.httpsCaMode)
+        scope.launch {
+            val st = withContext(Dispatchers.IO) {
+                httpsMgr.refresh(settings.httpsSites, settings.httpsCaMode)
+            }
+            if (st.installedInSystem) {
+                ShieldVpnService.clearHttpsAutoBypass(runtime)
+                runtime.update { it.copy(httpsLastError = null) }
+                if (pendingAutoResume) {
+                    pendingAutoResume = false
+                    repo.setFullFirewall(true)
+                    repo.setHttpsFiltering(true)
+                    if (vpn.status == VpnStatus.ON) {
+                        ShieldVpnService.restartHttpsProxy(context.applicationContext)
+                    } else if (settings.enabled) {
+                        ShieldVpnService.start(context.applicationContext)
+                    }
+                    snackbar.showSnackbar(context.getString(R.string.https_ca_resumed_toast))
+                } else if (settings.httpsFiltering && !vpn.httpsActive && vpn.status == VpnStatus.ON) {
+                    repo.setFullFirewall(true)
+                    ShieldVpnService.restartHttpsProxy(context.applicationContext)
+                }
+            }
         }
     }
     LaunchedEffect(settings.httpsSites, settings.httpsCaMode) {
@@ -182,9 +204,18 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                             scope.launch { snackbar.showSnackbar(context.getString(R.string.https_need_install_toast)) }
                         } else {
                             scope.launch {
+                                if (wantOn) {
+                                    ShieldVpnService.clearHttpsAutoBypass(runtime)
+                                    runtime.update { it.copy(httpsLastError = null) }
+                                    if (!settings.fullFirewall) repo.setFullFirewall(true)
+                                }
                                 repo.setHttpsFiltering(wantOn)
-                                if (wantOn && vpn.status != VpnStatus.ON && settings.enabled) {
-                                    ShieldVpnService.start(context.applicationContext)
+                                if (wantOn) {
+                                    if (vpn.status == VpnStatus.ON && !vpn.httpsActive) {
+                                        ShieldVpnService.restartHttpsProxy(context.applicationContext)
+                                    } else if (vpn.status != VpnStatus.ON && settings.enabled) {
+                                        ShieldVpnService.start(context.applicationContext)
+                                    }
                                 }
                             }
                         }
@@ -275,11 +306,21 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                                 if (busy) return@Button
                                 busy = true
                                 scope.launch {
+                                    val wasFiltering = settings.httpsFiltering
+                                    if (wasFiltering) {
+                                        // Zatrzymaj MITM zanim podmienimy CA w pamięci — przeglądarki nie dostaną UNKNOWN_CA
+                                        // przed zainstalowaniem nowego pliku tarcza-ca.crt w Ustawieniach!
+                                        pendingAutoResume = true
+                                        repo.setHttpsFiltering(false)
+                                    }
+                                    ShieldVpnService.clearHttpsAutoBypass(runtime)
+                                    runtime.update { it.copy(httpsLastError = null) }
                                     withContext(Dispatchers.IO) {
                                         httpsMgr.generate(settings.httpsSites, settings.httpsCaMode)
                                         // Od razu eksportujemy świeży plik tarcza-ca.crt do folderu Pobrane (Downloads).
                                         httpsMgr.exportToDownloads()
                                     }
+                                    selfTestResult = null
                                     busy = false
                                     snackbar.showSnackbar(context.getString(R.string.https_ca_generated_toast))
                                 }

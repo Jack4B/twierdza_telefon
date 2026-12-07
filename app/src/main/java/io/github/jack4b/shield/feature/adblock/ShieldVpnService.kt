@@ -119,6 +119,15 @@ class ShieldVpnService : VpnService() {
                 }
                 return START_STICKY
             }
+            ACTION_RESTART_HTTPS -> {
+                if (running.get()) {
+                    scope.launch {
+                        settings = container.adblockRepository.current()
+                        restartTunnel()
+                    }
+                }
+                return START_STICKY
+            }
             else -> if (!running.get()) {
                 standbyJob?.cancel()
                 bankingJob?.cancel()
@@ -675,9 +684,9 @@ class ShieldVpnService : VpnService() {
             }
         }
         val decision = decide(query.name, s, owner?.pkg)
-        val blocked = decision != null && decision.verdict == DnsVerdict.BLOCK
+        val blocked = decision?.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)
-        if (blocked && decision != null) {
+        if (decision != null && blocked) {
             val d = decision
             val domainKey = d.reason.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name
             runtime.domainCounter.record(domainKey)
@@ -1263,6 +1272,7 @@ class ShieldVpnService : VpnService() {
         const val ACTION_STOP = "io.github.jack4b.shield.adblock.STOP"
         const val ACTION_BANKING_MODE = "io.github.jack4b.shield.adblock.BANKING_MODE"
         const val ACTION_RESUME_BANKING = "io.github.jack4b.shield.adblock.RESUME_BANKING"
+        const val ACTION_RESTART_HTTPS = "io.github.jack4b.shield.adblock.RESTART_HTTPS"
         const val EXTRA_MINUTES = "minutes"
         private const val CHANNEL = "adblock_status"
         private const val OLD_CHANNEL = "adblock"
@@ -1309,6 +1319,12 @@ class ShieldVpnService : VpnService() {
         fun clearHttpsAutoBypass(runtime: io.github.jack4b.shield.data.adblock.AdblockRuntime) {
             activeHttpsProxy?.clearAutoBypass()
             runtime.update { it.copy(httpsBypassedHosts = emptySet()) }
+        }
+
+        fun restartHttpsProxy(context: Context) {
+            runCatching {
+                context.startService(Intent(context, ShieldVpnService::class.java).setAction(ACTION_RESTART_HTTPS))
+            }
         }
 
         suspend fun reloadHttpsWebFilter(
