@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -158,6 +160,7 @@ private fun Overview(m: AppModel) {
             Row { week.forEach { TechLabel(it.date.format(DateTimeFormatter.ofPattern("EEE", pl)).take(2), Modifier.weight(1f)) } }
         }
     }
+    DataSavedTile(m, s, week, lifetime.first)
     SectionHeader("najczęściej blokowane dziś", if (s.top.isNotEmpty()) "Wszystko" else null) { m.networkTab = 1 }
     if (s.top.isEmpty()) Tile { Text("Jeszcze nic dziś.", color = C.textVariant) }
     else GroupCard(rows = s.top.take(5).map { (host, n) -> { DomainRow(m, host, n) } })
@@ -167,8 +170,76 @@ private fun Overview(m: AppModel) {
     TileRow {
         CounterTile("listy", "${on.size}", "${fmtShort(s.domains)} domen · ${mb(bytes)}", C.accent, Modifier.weight(1f).fillMaxHeight()) { m.networkTab = 2 }
         CounterTile("twoje reguły", "${m.blocker.userBlocked().size + m.blocker.userAllowed().size}", "${m.blocker.userBlocked().size} blokuj · ${m.blocker.userAllowed().size} zezwól", C.warn, Modifier.weight(1f).fillMaxHeight()) { m.networkTab = 3 }
-        CounterTile("serwer dns", m.blocker.upstream().label.substringBefore(" ("), "szyfrowany (DoH), zapas UDP", C.safe, Modifier.weight(1f).fillMaxHeight()) { m.openPage(Page.DNS) }
-        CounterTile("odpowiedź", if (m.blocker.nxdomain()) "NXDOMAIN" else "0.0.0.0", "na zablokowane domeny", null, Modifier.weight(1f).fillMaxHeight()) { m.openPage(Page.DNS) }
+        CounterTile("serwer dns", m.blocker.upstream().label.substringBefore(" ("), "szyfrowany (DoH), cache 60 s", C.safe, Modifier.weight(1f).fillMaxHeight()) { m.openPage(Page.DNS) }
+        CounterTile("ochrona dns", "${fmt(s.cnameBlocked + s.rebindingBlocked)}", "CNAME: ${s.cnameBlocked} · Rebinding: ${s.rebindingBlocked}", if (m.blocker.cnameUncloaking() && m.blocker.dnsRebinding()) C.safe else C.warn, Modifier.weight(1f).fillMaxHeight()) { m.openPage(Page.DNS) }
+    }
+}
+
+@Composable
+private fun DataSavedTile(m: AppModel, s: BlockerState, week: List<DayStat>, lifetimeBlocked: Long) {
+    val todayBytes = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForDomains(m.blocker.topTodaySnapshot(), s.todayBlocked)
+    val weekBytes = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(week.sumOf { it.blocked }).coerceAtLeast(todayBytes)
+    val lifeBytes = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(lifetimeBlocked.coerceAtLeast(s.todayBlocked)).coerceAtLeast(weekBytes)
+    val savedTime = io.github.jack4b.shield.engine.dns.DataSaved.formatDuration(
+        io.github.jack4b.shield.engine.dns.DataSaved.estimateTimeSavedMs(s.todayBlocked),
+        polish = true,
+    )
+    val pct = if (s.todayQueries == 0L) 0 else ((s.todayBlocked * 100L) / s.todayQueries).toInt().coerceIn(0, 100)
+    val fmtB = { b: Long -> io.github.jack4b.shield.engine.dns.DataSaved.formatBytes(b, pl) }
+
+    Tile(border = C.accent.copy(alpha = 0.35f), tint = C.accent) {
+        TechLabel("oszczędzony transfer i czas ładowania", color = C.accent)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxWidth()) {
+            androidx.compose.foundation.layout.Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(88.dp),
+            ) {
+                val track = C.line
+                val c1 = C.accent
+                val c2 = C.accentSecondary
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 7.dp.toPx()
+                    val inset = stroke / 2f + 2.dp.toPx()
+                    val sz = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
+                    val tl = androidx.compose.ui.geometry.Offset(inset, inset)
+                    drawArc(
+                        color = track,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = tl,
+                        size = sz,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                    )
+                    if (pct > 0) {
+                        drawArc(
+                            brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(c1, c2, c1)),
+                            startAngle = -90f,
+                            sweepAngle = (360f * pct / 100f).coerceAtLeast(10f),
+                            useCenter = false,
+                            topLeft = tl,
+                            size = sz,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$pct%", style = T.number, color = C.text, maxLines = 1)
+                    TechLabel("blokad")
+                }
+            }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Stat(fmtB(todayBytes), "dziś", C.accent)
+                Stat(fmtB(weekBytes), "7 dni", C.accentSecondary)
+                Stat(fmtB(lifeBytes), "od początku", C.text)
+                Stat(savedTime, "czas dziś", C.safe)
+            }
+        }
+        Text(
+            "Szacunek na podstawie zablokowanych skryptów, banerów i reklam wideo — bez odczytywania treści stron.",
+            color = C.muted,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

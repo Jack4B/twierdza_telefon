@@ -31,6 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,25 +61,49 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// ---------------------------------------------------------------- paleta i typografia jak w telefonie (0.32)
+// ---------------------------------------------------------------- paleta Szafir/Obsydian + 4 motywy jak w telefonie (1.4.0+)
+
+enum class DesktopPalette(
+    val label: String,
+    val accent: Color,
+    val accentContainer: Color,
+    val accentSecondary: Color,
+    val onAccent: Color,
+    val onAccentContainer: Color,
+) {
+    SAPPHIRE("Szafir", Color(0xFF5B9DFF), Color(0xFF15294A), Color(0xFF38BDF8), Color(0xFF061630), Color(0xFFCDE2FF)),
+    AMETHYST("Ametyst", Color(0xFFA78BFA), Color(0xFF2B1F4E), Color(0xFFF472B6), Color(0xFF1D0F3A), Color(0xFFE5DBFF)),
+    AMBER("Bursztyn", Color(0xFFF59E0B), Color(0xFF3E290C), Color(0xFFFB7185), Color(0xFF261502), Color(0xFFFFE0A6)),
+    EMERALD("Szmaragd", Color(0xFF34D399), Color(0xFF113529), Color(0xFF38BDF8), Color(0xFF04261B), Color(0xFFB3F7DC)),
+    ;
+
+    companion object {
+        fun fromStored(name: String?): DesktopPalette =
+            entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: SAPPHIRE
+    }
+}
 
 object C {
-    val bg = Color(0xFF0B0E12)
-    val tile = Color(0xFF12161C)
-    val tileHigh = Color(0xFF171C24)
-    val line = Color(0xFF232A34)
-    val text = Color(0xFFE8EDF2)
-    val textVariant = Color(0xFFA9B4C2)
-    val muted = Color(0xFF8B97A6)
-    val accent = Color(0xFF5ED6C3)
-    val accentContainer = Color(0xFF17302B)
-    val safe = Color(0xFF57D68D)
-    val safeContainer = Color(0xFF143326)
-    val warn = Color(0xFFF2B84B)
-    val warnContainer = Color(0xFF3A2D14)
-    val danger = Color(0xFFFF8A8A)
-    val dangerContainer = Color(0xFF3A1A1E)
-    val unknownContainer = Color(0xFF1F2832)
+    var palette by androidx.compose.runtime.mutableStateOf(DesktopPalette.SAPPHIRE)
+
+    val bg = Color(0xFF0A0F1A)
+    val tile = Color(0xFF111827)
+    val tileHigh = Color(0xFF182235)
+    val line = Color(0xFF23304A)
+    val text = Color(0xFFEBF0F7)
+    val textVariant = Color(0xFFA7B4C9)
+    val muted = Color(0xFF7E8DA6)
+    val accent: Color get() = palette.accent
+    val accentContainer: Color get() = palette.accentContainer
+    val accentSecondary: Color get() = palette.accentSecondary
+    val onAccent: Color get() = palette.onAccent
+    val safe = Color(0xFF34D399)
+    val safeContainer = Color(0xFF103326)
+    val warn = Color(0xFFFBBF24)
+    val warnContainer = Color(0xFF3B2C11)
+    val danger = Color(0xFFFB7185)
+    val dangerContainer = Color(0xFF3D1722)
+    val unknownContainer = Color(0xFF1C2638)
 }
 
 private fun fontFamily(file: String) = runCatching {
@@ -101,15 +127,16 @@ object T {
 @Composable
 fun ShieldTheme(content: @Composable () -> Unit) {
     val base = Typography()
+    val p = C.palette
     fun TextStyle.g(w: FontWeight = FontWeight.SemiBold) = copy(fontFamily = SpaceGrotesk, fontWeight = w, letterSpacing = (-0.2).sp)
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = C.accent, onPrimary = Color(0xFF00382F), primaryContainer = C.accentContainer, onPrimaryContainer = Color(0xFFA9F0E3),
-            secondary = Color(0xFF9FB8CC), tertiary = C.warn, background = C.bg, onBackground = C.text, surface = C.bg, onSurface = C.text,
-            surfaceVariant = Color(0xFF1F2832), onSurfaceVariant = C.textVariant, error = Color(0xFFFF7A7A),
-            outline = Color(0xFF687587), outlineVariant = C.line, surfaceContainer = C.tile, surfaceContainerHigh = C.tileHigh,
-            surfaceContainerHighest = Color(0xFF1F2832), surfaceContainerLow = Color(0xFF0F1318), surfaceContainerLowest = Color(0xFF07090C),
-            surfaceBright = Color(0xFF252C36), inverseSurface = C.text, inverseOnSurface = Color(0xFF1A1F26),
+            primary = p.accent, onPrimary = p.onAccent, primaryContainer = p.accentContainer, onPrimaryContainer = p.onAccentContainer,
+            secondary = p.accentSecondary, tertiary = C.warn, background = C.bg, onBackground = C.text, surface = C.bg, onSurface = C.text,
+            surfaceVariant = C.tileHigh, onSurfaceVariant = C.textVariant, error = C.danger,
+            outline = Color(0xFF5A6B88), outlineVariant = C.line, surfaceContainer = C.tile, surfaceContainerHigh = C.tileHigh,
+            surfaceContainerHighest = Color(0xFF202D45), surfaceContainerLow = Color(0xFF0D1321), surfaceContainerLowest = Color(0xFF060911),
+            surfaceBright = Color(0xFF273552), inverseSurface = C.text, inverseOnSurface = Color(0xFF151C2B),
         ),
         typography = Typography(
             displaySmall = base.displaySmall.g(FontWeight.Bold), headlineLarge = base.headlineLarge.g(FontWeight.Bold),
@@ -128,12 +155,31 @@ fun ShieldTheme(content: @Composable () -> Unit) {
 
 // ---------------------------------------------------------------- status
 
-enum class Status(val color: Color, val container: Color, val glyph: String) {
-    ON(C.safe, C.safeContainer, "●"),
-    WARN(C.warn, C.warnContainer, "▲"),
-    DANGER(C.danger, C.dangerContainer, "●"),
-    OFF(C.muted, C.unknownContainer, "○"),
-    ACCENT(C.accent, C.accentContainer, "●"),
+enum class Status(val glyph: String) {
+    ON("●"),
+    WARN("▲"),
+    DANGER("●"),
+    OFF("○"),
+    ACCENT("●"),
+    ;
+
+    val color: Color
+        get() = when (this) {
+            ON -> C.safe
+            WARN -> C.warn
+            DANGER -> C.danger
+            OFF -> C.muted
+            ACCENT -> C.accent
+        }
+
+    val container: Color
+        get() = when (this) {
+            ON -> C.safeContainer
+            WARN -> C.warnContainer
+            DANGER -> C.dangerContainer
+            OFF -> C.unknownContainer
+            ACCENT -> C.accentContainer
+        }
 }
 
 fun fmt(n: Long): String = "%,d".format(n).replace(',', ' ')
@@ -287,7 +333,7 @@ fun TechButton(text: String, icon: ImageVector? = null, filled: Boolean = false,
     val bg = if (filled) color else Color.Transparent
     val fg = when {
         !enabled -> C.muted
-        filled -> Color(0xFF07130F)
+        filled -> C.onAccent
         else -> color
     }
     Row(
@@ -355,7 +401,7 @@ fun TechSwitch(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) ->
     androidx.compose.material3.Switch(
         checked = checked, onCheckedChange = onChange, enabled = enabled,
         colors = androidx.compose.material3.SwitchDefaults.colors(
-            checkedThumbColor = Color(0xFF00382F), checkedTrackColor = C.accent,
+            checkedThumbColor = C.onAccent, checkedTrackColor = C.accent,
             uncheckedThumbColor = C.muted, uncheckedTrackColor = C.tileHigh, uncheckedBorderColor = C.line,
         ),
     )

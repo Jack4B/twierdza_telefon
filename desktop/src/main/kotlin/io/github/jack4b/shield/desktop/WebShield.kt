@@ -59,6 +59,7 @@ class WebShield(
 
     @Volatile private var filter: WebFilter = WebFilter.Builder().build()
     private val cssCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>() // host → (hash, css)
+    private val jsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>() // host → (hash, js)
     private var server: ServerSocket? = null
     private val pool = Executors.newCachedThreadPool { r -> Thread(r, "tarcza-web").apply { isDaemon = true } }
     private val blocked = AtomicLong()
@@ -70,7 +71,7 @@ class WebShield(
     fun enabled() = store.bool("web", "enabled") ?: false
     fun setEnabled(v: Boolean) = store.setBool("web", "enabled", v)
     fun sites(): Set<String> = store.ss("web", "sites") ?: DEFAULT_SITES
-    fun setSites(v: Set<String>) = store.setSs("web", "sites", v)
+    fun setSites(v: Set<String>) = store.setSs("web", "sites", v.filterNot(::isProtectedBankingDomain).toSet())
     fun lists(): Set<String> = store.ss("web", "lists") ?: CATALOG.filter { it.defaultOn }.map { it.id }.toSet()
     fun setList(id: String, on: Boolean) = store.setSs("web", "lists", if (on) lists() + id else lists() - id)
     fun listFile(l: WebList) = blocker.listFile(l.id)
@@ -104,10 +105,11 @@ class WebShield(
         CATALOG.filter { it.id in lists() }.forEach { l -> listFile(l).takeIf { it.exists() }?.let { f -> runCatching { b.addList(f.readText()) } } }
         filter = b.build()
         cssCache.clear()
+        jsCache.clear()
         _state.value = _state.value.copy(networkRules = filter.networkRules, cosmeticRules = filter.cosmeticRules)
     }
 
-    fun isFiltered(host: String) = sites().any { host == it || host.endsWith(".$it") } && ca.covers(host)
+    fun isFiltered(host: String) = !isProtectedBankingDomain(host) && sites().any { host == it || host.endsWith(".$it") } && ca.covers(host)
 
     // ---------------------------------------------------------------- serwer
 
@@ -260,9 +262,19 @@ class WebShield(
                     val raw = Http.readBody(upIn, resp, req.method) ?: break
                     val decoded = decode(raw, resp.header("content-encoding"))
                     if (decoded != null) {
+                        val phish = io.github.jack4b.shield.engine.web.HtmlPhishingGuard.inspect(host, decoded)
+                        if (phish != null) {
+                            count(blocked)
+                            blocker.recordWeb(host, "Phishing HTML (${phish.brand})")
+                            Http.writeSimple(bOut, 403, "Forbidden", phishingPage(host, phish.reason), "text/html; charset=utf-8", keepAlive = true)
+                            continue
+                        }
                         count(pages)
                         val css = css(host)
-                        val body = if (css.second.isEmpty()) decoded else WebFilter.injectStylesheet(decoded, "/__tarcza__/c.css?v=${css.first}")
+                        val js = extendedJs(host)
+                        val cssHref = if (css.second.isEmpty()) null else "/__tarcza__/c.css?v=${css.first}"
+                        val jsHref = if (js.second.isEmpty()) null else "/__tarcza__/e.js?v=${js.first}"
+                        val body = if (cssHref == null && jsHref == null) decoded else WebFilter.injectAssets(decoded, cssHref, jsHref)
                         resp.remove("content-encoding"); resp.remove("transfer-encoding"); resp.remove("content-length")
                         resp.set("content-length", body.size.toString())
                         bOut.write(resp.bytes())
@@ -325,10 +337,13 @@ class WebShield(
     }
 
     private fun serveOwn(host: String, path: String, out: OutputStream) {
-        if (path.startsWith("/__tarcza__/c.css")) {
-            Http.writeSimple(out, 200, "OK", css(host).second, "text/css; charset=utf-8", keepAlive = true, cache = true)
-        } else {
-            Http.writeSimple(out, 200, "OK", "tarcza", keepAlive = true)
+        when {
+            path.startsWith("/__tarcza__/c.css") ->
+                Http.writeSimple(out, 200, "OK", css(host).second, "text/css; charset=utf-8", keepAlive = true, cache = true)
+            path.startsWith("/__tarcza__/e.js") ->
+                Http.writeSimple(out, 200, "OK", extendedJs(host).second, "application/javascript; charset=utf-8", keepAlive = true, cache = true)
+            else ->
+                Http.writeSimple(out, 200, "OK", "tarcza", keepAlive = true)
         }
     }
 
@@ -336,6 +351,12 @@ class WebShield(
         val css = filter.cosmeticCss(host)
         val hash = MessageDigest.getInstance("SHA-1").digest(css.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
         hash to css
+    }
+
+    private fun extendedJs(host: String): Pair<String, String> = jsCache.getOrPut(host) {
+        val js = filter.extendedScript(host)
+        val hash = MessageDigest.getInstance("SHA-1").digest(js.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        hash to js
     }
 
     private fun decode(raw: ByteArray, enc: String?): ByteArray? = runCatching {
@@ -356,10 +377,17 @@ class WebShield(
     }
 
     private fun errorPage(host: String, reason: String?) = """<!doctype html><meta charset="utf-8"><title>Tarcza</title>
-        <body style="font-family:sans-serif;background:#0B0E12;color:#E8EDF2;padding:40px">
-        <h2 style="color:#FF8A8A">Tarcza zatrzymała połączenie z $host</h2>
+        <body style="font-family:sans-serif;background:#0A0F1A;color:#EBF0F7;padding:40px">
+        <h2 style="color:#FB7185">Tarcza zatrzymała połączenie z $host</h2>
         <p>Certyfikat serwera jest nieprawidłowy albo ktoś podszywa się pod tę stronę. Tarcza nie przepuszcza takich połączeń.</p>
-        <p style="color:#8B97A6;font-family:monospace">${reason.orEmpty().replace("<", "&lt;").take(300)}</p></body>"""
+        <p style="color:#7E8DA6;font-family:monospace">${reason.orEmpty().replace("<", "&lt;").take(300)}</p></body>"""
+
+    private fun phishingPage(host: String, reason: String) = """<!doctype html><meta charset="utf-8"><title>Tarcza — Ostrzeżenie przed phishingiem</title>
+        <body style="font-family:sans-serif;background:#0A0F1A;color:#EBF0F7;padding:40px;max-width:720px;margin:auto">
+        <h2 style="color:#FB7185">🛡️ Tarcza zablokowała podejrzaną stronę ($host)</h2>
+        <p>Wykryto formularz próbujący wyłudzić kod BLIK lub dane logowania do banku na niezweryfikowanej domenie.</p>
+        <p style="color:#FBBF24;font-family:monospace">${reason.replace("<", "&lt;").take(300)}</p>
+        <p style="color:#7E8DA6">Nie podawaj na tej stronie haseł, kodów BLIK ani danych karty.</p></body>"""
 
     /** Test działania: połączenie przez serwer Tarczy z prawdziwym uzgadnianiem TLS z jej certyfikatem (bez sieci). */
     fun selfTest(host: String = sites().firstOrNull() ?: "wp.pl"): Result<String> = runCatching {
@@ -394,6 +422,39 @@ class WebShield(
             "komorkomania.pl", "gadzetomania.pl", "autokult.pl", "parenting.pl", "kafeteria.pl", "benchmark.pl",
             "onet.pl", "interia.pl", "gazeta.pl", "plotek.pl", "sport.pl", "tvn24.pl", "fakt.pl", "se.pl", "natemat.pl",
         )
+
+        /** Szybkie zestawy stron (1-tap w Ochrona → Filtrowanie stron). */
+        val SITE_PRESETS: List<Pair<String, Set<String>>> = listOf(
+            "Polskie portale" to setOf("wp.pl", "wpimg.pl", "o2.pl", "onet.pl", "interia.pl", "gazeta.pl", "tvn24.pl"),
+            "Wiadomości i sport" to setOf("sport.pl", "przegladsportowy.onet.pl", "meczyki.pl", "fakt.pl", "se.pl", "natemat.pl", "rmf24.pl"),
+            "Tech i moto" to setOf("dobreprogramy.pl", "benchmark.pl", "komorkomania.pl", "spidersweb.pl", "purepc.pl", "autokult.pl", "moto.pl"),
+        )
+
+        /** Domeny bankowe, rządowe i eID (PL/UK/DE/DK/BE/EU), których Tarcza nigdy nie odszyfrowuje w proxy HTTPS. */
+        val PROTECTED_BANKING_DOMAINS: Set<String> = setOf(
+            // PL: rząd, eID, zdrowie
+            "gov.pl", "pacjent.gov.pl", "mobywatel.gov.pl", "epuap.gov.pl", "podatki.gov.pl", "zus.pl", "nfz.gov.pl", "etoll.gov.pl", "login.gov.pl", "kir.pl",
+            // PL: banki
+            "pkobp.pl", "ipko.pl", "pekao.com.pl", "pekao24.pl", "mbank.pl", "ing.pl", "ingbank.pl", "mojeing.pl",
+            "santander.pl", "bankmillennium.pl", "aliorbank.pl", "bnpparibas.pl", "velobank.pl", "credit-agricole.pl",
+            "nestbank.pl", "citibank.pl", "bosbank.pl", "pocztowy.pl", "toyotabank.pl", "sgb.pl", "bankbps.pl", "blik.com",
+            // UK
+            "gov.uk", "barclays.co.uk", "barclays.com", "barclaycard.co.uk", "lloydsbank.co.uk", "lloydsbank.com",
+            "halifax.co.uk", "bankofscotland.co.uk", "hsbc.co.uk", "hsbc.com", "firstdirect.com",
+            "natwest.com", "rbs.co.uk", "santander.co.uk", "nationwide.co.uk", "tsb.co.uk",
+            "metrobankonline.co.uk", "virginmoney.com", "co-operativebank.co.uk", "starlingbank.com", "monzo.com", "chase.co.uk",
+            // DE / DK / BE / EU / Global
+            "sparkasse.de", "deutsche-bank.de", "postbank.de", "commerzbank.de", "ing.de", "dkb.de", "n26.com", "vr.de",
+            "mitid.dk", "e-boks.dk", "borger.dk", "danskebank.dk", "nordea.dk", "jyskebank.dk", "mobilepay.dk",
+            "itsme-id.com", "itsme.be", "kbc.be", "belfius.be", "bnpparibasfortis.be", "ing.be", "argenta.be", "payconiq.be",
+            "revolut.com", "wise.com", "paypal.com", "klarna.com",
+        )
+
+        fun isProtectedBankingDomain(host: String): Boolean {
+            val h = host.lowercase().trimEnd('.')
+            return io.github.jack4b.shield.engine.web.LocalCa.isSensitiveDomain(h) ||
+                PROTECTED_BANKING_DOMAINS.any { h == it || h.endsWith(".$it") }
+        }
 
         private const val GH = "https://raw.githubusercontent.com"
         val CATALOG = listOf(

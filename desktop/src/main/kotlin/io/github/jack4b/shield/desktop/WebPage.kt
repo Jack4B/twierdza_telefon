@@ -58,6 +58,16 @@ fun WebPage(m: AppModel) {
         }
     }
 
+    // Ochrona bankowości, mObywatel, mojeIKP i eID
+    Tile(border = C.safe.copy(alpha = 0.45f), tint = C.safe) {
+        TechLabel("● banki, mobywatel, mojeikp i eid — poza proxy", color = C.safe)
+        Text(
+            "Tarcza na stałe blokuje dodanie domen bankowych i rządowych (PL: gov.pl, pacjent.gov.pl, mObywatel, PKO, Pekao, mBank, ING, Santander, Millennium, Alior, BNP, VeloBank; UK: Barclays, Lloyds, Halifax, HSBC, NatWest, Nationwide; DE/DK/BE/EU: Sparkasse, MitID, itsme, Revolut) do filtrowania HTTPS — ruch bankowy zawsze idzie bezpośrednio do banku.",
+            color = C.textVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+
     // Model bezpieczeństwa — wprost, bez drobnego druku.
     Tile {
         TechLabel("jak to działa i czego nie robi")
@@ -73,11 +83,32 @@ fun WebPage(m: AppModel) {
     // Strony
     var site by remember { mutableStateOf("") }
     val d = Domains.normalizeUserDomain(site)?.let { Domains.registrableDomain(it) }
+    val isProtectedBank = d != null && WebShield.isProtectedBankingDomain(d)
     SectionHeader("filtrowane strony · ${m.web.sites().size}")
     TechField(site, { site = it }, "Dodaj stronę, np. pudelek.pl", mono = true, leading = Icons.Rounded.Add) {
-        TechButton("Dodaj", filled = d != null, enabled = d != null && !m.webBusy) { m.setWebSites(m.web.sites() + d!!); site = "" }
+        TechButton("Dodaj", filled = d != null && !isProtectedBank, enabled = d != null && !isProtectedBank && !m.webBusy) {
+            m.setWebSites(m.web.sites() + d!!)
+            site = ""
+        }
     }
-    if (on) TechLabel("zmiana listy = nowy certyfikat — windows zapyta ponownie o zgodę")
+    if (isProtectedBank) {
+        TechLabel("▲ domena bankowa / rządowa ($d) jest trwale chroniona i nie może być filtrowana przez proxy", color = C.safe)
+    } else if (on) {
+        TechLabel("zmiana listy = nowy certyfikat — windows zapyta ponownie o zgodę")
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WebShield.SITE_PRESETS.forEach { (presetName, presetDomains) ->
+            val allIn = presetDomains.all { it in m.web.sites() }
+            TechButton(
+                if (allIn) "✓ $presetName" else "+ $presetName",
+                filled = allIn,
+                enabled = !m.webBusy,
+            ) {
+                val next = if (allIn) m.web.sites() - presetDomains else m.web.sites() + presetDomains
+                if (next.isNotEmpty()) m.setWebSites(next)
+            }
+        }
+    }
     GroupCard(
         rows = m.web.sites().sorted().chunked(3).map { row ->
             {

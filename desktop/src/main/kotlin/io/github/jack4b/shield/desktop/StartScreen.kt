@@ -110,21 +110,37 @@ fun StartScreen(m: AppModel) {
         input = ""
         m.go(Screen.CHECK)
     }
-    TechField(input, { input = it }, "Sprawdź link, wiadomość lub plik", leading = Icons.Rounded.Search, onSubmit = ::submit) {
+    TechField(input, { input = it }, "Sprawdź link, numer telefonu, wiadomość lub plik", leading = Icons.Rounded.Search, onSubmit = ::submit) {
         IconTile(Icons.Rounded.ContentPaste, "Wklej ze schowka") { Clipboard.text()?.let { input = it } }
         IconTile(Icons.Rounded.FolderOpen, "Sprawdź plik") {
             pickFile("Wybierz plik do sprawdzenia", save = false)?.let { m.check = CheckRequest.FileCheck(it); m.go(Screen.CHECK) }
         }
     }
 
-    // ---- zatrzymane dziś + 7 dni
+    // ---- zatrzymane dziś + 7 dni + oszczędzony transfer
     val week = remember(s.todayBlocked / 50, m.revision) { m.blocker.history(7) }
     val prev = week.dropLast(1).map { it.blocked }.filter { it > 0 }
     val avg = if (prev.isNotEmpty()) prev.average() else 0.0
+    val savedBytes = remember(s.todayBlocked, m.revision) {
+        io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForDomains(m.blocker.topTodaySnapshot(), s.todayBlocked)
+    }
+    val savedTime = io.github.jack4b.shield.engine.dns.DataSaved.formatDuration(
+        io.github.jack4b.shield.engine.dns.DataSaved.estimateTimeSavedMs(s.todayBlocked),
+        polish = true,
+    )
     Tile(onClick = { m.networkTab = 0; m.go(Screen.NETWORK) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                TechLabel("zatrzymane · dziś")
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TechLabel("zatrzymane · dziś")
+                    if (s.todayBlocked > 0) {
+                        Badge(
+                            "zaoszczędzono ${io.github.jack4b.shield.engine.dns.DataSaved.formatBytes(savedBytes, PL)} · $savedTime",
+                            C.accent,
+                            C.accentContainer,
+                        )
+                    }
+                }
                 Text(fmt(s.todayBlocked), style = T.big)
                 Text(
                     when {
@@ -249,15 +265,20 @@ val PL: java.util.Locale = java.util.Locale.forLanguageTag("pl-PL")
 
 fun mb(bytes: Long): String = String.format(PL, "%.1f MB", bytes / 1_048_576.0)
 
-/** Pole „Sprawdź” → link / wiadomość (jak `QuickInput` w telefonie, bez numerów). */
+/** Pole „Sprawdź” → link / numer telefonu / wiadomość / plik (jak `QuickInput` w telefonie). */
 object QuickInput {
+    private val PHONE_LIKE = Regex("""^[+\d][\d\s\-().]{6,22}$""")
+
     fun route(text: String): CheckRequest {
-        val single = !text.contains(Regex("\\s"))
-        val f = java.io.File(text.trim('"'))
+        val trimmed = text.trim()
+        val single = !trimmed.contains(Regex("\\s"))
+        val f = java.io.File(trimmed.trim('"'))
+        val digits = trimmed.count(Char::isDigit)
         return when {
-            text.length < 400 && f.isFile -> CheckRequest.FileCheck(f)
-            single && (text.contains('.') || text.contains("://")) -> CheckRequest.Link(text)
-            else -> CheckRequest.Message(text)
+            trimmed.length < 400 && f.isFile -> CheckRequest.FileCheck(f)
+            PHONE_LIKE.matches(trimmed) && digits in 7..15 && !trimmed.contains('.') -> CheckRequest.Phone(trimmed)
+            single && (trimmed.contains('.') || trimmed.contains("://")) -> CheckRequest.Link(trimmed)
+            else -> CheckRequest.Message(trimmed)
         }
     }
 }

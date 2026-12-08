@@ -83,24 +83,30 @@ private fun fill(template: String, detail: String?) =
 fun CheckScreen(m: AppModel) {
     var tab by remember { mutableIntStateOf(0) }
     var linkSeed by remember { mutableStateOf("") }
+    var phoneSeed by remember { mutableStateOf("") }
     var messageSeed by remember { mutableStateOf("") }
     var fileSeed by remember { mutableStateOf<File?>(null) }
     // Wejście z pola na Starcie.
     LaunchedEffect(m.check) {
         when (val c = m.check) {
             is CheckRequest.Link -> { tab = 0; linkSeed = c.text }
-            is CheckRequest.Message -> { tab = 1; messageSeed = c.text }
-            is CheckRequest.FileCheck -> { tab = 2; fileSeed = c.file }
+            is CheckRequest.Phone -> { tab = 1; phoneSeed = c.text }
+            is CheckRequest.Message -> { tab = 2; messageSeed = c.text }
+            is CheckRequest.FileCheck -> { tab = 3; fileSeed = c.file }
+            is CheckRequest.Password -> { tab = 4 }
             null -> {}
         }
         m.check = null
     }
-    ScreenHeader("Sprawdź", "offline · ten sam silnik co w telefonie")
-    TechTabs(listOf("Link", "Wiadomość", "Plik"), tab) { tab = it }
+    ScreenHeader("Sprawdź", "offline · ten sam silnik co w telefonie + polskie bazy spamu, HIBP, IBAN i EXIF")
+    TechTabs(listOf("Link", "Numer", "Wiadomość", "Plik", "Hasło / IBAN", "EXIF"), tab) { tab = it }
     when (tab) {
         0 -> LinkCheck(m, linkSeed)
-        1 -> MessageCheck(m, messageSeed)
-        else -> FileCheck(m, fileSeed)
+        1 -> PhoneCheck(m, phoneSeed)
+        2 -> MessageCheck(m, messageSeed)
+        3 -> FileCheck(m, fileSeed)
+        4 -> PasswordCheck()
+        else -> ExifStripCheck(m)
     }
 }
 

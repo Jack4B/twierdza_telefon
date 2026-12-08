@@ -60,7 +60,9 @@ class ScreensTest {
         m.networkTab = 2; shot("3c-listy", m)
         m.networkTab = 3; shot("3d-reguly", m)
         m.check = CheckRequest.Link("http://inpost-doplata.top/pl/paczka.apk?utm_source=sms"); m.go(Screen.CHECK); shot("4-sprawdz-link", m)
+        m.check = CheckRequest.Phone("+48 732 201 234"); m.go(Screen.CHECK); shot("4c-sprawdz-numer", m)
         m.check = CheckRequest.Message("Twoja paczka czeka. Dopłać 1,99 zł w ciągu 24h: http://inpost-doplata.top/pl"); m.go(Screen.CHECK); shot("4b-sprawdz-wiadomosc", m)
+        m.check = CheckRequest.Password(); m.go(Screen.CHECK); shot("4d-sprawdz-haslo", m)
         m.go(Screen.PROTECTION); shot("5-ochrona", m)
         Page.entries.forEach { p -> m.openPage(p); shot("5-${p.name.lowercase()}", m) }
         m.explainHost = "ads.wp.pl"; m.go(Screen.START); shot("6-dlaczego", m)

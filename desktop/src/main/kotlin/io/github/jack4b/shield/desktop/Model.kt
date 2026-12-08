@@ -33,20 +33,36 @@ enum class Screen(val label: String, val icon: ImageVector) {
 }
 
 /** Podstrony Ochrony (jak `SettingsSection` w telefonie). */
-enum class Page(val title: String) { DIAGNOSTICS("Test działania"), WEB("Filtrowanie stron (HTTPS)"), SERVICES("Serwisy zewnętrzne"), LINK_RULES("Reguły linków"), MESSAGE_RULES("Reguły wiadomości"), DNS("Serwer DNS"), BACKUP("Kopia zapasowa"), ABOUT("O aplikacji") }
+enum class Page(val title: String) {
+    DIAGNOSTICS("Test działania"),
+    WEB("Filtrowanie stron (HTTPS)"),
+    SERVICES("Serwisy zewnętrzne"),
+    LINK_RULES("Reguły linków"),
+    MESSAGE_RULES("Reguły wiadomości"),
+    DNS("Serwer DNS"),
+    BACKUP("Kopia zapasowa"),
+    UPDATES("Aktualizacje"),
+    ABOUT("O aplikacji"),
+}
 
 /** Co przekazać do ekranu Sprawdź z pola na Starcie (jak `QuickInput` w telefonie). */
 sealed interface CheckRequest {
     data class Link(val text: String) : CheckRequest
+    data class Phone(val text: String) : CheckRequest
     data class Message(val text: String) : CheckRequest
     data class FileCheck(val file: File) : CheckRequest
+    data class Password(val text: String = "") : CheckRequest
 }
 
-/** Moduł ochrony na Windows — 4 segmenty paska stanu na Starcie. */
+/** Moduł ochrony na Windows — segmenty paska stanu na Starcie. */
 data class Module(val title: String, val status: Status, val line: String)
 
 /** Stan aplikacji współdzielony przez ekrany. */
 class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope, val web: WebShield = WebShield(store, blocker)) {
+    init {
+        C.palette = DesktopPalette.fromStored(store.str("settings", "palette"))
+    }
+
     var screen by mutableStateOf(Screen.START)
     var page by mutableStateOf<Page?>(null)
     var networkTab by mutableIntStateOf(0)
@@ -59,6 +75,68 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
     var autostart by mutableStateOf(false)
     var diagnostics by mutableStateOf<List<CheckResult>?>(null)
     var diagnosticsRunning by mutableStateOf(false)
+
+    // Aktualizacje (wyłącznie na żądanie użytkownika)
+    var updateChecking by mutableStateOf(false)
+    var updateRelease by mutableStateOf<DesktopUpdater.ReleaseInfo?>(null)
+    var updateChecked by mutableStateOf(false)
+    var updateDownloading by mutableStateOf(false)
+    var updateProgress by mutableStateOf(0f)
+    var updateDownloaded by mutableStateOf<DesktopUpdater.DownloadedMsi?>(null)
+    var updateError by mutableStateOf<String?>(null)
+
+    fun setPalette(p: DesktopPalette) {
+        C.palette = p
+        store.setStr("settings", "palette", p.name)
+        changed("Paleta kolorów: ${p.label}")
+    }
+
+    fun checkUpdates() {
+        if (updateChecking || updateDownloading) return
+        updateChecking = true
+        updateError = null
+        updateDownloaded = null
+        scope.launch {
+            DesktopUpdater.checkLatest().fold(
+                onSuccess = { rel ->
+                    updateRelease = rel
+                    updateChecked = true
+                },
+                onFailure = { e ->
+                    updateError = e.message ?: "Nie udało się połączyć z GitHubem"
+                },
+            )
+            updateChecking = false
+        }
+    }
+
+    fun downloadUpdate() {
+        val rel = updateRelease ?: return
+        if (updateDownloading) return
+        updateDownloading = true
+        updateProgress = 0f
+        updateError = null
+        scope.launch {
+            DesktopUpdater.downloadAndVerify(rel) { p -> updateProgress = p }.fold(
+                onSuccess = { dl ->
+                    updateDownloaded = dl
+                    message = "Pobrano i zweryfikowano instalator Tarcza ${rel.version}"
+                },
+                onFailure = { e ->
+                    updateError = e.message ?: "Błąd pobierania instalatora"
+                },
+            )
+            updateDownloading = false
+        }
+    }
+
+    fun launchDownloadedUpdate() {
+        val dl = updateDownloaded ?: return
+        DesktopUpdater.launchInstaller(dl.file).fold(
+            onSuccess = { message = "Uruchomiono instalator Tarczy — dokończ aktualizację w oknie Windows." },
+            onFailure = { e -> updateError = e.message ?: "Nie udało się uruchomić instalatora" },
+        )
+    }
 
     fun runDiagnostics() {
         if (diagnosticsRunning) return
@@ -268,6 +346,16 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
                     !web.state.value.running -> "serwer nie działa"
                     else -> "${web.sites().size} stron · ${fmt(web.state.value.blockedToday)} dziś"
                 },
+            ),
+            Module(
+                "Ochrona DNS",
+                when {
+                    !protectionOn -> Status.OFF
+                    blocker.cnameUncloaking() && blocker.dnsRebinding() -> Status.ON
+                    blocker.cnameUncloaking() || blocker.dnsRebinding() -> Status.WARN
+                    else -> Status.OFF
+                },
+                "CNAME ${if (blocker.cnameUncloaking()) "WŁ." else "WYŁ."} · Rebinding ${if (blocker.dnsRebinding()) "WŁ." else "WYŁ."}",
             ),
             Module("Start z Windows", if (autostart) Status.ON else Status.OFF, if (autostart) "w zasobniku po zalogowaniu" else "wyłączony"),
         )

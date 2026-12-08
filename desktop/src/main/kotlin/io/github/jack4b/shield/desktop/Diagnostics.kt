@@ -154,10 +154,57 @@ object Diagnostics {
             }
         }
 
-        // 7. wstrzymanie i autostart
+        // 6b. Ochrona CNAME Cloaking i DNS Rebinding
+        out += if (b.cnameUncloaking() && b.dnsRebinding()) {
+            CheckResult(
+                "Ochrona CNAME i DNS Rebinding",
+                CheckState.PASS,
+                "Aktywna — ukryte trackery CNAME i próby przekierowania publicznych domen na lokalną sieć (router/IoT) są blokowane (zablokowano dziś: CNAME ${b.cnameHits.get()}, Rebinding ${b.rebindingHits.get()}).",
+            )
+        } else {
+            CheckResult(
+                "Ochrona CNAME i DNS Rebinding",
+                CheckState.WARN,
+                "Część zaawansowanej ochrony DNS jest wyłączona — włącz ją w Ochrona → Serwer DNS.",
+            )
+        }
+
+        // 7. wstrzymanie, autostart i audyt zdalnego pulpitu (Anti-Vishing)
         if (m.protectionOn && b.paused) out += CheckResult("Wstrzymanie", CheckState.WARN, "Blokowanie wstrzymane do ${m.pausedUntilText()}.", Fix.RESUME)
         if (m.protectionOn && !WinDns.autostartEnabled()) out += CheckResult("Start z Windows", CheckState.WARN, "Po restarcie komputera Windows nadal pyta Tarczę — bez autostartu nie będzie internetu.", Fix.AUTOSTART)
+        val remoteTools = detectRemoteDesktopTools()
+        out += if (remoteTools.isNotEmpty()) {
+            CheckResult(
+                "Audyt zdalnego pulpitu (ochrona bankowa)",
+                CheckState.INFO,
+                "Wykryto na komputerze: ${remoteTools.joinToString(", ")}. Pamiętaj: pracownik banku, policji ani ZUS NIGDY nie prosi o uruchomienie zdalnego pulpitu ani podanie kodu BLIK.",
+            )
+        } else {
+            CheckResult(
+                "Audyt zdalnego pulpitu (ochrona bankowa)",
+                CheckState.PASS,
+                "Nie wykryto popularnych narzędzi zdalnego pulpitu (AnyDesk, TeamViewer, RustDesk).",
+            )
+        }
         return out
+    }
+
+    private fun detectRemoteDesktopTools(): List<String> {
+        if (!WinDns.isWindows) return emptyList()
+        val roots = listOfNotNull(
+            System.getenv("ProgramFiles"),
+            System.getenv("ProgramFiles(x86)"),
+            System.getenv("LOCALAPPDATA"),
+        ).map { java.io.File(it) }
+        val candidates = listOf(
+            "AnyDesk" to listOf("AnyDesk/AnyDesk.exe", "AnyDesk/anydesk.exe"),
+            "TeamViewer" to listOf("TeamViewer/TeamViewer.exe"),
+            "RustDesk" to listOf("RustDesk/rustdesk.exe"),
+        )
+        return candidates.mapNotNull { (name, rels) ->
+            val found = roots.any { r -> rels.any { java.io.File(r, it).isFile } }
+            if (found) name else null
+        }
     }
 
     private fun modeText(mode: String) = when (mode) {

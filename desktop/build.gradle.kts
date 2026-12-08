@@ -53,6 +53,10 @@ tasks.processResources {
     from(rootProject.file("app/src/main/res/font")) { into("font") }
 }
 
+tasks.jar {
+    manifest { attributes("Implementation-Version" to appVersion) }
+}
+
 compose.desktop {
     application {
         mainClass = "io.github.jack4b.shield.desktop.MainKt"

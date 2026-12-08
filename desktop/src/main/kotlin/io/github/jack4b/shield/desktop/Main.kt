@@ -90,7 +90,7 @@ fun main(args: Array<String>) = application {
         }
     }
 
-    val trayIcon = remember(model.protectionOn) { ShieldPainter(if (model.protectionOn) C.accent else C.muted) }
+    val trayIcon = remember(model.protectionOn, C.palette) { ShieldPainter(if (model.protectionOn) C.accent else C.muted) }
     Tray(
         icon = trayIcon,
         tooltip = if (model.protectionOn) "Tarcza — ochrona aktywna" else "Tarcza — ochrona wyłączona",
@@ -99,6 +99,7 @@ fun main(args: Array<String>) = application {
             Item("Otwórz Tarczę", onClick = { visible = true })
             Item(if (model.protectionOn) "Wyłącz ochronę" else "Włącz ochronę", onClick = { model.setProtection(!model.protectionOn) })
             if (model.protectionOn) Item(if (model.blocker.paused) "Wznów blokowanie" else "Wstrzymaj na 1 godz.", onClick = { model.pause(if (model.blocker.paused) 0 else 60) })
+            Item("Sprawdź aktualizacje", onClick = { visible = true; model.openPage(Page.UPDATES); model.checkUpdates() })
             Separator()
             Item("Zakończ (przywróć DNS)", onClick = { quit() })
         },
@@ -107,7 +108,7 @@ fun main(args: Array<String>) = application {
     // Zamknięcie okna chowa Tarczę do zasobnika — ochrona działa dalej (jak AdGuard).
     Window(
         onCloseRequest = { visible = false }, visible = visible, title = "Tarcza",
-        icon = remember { ShieldPainter(C.accent, C.accentContainer) },
+        icon = remember(C.palette) { ShieldPainter(C.accent, C.accentContainer) },
         state = rememberWindowState(size = DpSize(1180.dp, 840.dp)),
     ) {
         window.minimumSize = java.awt.Dimension(900, 640)

@@ -2,6 +2,7 @@ package io.github.jack4b.shield.desktop
 
 import io.github.jack4b.shield.engine.dns.DnsFilter
 import io.github.jack4b.shield.engine.dns.DnsQuery
+import io.github.jack4b.shield.engine.dns.DnsResponse
 import io.github.jack4b.shield.engine.dns.DnsVerdict
 import io.github.jack4b.shield.engine.dns.DomainSet
 import io.github.jack4b.shield.engine.dns.FilterListParser
@@ -33,19 +34,24 @@ object Catalog {
         ListDef("kad_przekrety", "KAD — Przekręty", "$GH/FiltersHeroes/KAD/master/sections/przekrety.txt", "Polskie", true),
         ListDef("kadhosts", "KADhosts (pełna lista KAD)", "$GH/FiltersHeroes/KADhosts/master/KADhosts.txt", "Polskie"),
         ListDef("hagezi_light", "HaGeZi Light", "$GH/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt", "Reklamy", true),
+        ListDef("hagezi_popup", "HaGeZi PopupAds (wyskakujące okna)", "$GH/hagezi/dns-blocklists/main/wildcard/popupads-onlydomains.txt", "Reklamy", true),
         ListDef("hagezi_multi", "HaGeZi Multi Normal", "$GH/hagezi/dns-blocklists/main/wildcard/multi-onlydomains.txt", "Reklamy"),
         ListDef("hagezi_pro", "HaGeZi Pro", "$GH/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt", "Reklamy"),
+        ListDef("hagezi_pro_plus", "HaGeZi Pro++ (agresywna)", "$GH/hagezi/dns-blocklists/main/wildcard/pro.plus-onlydomains.txt", "Reklamy"),
         ListDef("adguard_dns", "AdGuard DNS filter", "$GH/AdguardTeam/AdGuardSDNSFilter/gh-pages/Filters/filter.txt", "Reklamy"),
         ListDef("stevenblack", "StevenBlack hosts", "$GH/StevenBlack/hosts/master/hosts", "Reklamy"),
         ListDef("onehosts_lite", "1Hosts Lite", "$GH/badmojr/1Hosts/master/Lite/domains.wildcards", "Reklamy"),
         ListDef("oisd_small", "OISD small", "https://small.oisd.nl/domainswild2", "Reklamy"),
         ListDef("peter_lowe", "Peter Lowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext", "Reklamy"),
+        ListDef("hagezi_win", "Telemetria Windows / Office (HaGeZi)", "$GH/hagezi/dns-blocklists/main/wildcard/native.winoffice-onlydomains.txt", "Prywatność", true),
+        ListDef("hagezi_apple", "Telemetria Apple / OEM (HaGeZi)", "$GH/hagezi/dns-blocklists/main/wildcard/native.apple-onlydomains.txt", "Prywatność"),
         ListDef("easyprivacy", "EasyPrivacy", "$GH/easylist/easylist/gh-pages/easyprivacy.txt", "Prywatność"),
         ListDef("easylist", "EasyList", "$GH/easylist/easylist/gh-pages/easylist.txt", "Prywatność"),
         ListDef("hagezi_fake", "HaGeZi Fake (fałszywe sklepy)", "$GH/hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt", "Bezpieczeństwo", true),
         // Na komputerze bazy bezpieczeństwa są zwykłymi listami blokera (w telefonie to osobne bazy linków).
         ListDef("cert_polska", "CERT Polska — niebezpieczne strony", "https://hole.cert.pl/domains/v2/domains.txt", "Bezpieczeństwo", true),
         ListDef("hagezi_tif", "HaGeZi Threat Intelligence (mini)", "$GH/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt", "Bezpieczeństwo", true),
+        ListDef("hagezi_dyndns", "HaGeZi DynDNS (ochrona przed phishingiem)", "$GH/hagezi/dns-blocklists/main/wildcard/dyndns-onlydomains.txt", "Bezpieczeństwo"),
         ListDef("hagezi_gambling", "Hazard (HaGeZi)", "$GH/hagezi/dns-blocklists/main/wildcard/gambling.medium-onlydomains.txt", "Kategorie"),
         ListDef("hagezi_nsfw", "Dla dorosłych (HaGeZi)", "$GH/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt", "Kategorie"),
         ListDef("hagezi_social", "Media społecznościowe (HaGeZi)", "$GH/hagezi/dns-blocklists/main/wildcard/social-onlydomains.txt", "Kategorie"),
@@ -80,6 +86,8 @@ data class BlockerState(
     val todayBlocked: Long = 0,
     val todayThreats: Long = 0,
     val todayRules: Long = 0,
+    val cnameBlocked: Long = 0,
+    val rebindingBlocked: Long = 0,
     val hourly: List<Int> = List(24) { 0 },
     val top: List<Pair<String, Int>> = emptyList(),
     val log: List<LogEntry> = emptyList(),
@@ -87,10 +95,15 @@ data class BlockerState(
 
 /**
  * Bloker reklam dla Windows: lokalny serwer DNS (127.0.0.1 i ::1, port 53) z tym samym filtrem co VPN w telefonie
- * (`DnsFilter`, `FilterListParser`, `DnsQuery`). Dozwolone zapytania idą szyfrowanym DNS (DoH), a gdy DoH zawiedzie —
- * zwykłym UDP. Windows kieruje się do niego dopiero po „Włącz ochronę” ([WinDns]).
+ * (`DnsFilter`, `FilterListParser`, `DnsQuery`) oraz ochroną CNAME cloaking, DNS Rebinding i pamięcią podręczną 60 s.
+ * Dozwolone zapytania idą szyfrowanym DNS (DoH), a gdy DoH zawiedzie — zwykłym UDP.
  */
-class Blocker(private val store: Store, private val dir: File = File(Store.defaultFile().parentFile, "lists"), private val port: Int = 53) {
+class Blocker(
+    private val store: Store,
+    private val dir: File = File(Store.defaultFile().parentFile, "lists"),
+    private val port: Int = 53,
+    private val upstreamForward: ((ByteArray, String?) -> ByteArray?)? = null,
+) {
     private val _state = MutableStateFlow(BlockerState())
     val state: StateFlow<BlockerState> = _state
 
@@ -100,6 +113,12 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     private val statsDir = File(dir.parentFile ?: dir, "stats")
     private val threats = AtomicLong()
     private val rules = AtomicLong()
+    val cnameHits = AtomicLong()
+    val rebindingHits = AtomicLong()
+    private val anomalyDetector = io.github.jack4b.shield.engine.dns.DnsAnomalyDetector()
+    @Volatile var lastAnomaly: String? = null
+        private set
+    private val cache = ConcurrentHashMap<String, Pair<Long, ByteArray>>()
     private val saver = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "tarcza-stats").apply { isDaemon = true } }
     private val sockets = mutableListOf<DatagramSocket>()
     private val pool = Executors.newFixedThreadPool(16) { r -> Thread(r, "tarcza-dns").apply { isDaemon = true } }
@@ -129,6 +148,7 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     fun setUserRule(domain: String, block: Boolean?) {
         store.setSs("adblock", "user_blocked", if (block == true) userBlocked() + domain else userBlocked() - domain)
         store.setSs("adblock", "user_allowed", if (block == false) userAllowed() + domain else userAllowed() - domain)
+        cache.clear()
         rebuild()
     }
     fun upstream(): Upstream = runCatching { Upstream.valueOf(store.str("adblock", "upstream") ?: "QUAD9") }.getOrDefault(Upstream.QUAD9)
@@ -137,12 +157,21 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     fun setUpstream(u: Upstream, custom: String? = null) {
         store.setStr("adblock", "upstream", u.name)
         if (custom != null) store.setStr("adblock", "custom_doh", custom.trim())
+        cache.clear()
     }
     fun nxdomain() = store.bool("adblock", "nxdomain") ?: false
     fun setNxdomain(v: Boolean) = store.setBool("adblock", "nxdomain", v)
+    fun cnameUncloaking() = store.bool("adblock", "cname_uncloaking") ?: true
+    fun setCnameUncloaking(v: Boolean) { store.setBool("adblock", "cname_uncloaking", v); cache.clear() }
+    fun dnsRebinding() = store.bool("adblock", "dns_rebinding") ?: true
+    fun setDnsRebinding(v: Boolean) { store.setBool("adblock", "dns_rebinding", v); cache.clear() }
     fun pausedUntil(): Long = store.long("adblock", "paused_until") ?: 0L
-    fun pause(minutes: Int) = store.setLong("adblock", "paused_until", if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L)
+    fun pause(minutes: Int) {
+        store.setLong("adblock", "paused_until", if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L)
+        cache.clear()
+    }
     val paused: Boolean get() = pausedUntil() > System.currentTimeMillis()
+    fun topTodaySnapshot(): Map<String, Int> = HashMap(topToday)
 
     fun listFile(id: String) = File(dir, "$id.txt")
 
@@ -224,6 +253,7 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
         blocked.add(FIREFOX_CANARY)
         val b = blocked.build()
         filter = DnsFilter(b, allowed.build(), DomainSet.Builder().addAll(userBlocked()).build(), DomainSet.Builder().addAll(userAllowed()).build())
+        cache.clear()
         _state.value = _state.value.copy(domains = b.size)
     }
 
@@ -320,7 +350,7 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
         }
     }
 
-    /** Odpowiedź na jedno zapytanie: blokada z filtra albo odpowiedź serwera nadrzędnego. */
+    /** Odpowiedź na jedno zapytanie: blokada z filtra albo odpowiedź serwera nadrzędnego (z CNAME cloaking, DNS Rebinding i cache). */
     internal fun answer(data: ByteArray): ByteArray? {
         val q = DnsQuery.parse(data) ?: return forward(data, null)
         val host = q.name.lowercase().trimEnd('.')
@@ -338,15 +368,71 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
         val decision = if (paused && host != FIREFOX_CANARY) null else filter.decide(host)
         val block = decision?.verdict == DnsVerdict.BLOCK
         val reason = decision?.reason.orEmpty()
-        val kind = when {
-            !block -> BlockKind.NONE
-            reason.startsWith("Twoja lista") -> BlockKind.RULE
-            security.matches(host) -> BlockKind.THREAT
-            else -> BlockKind.AD
+        val userExplicitAllow = !block && reason.startsWith("Twoja")
+        if (block) {
+            val kind = when {
+                reason.startsWith("Twoja lista") -> BlockKind.RULE
+                security.matches(host) -> BlockKind.THREAT
+                else -> BlockKind.AD
+            }
+            if (host != FIREFOX_CANARY) record(host, kind, reason)
+            return q.blockedResponse(nxdomain = nxdomain() || host == FIREFOX_CANARY)
+        }
+
+        val resp = cachedOrForward(data, host, q.type)
+        if (resp != null && !paused && !userExplicitAllow && host != FIREFOX_CANARY) {
+            // 1. Ochrona przed CNAME cloaking (tracker ukryty pod subdomeną odwiedzanej strony)
+            if (cnameUncloaking()) {
+                val cnames = DnsResponse.extractCnames(resp)
+                for (cname in cnames) {
+                    val cd = filter.decide(cname)
+                    if (cd.verdict == DnsVerdict.BLOCK) {
+                        cnameHits.incrementAndGet()
+                        val kind = if (security.matches(cname)) BlockKind.THREAT else BlockKind.AD
+                        record(host, kind, "CNAME cloaking ($cname)")
+                        return q.blockedResponse(nxdomain = nxdomain())
+                    }
+                }
+            }
+            // 2. Ochrona przed DNS Rebinding (IPv4 i IPv6: publiczna domena → prywatny adres LAN/router)
+            if (dnsRebinding()) {
+                val reboundIp = io.github.jack4b.shield.engine.dns.DnsRebindingGuard.findReboundAddress(host, resp)
+                if (reboundIp != null) {
+                    rebindingHits.incrementAndGet()
+                    record(host, BlockKind.THREAT, "DNS Rebinding ($reboundIp)")
+                    return q.blockedResponse(nxdomain = true)
+                }
+            }
+        }
+        // 3. Detektor anomalii DGA (nagły skok losowych domen malware na komputerze)
+        if (!paused && host != FIREFOX_CANARY) {
+            anomalyDetector.record("windows", "Windows", host)?.let { alert ->
+                lastAnomaly = "Wykryto anomalię DNS (DGA): ${alert.uniqueSuspiciousCount} losowych domen w minutę (np. ${alert.sampleDomain})"
+            }
         }
         // Kanarek Firefoksa to sprawa techniczna — nie liczy się jako blokada.
-        if (host != FIREFOX_CANARY) record(host, kind, reason)
-        return if (block) q.blockedResponse(nxdomain = nxdomain() || host == FIREFOX_CANARY) else forward(data, host)
+        if (host != FIREFOX_CANARY) record(host, BlockKind.NONE, reason)
+        return resp
+    }
+
+    private fun cachedOrForward(data: ByteArray, host: String, qtype: Int): ByteArray? {
+        val key = "$host:$qtype"
+        val now = System.currentTimeMillis()
+        cache[key]?.let { (exp, body) ->
+            if (exp > now && body.size >= 12) {
+                val copy = body.copyOf()
+                copy[0] = data[0]
+                copy[1] = data[1]
+                return copy
+            }
+            cache.remove(key)
+        }
+        val resp = forward(data, host) ?: return null
+        if (resp.size >= 12 && (resp[3].toInt() and 0x0F) == 0) {
+            if (cache.size >= 2_000) cache.clear()
+            cache[key] = (now + CACHE_TTL_MS) to resp.copyOf()
+        }
+        return resp
     }
 
     /** Czy domena jest blokowana (dla serwera filtrowania stron — CONNECT do zablokowanej domeny nie wychodzi). */
@@ -387,6 +473,7 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     }
 
     private fun forward(data: ByteArray, host: String?): ByteArray? {
+        upstreamForward?.let { return it(data, host) }
         val u = upstream()
         val doh = if (u == Upstream.CUSTOM) customDoh() else u.doh
         // Adres serwera DoH Windows (i Java) rozwiązuje przez Tarczę — to zapytanie musi iść UDP, inaczej pętla.
@@ -447,6 +534,7 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
     private fun publish() {
         _state.value = _state.value.copy(
             todayQueries = queries.get(), todayBlocked = blockedCount.get(), todayThreats = threats.get(), todayRules = rules.get(),
+            cnameBlocked = cnameHits.get(), rebindingBlocked = rebindingHits.get(),
             hourly = hourly.toList(),
             top = topToday.entries.sortedByDescending { it.value }.take(10).map { it.key to it.value },
             log = log.toList(),
@@ -544,5 +632,6 @@ class Blocker(private val store: Store, private val dir: File = File(Store.defau
             null
         }
         const val SECURITY = "Bezpieczeństwo"
+        private const val CACHE_TTL_MS = 60_000L
     }
 }

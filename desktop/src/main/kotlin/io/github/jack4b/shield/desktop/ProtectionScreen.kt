@@ -1,12 +1,18 @@
 package io.github.jack4b.shield.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -21,15 +27,22 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -41,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.engine.link.Domains
@@ -66,21 +80,21 @@ fun ProtectionScreen(m: AppModel) {
             Page.MESSAGE_RULES -> MessageRulesPage(m)
             Page.DNS -> DnsPage(m)
             Page.BACKUP -> BackupPage(m)
+            Page.UPDATES -> UpdatesPage(m)
             Page.ABOUT -> AboutPage(m)
         }
         return
     }
     @Suppress("UNUSED_VARIABLE") val rev = m.revision
-    ScreenHeader("Ochrona", "moduły · reguły · ustawienia")
+    ScreenHeader("Ochrona", "moduły · reguły · wygląd · aktualizacje")
     val modules = m.modules()
-    val icons = listOf(Icons.Rounded.FilterList, Icons.Rounded.GppMaybe, Icons.Rounded.Lock, Icons.Rounded.Language, Icons.Rounded.PowerSettingsNew)
+    val icons = listOf(Icons.Rounded.FilterList, Icons.Rounded.GppMaybe, Icons.Rounded.Lock, Icons.Rounded.Language, Icons.Rounded.VerifiedUser, Icons.Rounded.PowerSettingsNew)
     modules.chunked(2).forEachIndexed { row, pair ->
         TileRow {
-            if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f).fillMaxHeight())
             pair.forEachIndexed { col, mod ->
                 val i = row * 2 + col
                 ModuleTile(mod, icons[i], Modifier.weight(1f).fillMaxHeight(), onClick = {
-                    when (i) { 0 -> m.go(Screen.NETWORK); 1 -> { m.networkTab = 2; m.go(Screen.NETWORK) }; 2 -> m.openPage(Page.DNS); 3 -> m.openPage(Page.WEB); else -> {} }
+                    when (i) { 0 -> m.go(Screen.NETWORK); 1 -> { m.networkTab = 2; m.go(Screen.NETWORK) }; 2, 4 -> m.openPage(Page.DNS); 3 -> m.openPage(Page.WEB); else -> {} }
                 }) {
                     when (i) {
                         0 -> TechSwitch(m.protectionOn, enabled = !m.busy) { m.setProtection(it) }
@@ -93,33 +107,59 @@ fun ProtectionScreen(m: AppModel) {
                             }
                         }
                         3 -> TechSwitch(m.web.enabled(), enabled = !m.webBusy) { m.setWeb(it) }
-                        4 -> if (WinDns.isWindows) TechSwitch(m.autostart) { WinDns.setAutostart(it); m.autostart = WinDns.autostartEnabled(); m.changed() }
+                        5 -> if (WinDns.isWindows) TechSwitch(m.autostart) { WinDns.setAutostart(it); m.autostart = WinDns.autostartEnabled(); m.changed() }
                         else -> {}
                     }
+                }
+            }
+            if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+
+    SectionHeader("narzędzia sprawdzania")
+    TileRow {
+        ActionTile(Icons.Rounded.Link, "Sprawdź link", Modifier.weight(1f).fillMaxHeight(), subtitle = "${m.store.domains(true).size + m.store.domains(false).size} reguł") { m.check = CheckRequest.Link(""); m.go(Screen.CHECK) }
+        ActionTile(Icons.Rounded.Phone, "Sprawdź numer", Modifier.weight(1f).fillMaxHeight(), subtitle = "PL bazy + UKE") { m.check = CheckRequest.Phone(""); m.go(Screen.CHECK) }
+        ActionTile(Icons.Rounded.Mail, "Wiadomość", Modifier.weight(1f).fillMaxHeight(), subtitle = "${m.store.messageRules("KEYWORD").size} słów") { m.check = CheckRequest.Message(""); m.go(Screen.CHECK) }
+        ActionTile(Icons.Rounded.FolderOpen, "Sprawdź plik", Modifier.weight(1f).fillMaxHeight(), subtitle = "${Online.sourceCount(m.store, true)} źródła") {
+            pickFile("Wybierz plik do sprawdzenia", save = false)?.let { m.check = CheckRequest.FileCheck(it); m.go(Screen.CHECK) }
+        }
+        ActionTile(Icons.Rounded.Key, "Hasło / HIBP", Modifier.weight(1f).fillMaxHeight(), subtitle = "k-anonimowość") { m.check = CheckRequest.Password(); m.go(Screen.CHECK) }
+    }
+
+    SectionHeader("paleta kolorów")
+    Tile {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            DesktopPalette.entries.forEach { pal ->
+                val selected = C.palette == pal
+                Row(
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) pal.accentContainer else C.tileHigh)
+                        .border(1.dp, if (selected) pal.accent else C.line, RoundedCornerShape(12.dp))
+                        .clickable { m.setPalette(pal) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(Modifier.size(16.dp).clip(CircleShape).background(pal.accent))
+                    Text(pal.label, style = MaterialTheme.typography.titleSmall, color = if (selected) pal.accent else C.text)
                 }
             }
         }
     }
 
-    SectionHeader("sprawdzanie")
-    TileRow {
-        ActionTile(Icons.Rounded.Link, "Sprawdź link", Modifier.weight(1f).fillMaxHeight(), subtitle = "${m.store.domains(true).size + m.store.domains(false).size} reguł") { m.check = CheckRequest.Link(""); m.go(Screen.CHECK) }
-        ActionTile(Icons.Rounded.Mail, "Sprawdź wiadomość", Modifier.weight(1f).fillMaxHeight(), subtitle = "${m.store.messageRules("KEYWORD").size} słów") { m.check = CheckRequest.Message(""); m.go(Screen.CHECK) }
-        ActionTile(Icons.Rounded.FolderOpen, "Sprawdź plik", Modifier.weight(1f).fillMaxHeight(), subtitle = "${Online.sourceCount(m.store, true)} źródła online") {
-            pickFile("Wybierz plik do sprawdzenia", save = false)?.let { m.check = CheckRequest.FileCheck(it); m.go(Screen.CHECK) }
-        }
-    }
-
     SectionHeader("ustawienia")
-    val keys = listOf("virustotal", "kaspersky_opentip", "koodous").count { m.store.apiKey(it) != null }
+    val keys = listOf("virustotal", "kaspersky_opentip", "koodous", "phoneblock").count { m.store.apiKey(it) != null }
     GroupCard(
         rows = listOf(
-            { SettingsRow(Icons.Rounded.MonitorHeart, Page.DIAGNOSTICS.title, "czy zapytania Windows trafiają do Tarczy · naprawa 1 kliknięciem") { m.diagnostics = null; m.openPage(Page.DIAGNOSTICS) } },
-            { SettingsRow(Icons.Rounded.Cloud, Page.SERVICES.title, "$keys z 3 kluczy · CIRCL bez klucza") { m.openPage(Page.SERVICES) } },
+            { SettingsRow(Icons.Rounded.MonitorHeart, Page.DIAGNOSTICS.title, "czy zapytania Windows trafiają do Tarczy · audyt bezpieczeństwa") { m.diagnostics = null; m.openPage(Page.DIAGNOSTICS) } },
+            { SettingsRow(Icons.Rounded.Cloud, Page.SERVICES.title, "$keys z 4 kluczy · CIRCL i polskie bazy numerów bez klucza") { m.openPage(Page.SERVICES) } },
             { SettingsRow(Icons.Rounded.Link, Page.LINK_RULES.title, "${m.store.domains(true).size} zaufanych · ${m.store.domains(false).size} zablokowanych") { m.openPage(Page.LINK_RULES) } },
             { SettingsRow(Icons.Rounded.Mail, Page.MESSAGE_RULES.title, "${m.store.messageRules("KEYWORD").size} słów · ${m.store.messageRules("TRUSTED_SENDER").size} zaufanych nadawców") { m.openPage(Page.MESSAGE_RULES) } },
-            { SettingsRow(Icons.Rounded.Dns, Page.DNS.title, "${m.blocker.upstream().label} · ${if (m.blocker.nxdomain()) "NXDOMAIN" else "0.0.0.0"}") { m.openPage(Page.DNS) } },
+            { SettingsRow(Icons.Rounded.Dns, Page.DNS.title, "${m.blocker.upstream().label} · CNAME ${if (m.blocker.cnameUncloaking()) "WŁ." else "WYŁ."} · Rebinding ${if (m.blocker.dnsRebinding()) "WŁ." else "WYŁ."}") { m.openPage(Page.DNS) } },
             { SettingsRow(Icons.Rounded.Backup, Page.BACKUP.title, if (m.store.fromPhone) "wczytano kopię z telefonu" else "zgodna z telefonem, także szyfrowana") { m.openPage(Page.BACKUP) } },
+            { SettingsRow(Icons.Rounded.SystemUpdateAlt, Page.UPDATES.title, "wersja $appVersion · sprawdź wydania GitHub (MSI + SHA-256)") { m.openPage(Page.UPDATES) } },
             { SettingsRow(Icons.Rounded.Info, Page.ABOUT.title, "wersja $appVersion · GPL-3.0") { m.openPage(Page.ABOUT) } },
         ),
     )
@@ -155,6 +195,7 @@ private val services = listOf(
     Service("virustotal", "VirusTotal", "Linki i pliki — ponad 70 silników antywirusowych.", "wysyła: adres bez trackerów albo skrót SHA-256 pliku", "https://www.virustotal.com/gui/my-apikey"),
     Service("kaspersky_opentip", "Kaspersky OpenTIP", "Pliki — reputacja skrótu (~2 000 zapytań dziennie).", "wysyła: skrót SHA-256 pliku", "https://opentip.kaspersky.com/"),
     Service("koodous", "Koodous", "Aplikacje Android (APK) — działa też bez klucza.", "wysyła: skrót SHA-256 pliku APK", "https://developer.koodous.com/", optional = true),
+    Service("phoneblock", "PhoneBlock (token API)", "Sprawdzanie numerów telefonów w bazie społeczności (opcjonalny klucz — polskie bazy OdebraćTelefon, Nieznany-Numer i Tellows działają bez klucza).", "wysyła: sprawdzany numer po kliknięciu", "https://phoneblock.net/phoneblock/settings", optional = true),
     Service(null, "CIRCL hashlookup", "Znane, powszechne pliki (np. systemowe) — bez klucza.", "wysyła: skrót SHA-256 pliku", "https://hashlookup.circl.lu/"),
 )
 
@@ -252,9 +293,19 @@ private fun DnsPage(m: AppModel) {
             },
         ),
     )
-    SectionHeader("zablokowane domeny")
+    SectionHeader("zaawansowana ochrona dns")
     GroupCard(
         rows = listOf(
+            {
+                ListRow("Ochrona przed CNAME cloaking", "Blokuje trackery zamaskowane pod własną subdomeną odwiedzanej strony (np. metrics.strona.pl → CNAME → tracker). Zablokowano dziś: ${m.blocker.cnameHits.get()}.") {
+                    TechSwitch(m.blocker.cnameUncloaking()) { m.blocker.setCnameUncloaking(it); m.changed() }
+                }
+            },
+            {
+                ListRow("Ochrona przed DNS Rebinding", "Blokuje publiczne domeny rozwiązujące się na prywatne adresy IP (192.168.x.x, 10.x.x.x, 127.x) — chroni domowy router i urządzenia IoT. Zablokowano dziś: ${m.blocker.rebindingHits.get()}.") {
+                    TechSwitch(m.blocker.dnsRebinding()) { m.blocker.setDnsRebinding(it); m.changed() }
+                }
+            },
             {
                 ListRow("Blokuj szyfrowany DNS przeglądarek", "Chrome, Edge i Firefox z własnym DoH omijają Tarczę. Zablokowany serwer DoH = przeglądarka wraca do DNS systemu, czyli do Tarczy.") {
                     TechSwitch(m.blocker.blockBrowserDoh()) { m.blocker.setBlockBrowserDoh(it); m.changed() }
@@ -327,6 +378,103 @@ private fun runImport(m: AppModel, text: String, pwd: CharArray?) {
     m.blocker.rebuild()
     m.changed(r.fold({ "Wczytano: ${it.messageRules} reguł wiadomości, ${it.apiKeys} kluczy API, ustawienia blokera" }, { it.message ?: "Nie udało się wczytać kopii" }))
     if (r.isSuccess) m.io { m.blocker.refresh(all = false); m.changed() }
+}
+
+@Composable
+private fun UpdatesPage(m: AppModel) {
+    val verDisplay = if (appVersion == "dev") "dev" else "v$appVersion"
+    Tile(border = C.accent.copy(alpha = 0.4f), tint = C.accent) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TechLabel("zainstalowana wersja", color = C.accent)
+                Text("Tarcza dla Windows $verDisplay", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Sprawdzane wyłącznie po Twoim kliknięciu — Tarcza nigdy nie łączy się w tle w sprawie aktualizacji.",
+                    color = C.textVariant,
+                )
+            }
+            VGap(16)
+            TechButton(
+                if (m.updateChecking) "Sprawdzam…" else "Sprawdź aktualizacje",
+                Icons.Rounded.Refresh,
+                filled = true,
+                enabled = !m.updateChecking && !m.updateDownloading,
+            ) { m.checkUpdates() }
+        }
+    }
+
+    if (m.updateChecking) {
+        LinearProgressIndicator(Modifier.fillMaxWidth(), color = C.accent, trackColor = C.line)
+        TechLabel("sprawdzam najnowsze wydanie windows na githubie…")
+    }
+
+    m.updateError?.let { err ->
+        Tile(border = C.danger.copy(alpha = 0.5f), tint = C.danger) {
+            TechLabel("● błąd sprawdzania aktualizacji", color = C.danger)
+            Text(err, color = C.textVariant)
+        }
+    }
+
+    val rel = m.updateRelease
+    if (m.updateChecked && rel != null) {
+        val newer = DesktopUpdater.isNewer(rel.version, appVersion)
+        val st = if (newer) Status.ACCENT else Status.ON
+        Tile(border = st.color.copy(alpha = 0.5f), tint = st.color) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TechLabel(
+                    if (newer) "● dostępna aktualizacja" else "● masz najnowszą wersję",
+                    Modifier.weight(1f),
+                    color = st.color,
+                )
+                if (rel.publishedAt.isNotBlank()) TechLabel(rel.publishedAt)
+            }
+            Text("Tarcza dla Windows v${rel.version}", style = MaterialTheme.typography.headlineSmall, color = st.color)
+            if (rel.notes.isNotBlank()) {
+                Text(rel.notes, color = C.textVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (m.updateDownloading) {
+                LinearProgressIndicator(progress = { m.updateProgress }, modifier = Modifier.fillMaxWidth(), color = C.accent, trackColor = C.line)
+                TechLabel("pobieranie instalatora msi · ${(m.updateProgress * 100).toInt()}%")
+            }
+            m.updateDownloaded?.let { dl ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.VerifiedUser, null, tint = C.safe, modifier = Modifier.size(18.dp))
+                    Text(
+                        if (dl.shaVerified) "✓ Suma SHA-256 zweryfikowana (${dl.sha256.take(16)}…)"
+                        else "SHA-256: ${dl.sha256.take(16)}…",
+                        color = C.safe,
+                        style = T.value,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (m.updateDownloaded != null) {
+                    TechButton("Zainstaluj aktualizację (MSI)", Icons.Rounded.SystemUpdateAlt, filled = true, color = C.safe) { m.launchDownloadedUpdate() }
+                } else if (newer) {
+                    TechButton(
+                        "Pobierz i zweryfikuj (${mb(rel.msiSize)})",
+                        Icons.Rounded.Download,
+                        filled = true,
+                        enabled = !m.updateDownloading,
+                    ) { m.downloadUpdate() }
+                }
+                TechButton("Otwórz na GitHubie", Icons.Rounded.OpenInNew) { openUrl(rel.htmlUrl) }
+            }
+        }
+    } else if (m.updateChecked && rel == null) {
+        Tile {
+            TechLabel("● brak wydań windows", color = C.muted)
+            Text("Nie znaleziono opublikowanego instalatora Windows na GitHubie.", color = C.textVariant)
+        }
+    }
+
+    SectionHeader("źródła i weryfikacja")
+    GroupCard(
+        rows = listOf(
+            { ListRow("Wydania GitHub", "Instalator MSI z sumą SHA-256 — aktualizuje poprzednią wersję na miejscu (stały upgradeUuid).", Icons.Rounded.OpenInNew, onClick = { openUrl(DesktopUpdater.RELEASES_PAGE) }) },
+            { ListRow("Weryfikacja kryptograficzna", "Każdy pobrany plik .msi jest sprawdzany przed uruchomieniem pod kątem zgodności z plikiem .sha256 wydania.", Icons.Rounded.VerifiedUser, C.safe) },
+        ),
+    )
 }
 
 @Composable
