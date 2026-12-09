@@ -307,6 +307,7 @@ class ShieldVpnService : VpnService() {
             it.copy(
                 privateDnsBypass = snap.strictPrivateDns,
                 wifiAlert = alert,
+                currentWifiId = snap.wifiId,
                 onCellular = snap.isCellular,
             )
         }
@@ -379,7 +380,10 @@ class ShieldVpnService : VpnService() {
             }
             launch {
                 container.adblockRepository.settings.collect { next ->
-                    val wifiGuardChanged = next.publicWifiGuard != settings.publicWifiGuard || next.dohUrl != settings.dohUrl || next.dotHost != settings.dotHost
+                    val wifiGuardChanged = next.publicWifiGuard != settings.publicWifiGuard ||
+                        next.dohUrl != settings.dohUrl ||
+                        next.dotHost != settings.dotHost ||
+                        next.trustedWifiNetworks != settings.trustedWifiNetworks
                     val lockdownChanged = next.lockdownMode != settings.lockdownMode
                     val transportChanged = next.dnsTransport != settings.dnsTransport || next.upstream != settings.upstream
                     settings = next

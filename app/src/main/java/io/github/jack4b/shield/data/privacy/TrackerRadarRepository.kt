@@ -108,6 +108,19 @@ class TrackerRadarRepository(context: Context) {
         }
     }
 
+    /** Usuwa z cache Tracker Radar wyniki dla pakietów, które zostały już odinstalowane. */
+    suspend fun pruneUninstalled(installedPackages: Set<String>): Int = withContext(Dispatchers.IO) {
+        if (installedPackages.isEmpty()) return@withContext 0
+        val current = _results.value
+        val kept = current.filterKeys { it in installedPackages }
+        val removed = current.size - kept.size
+        if (removed > 0) {
+            _results.value = kept
+            saveCache(kept)
+        }
+        removed
+    }
+
     private fun scanPkgInfo(pkgInfo: PackageInfo, knownLabel: String? = null): CachedTrackerResult? {
         val ai = pkgInfo.applicationInfo ?: return null
         val files = buildList {

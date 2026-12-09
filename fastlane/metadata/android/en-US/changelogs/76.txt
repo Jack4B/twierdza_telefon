@@ -1,0 +1,6 @@
+UX & Privacy Power Pack 3.5.0:
+• Banking Mode (5 min) Quick Settings tile, Widget 2.0 (saved data + Bank 5m), and app shortcuts (Bank, clipboard, QR).
+• "Something not working?" 30-second Quick Fix assistant with 1-tap domain allow.
+• Hide in Recents (FLAG_SECURE) and biometric/device PIN app lock.
+• 7/30-day Privacy Summary card with sharing and Trusted Wi-Fi networks for Hotspot Guard.
+• Orphaned rules cleanup for uninstalled apps plus bulk Wi-Fi Only & Bypass on categories.

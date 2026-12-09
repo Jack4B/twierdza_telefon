@@ -42,8 +42,15 @@ class AdblockActionReceiver : BroadcastReceiver() {
                     ACTION_ENABLE_TRAVEL_PROFILE -> {
                         c.profileManager.applyProfile(ProtectionProfile.TRAVEL)
                     }
+                    ACTION_START_BANKING -> if (!locked) {
+                        ShieldVpnService.startBankingMode(context.applicationContext, 5)
+                        kotlinx.coroutines.delay(400)
+                        runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(context) }
+                    }
                     ACTION_RESUME_BANKING -> {
                         ShieldVpnService.resumeBankingMode(context.applicationContext)
+                        kotlinx.coroutines.delay(400)
+                        runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(context) }
                     }
                 }
             } finally {
@@ -59,6 +66,7 @@ class AdblockActionReceiver : BroadcastReceiver() {
         const val ACTION_ALLOW_NEW_APP = "io.github.jack4b.shield.adblock.ALLOW_NEW_APP"
         const val ACTION_WIFI_ONLY_NEW_APP = "io.github.jack4b.shield.adblock.WIFI_ONLY_NEW_APP"
         const val ACTION_ENABLE_TRAVEL_PROFILE = "io.github.jack4b.shield.adblock.ENABLE_TRAVEL_PROFILE"
+        const val ACTION_START_BANKING = "io.github.jack4b.shield.adblock.START_BANKING"
         const val ACTION_RESUME_BANKING = "io.github.jack4b.shield.adblock.RESUME_BANKING"
         const val EXTRA_PACKAGE = "package"
         const val EXTRA_NOTIFICATION_ID = "notification_id"

@@ -312,12 +312,21 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
     val max = visible.maxOfOrNull { maxOf(it.week, it.today) }?.coerceAtLeast(1) ?: 1
     val activeFilters = (if (category != AppsCategory.ALL) 1 else 0) + (if (showSystem) 1 else 0)
 
+    val orphanedCount = remember(installed, settings) {
+        installed?.keys?.let { settings.orphanedAppCount(it) } ?: 0
+    }
+
     if (filterSheetOpen) {
         AppsFilterSheet(
             category = category,
             showSystem = showSystem,
             counts = AppsCategory.entries.associateWith { c ->
                 if (c == AppsCategory.ALL) null else lines.count { inCategory(it, c) }
+            },
+            orphanedCount = orphanedCount,
+            onCleanOrphaned = {
+                filterSheetOpen = false
+                actions.onCleanOrphanedRules()
             },
             onSelectCategory = { category = it },
             onShowSystem = { showSystem = it },
@@ -417,19 +426,24 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
                 }
             }
         }
-        // 3. Kontekstowy cienki pasek 1-tap „Wytnij przy zgaszonym ekranie” (tylko dla wybranej kategorii)
+        // 3. Kontekstowy pasek masowych akcji dla wybranej kategorii (Zgaszony ekran, Tylko Wi-Fi, Omiń filtr, Shizuku)
         if (selectedGroup != null && !favoritesOnly) {
-            val eligible = visible.filter {
-                isRealPackage(it.packageName) &&
-                    modeOf(settings, it.packageName).let { m -> m != AppMode.BYPASS && m != AppMode.BLOCKED }
+            val categoryApps = visible.filter { isRealPackage(it.packageName) }
+            val eligible = categoryApps.filter {
+                modeOf(settings, it.packageName).let { m -> m != AppMode.BYPASS && m != AppMode.BLOCKED }
             }
-            if (eligible.isNotEmpty()) {
+            if (categoryApps.isNotEmpty()) {
                 item(key = "bulk_screen_off") {
                     BulkScreenOffBar(
                         group = selectedGroup,
                         eligible = eligible,
+                        allCategoryApps = categoryApps,
                         screenOffBlocked = settings.screenOffBlockedApps,
+                        cellularBlocked = settings.cellularBlockedApps,
+                        excludedApps = settings.excludedApps,
                         onBulkScreenOff = actions.apps.onBulkScreenOff,
+                        onBulkWifiOnly = actions.apps.onBulkWifiOnly,
+                        onBulkBypass = actions.apps.onBulkBypass,
                         shizukuReady = data.shizukuReady,
                         onShizukuSleep = actions.onShizukuSleepCategory,
                     )
@@ -664,6 +678,8 @@ private fun AppsFilterSheet(
     category: AppsCategory,
     showSystem: Boolean,
     counts: Map<AppsCategory, Int?>,
+    orphanedCount: Int = 0,
+    onCleanOrphaned: () -> Unit = {},
     onSelectCategory: (AppsCategory) -> Unit,
     onShowSystem: (Boolean) -> Unit,
     onClear: () -> Unit,
@@ -715,6 +731,32 @@ private fun AppsFilterSheet(
                     onCheckedChange = onShowSystem,
                 )
             }
+            if (orphanedCount > 0) {
+                val scheme = MaterialTheme.colorScheme
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = scheme.surfaceContainerHigh,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                        modifier = Modifier.padding(Spacing.m),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(R.string.orphan_clean_title, orphanedCount), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.orphan_clean_sub), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        }
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = onCleanOrphaned,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(stringResource(R.string.orphan_clean_btn), maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = onOpenSchedule, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.netl_11))
@@ -727,21 +769,30 @@ private fun AppsFilterSheet(
     }
 }
 
-/** Zwarty jednowierszowy pasek 1-tap do hurtowego blokowania wybranej kategorii przy zgaszonym ekranie. */
+/** Zwarty pasek masowych akcji dla wybranej kategorii: Zgaszony ekran, Tylko Wi-Fi, Omiń filtr i Shizuku. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BulkScreenOffBar(
     group: io.github.jack4b.shield.engine.apps.AppGroup,
     eligible: List<AppLine>,
+    allCategoryApps: List<AppLine> = eligible,
     screenOffBlocked: Set<String>,
+    cellularBlocked: Set<String> = emptySet(),
+    excludedApps: Set<String> = emptySet(),
     onBulkScreenOff: (Collection<String>, Boolean) -> Unit,
+    onBulkWifiOnly: (Collection<String>, Boolean) -> Unit = { _, _ -> },
+    onBulkBypass: (Collection<String>, Boolean) -> Unit = { _, _ -> },
     shizukuReady: Boolean = false,
     onShizukuSleep: (Collection<String>) -> Unit = {},
 ) {
     val s = ShieldTheme.status
     val scheme = MaterialTheme.colorScheme
     val pkgs = eligible.map { it.packageName }
+    val allPkgs = allCategoryApps.map { it.packageName }
     val blockedCount = pkgs.count { it in screenOffBlocked }
     val unblockedPkgs = pkgs.filter { it !in screenOffBlocked }
+    val notWifiOnlyPkgs = allPkgs.filter { it !in cellularBlocked }
+    val notBypassPkgs = allPkgs.filter { it !in excludedApps }
     val sensitive = group == io.github.jack4b.shield.engine.apps.AppGroup.MESSAGING ||
         group == io.github.jack4b.shield.engine.apps.AppGroup.BANKING
 
@@ -750,7 +801,7 @@ private fun BulkScreenOffBar(
         color = scheme.primaryContainer.copy(alpha = 0.55f),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (unblockedPkgs.isEmpty()) s.safe.content.copy(alpha = 0.45f) else scheme.primary.copy(alpha = 0.35f),
+            if (unblockedPkgs.isEmpty() && pkgs.isNotEmpty()) s.safe.content.copy(alpha = 0.45f) else scheme.primary.copy(alpha = 0.35f),
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -770,32 +821,72 @@ private fun BulkScreenOffBar(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.bulk_screenoff_title, stringResource(appGroupLabelRes(group)), eligible.size),
+                        stringResource(R.string.bulk_screenoff_title, stringResource(appGroupLabelRes(group)), allCategoryApps.size),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    Text(
-                        stringResource(R.string.bulk_screenoff_status, blockedCount, eligible.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-                if (unblockedPkgs.isNotEmpty()) {
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = { onBulkScreenOff(unblockedPkgs, true) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(stringResource(R.string.bulk_screenoff_all_btn, unblockedPkgs.size), maxLines = 1, softWrap = false)
+                    if (pkgs.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.bulk_screenoff_status, blockedCount, pkgs.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
                     }
-                } else {
-                    OutlinedButton(
-                        onClick = { onBulkScreenOff(pkgs, false) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(stringResource(R.string.bulk_screenoff_clear_btn), maxLines = 1, softWrap = false)
+                }
+                if (pkgs.isNotEmpty()) {
+                    if (unblockedPkgs.isNotEmpty()) {
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { onBulkScreenOff(unblockedPkgs, true) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(stringResource(R.string.bulk_screenoff_all_btn, unblockedPkgs.size), maxLines = 1, softWrap = false)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onBulkScreenOff(pkgs, false) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(stringResource(R.string.bulk_screenoff_clear_btn), maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
-            if (shizukuReady && !sensitive) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (notWifiOnlyPkgs.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = { onBulkWifiOnly(notWifiOnlyPkgs, true) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.bulk_wifi_only_btn, notWifiOnlyPkgs.size), maxLines = 1, softWrap = false)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onBulkWifiOnly(allPkgs, false) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.bulk_wifi_clear_btn), maxLines = 1, softWrap = false)
+                    }
+                }
+                if (notBypassPkgs.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = { onBulkBypass(notBypassPkgs, true) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.bulk_bypass_btn, notBypassPkgs.size), maxLines = 1, softWrap = false)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onBulkBypass(allPkgs, false) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.bulk_bypass_clear_btn), maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+            if (shizukuReady && !sensitive && pkgs.isNotEmpty()) {
                 OutlinedButton(
                     onClick = { onShizukuSleep(pkgs) },
                     modifier = Modifier.fillMaxWidth(),

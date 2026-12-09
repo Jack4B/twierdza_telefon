@@ -161,6 +161,8 @@ fun SettingsScreen(
         onDynamicColor = viewModel::setDynamicColor,
         onCustomAccent = viewModel::setCustomAccentColor,
         onAmoledBlack = viewModel::setAmoledBlack,
+        onHideRecents = viewModel::setHideRecents,
+        onAppLock = viewModel::setAppLockEnabled,
         onUiMode = viewModel::setUiMode,
         onLinkShield = viewModel::setLinkShieldEnabled,
         onToggleRebinding = home::setDnsRebindingGuard,
@@ -204,6 +206,8 @@ fun SettingsContent(
     onDynamicColor: (Boolean) -> Unit,
     onCustomAccent: (Int) -> Unit = {},
     onAmoledBlack: (Boolean) -> Unit = {},
+    onHideRecents: (Boolean) -> Unit = {},
+    onAppLock: (Boolean) -> Unit = {},
     onUiMode: (io.github.jack4b.shield.data.settings.UiExperienceMode) -> Unit = {},
     onLinkShield: (Boolean) -> Unit,
     onToggleRebinding: (Boolean) -> Unit = {},
@@ -597,6 +601,43 @@ fun SettingsContent(
                             onChange = onCustomAccent,
                         )
                     }
+                }
+            }
+            item { SectionHeader(stringResource(R.string.set_app_privacy_sec)) }
+            item {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                SettingsCard {
+                    ListRow(
+                        title = stringResource(R.string.set_hide_recents),
+                        subtitle = stringResource(R.string.set_hide_recents_text),
+                        leading = { IconBubble(Icons.Rounded.Lock, size = 40) },
+                        trailing = { Switch(settings.hideRecents, onCheckedChange = onHideRecents) },
+                        modifier = Modifier.clickable { onHideRecents(!settings.hideRecents) },
+                    )
+                    Divider()
+                    val toggleLock: (Boolean) -> Unit = { want ->
+                        if (want) {
+                            val km = context.getSystemService(android.app.KeyguardManager::class.java)
+                            if (km?.isDeviceSecure == true) {
+                                onAppLock(true)
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(R.string.set_app_lock_no_cred),
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        } else {
+                            onAppLock(false)
+                        }
+                    }
+                    ListRow(
+                        title = stringResource(R.string.set_app_lock),
+                        subtitle = stringResource(R.string.set_app_lock_text),
+                        leading = { IconBubble(Icons.Rounded.Shield, size = 40) },
+                        trailing = { Switch(settings.appLockEnabled, onCheckedChange = toggleLock) },
+                        modifier = Modifier.clickable { toggleLock(!settings.appLockEnabled) },
+                    )
                 }
             }
 

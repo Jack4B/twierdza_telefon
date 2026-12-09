@@ -40,11 +40,12 @@ object WifiGuard {
         val dnsServers: List<InetAddress>,
         val strictPrivateDns: Boolean,
         val hasGlobalIpv6: Boolean = false,
+        val wifiId: String? = null,
     )
 
     fun inspect(context: Context, settings: AdblockSettings, virtualV4Dns: String): NetworkSnapshot {
         val cm = context.getSystemService(ConnectivityManager::class.java)
-            ?: return NetworkSnapshot(false, false, null, emptyList(), false, false)
+            ?: return NetworkSnapshot(false, false, null, emptyList(), false, false, null)
         @Suppress("DEPRECATION")
         val candidates = cm.allNetworks.mapNotNull { n ->
             val caps = cm.getNetworkCapabilities(n) ?: return@mapNotNull null
@@ -52,7 +53,7 @@ object WifiGuard {
             if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
             n to caps
         }
-        if (candidates.isEmpty()) return NetworkSnapshot(false, false, null, emptyList(), false, false)
+        if (candidates.isEmpty()) return NetworkSnapshot(false, false, null, emptyList(), false, false, null)
 
         // Na wielu telefonach (np. z „Dane mobilne zawsze aktywne”) Wi-Fi i LTE/5G istnieją jednocześnie —
         // wybieramy rzeczywistą sieć główną (Wi-Fi / Ethernet ma priorytet nad LTE/5G), aby zapora „Tylko Wi-Fi”
@@ -86,31 +87,60 @@ object WifiGuard {
                 !a.isAnyLocalAddress
         } == true
 
+        val wifiId = if (isWifi) identifyWifi(caps, lp, dnsServers) else null
         val alert = if (isWifi) {
-            detectWifiAlert(caps, dnsServers, settings)
+            detectWifiAlert(caps, dnsServers, settings, wifiId)
         } else {
             null
         }
-        return NetworkSnapshot(isWifi, isCellular, alert, dnsServers, strictPrivateDns, hasGlobalIpv6)
+        return NetworkSnapshot(isWifi, isCellular, alert, dnsServers, strictPrivateDns, hasGlobalIpv6, wifiId)
     }
 
-    private fun detectWifiAlert(
+    /**
+     * Tworzy czytelny identyfikator sieci Wi-Fi bez uprawnienia lokalizacji:
+     * - SSID, jeśli system go udostępnia (i nie jest `<unknown ssid>`),
+     * - w przeciwnym razie podpis bramy domyślnej lub lokalnego DNS (np. `Wi-Fi 192.168.1.1`).
+     */
+    internal fun identifyWifi(
+        caps: NetworkCapabilities,
+        lp: android.net.LinkProperties?,
+        dnsServers: List<InetAddress>,
+    ): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val rawSsid = (caps.transportInfo as? WifiInfo)?.ssid?.trim()?.removeSurrounding("\"")
+            if (!rawSsid.isNullOrBlank() && !rawSsid.equals("<unknown ssid>", ignoreCase = true) && rawSsid != "0x") {
+                return rawSsid
+            }
+        }
+        val gw = lp?.routes?.firstOrNull { it.isDefaultRoute && it.gateway != null }?.gateway?.hostAddress
+        if (!gw.isNullOrBlank() && gw != "0.0.0.0" && gw != "::") {
+            return "Wi-Fi $gw"
+        }
+        val firstDns = dnsServers.firstOrNull()?.hostAddress
+        if (!firstDns.isNullOrBlank()) return "Wi-Fi $firstDns"
+        return null
+    }
+
+    internal fun detectWifiAlert(
         caps: NetworkCapabilities,
         dnsServers: List<InetAddress>,
         settings: AdblockSettings,
+        wifiId: String? = null,
     ): WifiSecurityAlert? {
+        if (wifiId != null && wifiId in settings.trustedWifiNetworks) return null
+        val netId = wifiId.orEmpty()
         // 1. Otwarte lub przestarzałe (WEP) Wi-Fi na Android 12+ bez uprawnienia lokalizacji.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val wifiInfo = caps.transportInfo as? WifiInfo
             val sec = wifiInfo?.currentSecurityType
             if (sec == WifiInfo.SECURITY_TYPE_OPEN || sec == WifiInfo.SECURITY_TYPE_WEP) {
                 val label = if (sec == WifiInfo.SECURITY_TYPE_WEP) "WEP" else "OPEN"
-                return WifiSecurityAlert(WifiAlertKind.OPEN_WIFI, label)
+                return WifiSecurityAlert(WifiAlertKind.OPEN_WIFI, label, netId)
             }
         }
         // 2. Publiczny hotspot z portalem logowania (captive portal — lotniska, hotele, kawiarnie).
         if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
-            return WifiSecurityAlert(WifiAlertKind.CAPTIVE_PORTAL, "Captive Portal")
+            return WifiSecurityAlert(WifiAlertKind.CAPTIVE_PORTAL, "Captive Portal", netId)
         }
         // 3. Podejrzany / nieszyfrowany DNS: gdy DoH jest wyłączone i sieć podaje zewnętrzny nieznany DNS (poza routerem i zaufanymi resolverami).
         if (settings.dohUrl == null) {
@@ -119,7 +149,7 @@ object WifiGuard {
                 !addr.isSiteLocalAddress && !addr.isLoopbackAddress && !addr.isLinkLocalAddress && ip !in TRUSTED_PUBLIC_DNS
             }
             if (suspect != null) {
-                return WifiSecurityAlert(WifiAlertKind.SUSPICIOUS_DNS, suspect.hostAddress.orEmpty())
+                return WifiSecurityAlert(WifiAlertKind.SUSPICIOUS_DNS, suspect.hostAddress.orEmpty(), netId)
             }
         }
         return null

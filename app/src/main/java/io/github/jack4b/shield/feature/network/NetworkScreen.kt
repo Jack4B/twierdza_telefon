@@ -111,7 +111,7 @@ import java.time.LocalDate
 
 enum class NetworkTab(@androidx.annotation.StringRes val label: Int) { OVERVIEW(R.string.net_tab_overview), DOMAINS(R.string.net_tab_domains), APPS(R.string.net_tab_apps), LOG(R.string.net_tab_log) }
 
-/** Dane sekcji Sieć: stan blokera (na żywo), 7 dni raportu (dziś na żywo), lista aplikacji i wyniki Tracker Radar. */
+/** Dane sekcji Sieć: stan blokera (na żywo), 7 i 30 dni raportu (dziś na żywo), lista aplikacji i wyniki Tracker Radar. */
 data class NetworkData(
     val state: AdblockUiState = AdblockUiState(),
     val week: List<DayReport> = emptyList(),
@@ -119,6 +119,7 @@ data class NetworkData(
     val trackers: Map<String, io.github.jack4b.shield.data.privacy.CachedTrackerResult> = emptyMap(),
     val shizukuReady: Boolean = false,
     val refreshingApps: Boolean = false,
+    val month: List<DayReport> = emptyList(),
 )
 
 data class NetworkActions(
@@ -131,6 +132,7 @@ data class NetworkActions(
     val onOpenFamily: () -> Unit = {},
     val onOpenTrackerRadar: () -> Unit = {},
     val onPause: () -> Unit = {},
+    val onPause5m: () -> Unit = {},
     val onResume: () -> Unit = {},
     val onAllowDomain: (String) -> Unit = {},
     /** „Dlaczego zablokowana?” dla domeny (opcjonalnie w kontekście aplikacji). */
@@ -143,6 +145,10 @@ data class NetworkActions(
     val onResumeBankingMode: () -> Unit = {},
     val onDismissAnomaly: () -> Unit = {},
     val onBlockAnomalyApp: (String) -> Unit = {},
+    val onTrustWifi: (String) -> Unit = {},
+    val onApplyTravelProfile: () -> Unit = {},
+    val onCleanOrphanedRules: () -> Unit = {},
+    val onShareSummary: (String) -> Unit = {},
     val onShizukuSleepCategory: (Collection<String>) -> Unit = {},
     val onStats: (Boolean) -> Unit = {},
     val onClearStats: () -> Unit = {},
@@ -178,7 +184,8 @@ fun NetworkScreen(
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     var refreshingApps by remember { mutableStateOf(false) }
-    val week = rememberLiveWeek(c, reload)
+    val month = rememberLiveDays(c, reload, 30)
+    val week = remember(month) { month.takeLast(7) }
     val catalog by c.appCatalog.apps.collectAsStateWithLifecycle()
     fun refreshApps(userInitiated: Boolean) {
         if (refreshingApps) return
@@ -189,6 +196,7 @@ fun NetworkScreen(
                 val fresh = runCatching { c.appCatalog.refresh(force = userInitiated) }.getOrNull()
                 if (userInitiated && fresh != null) {
                     val after = fresh.mapTo(HashSet()) { it.packageName }
+                    runCatching { c.trackerRadar.pruneUninstalled(after) }
                     val removed = if (before != null) (before - after).size else 0
                     val msg = if (removed > 0) {
                         context.getString(R.string.net_apps_refreshed_removed, removed)
@@ -228,6 +236,7 @@ fun NetworkScreen(
             trackers = trackers,
             shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready,
             refreshingApps = refreshingApps,
+            month = month,
         ),
         tab = activeTab,
         onTab = { tab = it.ordinal },
@@ -246,6 +255,10 @@ fun NetworkScreen(
             onPause = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                 vm.pause(60)
+            },
+            onPause5m = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                gate.guard { vm.pause(5) }
             },
             onResume = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -271,6 +284,37 @@ fun NetworkScreen(
             onBlockAnomalyApp = { pkg ->
                 vm.blockApp(pkg)
                 vm.dismissAnomalyAlert()
+            },
+            onTrustWifi = { netId ->
+                vm.setTrustedWifi(netId, true)
+                android.widget.Toast.makeText(context, context.getString(R.string.wg_trusted_toast, netId), android.widget.Toast.LENGTH_SHORT).show()
+            },
+            onApplyTravelProfile = {
+                scope.launch {
+                    c.profileManager.applyProfile(io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL)
+                    android.widget.Toast.makeText(context, context.getString(R.string.prof_travel), android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+            onCleanOrphanedRules = {
+                scope.launch {
+                    val fresh = runCatching { c.appCatalog.refresh() }.getOrNull() ?: return@launch
+                    val installedSet = fresh.mapTo(HashSet()) { it.packageName }
+                    val n1 = c.adblockRepository.pruneUninstalledApps(installedSet)
+                    val n2 = c.trackerRadar.pruneUninstalled(installedSet)
+                    val total = maxOf(n1, n2)
+                    if (total > 0) {
+                        android.widget.Toast.makeText(context, context.getString(R.string.orphan_cleaned_toast, total), android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onShareSummary = { text ->
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                }
+                runCatching {
+                    context.startActivity(android.content.Intent.createChooser(send, context.getString(R.string.priv_sum_share)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
             },
             onRefreshApps = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -351,13 +395,15 @@ private suspend fun exportDnsLogCsv(context: android.content.Context, entries: L
     }
 }
 
-/** 7 dni z plików + dziś z usługi na żywo (pliki zapisują się co minutę). */
+/** [days] dni z plików + dziś z usługi na żywo (pliki zapisują się co minutę). */
 @Composable
-internal fun rememberLiveWeek(c: AppContainer, reload: Int): List<DayReport> {
+internal fun rememberLiveDays(c: AppContainer, reload: Int, days: Int): List<DayReport> {
     val today by c.adblockRuntime.today.collectAsStateWithLifecycle()
     val appsToday by c.adblockRuntime.appToday.collectAsStateWithLifecycle()
     val domainsToday by c.adblockRuntime.domainsToday.collectAsStateWithLifecycle()
-    val stored by produceState(emptyList<DayReport>(), reload) { value = withContext(Dispatchers.IO) { c.adblockStats.week() } }
+    val stored by produceState(emptyList<DayReport>(), reload, days) {
+        value = withContext(Dispatchers.IO) { c.adblockStats.days(days) }
+    }
     return stored.map { d ->
         if (d.date == LocalDate.now() && (today.totalSum > 0 || appsToday.isNotEmpty())) {
             DayReport(d.date, today.totalSum, today.blockedSum, appsToday, domainsToday)
@@ -366,6 +412,10 @@ internal fun rememberLiveWeek(c: AppContainer, reload: Int): List<DayReport> {
         }
     }
 }
+
+/** 7 dni z plików + dziś z usługi na żywo (pliki zapisują się co minutę). */
+@Composable
+internal fun rememberLiveWeek(c: AppContainer, reload: Int): List<DayReport> = rememberLiveDays(c, reload, 7)
 
 /** Zmiana trybu aplikacji (zapora) — złagodzenie w trybie rodzinnym wymaga PIN-u. */
 @Composable
@@ -414,6 +464,14 @@ internal fun rememberAppModeActions(
         onBulkScreenOff = { pkgs, block ->
             if (block) scope.launch { repo.setAppsScreenOffBlocked(pkgs, true) }
             else gate.guard { scope.launch { repo.setAppsScreenOffBlocked(pkgs, false) } }
+        },
+        onBulkWifiOnly = { pkgs, block ->
+            if (block) scope.launch { repo.setAppsCellularBlocked(pkgs, true) }
+            else gate.guard { scope.launch { repo.setAppsCellularBlocked(pkgs, false) } }
+        },
+        onBulkBypass = { pkgs, bypass ->
+            if (bypass) gate.guard { scope.launch { repo.setAppsExcluded(pkgs, true) } }
+            else scope.launch { repo.setAppsExcluded(pkgs, false) }
         },
     )
 }
@@ -560,6 +618,7 @@ private fun TechTabs(tab: NetworkTab, onTab: (NetworkTab) -> Unit, tabs: List<Ne
 @Composable
 private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (NetworkTab) -> Unit, easyMode: Boolean = false) {
     var allInsights by rememberSaveable { mutableStateOf(false) }
+    var quickFixOpen by remember { mutableStateOf(false) }
     val state = data.state
     val today = listOfNotNull(data.week.lastOrNull())
     val domains = NetworkInsights.topDomains(today, 5)
@@ -568,6 +627,16 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         .filter { it.today > 0 && (installedPkgs == null || !isRealPackage(it.packageName) || it.packageName in installedPkgs) }
         .sortedByDescending { it.today }
     val insights = remember(data.week, state.today) { NetworkInsights.build(data.week, state.today) }
+    if (quickFixOpen) {
+        QuickTroubleshooterSheet(
+            log = state.log,
+            userAllowed = state.settings.userAllowed,
+            onAllowDomain = actions.onAllowDomain,
+            onStartBankingMode = actions.onStartBankingMode,
+            onPause5m = actions.onPause5m,
+            onDismiss = { quickFixOpen = false },
+        )
+    }
     LazyColumn(
         contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -617,7 +686,7 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
                 }
             }
         }
-        // Public Hotspot Guard: alert dla otwartego Wi-Fi, portalu logowania lub podejrzanego DNS.
+        // Public Hotspot Guard: alert dla otwartego Wi-Fi, portalu logowania lub podejrzanego DNS + Zaufaj sieci / Profil Podróż.
         state.vpn.wifiAlert?.let { alert ->
             item {
                 val st = ShieldTheme.status
@@ -634,9 +703,24 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
                     color = st.danger,
                     title = title,
                     subtitle = text,
-                )
+                ) {
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    ) {
+                        FilledTonalButton(onClick = actions.onApplyTravelProfile) {
+                            Text(stringResource(R.string.wg_travel_btn), maxLines = 1, softWrap = false)
+                        }
+                        if (alert.networkId.isNotBlank()) {
+                            TextButton(onClick = { actions.onTrustWifi(alert.networkId) }) {
+                                Text(stringResource(R.string.wg_trust_btn), maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
             }
         }
+        item { QuickFixTriggerButton(onClick = { quickFixOpen = true }) }
         val favorites = favoriteEntries(data.apps, state.settings)
         if (!easyMode && favorites.isNotEmpty()) {
             item { SectionHeader(stringResource(R.string.fav_title)) }
@@ -644,6 +728,17 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         }
         item { TodayCard(state.today, lifetimeText(state.lifetime)) }
         item { DataSavedCard(state, data.week) }
+        if (data.week.isNotEmpty() || data.month.isNotEmpty()) {
+            item {
+                PrivacySummaryCard(
+                    week = data.week,
+                    month = data.month,
+                    installedPkgs = installedPkgs,
+                    onOpenApp = actions.onOpenApp,
+                    onShare = actions.onShareSummary,
+                )
+            }
+        }
         item { BankingProfileCard(data, actions) }
         if (!easyMode) {
             item {

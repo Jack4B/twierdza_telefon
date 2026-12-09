@@ -15,6 +15,7 @@ enum class WifiAlertKind { OPEN_WIFI, CAPTIVE_PORTAL, SUSPICIOUS_DNS }
 data class WifiSecurityAlert(
     val kind: WifiAlertKind,
     val detail: String = "",
+    val networkId: String = "",
 )
 
 data class VpnState(
@@ -28,6 +29,8 @@ data class VpnState(
     val privateDnsBypass: Boolean = false,
     /** Alert ochrony publicznego Wi-Fi (Public Hotspot Guard). */
     val wifiAlert: WifiSecurityAlert? = null,
+    /** Identyfikator bieżącej sieci Wi-Fi (bez uprawnień lokalizacji — SSID lub podpis bramy/DNS). */
+    val currentWifiId: String? = null,
     /** Czy telefon korzysta obecnie z danych komórkowych (LTE/5G) zamiast Wi-Fi. */
     val onCellular: Boolean = false,
     /** Liczba zablokowanych ataków DNS Rebinding w bieżącej sesji. */

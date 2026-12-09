@@ -201,14 +201,18 @@ class AdblockStatsStore(context: Context) {
         )
     }.getOrNull()
 
-    fun week(today: LocalDate = LocalDate.now()): List<DayReport> =
-        (6 downTo 0).map { back -> today.minusDays(back.toLong()).let { load(it) ?: DayReport(it, 0, 0, emptyMap()) } }
+    fun days(count: Int, today: LocalDate = LocalDate.now()): List<DayReport> =
+        ((count - 1) downTo 0).map { back -> today.minusDays(back.toLong()).let { load(it) ?: DayReport(it, 0, 0, emptyMap()) } }
+
+    fun week(today: LocalDate = LocalDate.now()): List<DayReport> = days(7, today)
+
+    fun month(today: LocalDate = LocalDate.now()): List<DayReport> = days(30, today)
 
     @Synchronized
     fun clear() { dir.listFiles()?.forEach { it.delete() } }
 
     private fun cleanup() {
-        val keepFrom = LocalDate.now().minusDays(7).toString()
+        val keepFrom = LocalDate.now().minusDays(30).toString()
         dir.listFiles()?.filter { it.name.removeSuffix(".json") < keepFrom }?.forEach { it.delete() }
     }
 }

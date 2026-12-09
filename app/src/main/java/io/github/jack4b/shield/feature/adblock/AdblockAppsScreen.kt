@@ -78,6 +78,10 @@ data class AppsActions(
     val onScreenOff: (String, Boolean) -> Unit = { _, _ -> },
     /** Hurtowe przełączenie zapory przy zgaszonym ekranie (np. cała kategoria Zakupy). */
     val onBulkScreenOff: (Collection<String>, Boolean) -> Unit = { _, _ -> },
+    /** Hurtowe włączenie/wyłączenie trybu „Tylko Wi-Fi” dla kategorii aplikacji. */
+    val onBulkWifiOnly: (Collection<String>, Boolean) -> Unit = { _, _ -> },
+    /** Hurtowe włączenie/wyłączenie pomijania filtra („Omiń filtr”) dla kategorii aplikacji. */
+    val onBulkBypass: (Collection<String>, Boolean) -> Unit = { _, _ -> },
     /** Szczegóły aplikacji (sekcja Sieć); null = wiersz nie jest klikalny. */
     val onOpenApp: ((String) -> Unit)? = null,
 )

@@ -242,7 +242,26 @@ data class AdblockSettings(
     val httpsPhishingGuard: Boolean = true,
     /** 3.2.0: Przeglądarki ręcznie wyłączone z Lokalnej Tarczy HTTPS (1-tap przełącznik na ekranie HTTPS Shield). */
     val httpsExcludedBrowsers: Set<String> = emptySet(),
+    /** 3.5.0: Zaufane sieci Wi-Fi (identyfikatory sieci domowych/biurowych, dla których WifiGuard nie alarmuje). */
+    val trustedWifiNetworks: Set<String> = emptySet(),
 ) {
+    /** Ile nieistniejących (odinstalowanych) pakietów zalega jeszcze w regułach zapory i harmonogramach. */
+    fun orphanedAppCount(installedPackages: Set<String>): Int {
+        if (installedPackages.isEmpty()) return 0
+        val referenced = HashSet<String>()
+        referenced.addAll(excludedApps)
+        referenced.addAll(blockedApps)
+        referenced.addAll(cellularBlockedApps)
+        referenced.addAll(screenOffBlockedApps)
+        referenced.addAll(favoriteApps)
+        referenced.addAll(tempExcluded.keys)
+        referenced.addAll(bankingForceFiltered)
+        referenced.addAll(appAllowed.keys)
+        referenced.addAll(httpsExcludedBrowsers)
+        schedules.forEach { referenced.addAll(it.apps) }
+        return referenced.count { it !in installedPackages }
+    }
+
     /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
     fun isAllowedInApp(pkg: String?, host: String): Boolean {
         val set = appAllowed[pkg ?: return false] ?: return false

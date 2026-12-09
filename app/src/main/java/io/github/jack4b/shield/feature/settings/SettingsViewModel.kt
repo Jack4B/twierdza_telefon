@@ -44,6 +44,8 @@ class SettingsViewModel(
     fun setDynamicColor(enabled: Boolean) = launch { repository.setDynamicColor(enabled) }
     fun setCustomAccentColor(argb: Int) = launch { repository.setCustomAccentColor(argb) }
     fun setAmoledBlack(enabled: Boolean) = launch { repository.setAmoledBlack(enabled) }
+    fun setHideRecents(enabled: Boolean) = launch { repository.setHideRecents(enabled) }
+    fun setAppLockEnabled(enabled: Boolean) = launch { repository.setAppLockEnabled(enabled) }
     fun setUiMode(mode: io.github.jack4b.shield.data.settings.UiExperienceMode) = launch { repository.setUiMode(mode) }
     fun setLinkShieldEnabled(enabled: Boolean) = launch { linkShieldToggle.setEnabled(enabled) }
 

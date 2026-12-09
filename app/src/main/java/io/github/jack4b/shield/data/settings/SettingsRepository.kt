@@ -44,6 +44,10 @@ data class AppSettings(
     val customAccentColor: Int = DEFAULT_CUSTOM_ACCENT,
     /** Czysta czerń OLED (#000000) dla ciemnego motywu. */
     val amoledBlack: Boolean = false,
+    /** Ukryj zawartość Tarczy w przełączniku ostatnich aplikacji (FLAG_SECURE). */
+    val hideRecents: Boolean = false,
+    /** Blokada dostępu do Tarczy odciskiem palca / PIN-em urządzenia. */
+    val appLockEnabled: Boolean = false,
     /** Tryb interfejsu: domyślnie EXPERT dla obecnych użytkowników; nowi wybierają w kreatorze. */
     val uiMode: UiExperienceMode = UiExperienceMode.EXPERT,
     val linkShieldEnabled: Boolean = true,
@@ -101,6 +105,8 @@ class SettingsRepository(context: Context) {
             dynamicColor = p[DYNAMIC_COLOR] ?: false,
             customAccentColor = p[CUSTOM_ACCENT_COLOR] ?: DEFAULT_CUSTOM_ACCENT,
             amoledBlack = p[AMOLED_BLACK] ?: false,
+            hideRecents = p[HIDE_RECENTS] ?: false,
+            appLockEnabled = p[APP_LOCK_ENABLED] ?: false,
             uiMode = p[UI_MODE]?.let { runCatching { UiExperienceMode.valueOf(it) }.getOrNull() } ?: UiExperienceMode.EXPERT,
             linkShieldEnabled = p[LINK_SHIELD] ?: true,
             serviceConsent = p[SERVICE_CONSENT].orEmpty().mapNotNull { ExternalService.fromId(it) }.toSet(),
@@ -207,6 +213,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setAmoledBlack(enabled: Boolean) = store.edit { it[AMOLED_BLACK] = enabled }
 
+    suspend fun setHideRecents(enabled: Boolean) = store.edit { it[HIDE_RECENTS] = enabled }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) = store.edit { it[APP_LOCK_ENABLED] = enabled }
+
     suspend fun setUiMode(mode: UiExperienceMode) = store.edit { it[UI_MODE] = mode.name }
 
     suspend fun setLinkShieldEnabled(enabled: Boolean) = store.edit { it[LINK_SHIELD] = enabled }
@@ -239,6 +249,8 @@ class SettingsRepository(context: Context) {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val CUSTOM_ACCENT_COLOR = androidx.datastore.preferences.core.intPreferencesKey("custom_accent_color")
         val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
+        val HIDE_RECENTS = booleanPreferencesKey("hide_recents")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val UI_MODE = stringPreferencesKey("ui_experience_mode")
         val LINK_SHIELD = booleanPreferencesKey("link_shield_enabled")
         val SERVICE_CONSENT = stringSetPreferencesKey("service_consent")

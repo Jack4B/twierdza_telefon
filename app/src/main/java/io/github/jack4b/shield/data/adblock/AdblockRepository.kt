@@ -104,6 +104,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             httpsClearUrls = p[HTTPS_CLEAR_URLS] ?: true,
             httpsPhishingGuard = p[HTTPS_PHISHING_GUARD] ?: true,
             httpsExcludedBrowsers = p[HTTPS_EXCLUDED_BROWSERS] ?: emptySet(),
+            trustedWifiNetworks = p[TRUSTED_WIFI_NETWORKS] ?: emptySet(),
         )
     }
 
@@ -234,6 +235,110 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             it[SCREEN_OFF_BLOCKED_APPS] = if (block) cur + pkgs else cur - pkgs.toSet()
         }
     }
+
+    /** Hurtowe włączenie/wyłączenie trybu „Tylko Wi-Fi” (blokada LTE/5G) dla całej kategorii aplikacji. */
+    suspend fun setAppsCellularBlocked(pkgs: Collection<String>, block: Boolean) {
+        if (pkgs.isEmpty()) return
+        val pkgSet = pkgs.toSet()
+        store.edit {
+            val cur = it[CELLULAR_BLOCKED_APPS] ?: emptySet()
+            it[CELLULAR_BLOCKED_APPS] = if (block) cur + pkgSet else cur - pkgSet
+            if (block) {
+                it[BLOCKED_APPS] = (it[BLOCKED_APPS] ?: emptySet()) - pkgSet
+                it[EXCLUDED] = (it[EXCLUDED] ?: emptySet()) - pkgSet
+            }
+        }
+    }
+
+    /** Hurtowe włączenie/wyłączenie pomijania filtra („Omiń filtr”) dla całej kategorii aplikacji. */
+    suspend fun setAppsExcluded(pkgs: Collection<String>, bypass: Boolean) {
+        if (pkgs.isEmpty()) return
+        val pkgSet = pkgs.toSet()
+        store.edit {
+            val cur = it[EXCLUDED] ?: emptySet()
+            it[EXCLUDED] = if (bypass) cur + pkgSet else cur - pkgSet
+            if (bypass) {
+                it[BLOCKED_APPS] = (it[BLOCKED_APPS] ?: emptySet()) - pkgSet
+                it[CELLULAR_BLOCKED_APPS] = (it[CELLULAR_BLOCKED_APPS] ?: emptySet()) - pkgSet
+            }
+        }
+    }
+
+    /** Dodaje lub usuwa sieć Wi-Fi z listy zaufanych sieci (WifiGuard nie alarmuje na zaufanych sieciach). */
+    suspend fun setTrustedWifi(networkId: String, trusted: Boolean) {
+        val clean = networkId.trim()
+        if (clean.isEmpty()) return
+        store.edit {
+            val cur = it[TRUSTED_WIFI_NETWORKS] ?: emptySet()
+            it[TRUSTED_WIFI_NETWORKS] = if (trusted) cur + clean else cur - clean
+        }
+    }
+
+    /**
+     * Sprząta osierocone reguły po odinstalowanych aplikacjach ze wszystkich zbiorów zapory i harmonogramów.
+     * Zwraca liczbę usuniętych nieistniejących pakietów.
+     */
+    suspend fun pruneUninstalledApps(installedPackages: Set<String>): Int {
+        if (installedPackages.isEmpty()) return 0
+        var removedCount = 0
+        store.edit { p ->
+            val removedPkgs = HashSet<String>()
+            fun pruneSet(key: Preferences.Key<Set<String>>) {
+                val cur = p[key] ?: return
+                val kept = cur.filterTo(LinkedHashSet()) { pkg ->
+                    val ok = pkg in installedPackages
+                    if (!ok) removedPkgs += pkg
+                    ok
+                }
+                if (kept.size != cur.size) p[key] = kept
+            }
+            pruneSet(EXCLUDED)
+            pruneSet(BLOCKED_APPS)
+            pruneSet(CELLULAR_BLOCKED_APPS)
+            pruneSet(SCREEN_OFF_BLOCKED_APPS)
+            pruneSet(FAVORITES)
+            pruneSet(BANKING_FORCE_FILTERED)
+            pruneSet(HTTPS_EXCLUDED_BROWSERS)
+
+            p[TEMP_EXCLUDED]?.let { cur ->
+                val kept = cur.filterTo(LinkedHashSet()) { entry ->
+                    val pkg = entry.substringBefore('|')
+                    val ok = pkg in installedPackages
+                    if (!ok) removedPkgs += pkg
+                    ok
+                }
+                if (kept.size != cur.size) p[TEMP_EXCLUDED] = kept
+            }
+            p[APP_ALLOWED]?.let { cur ->
+                val kept = cur.filterTo(LinkedHashSet()) { entry ->
+                    val pkg = entry.substringBefore('|')
+                    val ok = pkg in installedPackages
+                    if (!ok) removedPkgs += pkg
+                    ok
+                }
+                if (kept.size != cur.size) p[APP_ALLOWED] = kept
+            }
+            p[SCHEDULES]?.let { cur ->
+                var changed = false
+                val updated = cur.mapNotNull { raw ->
+                    val rule = ScheduleRule.decode(raw) ?: return@mapNotNull null
+                    val keptApps = rule.apps.filterTo(LinkedHashSet()) { pkg ->
+                        val ok = pkg in installedPackages
+                        if (!ok) removedPkgs += pkg
+                        ok
+                    }
+                    if (keptApps.size != rule.apps.size) {
+                        changed = true
+                        rule.copy(apps = keptApps).encode()
+                    } else raw
+                }.toSet()
+                if (changed) p[SCHEDULES] = updated
+            }
+            removedCount = removedPkgs.size
+        }
+        return removedCount
+    }
+
     suspend fun setLockdownMode(v: Boolean) = store.edit { it[LOCKDOWN_MODE] = v }
     suspend fun setAnomalyGuard(v: Boolean) = store.edit { it[ANOMALY_GUARD] = v }
     suspend fun setFullFirewall(v: Boolean) = store.edit { it[FULL_FIREWALL] = v }
@@ -732,6 +837,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val HTTPS_CLEAR_URLS = booleanPreferencesKey("https_clear_urls")
         private val HTTPS_PHISHING_GUARD = booleanPreferencesKey("https_phishing_guard")
         private val HTTPS_EXCLUDED_BROWSERS = stringSetPreferencesKey("https_excluded_browsers")
+        private val TRUSTED_WIFI_NETWORKS = stringSetPreferencesKey("trusted_wifi_networks")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
 

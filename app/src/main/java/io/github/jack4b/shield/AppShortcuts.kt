@@ -7,7 +7,11 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 
 /**
- * Skróty po przytrzymaniu ikony aplikacji: Sprawdź numer, Połączenia, Skanuj kod QR.
+ * Skróty po przytrzymaniu ikony aplikacji (3.5.0):
+ * 1. Tryb Bankowy 5 min (czyste wstrzymanie VPN z auto-powrotem)
+ * 2. Sprawdź schowek (link / SMS / IBAN)
+ * 3. Wyczyść schowek (1-tap)
+ * 4. Skanuj kod QR
  * Dynamiczne (nie `shortcuts.xml`), bo pakiet różni się między wariantami (.debug/.preview);
  * publikowane przy każdym starcie — etykiety nadążają za językiem systemu.
  */
@@ -26,9 +30,9 @@ object AppShortcuts {
                 .setIntent(intent)
                 .build()
         val list = listOf(
-            shortcut("check_number", R.string.sc_check_number, R.string.sc_check_number_long, R.drawable.ic_shortcut_dialpad,
-                intent(MainActivity.EXTRA_OPEN_CALLS, MainActivity.EXTRA_FOCUS_NUMBER)),
-            shortcut("calls", R.string.nav_calls, R.string.sc_calls_long, R.drawable.ic_shortcut_call, intent(MainActivity.EXTRA_OPEN_CALLS)),
+            shortcut("banking", R.string.sc_banking, R.string.sc_banking_long, R.drawable.ic_stat_shield, intent(MainActivity.EXTRA_START_BANKING)),
+            shortcut("check_clipboard", R.string.sc_clipboard_check, R.string.sc_clipboard_check_long, R.drawable.ic_shortcut_dialpad, intent(MainActivity.EXTRA_OPEN_TOOLS)),
+            shortcut("wipe_clipboard", R.string.sc_clipboard_wipe, R.string.sc_clipboard_wipe_long, R.drawable.ic_stat_shield, intent(MainActivity.EXTRA_WIPE_CLIPBOARD)),
             shortcut("qr", R.string.sc_qr, R.string.sc_qr_long, R.drawable.ic_shortcut_qr, intent(MainActivity.EXTRA_OPEN_QR)),
         )
         runCatching { ShortcutManagerCompat.setDynamicShortcuts(context, list) }

@@ -180,6 +180,9 @@ class AdblockViewModel(
     fun setDnsTransport(v: io.github.jack4b.shield.data.adblock.DnsTransport) = launch { repo.setDnsTransport(v) }
     fun setAppScreenOffBlocked(pkg: String, block: Boolean) = launch { repo.setAppScreenOffBlocked(pkg, block) }
     fun setAppsScreenOffBlocked(pkgs: Collection<String>, block: Boolean) = launch { repo.setAppsScreenOffBlocked(pkgs, block) }
+    fun setAppsCellularBlocked(pkgs: Collection<String>, block: Boolean) = launch { repo.setAppsCellularBlocked(pkgs, block) }
+    fun setAppsExcluded(pkgs: Collection<String>, bypass: Boolean) = launch { repo.setAppsExcluded(pkgs, bypass) }
+    fun setTrustedWifi(networkId: String, trusted: Boolean) = launch { repo.setTrustedWifi(networkId, trusted) }
     fun setLockdownMode(v: Boolean) = launch { repo.setLockdownMode(v) }
     fun setAnomalyGuard(v: Boolean) = launch { repo.setAnomalyGuard(v) }
     fun setFullFirewall(v: Boolean) = launch { repo.setFullFirewall(v) }

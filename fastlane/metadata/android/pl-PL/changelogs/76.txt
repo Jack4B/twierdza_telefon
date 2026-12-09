@@ -1,0 +1,6 @@
+Pakiet usprawnień UX i prywatności 3.5.0:
+• Kafelek Szybkich Ustawień „Tryb Bankowy 5 min”, Widżet 2.0 (transfer + Bank 5m) i skróty ikony (Bank, schowek, QR).
+• Asystent „Coś nie działa? (ostatnie 30 s)” z 1-tap Zezwól na domenę.
+• Ukrycie podglądu aplikacji (FLAG_SECURE) i blokada biometrią/PIN-em.
+• Podsumowanie prywatności 7/30 dni z udostępnianiem oraz Zaufane sieci Wi-Fi.
+• Sprzątanie reguł po odinstalowanych apkach oraz hurtowe „Tylko Wi-Fi” i „Omiń filtr” na kategoriach.

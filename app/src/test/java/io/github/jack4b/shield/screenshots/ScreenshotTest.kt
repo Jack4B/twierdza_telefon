@@ -1551,7 +1551,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1700dp")
+    @Config(qualifiers = "+h2000dp")
     fun settings_appearance_custom() = capture("68_appearance_custom") {
         ShieldTheme(
             themeMode = ThemeMode.DARK,
@@ -1567,6 +1567,8 @@ open class ScreenshotTest {
                         themePalette = io.github.jack4b.shield.data.settings.ThemePalette.CUSTOM,
                         customAccentColor = 0xFFEC4899.toInt(),
                         amoledBlack = true,
+                        hideRecents = true,
+                        appLockEnabled = true,
                     ),
                 ),
                 onOpenService = {},
@@ -1574,6 +1576,34 @@ open class ScreenshotTest {
                 onDynamicColor = {},
                 onLinkShield = {},
             )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun quick_fix_30s() = capture("69_quick_fix") {
+        val now = System.currentTimeMillis()
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                io.github.jack4b.shield.feature.network.QuickTroubleshooterContent(
+                    log = listOf(
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 5_000, "cdn.shop-api.pl", true, "HaGeZi", "Allegro", "pl.allegro"),
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 12_000, "telemetry.bank-sdk.eu", true, "EasyPrivacy", "Chrome", "com.android.chrome"),
+                    ),
+                    userAllowed = emptySet(),
+                    onAllowDomain = {},
+                    onStartBankingMode = {},
+                    onPause5m = {},
+                    nowMs = now,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun app_lock_overlay() = capture("70_app_lock") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.AppLockOverlay(onUnlock = {})
         }
     }
 

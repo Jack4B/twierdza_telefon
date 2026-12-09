@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -130,6 +131,7 @@ data class AdblockActions(
     val onCnameUncloaking: (Boolean) -> Unit = {},
     val onDnsRebindingGuard: (Boolean) -> Unit = {},
     val onPublicWifiGuard: (Boolean) -> Unit = {},
+    val onTrustedWifi: (String, Boolean) -> Unit = { _, _ -> },
     val onBlockNewApps: (Boolean) -> Unit = {},
     val onNrdEnabled: (Boolean) -> Unit = {},
     val onAnomalyGuard: (Boolean) -> Unit = {},
@@ -217,6 +219,7 @@ fun AdblockScreen(
             onCnameUncloaking = vm::setCnameUncloaking,
             onDnsRebindingGuard = vm::setDnsRebindingGuard,
             onPublicWifiGuard = vm::setPublicWifiGuard,
+            onTrustedWifi = vm::setTrustedWifi,
             onBlockNewApps = vm::setBlockNewApps,
             onNrdEnabled = vm::setNrdEnabled,
             onAnomalyGuard = vm::setAnomalyGuard,
@@ -254,6 +257,17 @@ fun AdblockContent(
     val standby = vpn.status == VpnStatus.STANDBY && !banking
     val paused = on && settings.isPaused()
     val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    var quickFixOpen by remember { mutableStateOf(false) }
+    if (quickFixOpen) {
+        io.github.jack4b.shield.feature.network.QuickTroubleshooterSheet(
+            log = state.log,
+            userAllowed = settings.userAllowed,
+            onAllowDomain = { d -> actions.onAddDomain(d, false) },
+            onStartBankingMode = actions.onBankingMode,
+            onPause5m = { actions.onPause(5) },
+            onDismiss = { quickFixOpen = false },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -348,6 +362,7 @@ fun AdblockContent(
                     ) { FilledTonalButton(onClick = actions.onOpenNetworkSettings) { Text(stringResource(R.string.ab_13)) } }
                 }
             }
+            item { io.github.jack4b.shield.feature.network.QuickFixTriggerButton(onClick = { quickFixOpen = true }) }
 
             if (easyMode) {
                 item {
@@ -541,6 +556,53 @@ fun AdblockContent(
                         checked = settings.publicWifiGuard,
                         onCheckedChange = actions.onPublicWifiGuard,
                     )
+                    if (settings.publicWifiGuard) {
+                        val currentWifi = vpn.currentWifiId
+                        GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
+                            Text(stringResource(R.string.wg_trusted_title), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                stringResource(R.string.wg_trusted_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (!currentWifi.isNullOrBlank() && currentWifi !in settings.trustedWifiNetworks) {
+                                FilledTonalButton(
+                                    onClick = { actions.onTrustedWifi(currentWifi, true) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(stringResource(R.string.wg_trust_current, currentWifi), maxLines = 1)
+                                }
+                            }
+                            if (settings.trustedWifiNetworks.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.wg_trusted_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    settings.trustedWifiNetworks.sorted().forEach { net ->
+                                        androidx.compose.material3.InputChip(
+                                            selected = net == currentWifi,
+                                            onClick = { actions.onTrustedWifi(net, false) },
+                                            label = { Text(net, maxLines = 1) },
+                                            trailingIcon = {
+                                                Icon(
+                                                    Icons.Rounded.Close,
+                                                    stringResource(R.string.wg_remove_cd, net),
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     SwitchRow(
                         title = stringResource(R.string.ab_block_new_title),
                         subtitle = stringResource(R.string.ab_block_new_desc),
