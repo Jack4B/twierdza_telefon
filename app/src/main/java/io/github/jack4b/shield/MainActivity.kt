@@ -53,15 +53,20 @@ class MainActivity : ComponentActivity() {
                     )
                     false -> {
                         io.github.jack4b.shield.feature.onboarding.OnboardingScreen(
-                            onDone = { openTest ->
-                                scope.launch { appContainer.settingsRepository.setOnboardingDone(true) }
+                            onDone = { mode, openTest, openHelp ->
+                                scope.launch {
+                                    appContainer.settingsRepository.setUiMode(mode)
+                                    appContainer.settingsRepository.setOnboardingDone(true)
+                                }
                                 if (openTest) pendingRoute = io.github.jack4b.shield.ui.navigation.DiagnosticsRoute
+                                else if (openHelp) pendingRoute = io.github.jack4b.shield.ui.navigation.HelpRoute
                             },
                             onRestore = { restoreRequest.value = true },
                         )
                         if (restoreRequest.value) {
                             // Przywrócenie kopii od razu z kreatora — w Ustawieniach (sekcja Kopia zapasowa).
                             LaunchedEffect(Unit) {
+                                appContainer.settingsRepository.setUiMode(io.github.jack4b.shield.data.settings.UiExperienceMode.EXPERT)
                                 appContainer.settingsRepository.setOnboardingDone(true)
                                 pendingRoute = io.github.jack4b.shield.ui.navigation.SettingsSectionRoute("BACKUP")
                                 restoreRequest.value = false

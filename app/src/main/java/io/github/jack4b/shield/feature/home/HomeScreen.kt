@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -116,6 +117,7 @@ fun HomeScreen(
     onOpenTools: () -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
@@ -156,6 +158,7 @@ fun HomeScreen(
         onOpenTools = onOpenTools,
         onOpenPanic = onOpenPanic,
         onOpenHardening = onOpenHardening,
+        onOpenHelp = onOpenHelp,
         onSelectProfile = { profile ->
             viewModel.selectProfile(profile)
             val label = context.getString(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(profile))
@@ -194,10 +197,12 @@ fun HomeContent(
     onOpenTools: () -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
     onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit = {},
     stats: HomeStats = HomeStats(),
     animate: Boolean = true,
 ) {
+    val easy = state.isEasy
     val paused = state.adblockOn && state.adblockPaused
     val blockerClick = when {
         paused -> onResumeAdblock
@@ -217,12 +222,16 @@ fun HomeContent(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             StartHeader(
-                subtitle = if (state.feedEntries > 0) {
+                subtitle = if (easy) {
+                    stringResource(R.string.mode_easy_badge)
+                } else if (state.feedEntries > 0) {
                     stringResource(R.string.start_sub_db, compact(state.feedEntries))
                 } else {
                     stringResource(R.string.start_sub_heur)
                 },
+                easy = easy,
                 onSelfTest = onOpenDiagnostics,
+                onOpenHelp = onOpenHelp,
             )
         },
     ) { padding ->
@@ -235,7 +244,7 @@ fun HomeContent(
                 StatusTile(
                     state = state,
                     animate = animate,
-                    onClick = if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }),
+                    onClick = if (easy) onOpenHelp else if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }),
                     onBlockerAction = blockerClick,
                     onSelectProfile = onSelectProfile,
                 )
@@ -280,7 +289,7 @@ fun HomeContent(
                     onOpenTools = onOpenTools,
                 )
             }
-            if (state.feedEntries == 0) {
+            if (state.feedEntries == 0 && !easy) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
             item {
@@ -307,7 +316,7 @@ fun HomeContent(
     }
 }
 
-/** Efektowna siatka 2×2 centrum dowodzenia Twierdzą: Tryb Bankowy, Tryb Paniki, Audyt systemu, Narzędzia Pro. */
+/** Efektowna siatka centrum dowodzenia: w trybie Łatwym Tryb Bankowy + Narzędzia; w Ekspercie dodatkowo Panika i Audyt. */
 @Composable
 private fun CommandTiles(
     state: HomeUiState,
@@ -325,8 +334,8 @@ private fun CommandTiles(
         state.adblockOn -> stringResource(R.string.cmd_bank_5m)
         else -> stringResource(R.string.cmd_bank_off)
     }
-    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-        { m ->
+    val tiles: List<@Composable (Modifier) -> Unit> = buildList {
+        add { m ->
             io.github.jack4b.shield.ui.components.ActionTile(
                 icon = androidx.compose.material.icons.Icons.Rounded.AccountBalance,
                 title = stringResource(R.string.cmd_bank_title),
@@ -335,28 +344,30 @@ private fun CommandTiles(
                 onClick = onBankingMode,
                 modifier = m,
             )
-        },
-        { m ->
-            io.github.jack4b.shield.ui.components.ActionTile(
-                icon = androidx.compose.material.icons.Icons.Rounded.GppBad,
-                title = stringResource(R.string.panic_title),
-                subtitle = stringResource(if (state.lockdownMode) R.string.cmd_panic_on else R.string.cmd_panic_sub),
-                accent = a.danger,
-                onClick = onOpenPanic,
-                modifier = m,
-            )
-        },
-        { m ->
-            io.github.jack4b.shield.ui.components.ActionTile(
-                icon = Icons.Rounded.VerifiedUser,
-                title = stringResource(R.string.hardening_tile_short),
-                subtitle = stringResource(R.string.hardening_tile_sub),
-                accent = a.primary,
-                onClick = onOpenHardening,
-                modifier = m,
-            )
-        },
-        { m ->
+        }
+        if (!state.isEasy) {
+            add { m ->
+                io.github.jack4b.shield.ui.components.ActionTile(
+                    icon = androidx.compose.material.icons.Icons.Rounded.GppBad,
+                    title = stringResource(R.string.panic_title),
+                    subtitle = stringResource(if (state.lockdownMode) R.string.cmd_panic_on else R.string.cmd_panic_sub),
+                    accent = a.danger,
+                    onClick = onOpenPanic,
+                    modifier = m,
+                )
+            }
+            add { m ->
+                io.github.jack4b.shield.ui.components.ActionTile(
+                    icon = Icons.Rounded.VerifiedUser,
+                    title = stringResource(R.string.hardening_tile_short),
+                    subtitle = stringResource(R.string.hardening_tile_sub),
+                    accent = a.primary,
+                    onClick = onOpenHardening,
+                    modifier = m,
+                )
+            }
+        }
+        add { m ->
             io.github.jack4b.shield.ui.components.ActionTile(
                 icon = androidx.compose.material.icons.Icons.Rounded.Security,
                 title = stringResource(R.string.tools_chip_label),
@@ -365,14 +376,14 @@ private fun CommandTiles(
                 onClick = onOpenTools,
                 modifier = m,
             )
-        },
-    )
-    TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
+        }
+    }
+    TileGrid(tiles, columns = 2, wideColumns = if (state.isEasy) 2 else 4, wideColumnsFrom = 600.dp)
 }
 
-/** Nagłówek: znak Tarczy, nazwa, techniczny podpis (stan baz) i skrót do Testu działania. */
+/** Nagłówek: znak Tarczy, nazwa, podpis oraz skrót do Pomocy (Łatwy) lub Testu działania (Ekspert). */
 @Composable
-private fun StartHeader(subtitle: String, onSelfTest: () -> Unit) {
+private fun StartHeader(subtitle: String, easy: Boolean, onSelfTest: () -> Unit, onOpenHelp: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
@@ -392,14 +403,18 @@ private fun StartHeader(subtitle: String, onSelfTest: () -> Unit) {
             TechLabel(subtitle)
         }
         Surface(
-            onClick = onSelfTest,
+            onClick = if (easy) onOpenHelp else onSelfTest,
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.size(48.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.MonitorHeart, stringResource(R.string.home_selftest), Modifier.size(22.dp))
+                if (easy) {
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.HelpOutline, stringResource(R.string.help_title), Modifier.size(22.dp))
+                } else {
+                    Icon(Icons.Rounded.MonitorHeart, stringResource(R.string.home_selftest), Modifier.size(22.dp))
+                }
             }
         }
     }
@@ -544,12 +559,14 @@ private fun StatusTile(
                 }
                 SegmentBar(total = total, active = active, startColor = accent, endColor = secondaryAccent)
             }
-            // Dolna część dokowana: wbudowany przełącznik 3 profili ochrony
-            androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.65f))
-            ProfileSegmentedDock(
-                active = state.activeProfile,
-                onSelect = onSelectProfile,
-            )
+            if (!state.isEasy) {
+                // Dolna część dokowana: wbudowany przełącznik 3 profili ochrony
+                androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.65f))
+                ProfileSegmentedDock(
+                    active = state.activeProfile,
+                    onSelect = onSelectProfile,
+                )
+            }
         }
     }
 }

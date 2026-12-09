@@ -131,7 +131,7 @@ class LinkInterceptActivity : ComponentActivity() {
                             )
                         }
                         reports.forEach { report ->
-                            LinkReportCard(report, state.onlineFor(report), state.unshortenFor(report), state.servicesFor(report), actions)
+                            LinkReportCard(report, state.onlineFor(report), state.unshortenFor(report), state.servicesFor(report), actions, easyMode = settings.isEasy)
                         }
                     }
                 }

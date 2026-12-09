@@ -167,6 +167,8 @@ fun NetworkScreen(
     val c = context.appContainer
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val appSettings by c.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
+    val easyMode = appSettings.isEasy
     val trackers by c.trackerRadar.results.collectAsStateWithLifecycle()
     val shizukuStatus by c.shizukuManager.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -178,13 +180,19 @@ fun NetworkScreen(
     val (gate, pinDialog) = rememberPinGate(state.settings.family)
     pinDialog()
     var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, NetworkTab.entries.lastIndex)) }
+    val activeTab = if (easyMode && tab != NetworkTab.OVERVIEW.ordinal && tab != NetworkTab.APPS.ordinal) {
+        NetworkTab.OVERVIEW
+    } else {
+        NetworkTab.entries[tab]
+    }
     val appActions = rememberAppModeActions(state.settings, gate)
     val (explain, domainSheet) = rememberDomainInfo(state.settings, gate)
     domainSheet()
     NetworkContent(
         data = NetworkData(state, week, apps, trackers, shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready),
-        tab = NetworkTab.entries[tab],
+        tab = activeTab,
         onTab = { tab = it.ordinal },
+        easyMode = easyMode,
         actions = NetworkActions(
             onOpenBlocker = onOpenBlocker,
             onQuickEnable = { runCatching { context.startActivity(io.github.jack4b.shield.feature.adblock.VpnResumeActivity.intent(context)) } },
@@ -360,7 +368,13 @@ internal fun modeOf(settings: io.github.jack4b.shield.data.adblock.AdblockSettin
 }
 
 @Composable
-fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Unit, actions: NetworkActions) {
+fun NetworkContent(
+    data: NetworkData,
+    tab: NetworkTab,
+    onTab: (NetworkTab) -> Unit,
+    actions: NetworkActions,
+    easyMode: Boolean = false,
+) {
     var confirmClear by remember { mutableStateOf(false) }
     if (confirmClear) {
         AlertDialog(
@@ -391,6 +405,7 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
         subtitle = when {
             standby -> stringResource(R.string.net_state_standby)
             paused -> stringResource(R.string.net_state_paused, java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(st.settings.pausedUntil)))
+            easyMode && on -> stringResource(R.string.net_state_easy_on)
             on && st.settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""
             on -> stringResource(R.string.net_state_on, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""
             else -> stringResource(R.string.net_state_off)
@@ -408,7 +423,7 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
                     Text(" " + stringResource(if (paused) R.string.action_resume else R.string.net_pause_1h), color = MaterialTheme.colorScheme.onSurface)
                 }
             }
-            val canClear = when (tab) {
+            val canClear = !easyMode && when (tab) {
                 NetworkTab.LOG -> data.state.log.isNotEmpty()
                 NetworkTab.OVERVIEW, NetworkTab.DOMAINS -> data.week.any { it.total > 0 || it.apps.isNotEmpty() }
                 NetworkTab.APPS -> false
@@ -418,13 +433,19 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
                     Icon(Icons.Rounded.DeleteSweep, if (tab == NetworkTab.LOG) stringResource(R.string.net_5) else stringResource(R.string.net_6))
                 }
             }
-            IconButton(onClick = actions.onOpenBlocker) { Icon(Icons.Rounded.Tune, stringResource(R.string.net_7)) }
+            if (!easyMode) {
+                IconButton(onClick = actions.onOpenBlocker) { Icon(Icons.Rounded.Tune, stringResource(R.string.net_7)) }
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            TechTabs(tab, onTab)
+            TechTabs(
+                tab = tab,
+                onTab = onTab,
+                tabs = if (easyMode) listOf(NetworkTab.OVERVIEW, NetworkTab.APPS) else NetworkTab.entries,
+            )
             when (tab) {
-                NetworkTab.OVERVIEW -> Overview(data, actions, onTab)
+                NetworkTab.OVERVIEW -> Overview(data, actions, onTab, easyMode = easyMode)
                 NetworkTab.DOMAINS -> DomainsTab(data, actions)
                 NetworkTab.APPS -> AppsTab(data, actions)
                 NetworkTab.LOG -> AdblockLogContent(state = data.state, actions = actions.log, onBack = {}, embedded = true)
@@ -434,14 +455,14 @@ fun NetworkContent(data: NetworkData, tab: NetworkTab, onTab: (NetworkTab) -> Un
 }
 
 /**
- * Zakładki w stylu technicznym (0.35): kafelek z 4 segmentami, etykiety mono w wersalikach, wybrany na jaśniejszym tle.
+ * Zakładki w stylu technicznym (0.35): kafelek z segmentami, etykiety mono w wersalikach, wybrany na jaśniejszym tle.
  * Przy wąskim ekranie / dużej czcionce segmenty przewijają się zamiast ucinać.
  */
 @Composable
-private fun TechTabs(tab: NetworkTab, onTab: (NetworkTab) -> Unit) {
+private fun TechTabs(tab: NetworkTab, onTab: (NetworkTab) -> Unit, tabs: List<NetworkTab> = NetworkTab.entries) {
     val scheme = MaterialTheme.colorScheme
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.xs)) {
-        val equal = io.github.jack4b.shield.ui.components.fits(maxWidth, 380.dp)
+        val equal = tabs.size <= 2 || io.github.jack4b.shield.ui.components.fits(maxWidth, 380.dp)
         Surface(
             shape = MaterialTheme.shapes.large,
             color = scheme.surfaceContainer,
@@ -455,7 +476,7 @@ private fun TechTabs(tab: NetworkTab, onTab: (NetworkTab) -> Unit) {
                     .then(if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState()))
                     .selectableGroup(),
             ) {
-                NetworkTab.entries.forEach { t ->
+                tabs.forEach { t ->
                     val selected = t == tab
                     Surface(
                         selected = selected,
@@ -479,7 +500,7 @@ private fun TechTabs(tab: NetworkTab, onTab: (NetworkTab) -> Unit) {
 
 /** Przegląd: krótki — szczegóły są w zakładkach Domeny / Aplikacje / Dziennik. */
 @Composable
-private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (NetworkTab) -> Unit) {
+private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (NetworkTab) -> Unit, easyMode: Boolean = false) {
     var allInsights by rememberSaveable { mutableStateOf(false) }
     val state = data.state
     val today = listOfNotNull(data.week.lastOrNull())
@@ -556,60 +577,80 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
             }
         }
         val favorites = favoriteEntries(data.apps, state.settings)
-        if (favorites.isNotEmpty()) {
+        if (!easyMode && favorites.isNotEmpty()) {
             item { SectionHeader(stringResource(R.string.fav_title)) }
             item { FavoritesCard(favorites, state.settings, actions.apps, actions.onOpenApp) }
         }
         item { TodayCard(state.today, lifetimeText(state.lifetime)) }
         item { DataSavedCard(state, data.week) }
         item { BankingProfileCard(data, actions) }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionHeader(stringResource(R.string.net_9), Modifier.weight(1f))
-                TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text(stringResource(R.string.recent_all)) }
-            }
-        }
-        if (domains.isEmpty()) {
-            item { Hint(stringResource(R.string.net_10)) }
-        } else {
+        if (!easyMode) {
             item {
-                DomainsCard(
-                    domains,
-                    allowedLabel = { d -> if (d in state.settings.userAllowed) stringResource(R.string.hist_24) else null },
-                    onOpen = { actions.onExplain(DomainTarget(it)) },
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionHeader(stringResource(R.string.net_9), Modifier.weight(1f))
+                    TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text(stringResource(R.string.recent_all)) }
+                }
             }
-        }
-        item { Bento(data, apps, actions, onTab) }
-        item { QuietHoursCard(state.settings.schedules, actions.onOpenSchedule) }
-        item { TrackerRadarBanner(scannedCount = data.trackers.size, onOpen = actions.onOpenTrackerRadar) }
-        item { SectionHeader(stringResource(R.string.net_8)) }
-        item { InsightsCard(if (allInsights) insights else insights.take(3)) }
-        if (!allInsights && insights.size > 3) {
-            item { TextButton(onClick = { allInsights = true }) { Text(stringResource(R.string.net_all_insights, insights.size)) } }
+            if (domains.isEmpty()) {
+                item { Hint(stringResource(R.string.net_10)) }
+            } else {
+                item {
+                    DomainsCard(
+                        domains,
+                        allowedLabel = { d -> if (d in state.settings.userAllowed) stringResource(R.string.hist_24) else null },
+                        onOpen = { actions.onExplain(DomainTarget(it)) },
+                    )
+                }
+            }
+            item { Bento(data, apps, actions, onTab) }
+            item { QuietHoursCard(state.settings.schedules, actions.onOpenSchedule) }
+            item { TrackerRadarBanner(scannedCount = data.trackers.size, onOpen = actions.onOpenTrackerRadar) }
+            item { SectionHeader(stringResource(R.string.net_8)) }
+            item { InsightsCard(if (allInsights) insights else insights.take(3)) }
+            if (!allInsights && insights.size > 3) {
+                item { TextButton(onClick = { allInsights = true }) { Text(stringResource(R.string.net_all_insights, insights.size)) } }
+            }
         }
         if (data.week.isNotEmpty()) item { WeekCard(data.week) }
-        item { SectionHeader(stringResource(R.string.net_12)) }
-        if (!state.settings.statsEnabled) {
-            item { Hint(stringResource(R.string.net_13)) }
-        } else if (apps.isEmpty()) {
-            item { Hint(stringResource(R.string.net_14)) }
-        } else {
-            val max = apps.first().today.coerceAtLeast(1)
-            items(apps.take(5), key = { it.packageName }) { a ->
-                AppRow(a, false, max, modeOf(state.settings, a.packageName)) { actions.onOpenApp(a.packageName) }
+        if (easyMode) {
+            item {
+                GroupCard {
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Text(stringResource(R.string.net_easy_apps_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.net_easy_apps_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FilledTonalButton(onClick = { onTab(NetworkTab.APPS) }) {
+                            Text(stringResource(R.string.net_easy_apps_btn))
+                        }
+                    }
+                }
             }
-        }
-        item { TextButton(onClick = { onTab(NetworkTab.APPS) }) { Text(stringResource(R.string.net_15)) } }
-        item { SectionHeader(stringResource(R.string.net_16)) }
-        item {
-            GroupCard {
-                SwitchRow(
-                    title = stringResource(R.string.net_17),
-                    subtitle = stringResource(R.string.net_18),
-                    checked = state.settings.statsEnabled,
-                    onCheckedChange = actions.onStats,
-                )
+        } else {
+            item { SectionHeader(stringResource(R.string.net_12)) }
+            if (!state.settings.statsEnabled) {
+                item { Hint(stringResource(R.string.net_13)) }
+            } else if (apps.isEmpty()) {
+                item { Hint(stringResource(R.string.net_14)) }
+            } else {
+                val max = apps.first().today.coerceAtLeast(1)
+                items(apps.take(5), key = { it.packageName }) { a ->
+                    AppRow(a, false, max, modeOf(state.settings, a.packageName)) { actions.onOpenApp(a.packageName) }
+                }
+            }
+            item { TextButton(onClick = { onTab(NetworkTab.APPS) }) { Text(stringResource(R.string.net_15)) } }
+            item { SectionHeader(stringResource(R.string.net_16)) }
+            item {
+                GroupCard {
+                    SwitchRow(
+                        title = stringResource(R.string.net_17),
+                        subtitle = stringResource(R.string.net_18),
+                        checked = state.settings.statsEnabled,
+                        onCheckedChange = actions.onStats,
+                    )
+                }
             }
         }
     }

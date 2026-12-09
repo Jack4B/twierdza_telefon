@@ -2,6 +2,7 @@ package io.github.jack4b.shield.feature.adblock
 
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
 import android.app.Activity
 import android.content.Intent
 import android.net.VpnService
@@ -159,6 +160,8 @@ fun AdblockScreen(
     val context = LocalContext.current
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
+    val easyMode = appSettings.isEasy
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it, withDismissAction = it.length > 80, duration = if (it.length > 80) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short); vm.consumeMessage() }
@@ -174,6 +177,7 @@ fun AdblockScreen(
         state = state,
         snackbar = snackbar,
         onBack = onBack,
+        easyMode = easyMode,
         actions = AdblockActions(
             onOpenFamily = onOpenFamily,
             onOpenSchedule = onOpenSchedule,
@@ -235,7 +239,13 @@ fun AdblockScreen(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () -> Unit, snackbar: SnackbarHostState = remember { SnackbarHostState() }) {
+fun AdblockContent(
+    state: AdblockUiState,
+    actions: AdblockActions,
+    onBack: () -> Unit,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    easyMode: Boolean = false,
+) {
     val s = ShieldTheme.status
     val settings = state.settings
     val vpn = state.vpn
@@ -270,6 +280,7 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         banking -> stringResource(R.string.vpn_title_banking, time.format(Date(vpn.bankingModeUntil)))
                         standby -> stringResource(R.string.net_state_standby)
                         paused -> stringResource(R.string.net_state_paused, time.format(Date(settings.pausedUntil)))
+                        easyMode && on -> stringResource(R.string.net_state_easy_on)
                         on && settings.dotHost != null -> "$upstream · DoT"
                         on && settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
                         on -> stringResource(R.string.net_state_on, upstream)
@@ -336,6 +347,41 @@ fun AdblockContent(state: AdblockUiState, actions: AdblockActions, onBack: () ->
                         subtitle = stringResource(R.string.ab_12),
                     ) { FilledTonalButton(onClick = actions.onOpenNetworkSettings) { Text(stringResource(R.string.ab_13)) } }
                 }
+            }
+
+            if (easyMode) {
+                item {
+                    GroupCard {
+                        SwitchRow(
+                            title = stringResource(R.string.bank_card_title),
+                            subtitle = stringResource(R.string.ab_easy_bank_sub),
+                            checked = settings.excludeBankingApps,
+                            onCheckedChange = actions.onExcludeBankingApps,
+                            icon = Icons.Rounded.AccountBalance,
+                        )
+                        SwitchRow(
+                            title = stringResource(R.string.ab_40),
+                            subtitle = stringResource(R.string.ab_41),
+                            checked = settings.autostart,
+                            onCheckedChange = actions.onAutostart,
+                        )
+                        ListRow(
+                            title = stringResource(R.string.net_easy_apps_title),
+                            subtitle = stringResource(R.string.net_easy_apps_desc),
+                            leading = { IconBubble(Icons.Rounded.Apps, size = 40) },
+                            modifier = Modifier.clickable { actions.onOpenNetwork(2) },
+                        )
+                    }
+                }
+                item {
+                    Text(
+                        stringResource(R.string.ab_easy_expert_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.s),
+                    )
+                }
+                return@LazyColumn
             }
 
             item { SectionHeader(stringResource(R.string.ab_14)) }

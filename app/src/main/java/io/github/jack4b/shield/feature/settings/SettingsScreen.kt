@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
@@ -91,6 +92,7 @@ fun SettingsScreen(
     onOpenTools: () -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
     onScanQr: () -> Unit = {},
     section: SettingsSection? = null,
     onOpenSection: (SettingsSection) -> Unit = {},
@@ -125,11 +127,13 @@ fun SettingsScreen(
         onOpenTools = onOpenTools,
         onOpenPanic = onOpenPanic,
         onOpenHardening = onOpenHardening,
+        onOpenHelp = onOpenHelp,
         autoRefresh = { AutoRefreshCardConnected(state.settings) },
         backup = { BackupSection(onScanQr = onScanQr) },
         onThemeMode = viewModel::setThemeMode,
         onThemePalette = viewModel::setThemePalette,
         onDynamicColor = viewModel::setDynamicColor,
+        onUiMode = viewModel::setUiMode,
         onLinkShield = viewModel::setLinkShieldEnabled,
         onToggleRebinding = home::setDnsRebindingGuard,
         onToggleWifiGuard = home::setPublicWifiGuard,
@@ -164,11 +168,13 @@ fun SettingsContent(
     onOpenTools: () -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
     autoRefresh: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
     onThemeMode: (ThemeMode) -> Unit,
     onThemePalette: (io.github.jack4b.shield.data.settings.ThemePalette) -> Unit = {},
     onDynamicColor: (Boolean) -> Unit,
+    onUiMode: (io.github.jack4b.shield.data.settings.UiExperienceMode) -> Unit = {},
     onLinkShield: (Boolean) -> Unit,
     onToggleRebinding: (Boolean) -> Unit = {},
     onToggleWifiGuard: (Boolean) -> Unit = {},
@@ -177,9 +183,10 @@ fun SettingsContent(
     onShizukuAction: () -> Unit = {},
 ) {
     val settings = state.settings
+    val easy = settings.isEasy
     TopLevelScaffold(
         title = stringResource(section?.title ?: R.string.nav_settings),
-        subtitle = if (section == null) stringResource(R.string.prot_sub) else null,
+        subtitle = if (section == null) stringResource(if (easy) R.string.prot_sub_easy else R.string.prot_sub) else null,
         onBack = if (section == null) null else onBack,
     ) { padding ->
         LazyColumn(
@@ -188,7 +195,14 @@ fun SettingsContent(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
           if (section == null) {
-            // 1. Szybkie ustawienia (1-tap przełączniki kluczowych tarcz)
+            // 0. Poziom zaawansowania: Łatwy / Ekspert (zawsze na górze, natychmiastowa zmiana)
+            item {
+                ExperienceModeCard(
+                    mode = settings.uiMode,
+                    onSelect = onUiMode,
+                )
+            }
+            // 1. Szybkie ustawienia (w trybie Łatwym tylko główny przełącznik Ochrony linków)
             item { SectionHeader(stringResource(R.string.prot_quick_settings)) }
             item {
                 GroupCard {
@@ -199,121 +213,150 @@ fun SettingsContent(
                         onCheckedChange = onLinkShield,
                         icon = Icons.Rounded.Link,
                     )
-                    io.github.jack4b.shield.ui.components.SwitchRow(
-                        title = stringResource(R.string.ab_rebind_title),
-                        subtitle = stringResource(R.string.qs_rebind_sub),
-                        checked = modules.dnsRebindingGuard,
-                        onCheckedChange = onToggleRebinding,
-                        icon = Icons.Rounded.Dns,
-                    )
-                    io.github.jack4b.shield.ui.components.SwitchRow(
-                        title = stringResource(R.string.ab_wifi_guard_title),
-                        subtitle = stringResource(R.string.qs_wifi_sub),
-                        checked = modules.publicWifiGuard,
-                        onCheckedChange = onToggleWifiGuard,
-                        icon = Icons.Rounded.Shield,
-                    )
-                    io.github.jack4b.shield.ui.components.SwitchRow(
-                        title = stringResource(R.string.ab_block_new_title),
-                        subtitle = stringResource(R.string.qs_block_new_sub),
-                        checked = modules.blockNewApps,
-                        onCheckedChange = onToggleBlockNew,
-                        icon = Icons.Rounded.Lock,
-                    )
+                    if (!easy) {
+                        io.github.jack4b.shield.ui.components.SwitchRow(
+                            title = stringResource(R.string.ab_rebind_title),
+                            subtitle = stringResource(R.string.qs_rebind_sub),
+                            checked = modules.dnsRebindingGuard,
+                            onCheckedChange = onToggleRebinding,
+                            icon = Icons.Rounded.Dns,
+                        )
+                        io.github.jack4b.shield.ui.components.SwitchRow(
+                            title = stringResource(R.string.ab_wifi_guard_title),
+                            subtitle = stringResource(R.string.qs_wifi_sub),
+                            checked = modules.publicWifiGuard,
+                            onCheckedChange = onToggleWifiGuard,
+                            icon = Icons.Rounded.Shield,
+                        )
+                        io.github.jack4b.shield.ui.components.SwitchRow(
+                            title = stringResource(R.string.ab_block_new_title),
+                            subtitle = stringResource(R.string.qs_block_new_sub),
+                            checked = modules.blockNewApps,
+                            onCheckedChange = onToggleBlockNew,
+                            icon = Icons.Rounded.Lock,
+                        )
+                    }
                 }
             }
-            // 2. Moduły ochrony (2×3 kafelki statusowe)
+            // 2. Moduły ochrony
             item { SectionHeader(stringResource(R.string.prot_modules_header)) }
-            item { ModuleGrid(modules, settings.linkShieldEnabled, onOpenLinks, onOpenCallShield, onOpenMessageShield, onOpenAdblock, onOpenScanner, onOpenRules) }
-            // 3. Centrum Bezpieczeństwa (2×2 efektowne kafelki z gradientem)
-            item { SectionHeader(stringResource(R.string.prot_center_header)) }
+            item { ModuleGrid(modules, settings.linkShieldEnabled, easy, onOpenLinks, onOpenCallShield, onOpenMessageShield, onOpenAdblock, onOpenScanner, onOpenRules) }
+            // 3. Centrum Bezpieczeństwa / Narzędzia i Pomoc
+            item { SectionHeader(stringResource(if (easy) R.string.prot_tools_help_header else R.string.prot_center_header)) }
             item {
                 val a = io.github.jack4b.shield.ui.components.TileAccents
-                val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m ->
-                        ActionTile(
-                            androidx.compose.material.icons.Icons.Rounded.GppBad,
-                            stringResource(R.string.panic_title),
-                            stringResource(R.string.cmd_panic_sub),
-                            a.danger,
-                            onOpenPanic,
-                            m,
-                        )
-                    },
-                    { m ->
-                        ActionTile(
-                            androidx.compose.material.icons.Icons.Rounded.VerifiedUser,
-                            stringResource(R.string.hardening_tile_short),
-                            stringResource(R.string.hardening_tile_sub),
-                            a.safe,
-                            onOpenHardening,
-                            m,
-                        )
-                    },
-                    { m ->
-                        ActionTile(
-                            Icons.Rounded.Shield,
-                            stringResource(R.string.tools_chip_label),
-                            stringResource(R.string.cmd_tools_sub),
-                            a.primary,
-                            onOpenTools,
-                            m,
-                        )
-                    },
-                    { m ->
-                        ActionTile(
-                            Icons.Rounded.MonitorHeart,
-                            stringResource(R.string.home_selftest),
-                            stringResource(R.string.set_t_selftest),
-                            a.tertiary,
-                            onOpenDiagnostics,
-                            m,
-                        )
-                    },
-                )
-                TileGrid(tiles, columns = 2)
-            }
-            item {
-                val shizukuSub = when (shizukuStatus) {
-                    is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready ->
-                        if (shizukuStatus.isRoot) stringResource(R.string.shizuku_status_ready_root)
-                        else stringResource(R.string.shizuku_status_ready, shizukuStatus.uid)
-                    io.github.jack4b.shield.data.shizuku.ShizukuStatus.NeedsPermission -> stringResource(R.string.shizuku_status_perm)
-                    io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotRunning -> stringResource(R.string.shizuku_status_stopped)
-                    io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotInstalled -> stringResource(R.string.shizuku_status_missing)
-                }
-                val shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready
-                GroupCard {
-                    ListRow(
-                        title = stringResource(R.string.shizuku_title),
-                        subtitle = shizukuSub,
-                        leading = {
-                            IconBubble(
-                                Icons.Rounded.VerifiedUser,
-                                size = 36,
-                                container = if (shizukuReady) ShieldTheme.status.safe.container else MaterialTheme.colorScheme.secondaryContainer,
-                                content = if (shizukuReady) ShieldTheme.status.safe.content else MaterialTheme.colorScheme.onSecondaryContainer,
+                val tiles: List<@Composable (Modifier) -> Unit> = if (easy) {
+                    listOf(
+                        { m ->
+                            ActionTile(
+                                Icons.Rounded.Shield,
+                                stringResource(R.string.tools_chip_label),
+                                stringResource(R.string.cmd_tools_sub),
+                                a.primary,
+                                onOpenTools,
+                                m,
                             )
                         },
-                        trailing = when (shizukuStatus) {
-                            io.github.jack4b.shield.data.shizuku.ShizukuStatus.NeedsPermission -> {
-                                {
-                                    androidx.compose.material3.FilledTonalButton(onClick = onShizukuAction) {
-                                        Text(stringResource(R.string.shizuku_grant_btn), maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                            io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotRunning -> {
-                                {
-                                    androidx.compose.material3.OutlinedButton(onClick = onShizukuAction) {
-                                        Text(stringResource(R.string.shizuku_open_btn), maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                            else -> null
+                        { m ->
+                            ActionTile(
+                                androidx.compose.material.icons.Icons.AutoMirrored.Rounded.HelpOutline,
+                                stringResource(R.string.help_title),
+                                stringResource(R.string.help_tile_sub),
+                                a.safe,
+                                onOpenHelp,
+                                m,
+                            )
                         },
-                        modifier = Modifier.clickable(onClick = onShizukuAction),
                     )
+                } else {
+                    listOf(
+                        { m ->
+                            ActionTile(
+                                androidx.compose.material.icons.Icons.Rounded.GppBad,
+                                stringResource(R.string.panic_title),
+                                stringResource(R.string.cmd_panic_sub),
+                                a.danger,
+                                onOpenPanic,
+                                m,
+                            )
+                        },
+                        { m ->
+                            ActionTile(
+                                androidx.compose.material.icons.Icons.Rounded.VerifiedUser,
+                                stringResource(R.string.hardening_tile_short),
+                                stringResource(R.string.hardening_tile_sub),
+                                a.safe,
+                                onOpenHardening,
+                                m,
+                            )
+                        },
+                        { m ->
+                            ActionTile(
+                                Icons.Rounded.Shield,
+                                stringResource(R.string.tools_chip_label),
+                                stringResource(R.string.cmd_tools_sub),
+                                a.primary,
+                                onOpenTools,
+                                m,
+                            )
+                        },
+                        { m ->
+                            ActionTile(
+                                Icons.Rounded.MonitorHeart,
+                                stringResource(R.string.home_selftest),
+                                stringResource(R.string.set_t_selftest),
+                                a.tertiary,
+                                onOpenDiagnostics,
+                                m,
+                            )
+                        },
+                    )
+                }
+                TileGrid(tiles, columns = 2)
+            }
+            if (!easy) {
+                item {
+                    val shizukuSub = when (shizukuStatus) {
+                        is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready ->
+                            if (shizukuStatus.isRoot) stringResource(R.string.shizuku_status_ready_root)
+                            else stringResource(R.string.shizuku_status_ready, shizukuStatus.uid)
+                        io.github.jack4b.shield.data.shizuku.ShizukuStatus.NeedsPermission -> stringResource(R.string.shizuku_status_perm)
+                        io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotRunning -> stringResource(R.string.shizuku_status_stopped)
+                        io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotInstalled -> stringResource(R.string.shizuku_status_missing)
+                    }
+                    val shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready
+                    GroupCard {
+                        ListRow(
+                            title = stringResource(R.string.shizuku_title),
+                            subtitle = shizukuSub,
+                            leading = {
+                                IconBubble(
+                                    Icons.Rounded.VerifiedUser,
+                                    size = 36,
+                                    container = if (shizukuReady) ShieldTheme.status.safe.container else MaterialTheme.colorScheme.secondaryContainer,
+                                    content = if (shizukuReady) ShieldTheme.status.safe.content else MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            },
+                            trailing = when (shizukuStatus) {
+                                io.github.jack4b.shield.data.shizuku.ShizukuStatus.NeedsPermission -> {
+                                    {
+                                        androidx.compose.material3.FilledTonalButton(onClick = onShizukuAction) {
+                                            Text(stringResource(R.string.shizuku_grant_btn), maxLines = 1, softWrap = false)
+                                        }
+                                    }
+                                }
+                                io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotRunning -> {
+                                    {
+                                        androidx.compose.material3.OutlinedButton(onClick = onShizukuAction) {
+                                            Text(stringResource(R.string.shizuku_open_btn), maxLines = 1, softWrap = false)
+                                        }
+                                    }
+                                }
+                                else -> null
+                            },
+                            modifier = Modifier.clickable(onClick = onShizukuAction),
+                        )
+                    }
                 }
             }
             // 4. Ustawienia aplikacji (czytelna lista z ikonami)
@@ -328,14 +371,19 @@ fun SettingsContent(
                 )
                 val pal = stringResource(paletteLabelRes(settings.themePalette))
                 data class SettingNavRow(val icon: ImageVector, val title: Int, val value: String, val onClick: () -> Unit)
-                val rows = listOf(
-                    SettingNavRow(Icons.Rounded.Cloud, R.string.set_services, pluralStringResource(R.plurals.prot_keys, state.savedKeys.size, state.savedKeys.size)) { onOpenSection(SettingsSection.SERVICES) },
-                    SettingNavRow(Icons.Rounded.Notifications, R.string.onb_perm_notifications, stringResource(R.string.set_t_notifications), onOpenNotifications),
-                    SettingNavRow(Icons.Rounded.Palette, R.string.set_appearance, "$theme · $pal") { onOpenSection(SettingsSection.APPEARANCE) },
-                    SettingNavRow(Icons.Rounded.Download, R.string.set_backup, stringResource(R.string.prot_backup_sub)) { onOpenSection(SettingsSection.BACKUP) },
-                    SettingNavRow(Icons.Rounded.TaskAlt, R.string.set_updates, stringResource(R.string.set_updates_sub, BuildConfig.VERSION_NAME)) { onOpenSection(SettingsSection.UPDATES) },
-                    SettingNavRow(Icons.Rounded.Shield, R.string.set_about, "v" + BuildConfig.VERSION_NAME) { onOpenSection(SettingsSection.ABOUT) },
-                )
+                val rows = buildList {
+                    add(SettingNavRow(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.HelpOutline, R.string.help_title, stringResource(R.string.help_row_sub), onOpenHelp))
+                    if (!easy) {
+                        add(SettingNavRow(Icons.Rounded.Cloud, R.string.set_services, pluralStringResource(R.plurals.prot_keys, state.savedKeys.size, state.savedKeys.size)) { onOpenSection(SettingsSection.SERVICES) })
+                    }
+                    add(SettingNavRow(Icons.Rounded.Notifications, R.string.onb_perm_notifications, stringResource(R.string.set_t_notifications), onOpenNotifications))
+                    add(SettingNavRow(Icons.Rounded.Palette, R.string.set_appearance, "$theme · $pal") { onOpenSection(SettingsSection.APPEARANCE) })
+                    if (!easy) {
+                        add(SettingNavRow(Icons.Rounded.Download, R.string.set_backup, stringResource(R.string.prot_backup_sub)) { onOpenSection(SettingsSection.BACKUP) })
+                    }
+                    add(SettingNavRow(Icons.Rounded.TaskAlt, R.string.set_updates, stringResource(R.string.set_updates_sub, BuildConfig.VERSION_NAME)) { onOpenSection(SettingsSection.UPDATES) })
+                    add(SettingNavRow(Icons.Rounded.Shield, R.string.set_about, "v" + BuildConfig.VERSION_NAME) { onOpenSection(SettingsSection.ABOUT) })
+                }
                 GroupCard {
                     rows.forEach { row ->
                         ListRow(
@@ -568,6 +616,56 @@ enum class SettingsSection(@androidx.annotation.StringRes val title: Int) {
     ABOUT(R.string.set_about),
 }
 
+/** Przełącznik poziomu zaawansowania: Łatwy / Ekspert (z natychmiastową zmianą UI). */
+@Composable
+private fun ExperienceModeCard(
+    mode: io.github.jack4b.shield.data.settings.UiExperienceMode,
+    onSelect: (io.github.jack4b.shield.data.settings.UiExperienceMode) -> Unit,
+) {
+    val options = listOf(
+        io.github.jack4b.shield.data.settings.UiExperienceMode.EASY to stringResource(R.string.mode_easy_short),
+        io.github.jack4b.shield.data.settings.UiExperienceMode.EXPERT to stringResource(R.string.mode_expert_short),
+    )
+    SettingsCard {
+        GroupItem(Modifier.padding(Spacing.l)) {
+            Text(stringResource(R.string.mode_card_title), style = MaterialTheme.typography.titleMedium)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (fits(maxWidth, 260.dp)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        options.forEachIndexed { i, (m, label) ->
+                            SegmentedButton(
+                                selected = mode == m,
+                                onClick = { onSelect(m) },
+                                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                            ) { Text(label, maxLines = 1, softWrap = false) }
+                        }
+                    }
+                } else {
+                    Column(Modifier.selectableGroup()) {
+                        options.forEach { (m, label) ->
+                            androidx.compose.foundation.layout.Row(
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(selected = mode == m, role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(m) }
+                                    .padding(vertical = Spacing.xs),
+                            ) {
+                                androidx.compose.material3.RadioButton(selected = mode == m, onClick = null)
+                                Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.s))
+                            }
+                        }
+                    }
+                }
+            }
+            Text(
+                stringResource(if (mode == io.github.jack4b.shield.data.settings.UiExperienceMode.EASY) R.string.mode_easy_desc else R.string.mode_expert_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /**
  * Kafelki modułów (0.35): ikona, stan (● wł. / ▲ uwaga / ○ wył.) i jedna linia danych. „Uwaga” = moduł włączony,
  * ale bez uprawnienia albo bazy — tapnięcie prowadzi do ekranu modułu, który prowadzi przez konfigurację.
@@ -576,6 +674,7 @@ enum class SettingsSection(@androidx.annotation.StringRes val title: Int) {
 private fun ModuleGrid(
     m: io.github.jack4b.shield.feature.home.HomeUiState,
     linksOn: Boolean,
+    easy: Boolean,
     onLinks: () -> Unit,
     onCalls: () -> Unit,
     onMessages: () -> Unit,
@@ -589,29 +688,29 @@ private fun ModuleGrid(
         else -> ModuleState.OFF
     }
     val compact: @Composable (Int) -> String = { n -> io.github.jack4b.shield.feature.home.compact(n) }
-    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-        { mod ->
+    val tiles: List<@Composable (Modifier) -> Unit> = buildList {
+        add { mod ->
             ModuleTile(
                 Icons.Rounded.Link, stringResource(R.string.module_links),
                 if (m.feedEntries > 0) stringResource(R.string.mod_links_db, compact(m.feedEntries)) else stringResource(R.string.mod_links_heur),
                 if (linksOn) ModuleState.ON else ModuleState.OFF, onLinks, mod,
             )
-        },
-        { mod ->
+        }
+        add { mod ->
             ModuleTile(
                 Icons.Rounded.Call, stringResource(R.string.module_calls),
                 if (m.callShield == io.github.jack4b.shield.feature.home.ModuleStatus.NEEDS_SETUP) stringResource(R.string.mod_calls_setup) else stringResource(R.string.mod_calls_today, m.blockedToday),
                 state(m.callShield), onCalls, mod,
             )
-        },
-        { mod ->
+        }
+        add { mod ->
             ModuleTile(
                 Icons.Rounded.Sms, stringResource(R.string.module_messages),
                 if (m.messageShield == io.github.jack4b.shield.feature.home.ModuleStatus.NEEDS_SETUP) stringResource(R.string.mod_msgs_setup) else stringResource(R.string.mod_msgs_today, m.flaggedToday),
                 state(m.messageShield), onMessages, mod,
             )
-        },
-        { mod ->
+        }
+        add { mod ->
             ModuleTile(
                 Icons.Rounded.Block, stringResource(R.string.module_adblock),
                 when {
@@ -627,16 +726,18 @@ private fun ModuleGrid(
                 },
                 onAdblock, mod,
             )
-        },
-        { mod ->
+        }
+        add { mod ->
             ModuleTile(
                 Icons.Rounded.BugReport, stringResource(R.string.module_scanner),
                 if (m.signatures > 0) stringResource(R.string.mod_scanner_sigs, compact(m.signatures)) else stringResource(R.string.mod_scanner_setup),
                 state(m.scanner), onScanner, mod,
             )
-        },
-        { mod -> ModuleTile(Icons.Rounded.FilterAlt, stringResource(R.string.nav_rules), stringResource(R.string.set_t_rules), ModuleState.NONE, onRules, mod) },
-    )
+        }
+        if (!easy) {
+            add { mod -> ModuleTile(Icons.Rounded.FilterAlt, stringResource(R.string.nav_rules), stringResource(R.string.set_t_rules), ModuleState.NONE, onRules, mod) }
+        }
+    }
     TileGrid(tiles, columns = 2, wideColumns = 3, wideColumnsFrom = 600.dp)
 }
 

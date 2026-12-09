@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import io.github.jack4b.shield.ui.components.res
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import io.github.jack4b.shield.ui.components.breakableHost
 import androidx.compose.foundation.layout.FlowRow
@@ -87,6 +88,8 @@ data class MessageShieldActions(
 
 @Composable
 fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, testText: String? = null) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
     val viewModel: MessageShieldViewModel = viewModel(factory = MessageShieldViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // Tekst ze Startu: wpisz do testera i sprawdź od razu (raz — nie po każdym obrocie ekranu).
@@ -102,6 +105,7 @@ fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHisto
         accessGranted = access.granted,
         onBack = onBack,
         scrollToTester = !testText.isNullOrBlank(),
+        easyMode = appSettings.isEasy,
         actions = MessageShieldActions(
             onGrantAccess = access.openSettings,
             onOpenAppInfo = access.openAppInfo,
@@ -125,6 +129,7 @@ fun MessageShieldContent(
     onBack: () -> Unit,
     /** Wejście z pola „Sprawdź” na Starcie — przewiń do testera z wynikiem. */
     scrollToTester: Boolean = false,
+    easyMode: Boolean = false,
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     androidx.compose.runtime.LaunchedEffect(scrollToTester) {
@@ -149,72 +154,74 @@ fun MessageShieldContent(
             item { SectionHeader(stringResource(R.string.msg_1)) }
             item { TesterCard(state, actions) }
 
-            item { SectionHeader(stringResource(R.string.msg_what_we_check)) }
-            item {
-                GroupCard {
-                    GroupItem(Modifier.padding(Spacing.l)) {
-                        // Opcje jako wiersze z przełącznikiem radiowym — na wąskim ekranie przyciski segmentowe ucinały etykiety.
-                        Column(Modifier.selectableGroup()) {
-                            listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to stringResource(R.string.msg_2)).forEach { (scope, label) ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .selectable(selected = state.scope == scope, role = Role.RadioButton) { actions.onScope(scope) }
-                                        .padding(vertical = Spacing.xs),
-                                ) {
-                                    RadioButton(selected = state.scope == scope, onClick = null)
-                                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.m))
+            if (!easyMode) {
+                item { SectionHeader(stringResource(R.string.msg_what_we_check)) }
+                item {
+                    GroupCard {
+                        GroupItem(Modifier.padding(Spacing.l)) {
+                            // Opcje jako wiersze z przełącznikiem radiowym — na wąskim ekranie przyciski segmentowe ucinały etykiety.
+                            Column(Modifier.selectableGroup()) {
+                                listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to stringResource(R.string.msg_2)).forEach { (scope, label) ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .selectable(selected = state.scope == scope, role = Role.RadioButton) { actions.onScope(scope) }
+                                            .padding(vertical = Spacing.xs),
+                                    ) {
+                                        RadioButton(selected = state.scope == scope, onClick = null)
+                                        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Spacing.m))
+                                    }
                                 }
                             }
+                            Text(
+                                when (state.scope) {
+                                    MessageScope.MESSAGING -> stringResource(R.string.msg_3)
+                                    MessageScope.ALL -> stringResource(R.string.msg_4)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        Text(
-                            when (state.scope) {
-                                MessageScope.MESSAGING -> stringResource(R.string.msg_3)
-                                MessageScope.ALL -> stringResource(R.string.msg_4)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
-            }
 
-            item { SectionHeader(stringResource(R.string.set_privacy)) }
-            item {
-                GroupCard {
-                    ListRow(
-                        title = stringResource(R.string.msg_5),
-                        subtitle = stringResource(R.string.msg_6),
-                        leading = { IconBubble(Icons.Rounded.CloudOff, size = 40) },
-                        trailing = null,
-                    )
-                    GroupDivider()
-                    SwitchRow(
-                        title = stringResource(R.string.msg_7),
-                        subtitle = if (state.storeText) {
-                            stringResource(R.string.msg_8)
-                        } else {
-                            stringResource(R.string.msg_9)
-                        },
-                        checked = state.storeText,
-                        onCheckedChange = actions.onStoreText,
-                        icon = if (state.storeText) Icons.Rounded.Notes else Icons.Rounded.SpeakerNotesOff,
-                    )
-                }
-            }
-
-            if (accessGranted) {
-                item { SectionHeader(stringResource(R.string.msg_10)) }
+                item { SectionHeader(stringResource(R.string.set_privacy)) }
                 item {
                     GroupCard {
                         ListRow(
-                            title = stringResource(R.string.msg_11),
-                            subtitle = stringResource(R.string.msg_12) +
-                                stringResource(R.string.msg_13),
-                            leading = { IconBubble(Icons.Rounded.BatteryChargingFull, size = 40) },
-                            modifier = Modifier.clickable(onClick = actions.onOpenAppInfo),
+                            title = stringResource(R.string.msg_5),
+                            subtitle = stringResource(R.string.msg_6),
+                            leading = { IconBubble(Icons.Rounded.CloudOff, size = 40) },
+                            trailing = null,
                         )
+                        GroupDivider()
+                        SwitchRow(
+                            title = stringResource(R.string.msg_7),
+                            subtitle = if (state.storeText) {
+                                stringResource(R.string.msg_8)
+                            } else {
+                                stringResource(R.string.msg_9)
+                            },
+                            checked = state.storeText,
+                            onCheckedChange = actions.onStoreText,
+                            icon = if (state.storeText) Icons.Rounded.Notes else Icons.Rounded.SpeakerNotesOff,
+                        )
+                    }
+                }
+
+                if (accessGranted) {
+                    item { SectionHeader(stringResource(R.string.msg_10)) }
+                    item {
+                        GroupCard {
+                            ListRow(
+                                title = stringResource(R.string.msg_11),
+                                subtitle = stringResource(R.string.msg_12) +
+                                    stringResource(R.string.msg_13),
+                                leading = { IconBubble(Icons.Rounded.BatteryChargingFull, size = 40) },
+                                modifier = Modifier.clickable(onClick = actions.onOpenAppInfo),
+                            )
+                        }
                     }
                 }
             }
@@ -222,12 +229,14 @@ fun MessageShieldContent(
             item { SectionHeader(stringResource(R.string.calls_30)) }
             item {
                 GroupCard {
-                    ListRow(
-                        title = stringResource(R.string.msg_14),
-                        subtitle = if (state.ruleCount == 0) stringResource(R.string.msg_15) else stringResource(R.string.rules_count, state.ruleCount),
-                        leading = { IconBubble(Icons.Rounded.FilterAlt, size = 40) },
-                        modifier = Modifier.clickable(onClick = actions.onOpenRules),
-                    )
+                    if (!easyMode) {
+                        ListRow(
+                            title = stringResource(R.string.msg_14),
+                            subtitle = if (state.ruleCount == 0) stringResource(R.string.msg_15) else stringResource(R.string.rules_count, state.ruleCount),
+                            leading = { IconBubble(Icons.Rounded.FilterAlt, size = 40) },
+                            modifier = Modifier.clickable(onClick = actions.onOpenRules),
+                        )
+                    }
                     GroupDivider()
                     ListRow(
                         title = stringResource(R.string.msg_16),

@@ -63,7 +63,10 @@ data class HomeUiState(
     val recent: List<RecentItem> = emptyList(),
     /** Aktywny profil ochrony 1-tap. */
     val activeProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile = io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
+    /** Poziom złożoności interfejsu (Łatwy / Ekspert). */
+    val uiMode: io.github.jack4b.shield.data.settings.UiExperienceMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EXPERT,
 ) {
+    val isEasy: Boolean get() = uiMode == io.github.jack4b.shield.data.settings.UiExperienceMode.EASY
     val isBankingMode: Boolean get() = bankingModeUntil > System.currentTimeMillis()
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
     val callShield: ModuleStatus
@@ -134,6 +137,7 @@ class HomeViewModel(
             messageShieldEnabled = s.messageShieldEnabled,
             flaggedToday = flagged,
             activeProfile = s.activeProfile,
+            uiMode = s.uiMode,
         )
     }
 

@@ -77,6 +77,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object HttpsShieldRoute
 
+@Serializable data object HelpRoute
+
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(
     val route: Any,

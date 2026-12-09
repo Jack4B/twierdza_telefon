@@ -57,7 +57,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.security.HibpClient
 import io.github.jack4b.shield.data.security.PasswordCheckResult
 import io.github.jack4b.shield.engine.security.ClipperGuard
@@ -85,6 +87,8 @@ fun SecurityToolsScreen(
     onOpenHardening: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
+    val easyMode = appSettings.isEasy
     val scope = rememberCoroutineScope()
     var checkingPwd by remember { mutableStateOf(false) }
     var pwdResult by remember { mutableStateOf<PasswordCheckResult?>(null) }
@@ -150,6 +154,7 @@ fun SecurityToolsScreen(
         onOpenAudit = onOpenAudit,
         onOpenTrackerRadar = onOpenTrackerRadar,
         onOpenHardening = onOpenHardening,
+        easyMode = easyMode,
     )
 }
 
@@ -169,6 +174,7 @@ fun SecurityToolsContent(
     onOpenAudit: () -> Unit = {},
     onOpenTrackerRadar: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
+    easyMode: Boolean = false,
 ) {
     val s = ShieldTheme.status
     var accountInput by rememberSaveable { mutableStateOf("") }
@@ -430,24 +436,26 @@ fun SecurityToolsContent(
                         leading = { IconBubble(Icons.Rounded.LocationOff, container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.primary, size = 36) },
                         modifier = Modifier.clickable(onClick = onPickPhotoForExif),
                     )
-                    ListRow(
-                        title = stringResource(R.string.hardening_title),
-                        subtitle = stringResource(R.string.hardening_tile_sub),
-                        leading = { IconBubble(Icons.Rounded.VerifiedUser, container = s.safe.container, content = s.safe.onContainer, size = 36) },
-                        modifier = Modifier.clickable(onClick = onOpenHardening),
-                    )
-                    ListRow(
-                        title = stringResource(R.string.pa_anti_trojan_title),
-                        subtitle = stringResource(R.string.tools_audit_sub),
-                        leading = { IconBubble(Icons.Rounded.Security, container = s.danger.container, content = s.danger.onContainer, size = 36) },
-                        modifier = Modifier.clickable(onClick = onOpenAudit),
-                    )
-                    ListRow(
-                        title = stringResource(R.string.tr_title),
-                        subtitle = stringResource(R.string.tools_radar_sub),
-                        leading = { IconBubble(Icons.Rounded.Radar, container = s.suspicious.container, content = s.suspicious.onContainer, size = 36) },
-                        modifier = Modifier.clickable(onClick = onOpenTrackerRadar),
-                    )
+                    if (!easyMode) {
+                        ListRow(
+                            title = stringResource(R.string.hardening_title),
+                            subtitle = stringResource(R.string.hardening_tile_sub),
+                            leading = { IconBubble(Icons.Rounded.VerifiedUser, container = s.safe.container, content = s.safe.onContainer, size = 36) },
+                            modifier = Modifier.clickable(onClick = onOpenHardening),
+                        )
+                        ListRow(
+                            title = stringResource(R.string.pa_anti_trojan_title),
+                            subtitle = stringResource(R.string.tools_audit_sub),
+                            leading = { IconBubble(Icons.Rounded.Security, container = s.danger.container, content = s.danger.onContainer, size = 36) },
+                            modifier = Modifier.clickable(onClick = onOpenAudit),
+                        )
+                        ListRow(
+                            title = stringResource(R.string.tr_title),
+                            subtitle = stringResource(R.string.tools_radar_sub),
+                            leading = { IconBubble(Icons.Rounded.Radar, container = s.suspicious.container, content = s.suspicious.onContainer, size = 36) },
+                            modifier = Modifier.clickable(onClick = onOpenTrackerRadar),
+                        )
+                    }
                 }
             }
         }

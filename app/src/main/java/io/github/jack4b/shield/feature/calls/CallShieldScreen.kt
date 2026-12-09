@@ -2,6 +2,7 @@ package io.github.jack4b.shield.feature.calls
 
 import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -99,6 +100,8 @@ data class CallShieldActions(
 
 @Composable
 fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, onOpenManager: () -> Unit = {}) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
     val viewModel: CallShieldViewModel = viewModel(factory = CallShieldViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val access = rememberCallShieldAccess(
@@ -109,6 +112,7 @@ fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory:
         state = state,
         access = CallAccessState(access.roleAvailable, access.roleHeld, access.contactsGranted, access.notificationsGranted),
         onBack = onBack,
+        easyMode = appSettings.isEasy,
         actions = CallShieldActions(
             onRequestRole = access.requestRole,
             onRequestContacts = access.requestContacts,
@@ -161,6 +165,7 @@ fun CallShieldContent(
     access: CallAccessState,
     actions: CallShieldActions,
     onBack: () -> Unit,
+    easyMode: Boolean = false,
 ) {
     val policy = state.policy
     Scaffold(
@@ -266,123 +271,136 @@ fun CallShieldContent(
                             onCheckedChange = actions.onBlockHidden,
                             icon = Icons.Rounded.VisibilityOff,
                         )
-                        GroupDivider()
-                        SwitchRow(
-                            title = stringResource(R.string.calls_16),
-                            subtitle = stringResource(R.string.calls_17),
-                            checked = policy.silenceFailedVerification,
-                            onCheckedChange = actions.onSilenceUnverified,
-                            icon = Icons.Rounded.GppMaybe,
-                        )
-                    }
-                }
-
-                item { SectionHeader(stringResource(R.string.calls_18)) }
-                item {
-                    GroupCard {
-                        SwitchRow(
-                            title = stringResource(R.string.calls_19),
-                            subtitle = stringResource(R.string.calls_20) +
-                                stringResource(R.string.calls_21),
-                            checked = PrefixPack.WANGIRI in policy.prefixPacks,
-                            onCheckedChange = { actions.onPack(PrefixPack.WANGIRI, it) },
-                            icon = Icons.Rounded.PhoneMissed,
-                        )
-                        SwitchRow(
-                            title = stringResource(R.string.calls_22),
-                            subtitle = stringResource(R.string.calls_23),
-                            checked = PrefixPack.PL_VOIP in policy.prefixPacks,
-                            onCheckedChange = { actions.onPack(PrefixPack.PL_VOIP, it) },
-                            icon = Icons.Rounded.SupportAgent,
-                        )
-                        SwitchRow(
-                            title = stringResource(R.string.calls_premium_title),
-                            subtitle = stringResource(R.string.calls_premium_desc),
-                            checked = PrefixPack.PL_PREMIUM in policy.prefixPacks,
-                            onCheckedChange = { actions.onPack(PrefixPack.PL_PREMIUM, it) },
-                            icon = Icons.Rounded.PhoneMissed,
-                        )
-                        SwitchRow(
-                            title = stringResource(R.string.calls_24),
-                            subtitle = stringResource(R.string.calls_25),
-                            checked = policy.silenceForeign,
-                            onCheckedChange = actions.onSilenceForeign,
-                            icon = Icons.Rounded.Public,
-                        )
-                        SwitchRow(
-                            title = stringResource(R.string.calls_pool_title),
-                            subtitle = stringResource(R.string.calls_pool_desc),
-                            checked = policy.blockNeighborPools,
-                            onCheckedChange = actions.onNeighborPools,
-                            icon = Icons.Rounded.SupportAgent,
-                        )
-                        GroupItem(Modifier.padding(Spacing.l)) {
-                            Text(stringResource(R.string.calls_26), style = MaterialTheme.typography.titleMedium)
-                            val options = listOf(BlockAction.SILENCE to stringResource(R.string.calls_3), BlockAction.REJECT to stringResource(R.string.calls_2))
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                options.forEachIndexed { i, (action, label) ->
-                                    SegmentedButton(
-                                        selected = policy.packAction == action,
-                                        onClick = { actions.onPackAction(action) },
-                                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                                    ) { Text(label) }
-                                }
-                            }
-                            Text(
-                                stringResource(R.string.calls_always_pass, policy.repeatedWindowMinutes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (easyMode) {
+                            GroupDivider()
+                            SwitchRow(
+                                title = stringResource(R.string.calls_24),
+                                subtitle = stringResource(R.string.calls_25),
+                                checked = policy.silenceForeign,
+                                onCheckedChange = actions.onSilenceForeign,
+                                icon = Icons.Rounded.Public,
+                            )
+                        } else {
+                            GroupDivider()
+                            SwitchRow(
+                                title = stringResource(R.string.calls_16),
+                                subtitle = stringResource(R.string.calls_17),
+                                checked = policy.silenceFailedVerification,
+                                onCheckedChange = actions.onSilenceUnverified,
+                                icon = Icons.Rounded.GppMaybe,
                             )
                         }
                     }
                 }
 
-                item { SectionHeader(stringResource(R.string.calls_pl_section)) }
-                item {
-                    val callSources = listOf(
-                        io.github.jack4b.shield.data.services.ExternalService.ODEBRAC_TELEFON,
-                        io.github.jack4b.shield.data.services.ExternalService.NIEZNANY_NUMER,
-                        io.github.jack4b.shield.data.services.ExternalService.TELLOWS,
-                        io.github.jack4b.shield.data.services.ExternalService.PHONEBLOCK,
-                    )
-                    GroupCard {
-                        SwitchRow(
-                            title = stringResource(R.string.calls_live_title),
-                            subtitle = stringResource(R.string.calls_live_desc),
-                            checked = policy.liveLookup,
-                            onCheckedChange = actions.onLiveLookup,
-                            icon = Icons.Rounded.Shield,
-                        )
-                        if (policy.liveLookup) {
-                            GroupDivider()
+                if (!easyMode) {
+                    item { SectionHeader(stringResource(R.string.calls_18)) }
+                    item {
+                        GroupCard {
                             SwitchRow(
-                                title = stringResource(R.string.calls_live_block_title),
-                                subtitle = stringResource(R.string.calls_live_block_desc),
-                                checked = policy.liveLookupBlock,
-                                onCheckedChange = actions.onLiveLookupBlock,
-                                icon = Icons.Rounded.PhoneLocked,
+                                title = stringResource(R.string.calls_19),
+                                subtitle = stringResource(R.string.calls_20) +
+                                    stringResource(R.string.calls_21),
+                                checked = PrefixPack.WANGIRI in policy.prefixPacks,
+                                onCheckedChange = { actions.onPack(PrefixPack.WANGIRI, it) },
+                                icon = Icons.Rounded.PhoneMissed,
                             )
-                            callSources.forEach { svc ->
-                                GroupDivider()
-                                SwitchRow(
-                                    title = svc.displayName,
-                                    subtitle = stringResource(svc.description),
-                                    checked = svc in state.serviceConsent,
-                                    onCheckedChange = { actions.onCallSource(svc, it) },
-                                    icon = Icons.Rounded.Public,
+                            SwitchRow(
+                                title = stringResource(R.string.calls_22),
+                                subtitle = stringResource(R.string.calls_23),
+                                checked = PrefixPack.PL_VOIP in policy.prefixPacks,
+                                onCheckedChange = { actions.onPack(PrefixPack.PL_VOIP, it) },
+                                icon = Icons.Rounded.SupportAgent,
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.calls_premium_title),
+                                subtitle = stringResource(R.string.calls_premium_desc),
+                                checked = PrefixPack.PL_PREMIUM in policy.prefixPacks,
+                                onCheckedChange = { actions.onPack(PrefixPack.PL_PREMIUM, it) },
+                                icon = Icons.Rounded.PhoneMissed,
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.calls_24),
+                                subtitle = stringResource(R.string.calls_25),
+                                checked = policy.silenceForeign,
+                                onCheckedChange = actions.onSilenceForeign,
+                                icon = Icons.Rounded.Public,
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.calls_pool_title),
+                                subtitle = stringResource(R.string.calls_pool_desc),
+                                checked = policy.blockNeighborPools,
+                                onCheckedChange = actions.onNeighborPools,
+                                icon = Icons.Rounded.SupportAgent,
+                            )
+                            GroupItem(Modifier.padding(Spacing.l)) {
+                                Text(stringResource(R.string.calls_26), style = MaterialTheme.typography.titleMedium)
+                                val options = listOf(BlockAction.SILENCE to stringResource(R.string.calls_3), BlockAction.REJECT to stringResource(R.string.calls_2))
+                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                    options.forEachIndexed { i, (action, label) ->
+                                        SegmentedButton(
+                                            selected = policy.packAction == action,
+                                            onClick = { actions.onPackAction(action) },
+                                            shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                                        ) { Text(label) }
+                                    }
+                                }
+                                Text(
+                                    stringResource(R.string.calls_always_pass, policy.repeatedWindowMinutes),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        GroupDivider()
-                        SwitchRow(
-                            title = stringResource(R.string.calls_autoreport_title),
-                            subtitle = stringResource(
-                                if (state.hasPhoneBlockKey) R.string.calls_autoreport_desc else R.string.calls_autoreport_nokey,
-                            ),
-                            checked = policy.autoReportSpam,
-                            onCheckedChange = actions.onAutoReportSpam,
-                            icon = Icons.Rounded.GppMaybe,
+                    }
+
+                    item { SectionHeader(stringResource(R.string.calls_pl_section)) }
+                    item {
+                        val callSources = listOf(
+                            io.github.jack4b.shield.data.services.ExternalService.ODEBRAC_TELEFON,
+                            io.github.jack4b.shield.data.services.ExternalService.NIEZNANY_NUMER,
+                            io.github.jack4b.shield.data.services.ExternalService.TELLOWS,
+                            io.github.jack4b.shield.data.services.ExternalService.PHONEBLOCK,
                         )
+                        GroupCard {
+                            SwitchRow(
+                                title = stringResource(R.string.calls_live_title),
+                                subtitle = stringResource(R.string.calls_live_desc),
+                                checked = policy.liveLookup,
+                                onCheckedChange = actions.onLiveLookup,
+                                icon = Icons.Rounded.Shield,
+                            )
+                            if (policy.liveLookup) {
+                                GroupDivider()
+                                SwitchRow(
+                                    title = stringResource(R.string.calls_live_block_title),
+                                    subtitle = stringResource(R.string.calls_live_block_desc),
+                                    checked = policy.liveLookupBlock,
+                                    onCheckedChange = actions.onLiveLookupBlock,
+                                    icon = Icons.Rounded.PhoneLocked,
+                                )
+                                callSources.forEach { svc ->
+                                    GroupDivider()
+                                    SwitchRow(
+                                        title = svc.displayName,
+                                        subtitle = stringResource(svc.description),
+                                        checked = svc in state.serviceConsent,
+                                        onCheckedChange = { actions.onCallSource(svc, it) },
+                                        icon = Icons.Rounded.Public,
+                                    )
+                                }
+                            }
+                            GroupDivider()
+                            SwitchRow(
+                                title = stringResource(R.string.calls_autoreport_title),
+                                subtitle = stringResource(
+                                    if (state.hasPhoneBlockKey) R.string.calls_autoreport_desc else R.string.calls_autoreport_nokey,
+                                ),
+                                checked = policy.autoReportSpam,
+                                onCheckedChange = actions.onAutoReportSpam,
+                                icon = Icons.Rounded.GppMaybe,
+                            )
+                        }
                     }
                 }
 
@@ -408,14 +426,16 @@ fun CallShieldContent(
                             onCheckedChange = actions.onCallerId,
                             icon = Icons.Rounded.PhoneInTalk,
                         )
-                        GroupDivider()
-                        SwitchRow(
-                            title = stringResource(R.string.vishing_setting_title),
-                            subtitle = stringResource(R.string.vishing_setting_text),
-                            checked = state.antiVishingAlert && access.notificationsGranted,
-                            onCheckedChange = actions.onAntiVishing,
-                            icon = Icons.Rounded.Notifications,
-                        )
+                        if (!easyMode) {
+                            GroupDivider()
+                            SwitchRow(
+                                title = stringResource(R.string.vishing_setting_title),
+                                subtitle = stringResource(R.string.vishing_setting_text),
+                                checked = state.antiVishingAlert && access.notificationsGranted,
+                                onCheckedChange = actions.onAntiVishing,
+                                icon = Icons.Rounded.Notifications,
+                            )
+                        }
                     }
                 }
             }
@@ -423,13 +443,15 @@ fun CallShieldContent(
             item { SectionHeader(stringResource(R.string.calls_30)) }
             item {
                 GroupCard {
-                    ListRow(
-                        title = stringResource(R.string.nav_rules),
-                        subtitle = if (state.ruleCount == 0) stringResource(R.string.calls_31) else stringResource(R.string.rules_count, state.ruleCount),
-                        leading = { IconBubble(Icons.Rounded.FilterAlt, size = 40) },
-                        modifier = Modifier.clickable(onClick = actions.onOpenRules),
-                    )
-                    GroupDivider()
+                    if (!easyMode) {
+                        ListRow(
+                            title = stringResource(R.string.nav_rules),
+                            subtitle = if (state.ruleCount == 0) stringResource(R.string.calls_31) else stringResource(R.string.rules_count, state.ruleCount),
+                            leading = { IconBubble(Icons.Rounded.FilterAlt, size = 40) },
+                            modifier = Modifier.clickable(onClick = actions.onOpenRules),
+                        )
+                        GroupDivider()
+                    }
                     ListRow(
                         title = stringResource(R.string.nav_history),
                         subtitle = stringResource(R.string.calls_32),

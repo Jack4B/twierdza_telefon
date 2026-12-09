@@ -1,0 +1,5 @@
+Tryb Łatwy / Ekspert oraz wbudowana Pomoc:
+• Kreator pierwszego uruchomienia z wyborem trybu Łatwy (3 proste kroki, zero konfiguracji API) lub Ekspert (pełna kontrola).
+• W trybie Łatwym ukryte są zaawansowane opcje techniczne (DoH/DoT, HTTPS Proxy, Shizuku, klucze API, STIR/SHAKEN), przy zachowaniu pełnej ochrony, Trybu Bankowego i codziennych Narzędzi.
+• Przełącznik Łatwy/Ekspert zawsze dostępny w Ustawieniach.
+• Nowy ekran Pomoc i przewodnik offline (FAQ + ponowne uruchomienie kreatora).

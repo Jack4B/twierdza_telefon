@@ -3,6 +3,7 @@ package io.github.jack4b.shield.feature.links
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +62,8 @@ fun LinkCheckScreen(
     val viewModel: LinkCheckViewModel = viewModel(factory = LinkCheckViewModel.factory(initialUrl, LinkOrigin.APP))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
+    val easyMode = appSettings.isEasy
     val keyboard = LocalSoftwareKeyboardController.current
     val clipboard = rememberClipboard()
 
@@ -169,7 +172,15 @@ fun LinkCheckScreen(
                 }
             }
             items(reports.orEmpty(), key = { it.cleanedUrl }) { report ->
-                LinkReportCard(report, state.onlineFor(report), state.unshortenFor(report), state.servicesFor(report), actions, Modifier.padding(bottom = Spacing.l))
+                LinkReportCard(
+                    report,
+                    state.onlineFor(report),
+                    state.unshortenFor(report),
+                    state.servicesFor(report),
+                    actions,
+                    Modifier.padding(bottom = Spacing.l),
+                    easyMode = easyMode,
+                )
             }
         }
     }

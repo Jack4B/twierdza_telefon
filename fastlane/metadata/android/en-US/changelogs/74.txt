@@ -1,0 +1,5 @@
+Easy / Expert Mode & Built-in Offline Help:
+• First-run setup wizard lets you choose Easy mode (3 simple steps, zero API setup) or Expert mode (full control).
+• Easy mode hides technical settings (DoH/DoT, HTTPS Proxy, Shizuku, API keys, STIR/SHAKEN) while keeping full protection, Banking Mode and everyday Security Tools.
+• Switch between Easy and Expert anytime in Settings.
+• New built-in offline Help & Guide screen with expandable FAQ and one-tap wizard restart.

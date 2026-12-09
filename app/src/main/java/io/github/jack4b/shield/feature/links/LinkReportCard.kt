@@ -127,6 +127,7 @@ fun LinkReportCard(
     onlineServices: List<ExternalService>,
     actions: LinkActions,
     modifier: Modifier = Modifier,
+    easyMode: Boolean = false,
 ) {
     val visual = report.verdict.visual()
     var confirmOpen by rememberSaveable(report.cleanedUrl) { mutableStateOf(false) }
@@ -164,9 +165,9 @@ fun LinkReportCard(
 
         if (report.isShortened) UnshortenRow(report, unshorten, actions)
 
-        TechDetails(report)
+        if (!easyMode) TechDetails(report)
 
-        ActionGrid(report, online, onlineServices, actions, onOpenAnyway = { confirmOpen = true })
+        ActionGrid(report, online, onlineServices, actions, easyMode = easyMode, onOpenAnyway = { confirmOpen = true })
 
         val buttonShape = MaterialTheme.shapes.medium
         if (dangerous) {
@@ -411,6 +412,7 @@ private fun ActionGrid(
     online: OnlineState?,
     services: List<ExternalService>,
     actions: LinkActions,
+    easyMode: Boolean = false,
     onOpenAnyway: () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -422,21 +424,23 @@ private fun ActionGrid(
     val trust = report.verdict == Verdict.SAFE
     val showRule = ruleAction != null && userRule?.code != (if (trust) FindingCode.ALLOWLISTED else FindingCode.BLOCKLISTED)
     val loading = online is OnlineState.Loading
-    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-        { m ->
-            QuickTile(
-                if (services.isEmpty()) Icons.Rounded.AddLink else Icons.Rounded.Cloud,
-                when {
-                    loading -> stringResource(R.string.widget_loading)
-                    services.isEmpty() -> stringResource(R.string.lr_t_setup)
-                    else -> stringResource(R.string.lr_t_online, services.size)
-                },
-                accent,
-                { if (!loading) { if (services.isEmpty()) actions.onConfigureServices() else actions.onCheckOnline(report) } },
-                m,
-            )
-        },
-        { m ->
+    val tiles: List<@Composable (Modifier) -> Unit> = buildList {
+        if (!easyMode) {
+            add { m ->
+                QuickTile(
+                    if (services.isEmpty()) Icons.Rounded.AddLink else Icons.Rounded.Cloud,
+                    when {
+                        loading -> stringResource(R.string.widget_loading)
+                        services.isEmpty() -> stringResource(R.string.lr_t_setup)
+                        else -> stringResource(R.string.lr_t_online, services.size)
+                    },
+                    accent,
+                    { if (!loading) { if (services.isEmpty()) actions.onConfigureServices() else actions.onCheckOnline(report) } },
+                    m,
+                )
+            }
+        }
+        add { m ->
             if (showRule) {
                 QuickTile(
                     if (trust) Icons.Rounded.VerifiedUser else Icons.Rounded.Block,
@@ -448,12 +452,17 @@ private fun ActionGrid(
             } else {
                 QuickTile(Icons.Rounded.Share, stringResource(R.string.lr_t_share), accent, { actions.onShare(report.cleanedUrl) }, m)
             }
-        },
-        { m -> QuickTile(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), accent, { actions.onCopy(report.cleanedUrl) }, m) },
-        { m -> MoreTile(report, actions, onOpenAnyway, m) },
-    )
+        }
+        add { m -> QuickTile(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), accent, { actions.onCopy(report.cleanedUrl) }, m) }
+        add { m -> MoreTile(report, actions, onOpenAnyway, m) }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        TileGrid(tiles, columns = if (fits(maxWidth, 330.dp)) 4 else 2)
+        val cols = if (easyMode) {
+            if (fits(maxWidth, 260.dp)) 3 else 2
+        } else {
+            if (fits(maxWidth, 330.dp)) 4 else 2
+        }
+        TileGrid(tiles, columns = cols)
     }
 }
 

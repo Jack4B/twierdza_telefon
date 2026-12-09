@@ -120,6 +120,8 @@ fun ScanScreen(
     val viewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
+    val easyMode = appSettings.isEasy
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::scanFolder)
     }
@@ -146,6 +148,7 @@ fun ScanScreen(
     ScanContent(
         state = state,
         onBack = onBack,
+        easyMode = easyMode,
         actions = ScanActions(
             onScanApps = viewModel::scanApps,
             onScanFolder = { folderPicker.launch(null) },
@@ -219,6 +222,7 @@ fun ScanContent(
     onClearAlerts: () -> Unit = {},
     onDeleteAlertFile: (io.github.jack4b.shield.data.scan.ScanAlert) -> Unit = {},
     onUninstallAlertApp: (String) -> Unit = {},
+    easyMode: Boolean = false,
 ) {
     val s = ShieldTheme.status
     var choose by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -344,56 +348,60 @@ fun ScanContent(
             item {
                 val t = io.github.jack4b.shield.ui.components.TileAccents
                 val ready = state.signatures > 0 && !state.running
-                val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m ->
+                val tiles: List<@Composable (Modifier) -> Unit> = buildList {
+                    add { m ->
                         io.github.jack4b.shield.ui.components.ActionTile(
                             Icons.Rounded.Apps, stringResource(R.string.scan_t_apps_title),
                             stringResource(if (state.includeSystem) R.string.scan_t_apps_all else R.string.scan_t_apps_user),
                             t.tertiary, actions.onScanApps, m, enabled = ready,
                         )
-                    },
-                    { m ->
+                    }
+                    add { m ->
                         io.github.jack4b.shield.ui.components.ActionTile(
                             Icons.Rounded.FolderOpen, stringResource(R.string.scan_t_folder_title), stringResource(R.string.scan_t_folder),
                             t.secondary, actions.onScanFolder, m, enabled = ready,
                         )
-                    },
-                    { m ->
-                        io.github.jack4b.shield.ui.components.ActionTile(
-                            Icons.Rounded.Visibility, stringResource(R.string.scan_t_watch),
-                            watch.folder ?: stringResource(R.string.tile_off),
-                            if (watch.needsFullAccess) t.warn else if (watch.folder != null) t.safe else t.neutral, { choose = true }, m,
-                        )
-                    },
-                    { m ->
-                        io.github.jack4b.shield.ui.components.ActionTile(
-                            Icons.Rounded.Security, stringResource(R.string.scan_15), stringResource(R.string.scan_t_audit),
-                            t.warn, actions.onOpenAudit, m,
-                        )
-                    },
-                )
-                io.github.jack4b.shield.ui.components.TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
+                    }
+                    if (!easyMode) {
+                        add { m ->
+                            io.github.jack4b.shield.ui.components.ActionTile(
+                                Icons.Rounded.Visibility, stringResource(R.string.scan_t_watch),
+                                watch.folder ?: stringResource(R.string.tile_off),
+                                if (watch.needsFullAccess) t.warn else if (watch.folder != null) t.safe else t.neutral, { choose = true }, m,
+                            )
+                        }
+                        add { m ->
+                            io.github.jack4b.shield.ui.components.ActionTile(
+                                Icons.Rounded.Security, stringResource(R.string.scan_15), stringResource(R.string.scan_t_audit),
+                                t.warn, actions.onOpenAudit, m,
+                            )
+                        }
+                    }
+                }
+                io.github.jack4b.shield.ui.components.TileGrid(tiles, columns = 2, wideColumns = if (easyMode) 2 else 4, wideColumnsFrom = 600.dp)
             }
 
-            item {
-                GroupCard {
-                    ListRow(
-                        title = stringResource(R.string.tr_title),
-                        subtitle = stringResource(R.string.tools_radar_sub),
-                        leading = {
-                            IconBubble(
-                                Icons.Rounded.Security,
-                                container = MaterialTheme.colorScheme.primaryContainer,
-                                content = MaterialTheme.colorScheme.primary,
-                                size = 40,
-                            )
-                        },
-                        modifier = Modifier.clickable(onClick = actions.onOpenTrackerRadar),
-                    )
+            if (!easyMode) {
+                item {
+                    GroupCard {
+                        ListRow(
+                            title = stringResource(R.string.tr_title),
+                            subtitle = stringResource(R.string.tools_radar_sub),
+                            leading = {
+                                IconBubble(
+                                    Icons.Rounded.Security,
+                                    container = MaterialTheme.colorScheme.primaryContainer,
+                                    content = MaterialTheme.colorScheme.primary,
+                                    size = 40,
+                                )
+                            },
+                            modifier = Modifier.clickable(onClick = actions.onOpenTrackerRadar),
+                        )
+                    }
                 }
             }
 
-            if (watch.folder != null) {
+            if (!easyMode && watch.folder != null) {
                 item {
                     GroupCard {
                         ListRow(
@@ -431,34 +439,38 @@ fun ScanContent(
 
             item {
                 GroupCard {
-                    SwitchRow(
-                        title = stringResource(R.string.scan_8),
-                        subtitle = stringResource(R.string.scan_9),
-                        checked = state.includeSystem,
-                        onCheckedChange = actions.onIncludeSystem,
-                        enabled = !state.running,
-                    )
+                    if (!easyMode) {
+                        SwitchRow(
+                            title = stringResource(R.string.scan_8),
+                            subtitle = stringResource(R.string.scan_9),
+                            checked = state.includeSystem,
+                            onCheckedChange = actions.onIncludeSystem,
+                            enabled = !state.running,
+                        )
+                    }
                     SwitchRow(
                         title = stringResource(R.string.scan_10),
                         subtitle = stringResource(R.string.scan_11),
                         checked = state.scanNewApps,
                         onCheckedChange = actions.onScanNewApps,
                     )
-                    // 1.1.0: nowe aplikacje i ryzykowne pliki nieznane lokalnej bazie — też online (tylko skrót).
-                    val ready = state.onlineSources.isNotEmpty()
-                    if (ready) {
-                        SwitchRow(
-                            title = stringResource(R.string.rep_auto_title),
-                            subtitle = stringResource(R.string.rep_auto_on, state.onlineSources.joinToString(", ")),
-                            checked = state.autoFileCheck,
-                            onCheckedChange = actions.onAutoFileCheck,
-                        )
-                    } else {
-                        ListRow(
-                            title = stringResource(R.string.rep_auto_title),
-                            subtitle = stringResource(R.string.rep_auto_none),
-                            modifier = Modifier.clickable(onClick = actions.onOpenServices),
-                        )
+                    // 1.1.0: nowe aplikacje i ryzykowne pliki nieznane lokalnej bazie — też online (tylko w trybie Ekspert).
+                    if (!easyMode) {
+                        val ready = state.onlineSources.isNotEmpty()
+                        if (ready) {
+                            SwitchRow(
+                                title = stringResource(R.string.rep_auto_title),
+                                subtitle = stringResource(R.string.rep_auto_on, state.onlineSources.joinToString(", ")),
+                                checked = state.autoFileCheck,
+                                onCheckedChange = actions.onAutoFileCheck,
+                            )
+                        } else {
+                            ListRow(
+                                title = stringResource(R.string.rep_auto_title),
+                                subtitle = stringResource(R.string.rep_auto_none),
+                                modifier = Modifier.clickable(onClick = actions.onOpenServices),
+                            )
+                        }
                     }
                 }
             }

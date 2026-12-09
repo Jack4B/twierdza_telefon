@@ -1144,7 +1144,12 @@ open class ScreenshotTest {
     fun onboarding_2() = capture("43_onboarding_2") {
         ShieldTheme(ThemeMode.DARK) {
             io.github.jack4b.shield.feature.onboarding.OnboardingContent(
-                io.github.jack4b.shield.feature.onboarding.OnboardingState(step = 2, callRole = true, notifications = true),
+                io.github.jack4b.shield.feature.onboarding.OnboardingState(
+                    step = 2,
+                    mode = io.github.jack4b.shield.data.settings.UiExperienceMode.EXPERT,
+                    callRole = true,
+                    notifications = true,
+                ),
                 io.github.jack4b.shield.feature.onboarding.OnboardingActions(),
             )
         }
@@ -1155,7 +1160,12 @@ open class ScreenshotTest {
     fun onboarding_3() = capture("44_onboarding_3") {
         ShieldTheme(ThemeMode.DARK) {
             io.github.jack4b.shield.feature.onboarding.OnboardingContent(
-                io.github.jack4b.shield.feature.onboarding.OnboardingState(step = 3, callRole = true, messageAccess = true),
+                io.github.jack4b.shield.feature.onboarding.OnboardingState(
+                    step = 3,
+                    mode = io.github.jack4b.shield.data.settings.UiExperienceMode.EXPERT,
+                    callRole = true,
+                    messageAccess = true,
+                ),
                 io.github.jack4b.shield.feature.onboarding.OnboardingActions(),
             )
         }
@@ -1451,6 +1461,91 @@ open class ScreenshotTest {
             io.github.jack4b.shield.feature.security.HardeningContent(
                 report = report,
                 onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun home_easy() = capture("64_home_easy") {
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.HOME) {
+                HomeContent(
+                    HomeUiState(
+                        uiMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY,
+                        callRoleHeld = true,
+                        blockedToday = 3,
+                        adblockOn = true,
+                        adblockBlockedToday = 1_284,
+                    ),
+                    {},
+                    {},
+                    animate = false,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1400dp")
+    fun settings_easy() = capture("65_settings_easy") {
+        ShieldTheme(ThemeMode.DARK) {
+            WithBottomBar(TopLevelDestination.SETTINGS) {
+                SettingsContent(
+                    modules = HomeUiState(
+                        uiMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY,
+                        callRoleHeld = true,
+                        blockedToday = 2,
+                        messageAccessGranted = false,
+                        feedEntries = 324_311,
+                        signatures = 2_757,
+                        adblockOn = true,
+                        adblockBlockedToday = 1_284,
+                    ),
+                    state = SettingsUiState(
+                        settings = AppSettings(uiMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY),
+                    ),
+                    autoRefresh = {
+                        io.github.jack4b.shield.feature.settings.AutoRefreshCard(
+                            settings = AppSettings(uiMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY),
+                            last = io.github.jack4b.shield.data.refresh.RefreshResult(System.currentTimeMillis(), 6, emptyList(), 412_380),
+                            running = false, onEnabled = {}, onDays = {}, onWifiOnly = {}, onRefreshNow = {},
+                        )
+                    },
+                    onOpenService = {},
+                    onThemeMode = {},
+                    onDynamicColor = {},
+                    onLinkShield = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1800dp")
+    fun help_easy() = capture("66_help_easy") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.help.HelpContent(
+                uiMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY,
+                onToggleMode = {},
+                onRestartOnboarding = {},
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun onboarding_easy_ready() = capture("67_onboarding_easy_ready") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.onboarding.OnboardingContent(
+                io.github.jack4b.shield.feature.onboarding.OnboardingState(
+                    step = 2,
+                    mode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY,
+                    callRole = true,
+                    adblock = true,
+                ),
+                io.github.jack4b.shield.feature.onboarding.OnboardingActions(),
             )
         }
     }

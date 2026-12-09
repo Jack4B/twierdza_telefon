@@ -21,6 +21,9 @@ enum class ThemeMode { SYSTEM, DARK, LIGHT }
 /** Paleta akcentu (1.4.0): domyślnie Szafir (bez zieleni), do wyboru także Ametyst, Bursztyn i klasyczny Morski. */
 enum class ThemePalette { SAPPHIRE, AMETHYST, EMBER, TEAL }
 
+/** Poziom złożoności interfejsu: Łatwy (bez API i trudnych opcji) albo Ekspert (pełna kontrola). */
+enum class UiExperienceMode { EASY, EXPERT }
+
 /** Z których aplikacji Message Shield czyta powiadomienia. */
 enum class MessageScope {
     /** Aplikacje SMS i popularne komunikatory (domyślnie). */
@@ -34,6 +37,8 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val themePalette: ThemePalette = ThemePalette.SAPPHIRE,
     val dynamicColor: Boolean = false,
+    /** Tryb interfejsu: domyślnie EXPERT dla obecnych użytkowników; nowi wybierają w kreatorze. */
+    val uiMode: UiExperienceMode = UiExperienceMode.EXPERT,
     val linkShieldEnabled: Boolean = true,
     /** Serwisy, na których zapytania użytkownik wyraził zgodę. */
     val serviceConsent: Set<ExternalService> = emptySet(),
@@ -71,7 +76,9 @@ data class AppSettings(
     val cleanViewNoJs: Boolean = false,
     /** Aktywny profil ochrony 1-tap (Codzienny / Maksymalna prywatność / Podróż). */
     val activeProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile = io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
-)
+) {
+    val isEasy: Boolean get() = uiMode == UiExperienceMode.EASY
+}
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
@@ -85,6 +92,7 @@ class SettingsRepository(context: Context) {
             themeMode = p[THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
             themePalette = p[THEME_PALETTE]?.let { runCatching { ThemePalette.valueOf(it) }.getOrNull() } ?: ThemePalette.SAPPHIRE,
             dynamicColor = p[DYNAMIC_COLOR] ?: false,
+            uiMode = p[UI_MODE]?.let { runCatching { UiExperienceMode.valueOf(it) }.getOrNull() } ?: UiExperienceMode.EXPERT,
             linkShieldEnabled = p[LINK_SHIELD] ?: true,
             serviceConsent = p[SERVICE_CONSENT].orEmpty().mapNotNull { ExternalService.fromId(it) }.toSet(),
             callPolicy = callPolicyOf(p),
@@ -186,6 +194,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setDynamicColor(enabled: Boolean) = store.edit { it[DYNAMIC_COLOR] = enabled }
 
+    suspend fun setUiMode(mode: UiExperienceMode) = store.edit { it[UI_MODE] = mode.name }
+
     suspend fun setLinkShieldEnabled(enabled: Boolean) = store.edit { it[LINK_SHIELD] = enabled }
 
     suspend fun setServiceConsent(service: ExternalService, granted: Boolean) = store.edit { p ->
@@ -214,6 +224,7 @@ class SettingsRepository(context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val UI_MODE = stringPreferencesKey("ui_experience_mode")
         val LINK_SHIELD = booleanPreferencesKey("link_shield_enabled")
         val SERVICE_CONSENT = stringSetPreferencesKey("service_consent")
         val CALL_ENABLED = booleanPreferencesKey("call_enabled")

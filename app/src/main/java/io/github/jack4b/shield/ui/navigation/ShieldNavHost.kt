@@ -100,6 +100,7 @@ fun ShieldNavHost(
                     onOpenTools = { navController.navigate(SecurityToolsRoute) },
                     onOpenPanic = { navController.navigate(PanicRoute) },
                     onOpenHardening = { navController.navigate(HardeningRoute) },
+                    onOpenHelp = { navController.navigate(HelpRoute) },
                 )
             }
             composable<CallManagerRoute> { entry ->
@@ -134,6 +135,7 @@ fun ShieldNavHost(
                     onOpenTools = { navController.navigate(SecurityToolsRoute) },
                     onOpenPanic = { navController.navigate(PanicRoute) },
                     onOpenHardening = { navController.navigate(HardeningRoute) },
+                    onOpenHelp = { navController.navigate(HelpRoute) },
                     onScanQr = { navController.navigate(QrRoute) },
                     onOpenSection = { navController.navigate(SettingsSectionRoute(it.name)) },
                 )
@@ -145,10 +147,14 @@ fun ShieldNavHost(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenMessageShield = { navController.navigate(MessageShieldRoute()) },
+                    onOpenHelp = { navController.navigate(HelpRoute) },
                     onScanQr = { navController.navigate(QrRoute) },
                     section = section,
                     onBack = { navController.popBackStack() },
                 )
+            }
+            composable<HelpRoute> {
+                io.github.jack4b.shield.feature.help.HelpScreen(onBack = { navController.popBackStack() })
             }
             composable<DiagnosticsRoute> {
                 DiagnosticsScreen(
