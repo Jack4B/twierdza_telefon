@@ -135,6 +135,7 @@ data class NetworkActions(
     val onPause5m: () -> Unit = {},
     val onResume: () -> Unit = {},
     val onAllowDomain: (String) -> Unit = {},
+    val onAllowDomainInApp: (String, String) -> Unit = { _, _ -> },
     /** „Dlaczego zablokowana?” dla domeny (opcjonalnie w kontekście aplikacji). */
     val onExplain: (DomainTarget) -> Unit = {},
     /** Ulubione aplikacje: dodaj / usuń. */
@@ -265,6 +266,7 @@ fun NetworkScreen(
                 vm.resume()
             },
             onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
+            onAllowDomainInApp = { pkg, d -> gate.guard { vm.allowDomainInApp(pkg, d) } },
             onExplain = explain,
             onFavorite = { pkg, on -> scope.launch { c.adblockRepository.setFavorite(pkg, on) } },
             onExcludeBankingApps = { on -> if (on) gate.guard { vm.setExcludeBankingApps(true) } else vm.setExcludeBankingApps(false) },
@@ -629,9 +631,11 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
     val insights = remember(data.week, state.today) { NetworkInsights.build(data.week, state.today) }
     if (quickFixOpen) {
         QuickTroubleshooterSheet(
-            log = state.log,
+            log = state.recentBlocks.ifEmpty { state.log },
             userAllowed = state.settings.userAllowed,
+            appAllowed = state.settings.appAllowed,
             onAllowDomain = actions.onAllowDomain,
+            onAllowInApp = actions.onAllowDomainInApp,
             onStartBankingMode = actions.onStartBankingMode,
             onPause5m = actions.onPause5m,
             onDismiss = { quickFixOpen = false },

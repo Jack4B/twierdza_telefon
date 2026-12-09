@@ -478,9 +478,10 @@ class ShieldVpnService : VpnService() {
                         if (s.statsEnabled && !pkg.isNullOrBlank()) {
                             runtime.appStats.record(pkg, label ?: pkg, host)
                         }
-                        if (s.logEnabled) {
-                            runtime.record(QueryLogEntry(System.currentTimeMillis(), "$host${path.take(48)}", true, "HTTPS · $rule", label, pkg))
-                        }
+                        runtime.recordBlock(
+                            QueryLogEntry(System.currentTimeMillis(), "$host${path.take(48)}", true, "HTTPS · $rule", label, pkg),
+                            fullLog = s.logEnabled,
+                        )
                     },
                     onPageCleaned = { host, pkg ->
                         val runtime = container.adblockRuntime
@@ -504,9 +505,10 @@ class ShieldVpnService : VpnService() {
                         if (s.statsEnabled && !pkg.isNullOrBlank()) {
                             runtime.appStats.record(pkg, label ?: pkg, host)
                         }
-                        if (s.logEnabled) {
-                            runtime.record(QueryLogEntry(System.currentTimeMillis(), host, true, "Phishing HTML · ${finding.brand}", label, pkg))
-                        }
+                        runtime.recordBlock(
+                            QueryLogEntry(System.currentTimeMillis(), host, true, "Phishing HTML · ${finding.brand}", label, pkg),
+                            fullLog = s.logEnabled,
+                        )
                     },
                     onAutoBypassAdded = { _, _ ->
                         httpsProxy?.let { p ->
@@ -616,9 +618,10 @@ class ShieldVpnService : VpnService() {
                         runtime.count(true)
                         runtime.blocked.incrementAndGet()
                         runtime.domainCounter.record(target)
-                        if (s.logEnabled) {
-                            runtime.record(QueryLogEntry(System.currentTimeMillis(), target, true, reason, o?.label, o?.pkg))
-                        }
+                        runtime.recordBlock(
+                            QueryLogEntry(System.currentTimeMillis(), target, true, reason, o?.label, o?.pkg),
+                            fullLog = s.logEnabled,
+                        )
                         if (s.statsEnabled && o != null) {
                             runtime.appStats.record(o.pkg, o.label, target)
                         }
@@ -672,8 +675,7 @@ class ShieldVpnService : VpnService() {
         val cellularBlocked = if (onCellular) s.effectiveCellularBlockedApps() else emptySet()
         val screenOffBlocked = if (screenOff) s.screenOffBlockedApps else emptySet()
         val quiet = if (s.isPaused()) emptyList() else quietRules
-        val needOwner = s.lockdownMode || blockedApps.isNotEmpty() || cellularBlocked.isNotEmpty() || screenOffBlocked.isNotEmpty() || quiet.isNotEmpty() || s.anomalyGuard || s.logEnabled || s.statsEnabled || s.appAllowed.isNotEmpty()
-        val owner = if (needOwner) ownerApp(packet) else null
+        val owner = ownerApp(packet)
         // Aplikacja bez internetu (Tryb Paniki / Lockdown, na stałe, tylko Wi-Fi na danych LTE/5G, zgaszony ekran albo ciche godziny): NXDOMAIN.
         val cutReason = when {
             owner == null -> null
@@ -686,7 +688,7 @@ class ShieldVpnService : VpnService() {
         if (owner != null && cutReason != null) {
             runtime.count(true)
             runtime.blocked.incrementAndGet()
-            if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, cutReason, owner.label, owner.pkg))
+            runtime.recordBlock(QueryLogEntry(System.currentTimeMillis(), query.name, true, cutReason, owner.label, owner.pkg), fullLog = s.logEnabled)
             if (s.statsEnabled) runtime.appStats.record(owner.pkg, owner.label, query.name)
             runtime.domainCounter.record(query.name)
             write(output, packet.reply(query.blockedResponse(nxdomain = true)))
@@ -714,11 +716,10 @@ class ShieldVpnService : VpnService() {
             val domainKey = d.reason.takeIf { it.isNotBlank() && ' ' !in it } ?: query.name
             runtime.domainCounter.record(domainKey)
             val wantStats = s.statsEnabled
-            if (s.logEnabled || wantStats) {
-                pool.execute {
-                    if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, d.reason, owner?.label, owner?.pkg))
-                    if (wantStats) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), domainKey)
-                }
+            val wantLog = s.logEnabled
+            pool.execute {
+                runtime.recordBlock(QueryLogEntry(System.currentTimeMillis(), query.name, true, d.reason, owner?.label, owner?.pkg), fullLog = wantLog)
+                if (wantStats) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), domainKey)
             }
             runtime.blocked.incrementAndGet()
             write(output, packet.reply(query.blockedResponse(nxdomain = s.nxdomain)))
@@ -743,7 +744,7 @@ class ShieldVpnService : VpnService() {
                 runtime.update { it.copy(rebindingBlocked = it.rebindingBlocked + 1) }
                 runtime.domainCounter.record(query.name)
                 val reason = "DNS Rebinding → $reboundIp"
-                if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, reason, owner?.label, owner?.pkg))
+                runtime.recordBlock(QueryLogEntry(System.currentTimeMillis(), query.name, true, reason, owner?.label, owner?.pkg), fullLog = s.logEnabled)
                 if (s.statsEnabled) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), query.name)
                 write(output, packet.reply(query.blockedResponse(nxdomain = true)))
                 return@execute
@@ -763,7 +764,7 @@ class ShieldVpnService : VpnService() {
                 runtime.markBlocked()
                 runtime.domainCounter.record(cloakedTarget)
                 val reason = "CNAME → $cloakedTarget"
-                if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, true, reason, owner?.label, owner?.pkg))
+                runtime.recordBlock(QueryLogEntry(System.currentTimeMillis(), query.name, true, reason, owner?.label, owner?.pkg), fullLog = s.logEnabled)
                 if (s.statsEnabled) runtime.appStats.record(owner?.pkg ?: UNKNOWN_OWNER, owner?.label ?: getString(R.string.unknown_app), cloakedTarget)
                 write(output, packet.reply(query.blockedResponse(nxdomain = s.nxdomain)))
                 return@execute

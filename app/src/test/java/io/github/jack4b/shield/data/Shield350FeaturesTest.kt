@@ -52,6 +52,65 @@ class Shield350FeaturesTest {
     }
 
     @Test
+    fun `ostatnie blokady grupuja domeny pod aplikacjami z licznikiem trafien i oznaczeniem telemetrii`() {
+        val now = 2_000_000L
+        val entries = listOf(
+            QueryLogEntry(now - 3_000, "consumer.huawei.com/store", blocked = true, reason = "HaGeZi", app = "Chrome", packageName = "com.android.chrome"),
+            QueryLogEntry(now - 6_000, "metrics.huawei.com", blocked = true, reason = "OEM Telemetry", app = "Chrome", packageName = "com.android.chrome"),
+            QueryLogEntry(now - 8_000, "metrics.huawei.com", blocked = true, reason = "OEM Telemetry", app = "Chrome", packageName = "com.android.chrome"),
+            QueryLogEntry(now - 10_000, "logservice.hicloud.com", blocked = true, reason = "OEM", app = "AppGallery", packageName = "com.huawei.appmarket"),
+            QueryLogEntry(now - 90_000, "old.cdn.huawei.com", blocked = true, reason = "HaGeZi", app = "Chrome", packageName = "com.android.chrome"),
+            QueryLogEntry(now - 4_000, "allowed-app.example.com", blocked = true, reason = "HaGeZi", app = "Chrome", packageName = "com.android.chrome"),
+            QueryLogEntry(now - 2_000, "ok.huawei.com", blocked = false, reason = "", app = "Chrome", packageName = "com.android.chrome"),
+        )
+
+        // Okno 30 s: Chrome (2 domeny, metrics ×2 jako telemetria, consumer.huawei.com wyczyszczony ze ścieżki i NIE jako telemetria) + AppGallery (1 domena).
+        val win30 = io.github.jack4b.shield.feature.network.recentBlockedByApp(
+            entries = entries,
+            nowMs = now,
+            windowMs = 30_000L,
+            alreadyAllowedPerApp = mapOf("com.android.chrome" to setOf("allowed-app.example.com")),
+        )
+        assertEquals(listOf("com.android.chrome", "com.huawei.appmarket"), win30.map { it.packageName })
+        val chrome = win30.first()
+        assertEquals(3, chrome.totalBlockedHits)
+        assertEquals(listOf("consumer.huawei.com", "metrics.huawei.com"), chrome.domains.map { it.domain })
+        assertFalse(chrome.domains[0].looksLikeTelemetry)
+        assertTrue(chrome.domains[1].looksLikeTelemetry)
+        assertEquals(2, chrome.domains[1].count)
+
+        // Okno 2 min: pojawia się też starsza domena old.cdn.huawei.com (90 s temu).
+        val win2m = io.github.jack4b.shield.feature.network.recentBlockedByApp(
+            entries = entries,
+            nowMs = now,
+            windowMs = 120_000L,
+            alreadyAllowedPerApp = mapOf("com.android.chrome" to setOf("allowed-app.example.com")),
+        )
+        assertEquals(
+            listOf("consumer.huawei.com", "metrics.huawei.com", "old.cdn.huawei.com"),
+            win2m.first().domains.map { it.domain },
+        )
+    }
+
+    @Test
+    fun `AdblockRuntime recordBlock zapisuje blokady w recentBlocks nawet bez wlaczonego pelnego dziennika`() {
+        val runtime = io.github.jack4b.shield.data.adblock.AdblockRuntime()
+        val entry = QueryLogEntry(1_000L, "ads.example.com", blocked = true, reason = "HaGeZi", app = "Chrome", packageName = "com.android.chrome")
+        runtime.recordBlock(entry, fullLog = false)
+        assertEquals(1, runtime.recentBlocks.value.size)
+        assertEquals("ads.example.com", runtime.recentBlocks.value.single().name)
+        assertTrue("Pełny dziennik pozostaje pusty, gdy logEnabled=false", runtime.log.value.isEmpty())
+
+        runtime.recordBlock(entry.copy(name = "track.example.com"), fullLog = true)
+        assertEquals(2, runtime.recentBlocks.value.size)
+        assertEquals(1, runtime.log.value.size)
+
+        runtime.clearLog()
+        assertTrue(runtime.recentBlocks.value.isEmpty())
+        assertTrue(runtime.log.value.isEmpty())
+    }
+
+    @Test
     fun `hurtowe akcje kategorii i sprzatanie osieroconych regul po odinstalowanych aplikacjach`() = runBlocking<Unit> {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         val db = Room.inMemoryDatabaseBuilder(ctx, ShieldDatabase::class.java).allowMainThreadQueries().build()

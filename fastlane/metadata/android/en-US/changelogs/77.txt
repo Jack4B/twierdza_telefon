@@ -1,0 +1,4 @@
+• Recent blocks grouped by app: expand any app (e.g. your browser vs background services) to see the exact blocked domains, hit count (×N), and whether it is telemetry/ads or a store/site domain.
+• Time window switcher: 30 s, 2 min, 10 min, or full session.
+• 1-tap allow: "Only in this app" or "Everywhere".
+• Works out of the box via a RAM-only blocked-domains buffer, even when full DNS logging is turned off.

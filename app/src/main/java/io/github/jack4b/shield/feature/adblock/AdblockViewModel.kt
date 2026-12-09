@@ -34,6 +34,8 @@ data class AdblockUiState(
     val appsToday: Map<String, io.github.jack4b.shield.data.adblock.AppStat> = emptyMap(),
     /** Licznik od początku działania blokera. */
     val lifetime: io.github.jack4b.shield.data.adblock.AdblockLifetime.Lifetime = io.github.jack4b.shield.data.adblock.AdblockLifetime.Lifetime(),
+    /** Ostatnie blokady (zawsze zbierane w RAM dla asystenta „Ostatnie blokady”). */
+    val recentBlocks: List<QueryLogEntry> = emptyList(),
 )
 
 /** Wynik „Sprawdź domenę” w edytorze list. */
@@ -92,11 +94,13 @@ class AdblockViewModel(
         runtime.today,
         runtime.appToday,
         lifetime,
-    ) { st, today, apps, life -> st.copy(today = today, appsToday = apps, lifetime = life) }
+        runtime.recentBlocks,
+    ) { st, today, apps, life, blocks -> st.copy(today = today, appsToday = apps, lifetime = life, recentBlocks = blocks) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdblockUiState())
 
     fun unblockApp(pkg: String, minutes: Int) = launch { repo.unblockAppFor(pkg, minutes) }
     fun blockApp(pkg: String) = launch { repo.setAppBlocked(pkg, true) }
+    fun allowDomainInApp(pkg: String, domain: String) = launch { repo.setAppAllowed(pkg, domain, true) }
 
     /** Włączenie po zgodzie na VPN: najpierw brakujące listy (przy pierwszym uruchomieniu), potem usługa. */
     fun start(context: Context) {

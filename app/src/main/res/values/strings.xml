@@ -2416,4 +2416,21 @@
     <string name="wg_trust_current">Trust current: %1$s</string>
     <string name="wg_trusted_empty">No trusted Wi-Fi networks yet.</string>
     <string name="wg_remove_cd">Remove trusted Wi-Fi %1$s</string>
+
+    <!-- 3.5.1: Expanded Recent Blocks grouped by app -->
+    <string name="fix_title_v2">Recent blocks</string>
+    <string name="fix_sub_v2">Grouped by app so you can tell background telemetry apart from a domain needed by your browser or app.</string>
+    <string name="fix_win_30s">30 s</string>
+    <string name="fix_win_2m">2 min</string>
+    <string name="fix_win_10m">10 min</string>
+    <string name="fix_win_all">Session</string>
+    <string name="fix_empty_window">No blocks in this time window. Expand the window to see older session blocks.</string>
+    <string name="fix_expand_window">Show full session</string>
+    <string name="fix_app_meta">%1$d domains · %2$s</string>
+    <string name="fix_ago_sec">%1$ds ago</string>
+    <string name="fix_ago_min">%1$dm ago</string>
+    <string name="fix_tag_telemetry">Telemetry / Ad</string>
+    <string name="fix_allow_in_app">Only in this app</string>
+    <string name="fix_allow_global">Allow everywhere</string>
+    <string name="fix_allowed_app_toast">Allowed %1$s in %2$s</string>
 </resources>

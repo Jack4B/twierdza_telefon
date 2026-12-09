@@ -97,6 +97,10 @@ class AdblockRuntime {
     private val _log = MutableStateFlow<List<QueryLogEntry>>(emptyList())
     val log: StateFlow<List<QueryLogEntry>> = _log.asStateFlow()
 
+    /** Ostatnie blokady (tylko RAM, tylko zablokowane — nigdy odwiedzane strony). Działa nawet przy wyłączonym pełnym dzienniku. */
+    private val _recentBlocks = MutableStateFlow<List<QueryLogEntry>>(emptyList())
+    val recentBlocks: StateFlow<List<QueryLogEntry>> = _recentBlocks.asStateFlow()
+
     private val _stopRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val stopRequests: SharedFlow<Unit> = _stopRequests.asSharedFlow()
 
@@ -161,7 +165,22 @@ class AdblockRuntime {
         _log.value = next
     }
 
-    fun clearLog() { _log.value = emptyList() }
+    /** Zapisuje zablokowane zdarzenie do pierścienia „Ostatnie blokady” (zawsze) oraz do pełnego dziennika (jeśli włączony). */
+    @Synchronized
+    fun recordBlock(entry: QueryLogEntry, fullLog: Boolean) {
+        val cur = _recentBlocks.value
+        val next = ArrayList<QueryLogEntry>(minOf(cur.size + 1, MAX_RECENT_BLOCKS))
+        next.add(entry)
+        val keep = minOf(cur.size, MAX_RECENT_BLOCKS - 1)
+        for (i in 0 until keep) next.add(cur[i])
+        _recentBlocks.value = next
+        if (fullLog) record(entry)
+    }
+
+    fun clearLog() {
+        _log.value = emptyList()
+        _recentBlocks.value = emptyList()
+    }
 
     fun requestStop() { _stopRequests.tryEmit(Unit) }
 
@@ -190,5 +209,6 @@ class AdblockRuntime {
 
     companion object {
         const val MAX_LOG = 300
+        const val MAX_RECENT_BLOCKS = 200
     }
 }

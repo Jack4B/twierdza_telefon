@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.feature.network
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,15 +14,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShieldMoon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -30,9 +38,11 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,16 +64,58 @@ import io.github.jack4b.shield.ui.components.breakableHost
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 
+/** Przedziały czasu w asystencie „Ostatnie blokady”. */
+enum class RecentBlockWindow(val windowMs: Long?, @StringRes val labelRes: Int) {
+    SEC_30(30_000L, R.string.fix_win_30s),
+    MIN_2(120_000L, R.string.fix_win_2m),
+    MIN_10(600_000L, R.string.fix_win_10m),
+    ALL(null, R.string.fix_win_all),
+}
+
 data class RecentBlockCandidate(
     val domain: String,
     val appLabel: String,
     val packageName: String?,
     val timestampMs: Long,
     val withinWindow: Boolean,
+    val reason: String = "",
+    val count: Int = 1,
+    val looksLikeTelemetry: Boolean = false,
 )
 
+/** Zablokowane domeny zgrupowane pod jedną aplikacją (posortowane od najświeższej). */
+data class AppRecentBlocks(
+    val key: String,
+    val packageName: String?,
+    val appLabel: String,
+    val latestMs: Long,
+    val totalBlockedHits: Int,
+    val domains: List<RecentBlockCandidate>,
+)
+
+/** Prosta heurystyka odróżniająca typową telemetrię/reklamę od właściwej domeny sklepu/serwisu. */
+internal fun looksLikeTelemetryOrAd(domain: String, reason: String): Boolean {
+    val d = domain.lowercase()
+    val r = reason.lowercase()
+    if ("telemetry" in r || "analytics" in r || "easyprivacy" in r || "oem" in r || "adguard" in r || "tracker" in r) return true
+    return TELEMETRY_TOKENS.any { it in d }
+}
+
+private val TELEMETRY_TOKENS = listOf(
+    "telemetry", "analytics", "metrics", "stats.", "stat.", "tracker", "tracking",
+    "doubleclick", "googlesyndication", "googleadservices", "app-measurement",
+    "crashlytics", "logservice", "hiapplovink", "adservice", "adsystem",
+    "ads.", ".ads.", "adserver", "adjust.com", "appsflyer", "branch.io",
+    "amplitude", "mixpanel", "sentry.io", "bugsnag", "gemius", "adocean",
+    "taboola", "outbrain", "facebook.com/tr", "pixel.", "beacon.",
+)
+
+/** Wyciąga czysty host (usuwa ewentualną ścieżkę z blokad HTTPS Proxy typu `host/ads.js`). */
+private fun cleanHost(raw: String): String =
+    raw.trim().substringBefore('/').substringBefore('?').lowercase()
+
 /**
- * Zwraca unikalne ostatnio zablokowane domeny do asystenta „Coś nie działa? (ostatnie 30 s)”.
+ * Zwraca unikalne ostatnio zablokowane domeny (płaska lista — zachowana dla kompatybilności).
  * Najpierw domeny z ostatnich [windowMs] (domyślnie 30 s); jeśli takich brak, ostatnie [limit] z sesji.
  */
 internal fun recentBlockedDomains(
@@ -74,7 +126,7 @@ internal fun recentBlockedDomains(
     alreadyAllowed: Set<String> = emptySet(),
 ): List<RecentBlockCandidate> {
     val blocked = log.asSequence()
-        .filter { it.blocked && it.name.isNotBlank() && it.name !in alreadyAllowed }
+        .filter { it.blocked && it.name.isNotBlank() }
         .sortedByDescending { it.time }
         .toList()
     if (blocked.isEmpty()) return emptyList()
@@ -83,13 +135,18 @@ internal fun recentBlockedDomains(
     val inWindow = mutableListOf<RecentBlockCandidate>()
     val fallback = mutableListOf<RecentBlockCandidate>()
     for (entry in blocked) {
-        if (!seen.add(entry.name)) continue
+        val host = cleanHost(entry.name)
+        if (host.isBlank() || host in alreadyAllowed) continue
+        if (!seen.add(host)) continue
         val cand = RecentBlockCandidate(
-            domain = entry.name,
+            domain = host,
             appLabel = entry.app?.takeIf { it.isNotBlank() } ?: entry.packageName.orEmpty(),
             packageName = entry.packageName,
             timestampMs = entry.time,
             withinWindow = entry.time >= cutoff,
+            reason = entry.reason,
+            count = 1,
+            looksLikeTelemetry = looksLikeTelemetryOrAd(host, entry.reason),
         )
         if (cand.withinWindow) {
             inWindow += cand
@@ -101,7 +158,97 @@ internal fun recentBlockedDomains(
     return if (inWindow.isNotEmpty()) inWindow else fallback
 }
 
-/** Zwięzła karta „Coś nie działa?” uruchamiająca asystenta ostatnich 30 sekund. */
+/**
+ * Grupuje ostatnie blokady według aplikacji (z licznikiem trafień per domena i czasem ostatniej blokady).
+ * Użytkownik widzi dokładnie: która aplikacja (np. przeglądarka vs apka w tle) → jakie domeny zablokowano
+ * oraz czy dana domena wygląda na telemetrię/reklamę czy na normalny adres strony/sklepu.
+ */
+internal fun recentBlockedByApp(
+    entries: List<QueryLogEntry>,
+    nowMs: Long,
+    windowMs: Long?,
+    alreadyAllowedGlobal: Set<String> = emptySet(),
+    alreadyAllowedPerApp: Map<String, Set<String>> = emptyMap(),
+    unknownAppLabel: String = "",
+    maxApps: Int = 12,
+    maxDomainsPerApp: Int = 12,
+): List<AppRecentBlocks> {
+    val cutoff = if (windowMs != null) nowMs - windowMs else Long.MIN_VALUE
+    val filtered = entries.asSequence()
+        .filter { it.blocked && it.name.isNotBlank() && it.time >= cutoff }
+        .sortedByDescending { it.time }
+        .toList()
+    if (filtered.isEmpty()) return emptyList()
+
+    data class DomainAcc(
+        val domain: String,
+        var latestMs: Long,
+        var count: Int,
+        var reason: String,
+    )
+    data class AppAcc(
+        val key: String,
+        val pkg: String?,
+        val label: String,
+        var latestMs: Long,
+        var totalHits: Int,
+        val domains: LinkedHashMap<String, DomainAcc> = LinkedHashMap(),
+    )
+
+    val byApp = LinkedHashMap<String, AppAcc>()
+    for (e in filtered) {
+        val host = cleanHost(e.name)
+        if (host.isBlank() || host in alreadyAllowedGlobal) continue
+        val pkg = e.packageName?.takeIf { it.isNotBlank() }
+        if (pkg != null && alreadyAllowedPerApp[pkg]?.contains(host) == true) continue
+        val key = pkg ?: e.app?.takeIf { it.isNotBlank() } ?: "?"
+        val label = e.app?.takeIf { it.isNotBlank() } ?: pkg ?: unknownAppLabel
+        val acc = byApp.getOrPut(key) { AppAcc(key, pkg, label, e.time, 0) }
+        if (e.time > acc.latestMs) acc.latestMs = e.time
+        acc.totalHits++
+        val dAcc = acc.domains[host]
+        if (dAcc != null) {
+            dAcc.count++
+            if (e.time > dAcc.latestMs) {
+                dAcc.latestMs = e.time
+                if (e.reason.isNotBlank()) dAcc.reason = e.reason
+            }
+        } else if (acc.domains.size < maxDomainsPerApp) {
+            acc.domains[host] = DomainAcc(host, e.time, 1, e.reason)
+        }
+    }
+
+    return byApp.values
+        .filter { it.domains.isNotEmpty() }
+        .sortedByDescending { it.latestMs }
+        .take(maxApps)
+        .map { acc ->
+            val doms = acc.domains.values
+                .sortedByDescending { it.latestMs }
+                .map { d ->
+                    RecentBlockCandidate(
+                        domain = d.domain,
+                        appLabel = acc.label,
+                        packageName = acc.pkg,
+                        timestampMs = d.latestMs,
+                        withinWindow = true,
+                        reason = d.reason,
+                        count = d.count,
+                        looksLikeTelemetry = looksLikeTelemetryOrAd(d.domain, d.reason),
+                    )
+                }
+            AppRecentBlocks(
+                key = acc.key,
+                packageName = acc.pkg,
+                appLabel = acc.label,
+                latestMs = acc.latestMs,
+                totalBlockedHits = acc.totalHits,
+                domains = doms,
+            )
+        }
+}
+
+/** Zwięzła karta „Coś nie działa?” uruchamiająca asystenta ostatnich blokad według aplikacji. */
 @Composable
 internal fun QuickFixTriggerButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -126,7 +273,7 @@ internal fun QuickFixTriggerButton(onClick: () -> Unit, modifier: Modifier = Mod
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.fix_btn), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    stringResource(R.string.fix_title),
+                    stringResource(R.string.fix_title_v2),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                 )
@@ -135,13 +282,15 @@ internal fun QuickFixTriggerButton(onClick: () -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** Wysuwany arkusz „Szybka naprawa (ostatnie 30 s)” z 1-tap Zezwól + Tryb Bankowy + Pauza 5 min. */
+/** Wysuwany arkusz „Ostatnie blokady” pogrupowany po aplikacjach z wyborem okna czasu i 1-tap Zezwól. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuickTroubleshooterSheet(
     log: List<QueryLogEntry>,
     userAllowed: Set<String>,
+    appAllowed: Map<String, Set<String>> = emptyMap(),
     onAllowDomain: (String) -> Unit,
+    onAllowInApp: (String, String) -> Unit = { _, d -> onAllowDomain(d) },
     onStartBankingMode: () -> Unit,
     onPause5m: () -> Unit,
     onDismiss: () -> Unit,
@@ -151,7 +300,9 @@ internal fun QuickTroubleshooterSheet(
         QuickTroubleshooterContent(
             log = log,
             userAllowed = userAllowed,
+            appAllowed = appAllowed,
             onAllowDomain = onAllowDomain,
+            onAllowInApp = onAllowInApp,
             onStartBankingMode = {
                 onStartBankingMode()
                 onDismiss()
@@ -169,94 +320,240 @@ internal fun QuickTroubleshooterSheet(
 internal fun QuickTroubleshooterContent(
     log: List<QueryLogEntry>,
     userAllowed: Set<String>,
+    appAllowed: Map<String, Set<String>> = emptyMap(),
     onAllowDomain: (String) -> Unit,
+    onAllowInApp: (String, String) -> Unit = { _, d -> onAllowDomain(d) },
     onStartBankingMode: () -> Unit,
     onPause5m: () -> Unit,
     nowMs: Long = System.currentTimeMillis(),
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    val candidates = remember(log, userAllowed, nowMs) {
-        recentBlockedDomains(log, nowMs = nowMs, alreadyAllowed = userAllowed)
+    val unknownLabel = stringResource(R.string.unknown_app)
+    var window by rememberSaveable { mutableStateOf(RecentBlockWindow.SEC_30) }
+    val expandedOverrides = remember { mutableStateMapOf<String, Boolean>() }
+
+    val groups = remember(log, userAllowed, appAllowed, window, nowMs, unknownLabel) {
+        recentBlockedByApp(
+            entries = log,
+            nowMs = nowMs,
+            windowMs = window.windowMs,
+            alreadyAllowedGlobal = userAllowed,
+            alreadyAllowedPerApp = appAllowed,
+            unknownAppLabel = unknownLabel,
+        )
     }
-    val hasInWindow = candidates.any { it.withinWindow }
+    val hasAnyInSession = remember(log, userAllowed, appAllowed, nowMs, unknownLabel) {
+        if (groups.isNotEmpty()) true
+        else recentBlockedByApp(
+            entries = log,
+            nowMs = nowMs,
+            windowMs = null,
+            alreadyAllowedGlobal = userAllowed,
+            alreadyAllowedPerApp = appAllowed,
+            unknownAppLabel = unknownLabel,
+            maxApps = 1,
+            maxDomainsPerApp = 1,
+        ).isNotEmpty()
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(bottom = Spacing.xl),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.screen)
+            .padding(bottom = Spacing.xl),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.fix_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.fix_title_v2), style = MaterialTheme.typography.titleLarge)
             Text(
-                stringResource(R.string.fix_sub),
+                stringResource(R.string.fix_sub_v2),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
         }
 
-        if (candidates.isEmpty()) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = scheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    stringResource(R.string.fix_empty_all),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(Spacing.m),
+        // Wybór przedziału czasu: 30 s | 2 min | 10 min | Sesja (FlowRow nie ucina etykiet przy 130% czcionki)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            RecentBlockWindow.entries.forEach { opt ->
+                FilterChip(
+                    selected = window == opt,
+                    onClick = { window = opt },
+                    label = { Text(stringResource(opt.labelRes), maxLines = 1, softWrap = false) },
                 )
             }
-        } else {
-            if (!hasInWindow) {
-                Text(
-                    stringResource(R.string.fix_empty_30s),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                candidates.forEach { item ->
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = scheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, scheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
+        }
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (groups.isEmpty()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = scheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                        modifier = Modifier.padding(Spacing.m),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                            modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    breakableHost(item.domain),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                if (item.appLabel.isNotBlank()) {
+                        Text(
+                            stringResource(if (hasAnyInSession && window != RecentBlockWindow.ALL) R.string.fix_empty_window else R.string.fix_empty_all),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        if (hasAnyInSession && window != RecentBlockWindow.ALL) {
+                            FilledTonalButton(onClick = { window = RecentBlockWindow.ALL }) {
+                                Text(stringResource(R.string.fix_expand_window), maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+            } else {
+                groups.forEachIndexed { index, group ->
+                    val isExpanded = expandedOverrides[group.key] ?: (index < 2)
+                    val ago = formatAgo(nowMs - group.latestMs)
+                    val realPkg = group.packageName?.takeIf { isRealPackage(it) }
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = scheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, if (isExpanded) scheme.primary.copy(alpha = 0.35f) else scheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { expandedOverrides[group.key] = !isExpanded }
+                                    .padding(horizontal = Spacing.m, vertical = Spacing.s),
+                            ) {
+                                io.github.jack4b.shield.data.apps.AppIcon(group.packageName ?: "?", 32.dp)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        item.appLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = scheme.onSurfaceVariant,
+                                        group.appLabel,
+                                        style = MaterialTheme.typography.titleSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    Text(
+                                        stringResource(R.string.fix_app_meta, group.domains.size, ago),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
                                 }
+                                Icon(
+                                    if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = ShieldTheme.muted,
+                                )
                             }
-                            FilledTonalButton(
-                                onClick = {
-                                    onAllowDomain(item.domain)
-                                    android.widget.Toast.makeText(
-                                        context,
-                                        context.getString(R.string.fix_allowed_toast, item.domain),
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp).padding(end = 4.dp))
-                                Text(stringResource(R.string.fix_allow_btn), maxLines = 1, softWrap = false)
+                            if (isExpanded) {
+                                group.domains.forEach { item ->
+                                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.s),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(
+                                                breakableHost(item.domain),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (item.count > 1) {
+                                                Text(
+                                                    "×${item.count}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ShieldTheme.status.danger.content,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                        }
+                                        val itemAgo = formatAgo(nowMs - item.timestampMs)
+                                        val meta = buildString {
+                                            if (item.looksLikeTelemetry) {
+                                                append(stringResource(R.string.fix_tag_telemetry))
+                                            }
+                                            if (item.reason.isNotBlank()) {
+                                                if (isNotEmpty()) append(" · ")
+                                                append(item.reason)
+                                            }
+                                            if (isNotEmpty()) append(" · ")
+                                            append(itemAgo)
+                                        }
+                                        Text(
+                                            meta,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (item.looksLikeTelemetry) ShieldTheme.status.suspicious.content else scheme.onSurfaceVariant,
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            if (realPkg != null) {
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        onAllowInApp(realPkg, item.domain)
+                                                        android.widget.Toast.makeText(
+                                                            context,
+                                                            context.getString(R.string.fix_allowed_app_toast, item.domain, group.appLabel),
+                                                            android.widget.Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp).padding(end = 4.dp))
+                                                    Text(stringResource(R.string.fix_allow_in_app), maxLines = 1, softWrap = false)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        onAllowDomain(item.domain)
+                                                        android.widget.Toast.makeText(
+                                                            context,
+                                                            context.getString(R.string.fix_allowed_toast, item.domain),
+                                                            android.widget.Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                ) {
+                                                    Text(stringResource(R.string.fix_allow_global), maxLines = 1, softWrap = false)
+                                                }
+                                            } else {
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        onAllowDomain(item.domain)
+                                                        android.widget.Toast.makeText(
+                                                            context,
+                                                            context.getString(R.string.fix_allowed_toast, item.domain),
+                                                            android.widget.Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp).padding(end = 4.dp))
+                                                    Text(stringResource(R.string.fix_allow_btn), maxLines = 1, softWrap = false)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -284,6 +581,16 @@ internal fun QuickTroubleshooterContent(
                 Text(stringResource(R.string.fix_pause_5m), maxLines = 1, softWrap = false)
             }
         }
+    }
+}
+
+@Composable
+private fun formatAgo(deltaMs: Long): String {
+    val sec = (deltaMs.coerceAtLeast(0L) / 1_000L).toInt()
+    return if (sec < 60) {
+        stringResource(R.string.fix_ago_sec, sec.coerceAtLeast(1))
+    } else {
+        stringResource(R.string.fix_ago_min, (sec / 60).coerceAtLeast(1))
     }
 }
 

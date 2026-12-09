@@ -1,0 +1,4 @@
+• Ostatnie blokady pogrupowane po aplikacjach: rozwiń konkretną aplikację (np. przeglądarkę vs usługi w tle) i zobacz dokładnie, które domeny zostały zablokowane, ile razy (×N) oraz czy to telemetria/reklama czy adres sklepu/strony.
+• Wybór przedziału czasu: 30 s, 2 min, 10 min lub cała sesja.
+• Zezwalanie 1-tap: „Tylko w tej aplikacji” albo „Wszędzie”.
+• Działa zawsze od ręki (bufor w pamięci RAM tylko dla zablokowanych domen), nawet gdy pełny dziennik DNS jest wyłączony.

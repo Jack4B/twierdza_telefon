@@ -118,6 +118,7 @@ data class AdblockActions(
     val onOpenHttpsShield: () -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
     val onAddDomain: (String, Boolean) -> Unit = { _, _ -> },
+    val onAllowDomainInApp: (String, String) -> Unit = { _, _ -> },
     val onRemoveDomain: (String) -> Unit = {},
     val onLog: (Boolean) -> Unit = {},
     val onClearLog: () -> Unit = {},
@@ -206,6 +207,7 @@ fun AdblockScreen(
             onOpenNetwork = onOpenNetwork,
             onOpenLists = onOpenLists,
             onAddDomain = { d, block -> if (block) vm.addDomain(d, true) else gate.guard { vm.addDomain(d, false) } },
+            onAllowDomainInApp = { pkg, d -> gate.guard { vm.allowDomainInApp(pkg, d) } },
             onRemoveDomain = { d -> gate.guard { vm.removeDomain(d) } },
             onLog = vm::setLog,
             onClearLog = vm::clearLog,
@@ -260,9 +262,11 @@ fun AdblockContent(
     var quickFixOpen by remember { mutableStateOf(false) }
     if (quickFixOpen) {
         io.github.jack4b.shield.feature.network.QuickTroubleshooterSheet(
-            log = state.log,
+            log = state.recentBlocks.ifEmpty { state.log },
             userAllowed = settings.userAllowed,
+            appAllowed = settings.appAllowed,
             onAllowDomain = { d -> actions.onAddDomain(d, false) },
+            onAllowInApp = actions.onAllowDomainInApp,
             onStartBankingMode = actions.onBankingMode,
             onPause5m = { actions.onPause(5) },
             onDismiss = { quickFixOpen = false },

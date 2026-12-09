@@ -2444,4 +2444,21 @@
     <string name="wg_trust_current">Zaufaj obecnej: %1$s</string>
     <string name="wg_trusted_empty">Brak dodanych zaufanych sieci Wi-Fi.</string>
     <string name="wg_remove_cd">Usuń zaufaną sieć %1$s</string>
+
+    <!-- 3.5.1: Rozbudowane Ostatnie blokady pogrupowane według aplikacji -->
+    <string name="fix_title_v2">Ostatnie blokady</string>
+    <string name="fix_sub_v2">Pogrupowane po aplikacjach — od razu odróżnisz telemetrię w tle od domeny sklepu w przeglądarce.</string>
+    <string name="fix_win_30s">30 s</string>
+    <string name="fix_win_2m">2 min</string>
+    <string name="fix_win_10m">10 min</string>
+    <string name="fix_win_all">Sesja</string>
+    <string name="fix_empty_window">Brak blokad w tym przedziale. Rozszerz zakres, żeby zobaczyć starsze z tej sesji.</string>
+    <string name="fix_expand_window">Pokaż całą sesję</string>
+    <string name="fix_app_meta">%1$d domen · %2$s</string>
+    <string name="fix_ago_sec">%1$d s temu</string>
+    <string name="fix_ago_min">%1$d min temu</string>
+    <string name="fix_tag_telemetry">Telemetria / Reklama</string>
+    <string name="fix_allow_in_app">Tylko w tej apce</string>
+    <string name="fix_allow_global">Zezwól wszędzie</string>
+    <string name="fix_allowed_app_toast">Dozwolono %1$s w: %2$s</string>
 </resources>

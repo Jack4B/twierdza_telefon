@@ -1580,18 +1580,21 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1100dp")
+    @Config(qualifiers = "+h1400dp")
     fun quick_fix_30s() = capture("69_quick_fix") {
         val now = System.currentTimeMillis()
         ShieldTheme(ThemeMode.DARK) {
             Sheet {
                 io.github.jack4b.shield.feature.network.QuickTroubleshooterContent(
                     log = listOf(
-                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 5_000, "cdn.shop-api.pl", true, "HaGeZi", "Allegro", "pl.allegro"),
-                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 12_000, "telemetry.bank-sdk.eu", true, "EasyPrivacy", "Chrome", "com.android.chrome"),
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 4_000, "consumer.huawei.com", true, "HaGeZi", "Chrome", "com.android.chrome"),
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 9_000, "metrics.huawei.com", true, "OEM Telemetry", "Chrome", "com.android.chrome"),
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 11_000, "metrics.huawei.com", true, "OEM Telemetry", "Chrome", "com.android.chrome"),
+                        io.github.jack4b.shield.data.adblock.QueryLogEntry(now - 15_000, "logservice.hicloud.com", true, "EasyPrivacy", "AppGallery", "com.huawei.appmarket"),
                     ),
                     userAllowed = emptySet(),
                     onAllowDomain = {},
+                    onAllowInApp = { _, _ -> },
                     onStartBankingMode = {},
                     onPause5m = {},
                     nowMs = now,
