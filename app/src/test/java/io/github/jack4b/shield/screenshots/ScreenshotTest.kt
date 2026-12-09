@@ -1550,6 +1550,33 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h1700dp")
+    fun settings_appearance_custom() = capture("68_appearance_custom") {
+        ShieldTheme(
+            themeMode = ThemeMode.DARK,
+            palette = io.github.jack4b.shield.data.settings.ThemePalette.CUSTOM,
+            customAccentColor = 0xFFEC4899.toInt(),
+            amoledBlack = true,
+        ) {
+            SettingsContent(
+                section = io.github.jack4b.shield.feature.settings.SettingsSection.APPEARANCE,
+                state = SettingsUiState(
+                    settings = AppSettings(
+                        themeMode = ThemeMode.DARK,
+                        themePalette = io.github.jack4b.shield.data.settings.ThemePalette.CUSTOM,
+                        customAccentColor = 0xFFEC4899.toInt(),
+                        amoledBlack = true,
+                    ),
+                ),
+                onOpenService = {},
+                onThemeMode = {},
+                onDynamicColor = {},
+                onLinkShield = {},
+            )
+        }
+    }
+
     /** Imitacja arkusza "Otwórz za pomocą" nad inną aplikacją. */
     @Composable
     private fun Sheet(content: @Composable () -> Unit) {

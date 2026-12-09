@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.jack4b.shield.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -184,6 +187,8 @@ fun NetworkAppContent(
     onShizukuOverlay: (Boolean) -> Unit = {},
     onShizukuForceStop: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val s = ShieldTheme.status
     val settings = state.settings
     val mode = modeOf(settings, packageName)
@@ -197,6 +202,21 @@ fun NetworkAppContent(
                 title = { Text(label, maxLines = 1) },
                 actions = {
                     if (real) {
+                        IconButton(
+                            onClick = {
+                                val intent = android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.fromParts("package", packageName, null),
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { context.startActivity(intent) }
+                            },
+                        ) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Rounded.Settings,
+                                stringResource(R.string.neta_open_system_info),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         val fav = packageName in settings.favoriteApps
                         IconButton(onClick = { onFavorite(!fav) }) {
                             Icon(
@@ -228,7 +248,28 @@ fun NetworkAppContent(
                             app?.icon?.let { Image(it, null, Modifier.size(48.dp)) } ?: IconBubble(Icons.Rounded.Apps, size = 48)
                             Column(Modifier.weight(1f)) {
                                 Text(label, style = MaterialTheme.typography.titleLarge)
-                                MetaRow(packageName)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = if (real) {
+                                        Modifier.clickable {
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("package", packageName))
+                                            android.widget.Toast.makeText(context, context.getString(R.string.neta_pkg_copied), android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else Modifier,
+                                ) {
+                                    MetaRow(packageName, modifier = Modifier.weight(1f, fill = false))
+                                    if (real) {
+                                        Icon(
+                                            androidx.compose.material.icons.Icons.Rounded.ContentCopy,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
                             }
                             trackerResult?.let { io.github.jack4b.shield.feature.scan.PrivacyGradeBadge(it.grade) }
                         }

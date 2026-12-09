@@ -46,7 +46,13 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val restoreRequest = remember { mutableStateOf(false) }
             LaunchedEffect(onboarded) { if (onboarded == false) markOnboardedIfAlreadySetUp() }
-            ShieldTheme(themeMode = settings.themeMode, palette = settings.themePalette, dynamicColor = settings.dynamicColor) {
+            ShieldTheme(
+                themeMode = settings.themeMode,
+                palette = settings.themePalette,
+                dynamicColor = settings.dynamicColor,
+                customAccentColor = settings.customAccentColor,
+                amoledBlack = settings.amoledBlack,
+            ) {
                 when (onboarded) {
                     null -> androidx.compose.foundation.layout.Box(
                         androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background),

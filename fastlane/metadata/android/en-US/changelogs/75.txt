@@ -1,0 +1,5 @@
+App list refresh, custom theme colors & AMOLED pure black:
+• Network → Apps: uninstalled apps disappear immediately (no longer lingering from 7-day DNS stats), plus Pull-to-Refresh, Refresh button, and auto-refresh on resume.
+• Custom accent color palette: 12 quick color presets, rainbow Hue/Saturation sliders, HEX input, and live preview.
+• Pure black (AMOLED #000000) dark mode toggle in Settings → Appearance.
+• Android App Info shortcut, 1-tap package copy, and subtle haptic feedback.

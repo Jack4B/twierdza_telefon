@@ -18,8 +18,11 @@ import kotlinx.coroutines.flow.map
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
-/** Paleta akcentu (1.4.0): domyślnie Szafir (bez zieleni), do wyboru także Ametyst, Bursztyn i klasyczny Morski. */
-enum class ThemePalette { SAPPHIRE, AMETHYST, EMBER, TEAL }
+/** Paleta akcentu (1.4.0+): domyślnie Szafir, do wyboru także Ametyst, Bursztyn, Morski oraz Własny kolor (3.4.0). */
+enum class ThemePalette { SAPPHIRE, AMETHYST, EMBER, TEAL, CUSTOM }
+
+/** Domyślny kolor własnego motywu (żywa malina/fuksja) — zawsze z pełnym kanałem alfa. */
+const val DEFAULT_CUSTOM_ACCENT: Int = 0xFFEC4899.toInt()
 
 /** Poziom złożoności interfejsu: Łatwy (bez API i trudnych opcji) albo Ekspert (pełna kontrola). */
 enum class UiExperienceMode { EASY, EXPERT }
@@ -37,6 +40,10 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val themePalette: ThemePalette = ThemePalette.SAPPHIRE,
     val dynamicColor: Boolean = false,
+    /** Własny kolor akcentu ARGB (używany gdy [themePalette] == [ThemePalette.CUSTOM]). */
+    val customAccentColor: Int = DEFAULT_CUSTOM_ACCENT,
+    /** Czysta czerń OLED (#000000) dla ciemnego motywu. */
+    val amoledBlack: Boolean = false,
     /** Tryb interfejsu: domyślnie EXPERT dla obecnych użytkowników; nowi wybierają w kreatorze. */
     val uiMode: UiExperienceMode = UiExperienceMode.EXPERT,
     val linkShieldEnabled: Boolean = true,
@@ -92,6 +99,8 @@ class SettingsRepository(context: Context) {
             themeMode = p[THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
             themePalette = p[THEME_PALETTE]?.let { runCatching { ThemePalette.valueOf(it) }.getOrNull() } ?: ThemePalette.SAPPHIRE,
             dynamicColor = p[DYNAMIC_COLOR] ?: false,
+            customAccentColor = p[CUSTOM_ACCENT_COLOR] ?: DEFAULT_CUSTOM_ACCENT,
+            amoledBlack = p[AMOLED_BLACK] ?: false,
             uiMode = p[UI_MODE]?.let { runCatching { UiExperienceMode.valueOf(it) }.getOrNull() } ?: UiExperienceMode.EXPERT,
             linkShieldEnabled = p[LINK_SHIELD] ?: true,
             serviceConsent = p[SERVICE_CONSENT].orEmpty().mapNotNull { ExternalService.fromId(it) }.toSet(),
@@ -194,6 +203,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setDynamicColor(enabled: Boolean) = store.edit { it[DYNAMIC_COLOR] = enabled }
 
+    suspend fun setCustomAccentColor(argb: Int) = store.edit { it[CUSTOM_ACCENT_COLOR] = argb or 0xFF000000.toInt() }
+
+    suspend fun setAmoledBlack(enabled: Boolean) = store.edit { it[AMOLED_BLACK] = enabled }
+
     suspend fun setUiMode(mode: UiExperienceMode) = store.edit { it[UI_MODE] = mode.name }
 
     suspend fun setLinkShieldEnabled(enabled: Boolean) = store.edit { it[LINK_SHIELD] = enabled }
@@ -224,6 +237,8 @@ class SettingsRepository(context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val CUSTOM_ACCENT_COLOR = androidx.datastore.preferences.core.intPreferencesKey("custom_accent_color")
+        val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val UI_MODE = stringPreferencesKey("ui_experience_mode")
         val LINK_SHIELD = booleanPreferencesKey("link_shield_enabled")
         val SERVICE_CONSENT = stringSetPreferencesKey("service_consent")

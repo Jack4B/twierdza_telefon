@@ -2367,4 +2367,22 @@
     <string name="help_wizard_title">Uruchom ponownie kreator</string>
     <string name="help_wizard_sub">Wybierz ponownie tryb Łatwy lub Ekspert i przejdź krok po kroku przez uprawnienia.</string>
     <string name="help_wizard_btn">Uruchom kreator</string>
+
+    <!-- 3.4.0: Odświeżanie listy aplikacji, własne kolory motywu, czerń AMOLED, skrót do info o aplikacji -->
+    <string name="net_apps_refresh_desc">Odśwież listę aplikacji</string>
+    <string name="net_apps_refreshed_ok">Lista aplikacji jest aktualna</string>
+    <string name="net_apps_refreshed_removed">Odświeżono listę (usunięto %1$d odinstalowanych)</string>
+    <string name="neta_open_system_info">Informacje o aplikacji w systemie</string>
+    <string name="neta_pkg_copied">Skopiowano nazwę pakietu</string>
+    <string name="pal_custom">Własny</string>
+    <string name="set_amoled">Czysta czerń (AMOLED)</string>
+    <string name="set_amoled_text">Prawdziwa czerń #000000 w ciemnym motywie — niższe zużycie baterii OLED.</string>
+    <string name="set_custom_color">Własny kolor akcentu</string>
+    <string name="set_custom_hue">Barwa</string>
+    <string name="set_custom_sat">Nasycenie</string>
+    <string name="set_custom_hex_label">Kod HEX</string>
+    <string name="set_custom_hex_apply">Zastosuj</string>
+    <string name="set_custom_hex_err">Wpisz 6 znaków HEX, np. #EC4899</string>
+    <string name="set_custom_preview">Podgląd akcentu</string>
+    <string name="set_custom_preset_cd">Wybierz kolor %1$s</string>
 </resources>

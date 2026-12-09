@@ -2339,4 +2339,22 @@
     <string name="help_wizard_title">Run setup wizard again</string>
     <string name="help_wizard_sub">Re-pick Easy or Expert mode and review permissions step by step.</string>
     <string name="help_wizard_btn">Start setup wizard</string>
+
+    <!-- 3.4.0: App list refresh, custom accent colors, AMOLED black, app info shortcut -->
+    <string name="net_apps_refresh_desc">Refresh app list</string>
+    <string name="net_apps_refreshed_ok">App list is up to date</string>
+    <string name="net_apps_refreshed_removed">App list refreshed (%1$d uninstalled removed)</string>
+    <string name="neta_open_system_info">App info in Android</string>
+    <string name="neta_pkg_copied">Package name copied</string>
+    <string name="pal_custom">Custom</string>
+    <string name="set_amoled">Pure black (AMOLED)</string>
+    <string name="set_amoled_text">True #000000 background in dark theme to save OLED battery.</string>
+    <string name="set_custom_color">Custom accent color</string>
+    <string name="set_custom_hue">Hue</string>
+    <string name="set_custom_sat">Saturation</string>
+    <string name="set_custom_hex_label">HEX code</string>
+    <string name="set_custom_hex_apply">Apply</string>
+    <string name="set_custom_hex_err">Enter 6 hex digits, e.g. #EC4899</string>
+    <string name="set_custom_preview">Accent preview</string>
+    <string name="set_custom_preset_cd">Select color %1$s</string>
 </resources>

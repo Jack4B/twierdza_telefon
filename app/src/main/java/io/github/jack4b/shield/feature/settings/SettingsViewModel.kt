@@ -42,6 +42,8 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) = launch { repository.setThemeMode(mode) }
     fun setThemePalette(palette: io.github.jack4b.shield.data.settings.ThemePalette) = launch { repository.setThemePalette(palette) }
     fun setDynamicColor(enabled: Boolean) = launch { repository.setDynamicColor(enabled) }
+    fun setCustomAccentColor(argb: Int) = launch { repository.setCustomAccentColor(argb) }
+    fun setAmoledBlack(enabled: Boolean) = launch { repository.setAmoledBlack(enabled) }
     fun setUiMode(mode: io.github.jack4b.shield.data.settings.UiExperienceMode) = launch { repository.setUiMode(mode) }
     fun setLinkShieldEnabled(enabled: Boolean) = launch { linkShieldToggle.setEnabled(enabled) }
 

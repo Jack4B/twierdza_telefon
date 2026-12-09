@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -224,6 +225,22 @@ private data class AppLine(
     val group: io.github.jack4b.shield.engine.apps.AppGroup,
 )
 
+/**
+ * Zwraca pakiety do wyświetlenia w zakładce Sieć → Aplikacje:
+ * - gdy [installed] jest załadowane: wyłącznie aktualnie zainstalowane aplikacje (+ ewentualny zbiorczy ruch „?”/„uid:…”);
+ *   odinstalowane pakiety z 7-dniowej historii DNS są odfiltrowywane.
+ * - gdy [installed] == null (pierwsze indeksowanie): tymczasowo pakiety z historii tygodnia.
+ */
+internal fun activeAppPackages(installed: Set<String>?, weekPackages: Set<String>): Set<String> {
+    if (installed == null) return weekPackages
+    val out = LinkedHashSet<String>(installed.size + 2)
+    out.addAll(installed)
+    for (pkg in weekPackages) {
+        if (!isRealPackage(pkg)) out.add(pkg)
+    }
+    return out
+}
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
@@ -241,12 +258,12 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
     var sortMenuOpen by remember { mutableStateOf(false) }
     var filterSheetOpen by remember { mutableStateOf(false) }
 
-    val installed = data.apps.orEmpty().associateBy { it.packageName }
+    val installed = remember(data.apps) { data.apps?.associateBy { it.packageName } }
     val unknownLabel = stringResource(R.string.unknown_app)
-    val lines = remember(data.apps, weeks, liveToday, unknownLabel) {
-        val pkgs = installed.keys + weeks.keys
+    val lines = remember(installed, weeks, liveToday, unknownLabel) {
+        val pkgs = activeAppPackages(installed?.keys, weeks.keys)
         pkgs.map { pkg ->
-            val a = installed[pkg]
+            val a = installed?.get(pkg)
             val w = weeks[pkg]
             val label = if (pkg == "?") unknownLabel else a?.label ?: w?.label ?: pkg
             val group = io.github.jack4b.shield.engine.apps.AppCategoryClassifier.classify(
@@ -320,12 +337,17 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
         )
     }
 
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = data.refreshingApps,
+        onRefresh = actions.onRefreshApps,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
         contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // 1. Zwarty pasek narzędzi (1 wiersz): Szukaj + Sortuj + Filtry (Bottom Sheet)
+        // 1. Zwarty pasek narzędzi (1 wiersz): Szukaj + Odśwież + Sortuj + Filtry (Bottom Sheet)
         item(key = "toolbar") {
             AppsToolbar(
                 query = query,
@@ -336,6 +358,8 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
                 onSort = { sort = it; sortMenuOpen = false },
                 activeFilters = activeFilters,
                 onOpenFilters = { filterSheetOpen = true },
+                refreshing = data.refreshingApps,
+                onRefresh = actions.onRefreshApps,
             )
         }
         // 2. Jednowierszowy, przewijany poziomo pasek kategorii tematycznych (posortowany od najliczniejszych, Inne na końcu) + Ulubione
@@ -471,9 +495,10 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
             }
         }
     }
+    }
 }
 
-/** Zwarty pasek: pole wyszukiwania + przycisk sortowania z menu + przycisk filtrów (otwiera Bottom Sheet). */
+/** Zwarty pasek: pole wyszukiwania + odśwież + przycisk sortowania z menu + przycisk filtrów (otwiera Bottom Sheet). */
 @Composable
 private fun AppsToolbar(
     query: String,
@@ -484,6 +509,8 @@ private fun AppsToolbar(
     onSort: (AppsSort) -> Unit,
     activeFilters: Int,
     onOpenFilters: () -> Unit,
+    refreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -536,6 +563,30 @@ private fun AppsToolbar(
                 }
             },
         )
+        Surface(
+            onClick = onRefresh,
+            enabled = !refreshing,
+            shape = MaterialTheme.shapes.large,
+            color = scheme.surfaceContainer,
+            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant),
+            modifier = Modifier.size(48.dp),
+        ) {
+            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                if (refreshing) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        androidx.compose.material.icons.Icons.Rounded.Refresh,
+                        stringResource(R.string.net_apps_refresh_desc),
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
         androidx.compose.foundation.layout.Box {
             Surface(
                 onClick = { onSortMenu(true) },

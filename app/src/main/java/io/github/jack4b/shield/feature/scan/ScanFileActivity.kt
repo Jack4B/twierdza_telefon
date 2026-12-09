@@ -97,7 +97,13 @@ class ScanFileActivity : ComponentActivity() {
                 value = c.fileReputation.readyServices().map { it.displayName }
             }
 
-            ShieldTheme(themeMode = settings.themeMode, palette = settings.themePalette, dynamicColor = settings.dynamicColor) {
+            ShieldTheme(
+                themeMode = settings.themeMode,
+                palette = settings.themePalette,
+                dynamicColor = settings.dynamicColor,
+                customAccentColor = settings.customAccentColor,
+                amoledBlack = settings.amoledBlack,
+            ) {
                 ModalBottomSheet(
                     onDismissRequest = { finish() },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

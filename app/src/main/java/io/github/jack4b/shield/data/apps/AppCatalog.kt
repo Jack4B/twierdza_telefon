@@ -43,12 +43,12 @@ class AppCatalog(context: Context) {
     /** null = jeszcze nic nie wczytano (pierwsze uruchomienie, zanim skończy się pierwsze indeksowanie). */
     val apps: StateFlow<List<App>?> = _apps.asStateFlow()
 
-    /** Wczytaj z dysku (natychmiast) i odśwież zmienione w tle. Wywołania równoległe czekają na jedno odświeżenie. */
-    suspend fun refresh(): List<App> = withContext(Dispatchers.IO) {
+    /** Wczytaj z dysku (natychmiast) i odśwież zmienione w tle. [force] wymusza pełny odczyt z PackageManagera. */
+    suspend fun refresh(force: Boolean = false): List<App> = withContext(Dispatchers.IO) {
         mutex.withLock {
             val cached = _apps.value ?: read().also { if (it.isNotEmpty()) _apps.value = it }
-            val fresh = scan(cached)
-            if (fresh != cached) {
+            val fresh = scan(if (force) emptyList() else cached)
+            if (fresh != cached || _apps.value != fresh) {
                 _apps.value = fresh
                 write(fresh)
             }
@@ -162,6 +162,9 @@ object AppIcons {
     internal fun forget(context: Context, keep: Set<String>) {
         // Tylko gotowe pliki .png — trwające zapisy (*.tmp) zostawiamy w spokoju.
         dir(context).listFiles()?.forEach { if (it.name.endsWith(".png") && it.name.removeSuffix(".png") !in keep) it.delete() }
+        cache.snapshot().keys.forEach { k ->
+            if (k.substringBefore('@') !in keep) cache.remove(k)
+        }
     }
 
     private fun render(context: Context, pkg: String): android.graphics.Bitmap? =

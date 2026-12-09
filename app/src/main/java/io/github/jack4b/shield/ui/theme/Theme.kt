@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
+import io.github.jack4b.shield.data.settings.DEFAULT_CUSTOM_ACCENT
 import io.github.jack4b.shield.data.settings.ThemeMode
 import io.github.jack4b.shield.data.settings.ThemePalette
 
@@ -17,6 +18,8 @@ fun ShieldTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     palette: ThemePalette = ThemePalette.SAPPHIRE,
     dynamicColor: Boolean = false,
+    customAccentColor: Int = DEFAULT_CUSTOM_ACCENT,
+    amoledBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -25,12 +28,13 @@ fun ShieldTheme(
         ThemeMode.LIGHT -> false
     }
     val context = LocalContext.current
-    val colorScheme = when {
+    val baseScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkSchemeFor(palette)
-        else -> lightSchemeFor(palette)
+        dark -> darkSchemeFor(palette, customAccentColor)
+        else -> lightSchemeFor(palette, customAccentColor)
     }
+    val colorScheme = if (dark && amoledBlack) baseScheme.withAmoledBlack() else baseScheme
     CompositionLocalProvider(
         LocalStatusColors provides if (dark) DarkStatusColors else LightStatusColors,
         LocalMuted provides if (dark) DarkMuted else LightMuted,

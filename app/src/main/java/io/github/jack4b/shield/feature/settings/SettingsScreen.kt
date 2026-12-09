@@ -6,26 +6,37 @@ import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.ui.components.fits
 import androidx.compose.foundation.layout.BoxWithConstraints
 import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Key
@@ -44,17 +55,32 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.BuildConfig
@@ -133,6 +159,8 @@ fun SettingsScreen(
         onThemeMode = viewModel::setThemeMode,
         onThemePalette = viewModel::setThemePalette,
         onDynamicColor = viewModel::setDynamicColor,
+        onCustomAccent = viewModel::setCustomAccentColor,
+        onAmoledBlack = viewModel::setAmoledBlack,
         onUiMode = viewModel::setUiMode,
         onLinkShield = viewModel::setLinkShieldEnabled,
         onToggleRebinding = home::setDnsRebindingGuard,
@@ -174,6 +202,8 @@ fun SettingsContent(
     onThemeMode: (ThemeMode) -> Unit,
     onThemePalette: (io.github.jack4b.shield.data.settings.ThemePalette) -> Unit = {},
     onDynamicColor: (Boolean) -> Unit,
+    onCustomAccent: (Int) -> Unit = {},
+    onAmoledBlack: (Boolean) -> Unit = {},
     onUiMode: (io.github.jack4b.shield.data.settings.UiExperienceMode) -> Unit = {},
     onLinkShield: (Boolean) -> Unit,
     onToggleRebinding: (Boolean) -> Unit = {},
@@ -485,6 +515,16 @@ fun SettingsContent(
                             }
                         }
                     }
+                    if (settings.themeMode != ThemeMode.LIGHT) {
+                        Divider()
+                        ListRow(
+                            title = stringResource(R.string.set_amoled),
+                            subtitle = stringResource(R.string.set_amoled_text),
+                            leading = { IconBubble(Icons.Rounded.DarkMode, size = 40) },
+                            trailing = { Switch(settings.amoledBlack, onCheckedChange = onAmoledBlack) },
+                            modifier = Modifier.clickable { onAmoledBlack(!settings.amoledBlack) },
+                        )
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         Divider()
                         ListRow(
@@ -497,6 +537,7 @@ fun SettingsContent(
                     }
                     Divider()
                     GroupItem(Modifier.padding(Spacing.l)) {
+                        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                         Text(stringResource(R.string.set_palette), style = MaterialTheme.typography.titleMedium)
                         Text(
                             stringResource(R.string.set_palette_text),
@@ -506,10 +547,11 @@ fun SettingsContent(
                         val tiles: List<@Composable (Modifier) -> Unit> = io.github.jack4b.shield.data.settings.ThemePalette.entries.map { pal ->
                             { m ->
                                 val selected = settings.themePalette == pal && !settings.dynamicColor
-                                val (c1, c2) = io.github.jack4b.shield.ui.theme.paletteSwatches(pal)
+                                val (c1, c2) = io.github.jack4b.shield.ui.theme.paletteSwatches(pal, settings.customAccentColor)
                                 androidx.compose.material3.Surface(
                                     selected = selected,
                                     onClick = {
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         if (settings.dynamicColor) onDynamicColor(false)
                                         onThemePalette(pal)
                                     },
@@ -521,8 +563,8 @@ fun SettingsContent(
                                     ),
                                     modifier = m,
                                 ) {
-                                    androidx.compose.foundation.layout.Row(
-                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                                         modifier = Modifier.padding(horizontal = Spacing.m, vertical = 10.dp),
                                     ) {
@@ -539,12 +581,21 @@ fun SettingsContent(
                                             stringResource(paletteLabelRes(pal)),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                 }
                             }
                         }
                         TileGrid(tiles, columns = 2)
+                    }
+                    if (settings.themePalette == io.github.jack4b.shield.data.settings.ThemePalette.CUSTOM && !settings.dynamicColor) {
+                        Divider()
+                        CustomAccentPicker(
+                            argb = settings.customAccentColor,
+                            onChange = onCustomAccent,
+                        )
                     }
                 }
             }
@@ -815,4 +866,210 @@ private fun paletteLabelRes(palette: io.github.jack4b.shield.data.settings.Theme
     io.github.jack4b.shield.data.settings.ThemePalette.AMETHYST -> R.string.pal_amethyst
     io.github.jack4b.shield.data.settings.ThemePalette.EMBER -> R.string.pal_ember
     io.github.jack4b.shield.data.settings.ThemePalette.TEAL -> R.string.pal_teal
+    io.github.jack4b.shield.data.settings.ThemePalette.CUSTOM -> R.string.pal_custom
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomAccentPicker(argb: Int, onChange: (Int) -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val (initialH, initialS, _) = remember(argb) { io.github.jack4b.shield.ui.theme.rgbToHsv(argb) }
+    var hue by remember { mutableStateOf(initialH) }
+    var sat by remember { mutableStateOf(initialS.coerceIn(0.35f, 1f)) }
+    var hexInput by remember { mutableStateOf(io.github.jack4b.shield.ui.theme.formatHexColor(argb)) }
+    var hexError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(argb) {
+        val (h, s, _) = io.github.jack4b.shield.ui.theme.rgbToHsv(argb)
+        hue = h
+        sat = s.coerceIn(0.35f, 1f)
+        hexInput = io.github.jack4b.shield.ui.theme.formatHexColor(argb)
+        hexError = false
+    }
+
+    val scheme = MaterialTheme.colorScheme
+    val hueSpectrum = remember {
+        listOf(
+            Color(0xFFFF3B30),
+            Color(0xFFFFCC00),
+            Color(0xFF34C759),
+            Color(0xFF00C7BE),
+            Color(0xFF007AFF),
+            Color(0xFFAF52DE),
+            Color(0xFFFF2D55),
+            Color(0xFFFF3B30),
+        )
+    }
+
+    GroupItem(Modifier.padding(Spacing.l)) {
+        Text(stringResource(R.string.set_custom_color), style = MaterialTheme.typography.titleMedium)
+
+        // 12 gotowych szybkich „kropel” kolorów
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            io.github.jack4b.shield.ui.theme.CUSTOM_ACCENT_PRESETS.forEach { preset ->
+                val hex = io.github.jack4b.shield.ui.theme.formatHexColor(preset)
+                val selected = (preset and 0x00FFFFFF) == (argb and 0x00FFFFFF)
+                val cd = stringResource(R.string.set_custom_preset_cd, hex)
+                val dotColor = Color(preset)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) scheme.onSurface else scheme.outlineVariant,
+                            shape = CircleShape,
+                        )
+                        .semantics { contentDescription = cd }
+                        .clickable {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onChange(preset)
+                        },
+                ) {
+                    if (selected) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = if (dotColor.luminance() > 0.45f) Color(0xFF101318) else Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Suwak Barwa (Hue 0–360°) nad tęczowym paskiem
+        val hueLabel = stringResource(R.string.set_custom_hue)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(hueLabel, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                Text("${hue.toInt()}°", style = MaterialTheme.typography.labelMedium, color = scheme.primary)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Brush.horizontalGradient(hueSpectrum)),
+            )
+            Slider(
+                value = hue,
+                onValueChange = { next ->
+                    hue = next
+                    onChange(io.github.jack4b.shield.ui.theme.hsvToArgb(next, sat, 0.96f))
+                },
+                valueRange = 0f..359f,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = hueLabel },
+            )
+        }
+
+        // Suwak Nasycenie (Saturation 35–100%)
+        val satLabel = stringResource(R.string.set_custom_sat)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(satLabel, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                Text("${(sat * 100f).toInt()}%", style = MaterialTheme.typography.labelMedium, color = scheme.primary)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color.hsv(hue, 0.35f, 0.92f),
+                                Color.hsv(hue, 1f, 0.96f),
+                            ),
+                        ),
+                    ),
+            )
+            Slider(
+                value = sat,
+                onValueChange = { next ->
+                    sat = next
+                    onChange(io.github.jack4b.shield.ui.theme.hsvToArgb(hue, next, 0.96f))
+                },
+                valueRange = 0.35f..1f,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = satLabel },
+            )
+        }
+
+        // Własny kod HEX (#RRGGBB)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedTextField(
+                value = hexInput,
+                onValueChange = { raw ->
+                    val trimmed = raw.take(7)
+                    hexInput = trimmed
+                    val parsed = io.github.jack4b.shield.ui.theme.parseHexColor(trimmed)
+                    hexError = parsed == null && trimmed.length >= 6
+                    if (parsed != null) onChange(parsed)
+                },
+                singleLine = true,
+                isError = hexError,
+                label = { Text(stringResource(R.string.set_custom_hex_label)) },
+                supportingText = if (hexError) ({ Text(stringResource(R.string.set_custom_hex_err)) }) else null,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(
+                onClick = {
+                    val parsed = io.github.jack4b.shield.ui.theme.parseHexColor(hexInput)
+                    if (parsed != null) {
+                        hexError = false
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        onChange(parsed)
+                    } else {
+                        hexError = true
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.set_custom_hex_apply), maxLines = 1, softWrap = false)
+            }
+        }
+
+        // Podgląd na żywo wybranego akcentu
+        androidx.compose.material3.Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = scheme.primaryContainer,
+            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
+            ) {
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary),
+                )
+                Text(
+                    stringResource(R.string.set_custom_preview),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    io.github.jack4b.shield.ui.theme.formatHexColor(argb),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
 }

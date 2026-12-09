@@ -4,23 +4,45 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import io.github.jack4b.shield.data.settings.DEFAULT_CUSTOM_ACCENT
 import io.github.jack4b.shield.data.settings.ThemePalette
 
-// System palet 1.4.0: nowoczesny ciemny obsydian + elektryczny szafir jako domyślna paleta (bez zieleni),
-// oraz opcjonalne palety Ametyst, Bursztyn i klasyczny Morski. Kontrasty WCAG ≥ 4,5:1.
+// System palet 1.4.0+: nowoczesny ciemny obsydian + elektryczny szafir jako domyślna paleta (bez zieleni),
+// oraz opcjonalne palety Ametyst, Bursztyn, Morski i Własny kolor (3.4.0). Kontrasty WCAG ≥ 4,5:1.
 
 internal val ShieldDarkColors = darkSchemeFor(ThemePalette.SAPPHIRE)
 internal val ShieldLightColors = lightSchemeFor(ThemePalette.SAPPHIRE)
 
+/** 12 dobranych, żywych presetów dla palety „Własny kolor” (pełny kanał alfa ARGB). */
+val CUSTOM_ACCENT_PRESETS: List<Int> = listOf(
+    0xFFEF4444.toInt(), // Karmazyn
+    0xFFF97316.toInt(), // Koral / Pomarańcz
+    0xFFF59E0B.toInt(), // Złoto
+    0xFF84CC16.toInt(), // Limonka
+    0xFF10B981.toInt(), // Szmaragd
+    0xFF06B6D4.toInt(), // Cyjan
+    0xFF38BDF8.toInt(), // Błękit
+    0xFF3B82F6.toInt(), // Kobalt
+    0xFF6366F1.toInt(), // Indygo
+    0xFFA855F7.toInt(), // Fiolet
+    0xFFEC4899.toInt(), // Fuksja / Malina
+    0xFFF43F5E.toInt(), // Róż / Rubin
+)
+
 /** Podglądowe kolory palety (główny + uzupełniający) do kafelków wyboru w Ustawieniach → Wygląd. */
-fun paletteSwatches(palette: ThemePalette): Pair<Color, Color> = when (palette) {
+fun paletteSwatches(palette: ThemePalette, customAccent: Int = DEFAULT_CUSTOM_ACCENT): Pair<Color, Color> = when (palette) {
     ThemePalette.SAPPHIRE -> Color(0xFF63A0FF) to Color(0xFFA78BFA)
     ThemePalette.AMETHYST -> Color(0xFFA78BFA) to Color(0xFF5CC8FF)
     ThemePalette.EMBER -> Color(0xFFF5B041) to Color(0xFF63A0FF)
     ThemePalette.TEAL -> Color(0xFF5ED6C3) to Color(0xFF9FB8CC)
+    ThemePalette.CUSTOM -> {
+        val (h, s, _) = rgbToHsv(customAccent)
+        Color.hsv(h, s.coerceIn(0.45f, 0.92f), 0.96f) to Color.hsv((h + 52f) % 360f, 0.62f, 0.94f)
+    }
 }
 
-internal fun darkSchemeFor(palette: ThemePalette): ColorScheme = when (palette) {
+internal fun darkSchemeFor(palette: ThemePalette, customAccent: Int = DEFAULT_CUSTOM_ACCENT): ColorScheme = when (palette) {
     ThemePalette.SAPPHIRE -> darkColorScheme(
         primary = Color(0xFF63A0FF),
         onPrimary = Color(0xFF031A3F),
@@ -176,9 +198,11 @@ internal fun darkSchemeFor(palette: ThemePalette): ColorScheme = when (palette) 
         surfaceContainerLowest = Color(0xFF07090C),
         surfaceDim = Color(0xFF0B0E12),
     )
+
+    ThemePalette.CUSTOM -> customSchemeFromSeed(customAccent, dark = true)
 }
 
-internal fun lightSchemeFor(palette: ThemePalette): ColorScheme = when (palette) {
+internal fun lightSchemeFor(palette: ThemePalette, customAccent: Int = DEFAULT_CUSTOM_ACCENT): ColorScheme = when (palette) {
     ThemePalette.SAPPHIRE -> lightColorScheme(
         primary = Color(0xFF2456D3),
         onPrimary = Color(0xFFFFFFFF),
@@ -334,4 +358,163 @@ internal fun lightSchemeFor(palette: ThemePalette): ColorScheme = when (palette)
         surfaceContainerLowest = Color(0xFFFFFFFF),
         surfaceDim = Color(0xFFDDE2E8),
     )
+
+    ThemePalette.CUSTOM -> customSchemeFromSeed(customAccent, dark = false)
 }
+
+/** Nakłada czystą czerń OLED (#000000) na tła w ciemnym motywie przy zachowaniu kontrastu kart i akcentów. */
+internal fun ColorScheme.withAmoledBlack(): ColorScheme = copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceDim = Color(0xFF000000),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF060609),
+    surfaceContainer = Color(0xFF0C0C11),
+    surfaceContainerHigh = Color(0xFF14141C),
+    surfaceContainerHighest = Color(0xFF1C1C26),
+    surfaceBright = Color(0xFF22222E),
+    outlineVariant = Color(0xFF20202C),
+)
+
+/**
+ * Generuje harmonijną paletę Material 3 (ciemną albo jasną) z dowolnego koloru ARGB.
+ * Czysta matematyka HSV + dobór kontrastowego tekstu wg luminancji (bez zewnętrznych bibliotek).
+ */
+internal fun customSchemeFromSeed(seedArgb: Int, dark: Boolean): ColorScheme {
+    val (h, rawS, _) = rgbToHsv(seedArgb)
+    val s = rawS.coerceIn(0.45f, 0.92f)
+    val secH = (h + 24f) % 360f
+    val terH = (h + 56f) % 360f
+    return if (dark) {
+        val primary = Color.hsv(h, s.coerceAtMost(0.84f), 0.96f)
+        val onPrimary = if (primary.luminance() > 0.36f) Color.hsv(h, 0.85f, 0.14f) else Color(0xFFFFFFFF)
+        val primaryContainer = Color.hsv(h, (s * 0.72f).coerceIn(0.32f, 0.70f), 0.27f)
+        val onPrimaryContainer = Color.hsv(h, (s * 0.22f).coerceIn(0.08f, 0.24f), 0.97f)
+        val secondary = Color.hsv(secH, 0.30f, 0.82f)
+        val onSecondary = if (secondary.luminance() > 0.36f) Color.hsv(secH, 0.70f, 0.16f) else Color(0xFFFFFFFF)
+        val tertiary = Color.hsv(terH, 0.56f, 0.94f)
+        val onTertiary = if (tertiary.luminance() > 0.36f) Color.hsv(terH, 0.80f, 0.16f) else Color(0xFFFFFFFF)
+        darkColorScheme(
+            primary = primary,
+            onPrimary = onPrimary,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
+            inversePrimary = Color.hsv(h, s, 0.54f),
+            secondary = secondary,
+            onSecondary = onSecondary,
+            secondaryContainer = Color.hsv(secH, 0.34f, 0.22f),
+            onSecondaryContainer = Color.hsv(secH, 0.14f, 0.94f),
+            tertiary = tertiary,
+            onTertiary = onTertiary,
+            tertiaryContainer = Color.hsv(terH, 0.48f, 0.26f),
+            onTertiaryContainer = Color.hsv(terH, 0.18f, 0.96f),
+            background = Color.hsv(h, 0.22f, 0.06f),
+            onBackground = Color(0xFFEDF1FA),
+            surface = Color.hsv(h, 0.22f, 0.06f),
+            onSurface = Color(0xFFEDF1FA),
+            surfaceVariant = Color.hsv(h, 0.24f, 0.19f),
+            onSurfaceVariant = Color.hsv(h, 0.14f, 0.78f),
+            surfaceTint = primary,
+            inverseSurface = Color(0xFFEDF1FA),
+            inverseOnSurface = Color(0xFF161A22),
+            error = Color(0xFFFF7A85),
+            onError = Color(0xFF4A0A12),
+            errorContainer = Color(0xFF3A1820),
+            onErrorContainer = Color(0xFFFFD4D8),
+            outline = Color.hsv(h, 0.18f, 0.56f),
+            outlineVariant = Color.hsv(h, 0.26f, 0.24f),
+            scrim = Color(0xFF000000),
+            surfaceBright = Color.hsv(h, 0.24f, 0.27f),
+            surfaceContainer = Color.hsv(h, 0.24f, 0.12f),
+            surfaceContainerHigh = Color.hsv(h, 0.24f, 0.16f),
+            surfaceContainerHighest = Color.hsv(h, 0.24f, 0.21f),
+            surfaceContainerLow = Color.hsv(h, 0.22f, 0.09f),
+            surfaceContainerLowest = Color.hsv(h, 0.22f, 0.04f),
+            surfaceDim = Color.hsv(h, 0.22f, 0.06f),
+        )
+    } else {
+        val primary = Color.hsv(h, s.coerceIn(0.55f, 0.92f), 0.56f)
+        val onPrimary = if (primary.luminance() > 0.48f) Color.hsv(h, 0.85f, 0.12f) else Color(0xFFFFFFFF)
+        val primaryContainer = Color.hsv(h, (s * 0.26f).coerceIn(0.12f, 0.30f), 0.95f)
+        val onPrimaryContainer = Color.hsv(h, 0.80f, 0.22f)
+        val secondary = Color.hsv(secH, 0.34f, 0.44f)
+        val tertiary = Color.hsv(terH, 0.62f, 0.50f)
+        lightColorScheme(
+            primary = primary,
+            onPrimary = onPrimary,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
+            inversePrimary = Color.hsv(h, s.coerceAtMost(0.80f), 0.94f),
+            secondary = secondary,
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color.hsv(secH, 0.14f, 0.93f),
+            onSecondaryContainer = Color.hsv(secH, 0.55f, 0.20f),
+            tertiary = tertiary,
+            onTertiary = Color(0xFFFFFFFF),
+            tertiaryContainer = Color.hsv(terH, 0.22f, 0.95f),
+            onTertiaryContainer = Color.hsv(terH, 0.72f, 0.22f),
+            background = Color.hsv(h, 0.04f, 0.97f),
+            onBackground = Color(0xFF12161E),
+            surface = Color.hsv(h, 0.04f, 0.97f),
+            onSurface = Color(0xFF12161E),
+            surfaceVariant = Color.hsv(h, 0.08f, 0.91f),
+            onSurfaceVariant = Color(0xFF475060),
+            surfaceTint = primary,
+            inverseSurface = Color(0xFF262B36),
+            inverseOnSurface = Color(0xFFF1F3F8),
+            error = Color(0xFFBA1A1A),
+            onError = Color(0xFFFFFFFF),
+            errorContainer = Color(0xFFFFDAD6),
+            onErrorContainer = Color(0xFF410002),
+            outline = Color(0xFF727C8E),
+            outlineVariant = Color.hsv(h, 0.08f, 0.86f),
+            scrim = Color(0xFF000000),
+            surfaceBright = Color(0xFFFAFBFF),
+            surfaceContainer = Color(0xFFFFFFFF),
+            surfaceContainerHigh = Color.hsv(h, 0.05f, 0.94f),
+            surfaceContainerHighest = Color.hsv(h, 0.07f, 0.90f),
+            surfaceContainerLow = Color(0xFFFAFBFF),
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceDim = Color.hsv(h, 0.06f, 0.89f),
+        )
+    }
+}
+
+/** Konwersja ARGB → HSV (hue 0..360, saturation 0..1, value 0..1) w czystym Kotlinie. */
+fun rgbToHsv(argb: Int): Triple<Float, Float, Float> {
+    val r = ((argb ushr 16) and 0xFF) / 255f
+    val g = ((argb ushr 8) and 0xFF) / 255f
+    val b = (argb and 0xFF) / 255f
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val delta = max - min
+    val h = when {
+        delta == 0f -> 0f
+        max == r -> 60f * (((g - b) / delta) % 6f)
+        max == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    val s = if (max == 0f) 0f else delta / max
+    return Triple(h, s, max)
+}
+
+/** Konwersja HSV (hue 0..360, sat 0..1, val 0..1) → pełny ARGB Int. */
+fun hsvToArgb(hue: Float, saturation: Float, value: Float): Int {
+    val c = Color.hsv(hue.coerceIn(0f, 360f) % 360f, saturation.coerceIn(0f, 1f), value.coerceIn(0f, 1f))
+    val r = (c.red * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val g = (c.green * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val b = (c.blue * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+}
+
+/** Parsuje ciąg HEX typu `#EC4899` lub `EC4899` na pełny ARGB Int (null jeśli błędny). */
+fun parseHexColor(input: String): Int? {
+    val clean = input.trim().removePrefix("#").uppercase()
+    if (clean.length != 6 || clean.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+    val rgb = clean.toIntOrNull(16) ?: return null
+    return (0xFF shl 24) or rgb
+}
+
+/** Formatuje ARGB Int jako `#RRGGBB`. */
+fun formatHexColor(argb: Int): String = String.format("#%06X", argb and 0x00FFFFFF)
+

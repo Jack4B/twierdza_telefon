@@ -95,7 +95,13 @@ class LinkInterceptActivity : ComponentActivity() {
                 },
             )
 
-            ShieldTheme(themeMode = settings.themeMode, palette = settings.themePalette, dynamicColor = settings.dynamicColor) {
+            ShieldTheme(
+                themeMode = settings.themeMode,
+                palette = settings.themePalette,
+                dynamicColor = settings.dynamicColor,
+                customAccentColor = settings.customAccentColor,
+                amoledBlack = settings.amoledBlack,
+            ) {
                 openerDialog()
                 ModalBottomSheet(
                     onDismissRequest = { finish() },

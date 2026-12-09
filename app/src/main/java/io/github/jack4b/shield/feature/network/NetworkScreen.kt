@@ -118,6 +118,7 @@ data class NetworkData(
     val apps: List<AppEntry>? = null,
     val trackers: Map<String, io.github.jack4b.shield.data.privacy.CachedTrackerResult> = emptyMap(),
     val shizukuReady: Boolean = false,
+    val refreshingApps: Boolean = false,
 )
 
 data class NetworkActions(
@@ -145,6 +146,8 @@ data class NetworkActions(
     val onShizukuSleepCategory: (Collection<String>) -> Unit = {},
     val onStats: (Boolean) -> Unit = {},
     val onClearStats: () -> Unit = {},
+    /** Ręczne odświeżenie katalogu zainstalowanych aplikacji (przycisk + Pull-to-Refresh). */
+    val onRefreshApps: () -> Unit = {},
     val log: LogActions = LogActions(),
     val apps: AppsActions = AppsActions(),
 )
@@ -164,6 +167,7 @@ fun NetworkScreen(
     onOpenTrackerRadar: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val c = context.appContainer
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -173,9 +177,37 @@ fun NetworkScreen(
     val shizukuStatus by c.shizukuManager.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
+    var refreshingApps by remember { mutableStateOf(false) }
     val week = rememberLiveWeek(c, reload)
     val catalog by c.appCatalog.apps.collectAsStateWithLifecycle()
+    fun refreshApps(userInitiated: Boolean) {
+        if (refreshingApps) return
+        scope.launch {
+            refreshingApps = true
+            val before = c.appCatalog.apps.value?.mapTo(HashSet()) { it.packageName }
+            try {
+                val fresh = runCatching { c.appCatalog.refresh(force = userInitiated) }.getOrNull()
+                if (userInitiated && fresh != null) {
+                    val after = fresh.mapTo(HashSet()) { it.packageName }
+                    val removed = if (before != null) (before - after).size else 0
+                    val msg = if (removed > 0) {
+                        context.getString(R.string.net_apps_refreshed_removed, removed)
+                    } else {
+                        context.getString(R.string.net_apps_refreshed_ok)
+                    }
+                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                refreshingApps = false
+            }
+        }
+    }
     LaunchedEffect(Unit) { runCatching { c.appCatalog.refresh() } }
+    // Po powrocie do aplikacji (np. po odinstalowaniu gry w systemie) automatycznie usuń zniknięte aplikacje.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        scope.launch { runCatching { c.appCatalog.refresh() } }
+        onPauseOrDispose {}
+    }
     val apps = remember(catalog) { catalog?.map { it.toEntry() } }
     val (gate, pinDialog) = rememberPinGate(state.settings.family)
     pinDialog()
@@ -189,20 +221,36 @@ fun NetworkScreen(
     val (explain, domainSheet) = rememberDomainInfo(state.settings, gate)
     domainSheet()
     NetworkContent(
-        data = NetworkData(state, week, apps, trackers, shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready),
+        data = NetworkData(
+            state = state,
+            week = week,
+            apps = apps,
+            trackers = trackers,
+            shizukuReady = shizukuStatus is io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready,
+            refreshingApps = refreshingApps,
+        ),
         tab = activeTab,
         onTab = { tab = it.ordinal },
         easyMode = easyMode,
         actions = NetworkActions(
             onOpenBlocker = onOpenBlocker,
-            onQuickEnable = { runCatching { context.startActivity(io.github.jack4b.shield.feature.adblock.VpnResumeActivity.intent(context)) } },
+            onQuickEnable = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                runCatching { context.startActivity(io.github.jack4b.shield.feature.adblock.VpnResumeActivity.intent(context)) }
+            },
             onOpenApp = onOpenApp,
             onOpenSchedule = onOpenSchedule,
             onOpenLists = onOpenLists,
             onOpenFamily = onOpenFamily,
             onOpenTrackerRadar = onOpenTrackerRadar,
-            onPause = { vm.pause(60) },
-            onResume = vm::resume,
+            onPause = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                vm.pause(60)
+            },
+            onResume = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                vm.resume()
+            },
             onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
             onExplain = explain,
             onFavorite = { pkg, on -> scope.launch { c.adblockRepository.setFavorite(pkg, on) } },
@@ -211,12 +259,22 @@ fun NetworkScreen(
                 if (bypass) gate.guard { vm.setBankingForceFiltered(pkg, false) }
                 else vm.setBankingForceFiltered(pkg, true)
             },
-            onStartBankingMode = { gate.guard { vm.startBankingMode(context, 5) } },
-            onResumeBankingMode = { vm.resumeBankingMode(context) },
+            onStartBankingMode = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                gate.guard { vm.startBankingMode(context, 5) }
+            },
+            onResumeBankingMode = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                vm.resumeBankingMode(context)
+            },
             onDismissAnomaly = vm::dismissAnomalyAlert,
             onBlockAnomalyApp = { pkg ->
                 vm.blockApp(pkg)
                 vm.dismissAnomalyAlert()
+            },
+            onRefreshApps = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                refreshApps(userInitiated = true)
             },
             onShizukuSleepCategory = { pkgs ->
                 scope.launch {
@@ -505,7 +563,10 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
     val state = data.state
     val today = listOfNotNull(data.week.lastOrNull())
     val domains = NetworkInsights.topDomains(today, 5)
-    val apps = NetworkInsights.apps(data.week).filter { it.today > 0 }.sortedByDescending { it.today }
+    val installedPkgs = remember(data.apps) { data.apps?.mapTo(HashSet()) { it.packageName } }
+    val apps = NetworkInsights.apps(data.week)
+        .filter { it.today > 0 && (installedPkgs == null || !isRealPackage(it.packageName) || it.packageName in installedPkgs) }
+        .sortedByDescending { it.today }
     val insights = remember(data.week, state.today) { NetworkInsights.build(data.week, state.today) }
     LazyColumn(
         contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),

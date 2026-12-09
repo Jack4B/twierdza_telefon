@@ -1,0 +1,5 @@
+Odświeżanie listy aplikacji, własne kolory i czerń AMOLED:
+• Sieć → Aplikacje: odinstalowane aplikacje znikają od razu (nie wracają z 7-dniowych statystyk), dodano Pull-to-Refresh, przycisk Odśwież i auto-odświeżanie po powrocie.
+• Własny kolor motywu (Custom Colors): 12 presetów, tęczowy suwak barwy/nasycenia, kod HEX i podgląd na żywo.
+• Tryb Czysta czerń (AMOLED #000000) w Ustawieniach → Wygląd.
+• Skrót do info aplikacji w Androidzie, kopiowanie pakietu i haptyka.

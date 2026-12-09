@@ -98,7 +98,13 @@ class ExifStripActivity : ComponentActivity() {
                 res.onSuccess { cleaned = it }.onFailure { error = it.message ?: getString(R.string.err_generic) }
             }
 
-            ShieldTheme(themeMode = settings.themeMode, palette = settings.themePalette, dynamicColor = settings.dynamicColor) {
+            ShieldTheme(
+                themeMode = settings.themeMode,
+                palette = settings.themePalette,
+                dynamicColor = settings.dynamicColor,
+                customAccentColor = settings.customAccentColor,
+                amoledBlack = settings.amoledBlack,
+            ) {
                 ExifStripContent(
                     photos = cleaned,
                     error = error,
