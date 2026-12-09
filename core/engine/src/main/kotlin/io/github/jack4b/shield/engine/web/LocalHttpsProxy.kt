@@ -249,6 +249,14 @@ class LocalHttpsProxy(
             // Klient odrzucił nasz certyfikat (np. Certificate Pinning / przeglądarka bez user CA) → automatyczne obejście!
             recordAutoBypass(pre.pkg, pre.host, isCaRejection = isUnknownCaMessage(detail))
             return
+        } catch (e: IOException) {
+            val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
+            val detail = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+            onDiagnosticError("client_tls", hostTag, detail)
+            if (e is java.net.SocketException || e is java.io.EOFException) {
+                recordAutoBypass(pre.pkg, pre.host, isCaRejection = true)
+            }
+            return
         } catch (e: Exception) {
             val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
             onDiagnosticError("client_tls", hostTag, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
@@ -331,9 +339,10 @@ class LocalHttpsProxy(
                     (type == WebFilter.Type.OTHER && req.header("accept")?.let { it.contains("text/html", true) || it.contains("application/xhtml+xml", true) } == true)
                 if (wantsHtml) {
                     req.set("accept-encoding", "gzip, deflate")
-                    if (isCosmeticEnabled()) {
-                        // Usuwamy nagłówki warunkowe tylko dla HTML — zapobiega odpowiedziom 304 Not Modified
-                        // z pominięciem wstrzyknięcia CSS/Extended CSS przy ponownym wejściu na portal (wzorzec AdGuard).
+                    if (type == WebFilter.Type.DOCUMENT && isCosmeticEnabled()) {
+                        // Usuwamy nagłówki warunkowe tylko dla głównego dokumentu HTML — zapobiega odpowiedziom 304
+                        // z pominięciem wstrzyknięcia CSS/Extended CSS przy ponownym wejściu na portal,
+                        // ale zachowuje cache 304 dla ramek iframe i zapytań pomocniczych.
                         req.remove("if-none-match")
                         req.remove("if-modified-since")
                     }
@@ -445,7 +454,9 @@ class LocalHttpsProxy(
                         val body = if (isCosmeticEnabled()) {
                             val cssAsset = css(pre.host)
                             val cspHeader = resp.header("content-security-policy")
-                            val allowJs = !WebFilter.isScriptBlockedByCsp(cspHeader)
+                            // Skrypt Extended CSS / Element Collapser wstrzykujemy wyłącznie do głównego dokumentu
+                            // (nie do każdej ramki iframe), żeby uniknąć dziesiątek MutationObserverów w Chrome.
+                            val allowJs = type == WebFilter.Type.DOCUMENT && !WebFilter.isScriptBlockedByCsp(cspHeader)
                             val jsAsset = if (allowJs) extendedJs(pre.host) else null
                             val cssHref = if (!cssAsset.isEmpty) "/__tarcza__/c.css?v=${cssAsset.hash}".also { injectedCss = true } else null
                             val jsHref = if (jsAsset != null && !jsAsset.isEmpty) "/__tarcza__/e.js?v=${jsAsset.hash}".also { injectedJs = true } else null
@@ -574,13 +585,20 @@ class LocalHttpsProxy(
     private fun recordAutoBypass(pkg: String?, host: String, isCaRejection: Boolean = false) {
         val h = host.trim().lowercase().trimEnd('.')
         val now = System.currentTimeMillis()
+        if (autoBypassed.size >= 512) {
+            autoBypassed.entries.removeIf { now - it.value > AUTO_BYPASS_TTL_MS }
+            if (autoBypassed.size >= 1024) autoBypassed.clear()
+        }
         val key = "${pkg.orEmpty()}|$h"
         var added = autoBypassed.putIfAbsent(key, now) == null
         // Jeśli przeglądarka (np. Firefox bez user-CA) odrzuca nasz certyfikat CA na 2 różnych domenach,
         // automatycznie wykluczamy CAŁĄ przeglądarkę na 6 h, żeby nie psuć kolejnych otwieranych stron!
         if (isCaRejection && !pkg.isNullOrBlank()) {
+            if (unknownCaHostsByPkg.size >= 256 && !unknownCaHostsByPkg.containsKey(pkg)) {
+                unknownCaHostsByPkg.clear()
+            }
             val hosts = unknownCaHostsByPkg.computeIfAbsent(pkg) { ConcurrentHashMap.newKeySet() }
-            hosts += h
+            if (hosts.size < 32) hosts += h
             if (hosts.size >= 2 && autoBypassedApps.putIfAbsent(pkg, now) == null) {
                 added = true
             }

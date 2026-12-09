@@ -67,7 +67,7 @@
 - Nowoczesny, spójny UI
 - Kod czytelny i modularny
 
-## Stan projektu (08.12.2026) — **wersja 3.2.0 (Android 3.2.0 + Windows 3.2.0)** (Windows 3.2.0: zrównanie z Androidem 3.2.0 — redesign Szafir/Obsydian + 4 palety, Extended CSS + Element Collapser + HtmlPhishingGuard w proxy HTTPS, twarda ochrona banków/mObywatel/mojeIKP/eID, CNAME cloaking + DNS Rebinding IPv4/IPv6 + DGA detector + cache 60 s + telemetria Windows, Oszczędzony transfer, polskie bazy numerów + UKE, walidator NRB/IBAN + HIBP k-anonimowość haseł, bezstratny stripper EXIF/GPS zdjęć, aktualizacje MSI z SHA-256 i audyt zdalnego pulpitu; Android 3.2.0: Lokalna Tarcza HTTPS klasy AdGuard/uBO, per-browser IronFox/Mull, Extended CSS, Element Collapser, 2-host Circuit Breaker)
+## Stan projektu (08.12.2026) — **wersja 3.2.1 (Android 3.2.1 + Windows 3.2.1)** (3.2.1: optymalizacja zużycia CPU/RAM Chrome i naprawa wycieków — przepisany `ExtendedCssScript` bez skanowania całego DOM co 120 ms, bez forced reflow `offsetParent`, z pauzowaniem `MutationObserver`, przyrostowym `TreeWalker`+`WeakSet` z budżetem 8 ms, pauzą kart w tle i `requestIdleCallback`; `WebShield` Windows: naprawiony `BufferedInputStream` w pętli keep-alive + ponowienie RFC 9112, budżet 4 000 ogólnych selektorów CSS, ograniczone LRU cache gzip, pula maks. 128 wątków, zachowany Brotli/zstd dla zasobów statycznych, czyste zaślepki iframe/obrazów; `LocalHttpsProxy`: `e.js` tylko w głównym dokumencie, zachowane 304 dla iframe, limity map auto-bypass; `PacketFirewall`: leniwy `sniBuffer`)
 
 | Etap | Status |
 |------|--------|

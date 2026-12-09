@@ -190,4 +190,44 @@ class WebShieldTest {
         assertTrue(pac.trimEnd().endsWith("return \"DIRECT\";\n}") || "return \"DIRECT\";" in pac)
         assertFalse("mbank" in pac)
     }
+
+    @Test
+    fun `keep-alive wielokrotne zadania bez utraty bajtow, brotli dla zasobow statycznych, czyste zaslepki i limit CSS`() {
+        val w = shield(trustUpstream = true)
+        val tls = browser(w)
+        seenEncodings.clear()
+
+        // 10 kolejnych żądań na jednym połączeniu keep-alive (weryfikuje brak nowego BufferedInputStream w pętli!)
+        repeat(10) {
+            val (jsH, jsB) = get(tls, "/app.js", "script", "Referer: https://www.wp.pl/\r\n")
+            assertEquals(200, jsH.status)
+            assertEquals("console.log(1)", jsB.toString(Charsets.UTF_8))
+        }
+        // Zasoby statyczne zachowują br/zstd z przeglądarki (tylko HTML wymaga gzip/deflate)
+        assertTrue(seenEncodings.any { "br" in it }, "Zasoby statyczne powinny zachować Accept-Encoding z brotli: $seenEncodings")
+
+        // Zablokowane iframe i obrazek dostają czyste zaślepki 200 OK zamiast 403
+        val (ifH, ifB) = get(tls, "/ads/frame.html", "iframe", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(200, ifH.status)
+        assertTrue("tarcza-blocked" in ifB.toString(Charsets.UTF_8))
+        val (imgH, imgB) = get(tls, "/ads/banner.png", "image", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(200, imgH.status)
+        assertEquals("image/gif", imgH.header("content-type"))
+        assertEquals("GIF89a", imgB.copyOfRange(0, 6).toString(Charsets.US_ASCII))
+        tls.close()
+
+        // Limit ogólnych selektorów CSS (4 000) chroni Chrome przed 40 tys. reguł EasyList, zachowując 100% domenowych
+        val hugeList = buildString {
+            for (i in 1..6_000) append("##.huge-generic-").append(i).append('\n')
+            append("wp.pl##.wp-specific-keep\n")
+        }
+        val d = File(dir, "shield-cap")
+        val store = Store(File(d, "tarcza.json"))
+        val blocker = Blocker(store, File(d, "lists"), port = 0)
+        val wCap = WebShield(store, blocker, File(d, "web"))
+        store.setSs("web", "lists", setOf("majkiit_abp"))
+        blocker.listFile("majkiit_abp").apply { parentFile.mkdirs() }.writeText(hugeList)
+        wCap.rebuild()
+        assertTrue(wCap.state.value.cosmeticRules <= 4_001, "Ogólne selektory powinny być ograniczone budżetem 4000, było: ${wCap.state.value.cosmeticRules}")
+    }
 }

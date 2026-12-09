@@ -1,0 +1,4 @@
+Chrome CPU & memory optimization (Local HTTPS Shield):
+• Rewritten Extended CSS / Element Collapser: eliminated 120ms full-DOM scans and forced reflows (offsetParent), paused MutationObserver during writes, added incremental TreeWalker + WeakSet (8ms budget), background tab pause and requestIdleCallback.
+• Inject e.js only in top-level documents (not iframes) and preserve 304 cache for subdocuments.
+• Lazy SNI buffer in PacketFirewall and bounded auto-bypass caches.

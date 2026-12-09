@@ -71,7 +71,7 @@ class PacketFirewall(
         @Volatile var closed: Boolean = false,
         @Volatile var channel: SocketChannel? = null,
         @Volatile var selectionKey: SelectionKey? = null,
-        val sniBuffer: ByteArrayOutputStream = ByteArrayOutputStream(),
+        var sniBuffer: ByteArrayOutputStream? = null,
         val pendingWrites: ConcurrentLinkedQueue<ByteBuffer> = ConcurrentLinkedQueue(),
     ) {
         fun inFlightBytes(): Long = (serverSeq - clientAck) and 0xFFFF_FFFFL
@@ -349,9 +349,10 @@ class PacketFirewall(
                 if (session.serverFin) {
                     closeClean = true
                 } else if (!session.upstreamStarted) {
-                    if (session.sniBuffer.size() > 0) {
-                        val buffered = session.sniBuffer.toByteArray()
-                        session.sniBuffer.reset()
+                    val buf = session.sniBuffer
+                    if (buf != null && buf.size() > 0) {
+                        val buffered = buf.toByteArray()
+                        session.sniBuffer = null
                         session.pendingWrites.add(ByteBuffer.wrap(buffered))
                         session.upstreamStarted = true
                         shouldStartUpstream = true
@@ -405,8 +406,13 @@ class PacketFirewall(
      * blokowanie SNI oraz opcjonalne kierowanie ruchu HTTPS przeglądarki do lokalnego [LocalHttpsProxy].
      */
     private fun inspectInitialPayloadLocked(session: TcpSession, payload: ByteArray): InitialPayloadOutcome {
-        session.sniBuffer.write(payload)
-        val data = session.sniBuffer.toByteArray()
+        val existingBuf = session.sniBuffer
+        val data: ByteArray = if (existingBuf == null) {
+            payload
+        } else {
+            existingBuf.write(payload)
+            existingBuf.toByteArray()
+        }
         val sniEnabled = isSniBlockingEnabled()
         val interceptor = httpsInterceptor
 
@@ -414,6 +420,9 @@ class PacketFirewall(
             if (data.size >= 5 && (data[0].toInt() and 0xFF) == 0x16 && (data[1].toInt() and 0xFF) == 0x03) {
                 val recordLen = 5 + (((data[3].toInt() and 0xFF) shl 8) or (data[4].toInt() and 0xFF))
                 if (data.size < recordLen && data.size < MAX_SNI_BUFFER && recordLen <= MAX_SNI_BUFFER) {
+                    if (existingBuf == null) {
+                        session.sniBuffer = ByteArrayOutputStream(recordLen.coerceAtMost(MAX_SNI_BUFFER)).apply { write(payload) }
+                    }
                     return InitialPayloadOutcome.WaitMore
                 }
             }
@@ -422,7 +431,7 @@ class PacketFirewall(
             if (sniEnabled && host != null) {
                 val blockReason = shouldBlockSni(host, session.owner)
                 if (blockReason != null) {
-                    session.sniBuffer.reset()
+                    session.sniBuffer = null
                     return InitialPayloadOutcome.Block(host, blockReason)
                 }
             }
@@ -441,7 +450,7 @@ class PacketFirewall(
                             dstPort = session.key.dstPort,
                             pkg = session.owner?.pkg,
                         )
-                        session.sniBuffer.reset()
+                        session.sniBuffer = null
                         session.pendingWrites.add(ByteBuffer.wrap(preamble))
                         session.pendingWrites.add(ByteBuffer.wrap(data))
                         return InitialPayloadOutcome.Forward
@@ -450,7 +459,7 @@ class PacketFirewall(
             }
         }
 
-        session.sniBuffer.reset()
+        session.sniBuffer = null
         session.pendingWrites.add(ByteBuffer.wrap(data))
         return InitialPayloadOutcome.Forward
     }
@@ -738,7 +747,7 @@ class PacketFirewall(
             session.channel = null
             session.selectionKey = null
             session.pendingWrites.clear()
-            session.sniBuffer.reset()
+            session.sniBuffer = null
         }
         runCatching { k?.cancel() }
         runCatching { ch?.close() }

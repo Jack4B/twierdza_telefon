@@ -273,4 +273,22 @@ class WebFilterTest {
         assertFalse(".fakt-ad{" in specHideCss, "\$specifichide musi pominąć reguły domenowe")
         assertTrue(".global-ad{" in specHideCss, "\$specifichide zachowuje reguły ogólne")
     }
+
+    @Test
+    fun `ExtendedCssScript unika layout thrashing, skanowania calego DOM i petli MutationObserver w Chrome`() {
+        val wf = WebFilter.Builder().addList("wp.pl##span:has-text(REKLAMA):upward(2)").build()
+        val js = wf.extendedScript("www.wp.pl")
+        // Zero wymuszonego synchronicznego reflow (offsetParent) w pętlach
+        assertFalse("offsetParent" in js, "Skrypt nie może wywoływać offsetParent (forced synchronous layout)")
+        // Zero pełnego querySelectorAll('span,div,p,small,label') na każdą mutację
+        assertFalse("querySelectorAll('span,div,p,small,label')" in js, "Zamiast pełnego QSA używamy przyrostowego TreeWalkera")
+        // Zatrzymanie MutationObserver podczas zapisu do DOM (zero samo-wyzwalającej się pętli)
+        assertTrue("mo.disconnect()" in js, "MutationObserver musi być wstrzymywany podczas modyfikacji DOM")
+        // Pauza na kartach w tle + harmonogram idle + WeakSet z budżetem czasu
+        assertTrue("document.hidden" in js, "Karty w tle nie powinny zużywać CPU")
+        assertTrue("visibilitychange" in js)
+        assertTrue("WeakSet" in js, "Już sprawdzone elementy muszą być zapamiętane bez wycieku pamięci")
+        assertTrue("createTreeWalker" in js)
+        assertTrue("requestIdleCallback" in js)
+    }
 }

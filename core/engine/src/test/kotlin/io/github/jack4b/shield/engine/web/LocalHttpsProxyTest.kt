@@ -711,6 +711,21 @@ class LocalHttpsProxyTest {
         val (ifHead, ifBody) = sendGet(tls, inp, "www.wp.pl", "/ads/banner.html", "iframe")
         assertEquals(200, ifHead.status)
         assertTrue("meta name=\"tarcza-blocked\"" in ifBody.toString(Charsets.UTF_8))
+
+        // 4. Dozwolony iframe (SUBDOCUMENT) dostaje CSS, ale NIE dostaje skryptu e.js i zachowuje nagłówki cache 304
+        val (subHead, subBody) = sendGet(
+            tls,
+            inp,
+            "www.wp.pl",
+            "/alt-svc-and-etag?frame=1",
+            "iframe",
+            "If-None-Match: \"v123\"\r\n",
+        )
+        assertEquals(200, subHead.status)
+        val subHtml = (HttpCodec.decodeBody(subBody, subHead.header("content-encoding")) ?: subBody).toString(Charsets.UTF_8)
+        assertTrue("/__tarcza__/c.css?v=" in subHtml, subHtml)
+        assertFalse("/__tarcza__/e.js" in subHtml, "Subdocument iframe nie powinien uruchamiać własnego MutationObservera e.js")
+        assertTrue("COND=true" in subHtml, "Nagłówek If-None-Match dla ramki iframe powinien zostać zachowany: $subHtml")
         tls.close()
     }
 }

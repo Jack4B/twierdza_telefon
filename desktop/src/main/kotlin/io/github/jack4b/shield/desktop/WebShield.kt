@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -15,9 +16,14 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
 import java.security.MessageDigest
-import java.util.concurrent.Executors
+import java.util.Collections
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.Deflater
 import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
 import javax.net.ssl.SNIHostName
@@ -53,15 +59,38 @@ class WebShield(
     /** Adres serwera (w testach — lokalny serwer udający stronę). */
     private val resolve: (String, Int) -> InetSocketAddress = { h, p -> InetSocketAddress(h, p) },
 ) {
+    private data class CachedAsset(
+        val hash: String,
+        val gzipBytes: ByteArray?,
+        val plainBytes: ByteArray?,
+        val isEmpty: Boolean,
+    )
+
     val ca = LocalCa(File(dir, "ca"))
     private val _state = MutableStateFlow(WebState())
     val state: StateFlow<WebState> = _state
 
-    @Volatile private var filter: WebFilter = WebFilter.Builder().build()
-    private val cssCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>() // host → (hash, css)
-    private val jsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>() // host → (hash, js)
+    @Volatile private var filter: WebFilter = WebFilter.Builder(maxGenericSelectors = MAX_DESKTOP_GENERIC_CSS).build()
+    private val cssCache: MutableMap<String, CachedAsset> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, CachedAsset>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > MAX_ASSET_CACHE
+        },
+    )
+    private val jsCache: MutableMap<String, CachedAsset> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, CachedAsset>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > MAX_ASSET_CACHE
+        },
+    )
     private var server: ServerSocket? = null
-    private val pool = Executors.newCachedThreadPool { r -> Thread(r, "tarcza-web").apply { isDaemon = true } }
+    private val pool = ThreadPoolExecutor(
+        0,
+        128,
+        15L,
+        TimeUnit.SECONDS,
+        SynchronousQueue(),
+        { r -> Thread(r, "tarcza-web").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy(),
+    )
     private val blocked = AtomicLong()
     private val pages = AtomicLong()
     @Volatile private var day = java.time.LocalDate.now()
@@ -101,11 +130,20 @@ class WebShield(
     }
 
     fun rebuild() {
-        val b = WebFilter.Builder()
-        CATALOG.filter { it.id in lists() }.forEach { l -> listFile(l).takeIf { it.exists() }?.let { f -> runCatching { b.addList(f.readText()) } } }
+        // Budżet ogólnych selektorów (4 000): 100% reguł domenowych, :style() i Extended CSS działa bez limitu,
+        // ale przeglądarka (Chrome/Edge) nie musi parsować 35–45 tys. globalnych reguł EasyList na każdej karcie!
+        val b = WebFilter.Builder(maxGenericSelectors = MAX_DESKTOP_GENERIC_CSS)
+        val activeIds = lists()
+        val ordered = LIST_PRIORITY.mapNotNull { id -> CATALOG.firstOrNull { it.id == id && it.id in activeIds } } +
+            CATALOG.filter { it.id in activeIds && it.id !in LIST_PRIORITY }
+        ordered.forEach { l ->
+            listFile(l).takeIf { it.exists() && it.length() <= 16L * 1024 * 1024 }?.let { f ->
+                runCatching { f.bufferedReader().useLines { lines -> lines.forEach(b::addLine) } }
+            }
+        }
         filter = b.build()
-        cssCache.clear()
-        jsCache.clear()
+        synchronized(cssCache) { cssCache.clear() }
+        synchronized(jsCache) { jsCache.clear() }
         _state.value = _state.value.copy(networkRules = filter.networkRules, cosmeticRules = filter.cosmeticRules)
     }
 
@@ -134,6 +172,8 @@ class WebShield(
     fun stop() {
         runCatching { server?.close() }
         server = null
+        synchronized(cssCache) { cssCache.clear() }
+        synchronized(jsCache) { jsCache.clear() }
         _state.value = _state.value.copy(running = false)
     }
 
@@ -156,12 +196,16 @@ class WebShield(
     private fun accept(s: ServerSocket) {
         while (!s.isClosed) {
             val c = runCatching { s.accept() }.getOrNull() ?: break
-            pool.execute { runCatching { handle(c) }; runCatching { c.close() } }
+            val submitted = runCatching {
+                pool.execute { runCatching { handle(c) }; runCatching { c.close() } }
+            }.isSuccess
+            if (!submitted) runCatching { c.close() }
         }
     }
 
     private fun handle(client: Socket) {
-        client.soTimeout = 120_000
+        client.soTimeout = SOCKET_IDLE_TIMEOUT_MS
+        client.tcpNoDelay = true
         val input = BufferedInputStream(client.getInputStream())
         val out = client.getOutputStream()
         val req = Http.readHead(input) ?: return
@@ -219,13 +263,17 @@ class WebShield(
         val bIn = BufferedInputStream(tls.inputStream)
         val bOut = tls.outputStream
         var upstream: SSLSocket? = null
+        var upIn: BufferedInputStream? = null
+        var upOut: OutputStream? = null
         try {
             while (true) {
                 val req = Http.readHead(bIn) ?: break
                 val path = req.target
                 if (path.startsWith("/__tarcza__/")) {
-                    serveOwn(host, path, bOut)
+                    val acceptsGzip = req.header("accept-encoding")?.contains("gzip", ignoreCase = true) == true
+                    serveOwn(host, path, acceptsGzip, bOut)
                     Http.skipBody(bIn, req, isRequest = true)
+                    if (req.header("connection")?.equals("close", true) == true) break
                     continue
                 }
                 val url = "https://$host$path"
@@ -237,29 +285,86 @@ class WebShield(
                     count(blocked)
                     blocker.recordWeb(host + path.take(80), m.rule)
                     Http.skipBody(bIn, req, isRequest = true)
-                    Http.writeSimple(bOut, 403, "Forbidden", "", keepAlive = true)
+                    writeBlockedResponse(type, bOut)
+                    if (req.header("connection")?.equals("close", true) == true) break
                     continue
                 }
-                // Treść musi dać się rozpakować, żeby dołączyć arkusz — bez brotli i zstd.
-                req.set("accept-encoding", "gzip, deflate")
+                val clientAcceptsGzip = req.header("accept-encoding")?.contains("gzip", ignoreCase = true) == true
+                val wantsHtml = type == WebFilter.Type.DOCUMENT ||
+                    type == WebFilter.Type.SUBDOCUMENT ||
+                    (type == WebFilter.Type.OTHER && req.header("accept")?.let { it.contains("text/html", true) || it.contains("application/xhtml+xml", true) } == true)
+                if (wantsHtml) {
+                    // Tylko dla HTML prosimy o gzip/deflate (bez brotli/zstd), żeby móc wstrzyknąć CSS/JS;
+                    // zasoby statyczne (JS/CSS/obrazy/JSON) zachowują natywną kompresję Brotli/zstd z Chrome!
+                    req.set("accept-encoding", "gzip, deflate")
+                }
                 req.remove("proxy-connection")
-                val up = upstream?.takeIf { !it.isClosed } ?: connectUpstream(host, port).also { upstream = it }
-                val upIn = BufferedInputStream(up.inputStream)
-                val upOut = up.outputStream
-                upOut.write(req.bytes())
-                Http.copyBody(bIn, upOut, req, isRequest = true)
-                upOut.flush()
-                val resp = Http.readResponseHead(upIn) ?: break
+
+                // RFC 9112 §9.6: upIn/upOut trzymamy POZA pętlą keep-alive (nigdy nie gubimy zbuforowanych bajtów!),
+                // a dla bezpiecznych GET/HEAD powtarzamy raz połączenie, gdy serwer zamknął bezczynny socket.
+                val canRetryReused = (req.method == "GET" || req.method == "HEAD") && !Http.hasBody(req, isRequest = true, method = req.method)
+                var resp: Http.Head? = null
+                var activeUp: SSLSocket? = null
+                var activeIn: BufferedInputStream? = null
+                for (attempt in 0..1) {
+                    val reused = upstream?.takeIf { !it.isClosed } != null
+                    val up = upstream?.takeIf { !it.isClosed } ?: connectUpstream(host, port).also {
+                        upstream = it
+                        upIn = BufferedInputStream(it.inputStream)
+                        upOut = it.outputStream
+                    }
+                    val uIn = upIn!!
+                    val uOut = upOut!!
+                    val head = try {
+                        uOut.write(req.bytes())
+                        Http.copyBody(bIn, uOut, req, isRequest = true)
+                        uOut.flush()
+                        Http.readResponseHead(uIn)
+                    } catch (e: IOException) {
+                        if (reused && canRetryReused && attempt == 0) {
+                            runCatching { up.close() }
+                            upstream = null
+                            upIn = null
+                            upOut = null
+                            continue
+                        }
+                        throw e
+                    }
+                    if (head == null && reused && canRetryReused && attempt == 0) {
+                        runCatching { up.close() }
+                        upstream = null
+                        upIn = null
+                        upOut = null
+                        continue
+                    }
+                    resp = head
+                    activeUp = up
+                    activeIn = uIn
+                    break
+                }
+                if (resp == null || activeUp == null || activeIn == null) break
+                val up = activeUp
+                val uIn = activeIn
+                val uOut = upOut!!
+
+                // Usuwamy Alt-Svc (h3=":443"), żeby Chrome nie uciekł na HTTP/3 QUIC z pominięciem filtra.
+                resp.remove("alt-svc")
+
                 if (resp.status == 101) {
                     bOut.write(resp.bytes())
                     bOut.flush()
-                    pipeBoth(bIn, bOut, upIn, upOut)
+                    pipeBoth(bIn, bOut, uIn, uOut)
                     return
                 }
-                val html = resp.status == 200 && req.method != "HEAD" && type == WebFilter.Type.DOCUMENT &&
-                    resp.header("content-type")?.lowercase()?.contains("text/html") == true
+                val declaredLen = resp.header("content-length")?.trim()?.toLongOrNull()
+                val ctLower = resp.header("content-type")?.lowercase().orEmpty()
+                val html = resp.status == 200 &&
+                    req.method != "HEAD" &&
+                    wantsHtml &&
+                    (declaredLen == null || declaredLen <= MAX_HTML_BYTES) &&
+                    ("text/html" in ctLower || "application/xhtml+xml" in ctLower)
                 if (html) {
-                    val raw = Http.readBody(upIn, resp, req.method) ?: break
+                    val raw = Http.readBody(uIn, resp, req.method) ?: break
                     val decoded = decode(raw, resp.header("content-encoding"))
                     if (decoded != null) {
                         val phish = io.github.jack4b.shield.engine.web.HtmlPhishingGuard.inspect(host, decoded)
@@ -271,14 +376,33 @@ class WebShield(
                         }
                         count(pages)
                         val css = css(host)
-                        val js = extendedJs(host)
-                        val cssHref = if (css.second.isEmpty()) null else "/__tarcza__/c.css?v=${css.first}"
-                        val jsHref = if (js.second.isEmpty()) null else "/__tarcza__/e.js?v=${js.first}"
-                        val body = if (cssHref == null && jsHref == null) decoded else WebFilter.injectAssets(decoded, cssHref, jsHref)
+                        val cspHeader = resp.header("content-security-policy")
+                        // Extended CSS / Element Collapser tylko w głównym dokumencie (nie w każdej ramce iframe).
+                        val allowJs = type == WebFilter.Type.DOCUMENT && !WebFilter.isScriptBlockedByCsp(cspHeader)
+                        val js = if (allowJs) extendedJs(host) else null
+                        val cssHref = if (css.isEmpty) null else "/__tarcza__/c.css?v=${css.hash}"
+                        val jsHref = if (js == null || js.isEmpty) null else "/__tarcza__/e.js?v=${js.hash}"
+                        val body = if (cssHref == null && jsHref == null) {
+                            decoded
+                        } else {
+                            val nonce = if (jsHref != null) WebFilter.extractScriptNonce(cspHeader) else null
+                            WebFilter.injectAssets(decoded, cssHref = cssHref, jsHref = jsHref, scriptNonce = nonce)
+                        }
+                        if (cssHref != null || jsHref != null) {
+                            resp.mapHeader("content-security-policy") {
+                                WebFilter.allowSelfAssetsInCsp(it, allowStyle = cssHref != null, allowScript = jsHref != null)
+                            }
+                        }
                         resp.remove("content-encoding"); resp.remove("transfer-encoding"); resp.remove("content-length")
-                        resp.set("content-length", body.size.toString())
+                        val outBody = if (clientAcceptsGzip && body.size >= GZIP_MIN_BYTES) {
+                            resp.set("Content-Encoding", "gzip")
+                            gzipFast(body)
+                        } else {
+                            body
+                        }
+                        resp.set("content-length", outBody.size.toString())
                         bOut.write(resp.bytes())
-                        bOut.write(body)
+                        bOut.write(outBody)
                     } else {
                         resp.remove("transfer-encoding"); resp.set("content-length", raw.size.toString())
                         bOut.write(resp.bytes())
@@ -287,7 +411,7 @@ class WebShield(
                     bOut.flush()
                 } else {
                     bOut.write(resp.bytes())
-                    Http.copyBody(upIn, bOut, resp, isRequest = false, method = req.method)
+                    Http.copyBody(uIn, bOut, resp, isRequest = false, method = req.method)
                     bOut.flush()
                     // Treść bez długości i bez „chunked” kończy się zamknięciem — przeglądarka też musi to zobaczyć.
                     if (Http.closeDelimited(resp, req.method)) break
@@ -295,6 +419,8 @@ class WebShield(
                 if (resp.header("connection")?.equals("close", true) == true) {
                     runCatching { up.close() }
                     upstream = null
+                    upIn = null
+                    upOut = null
                 }
                 if (req.header("connection")?.equals("close", true) == true) break
             }
@@ -303,18 +429,20 @@ class WebShield(
             runCatching { Http.writeSimple(bOut, 502, "Bad Gateway", errorPage(host, e.message), "text/html; charset=utf-8") }
         } finally {
             runCatching { upstream?.close() }
+            runCatching { tls.close() }
         }
     }
 
     private fun connectUpstream(host: String, port: Int): SSLSocket {
         val s = upstreamTls().socketFactory.createSocket() as SSLSocket
+        s.tcpNoDelay = true
         s.sslParameters = s.sslParameters.apply {
             endpointIdentificationAlgorithm = "HTTPS"
             serverNames = listOf(SNIHostName(host))
             applicationProtocols = arrayOf("http/1.1")
         }
         s.connect(resolve(host, port), 15_000)
-        s.soTimeout = 120_000
+        s.soTimeout = SOCKET_IDLE_TIMEOUT_MS
         s.startHandshake()
         return s
     }
@@ -336,27 +464,77 @@ class WebShield(
         }
     }
 
-    private fun serveOwn(host: String, path: String, out: OutputStream) {
+    private fun writeBlockedResponse(type: WebFilter.Type, out: OutputStream) {
+        when (type) {
+            WebFilter.Type.SUBDOCUMENT -> Http.writeBytes(
+                out, 200, "OK", EMPTY_IFRAME_HTML, "text/html; charset=utf-8", keepAlive = true, cache = true,
+            )
+            WebFilter.Type.IMAGE -> Http.writeBytes(
+                out, 200, "OK", TRANSPARENT_GIF_1X1, "image/gif", keepAlive = true, cache = true,
+            )
+            WebFilter.Type.STYLESHEET -> Http.writeSimple(
+                out, 200, "OK", "/* tarcza */", "text/css; charset=utf-8", keepAlive = true, cache = true,
+            )
+            else -> Http.writeSimple(out, 403, "Forbidden", "", keepAlive = true)
+        }
+    }
+
+    private fun serveOwn(host: String, path: String, acceptsGzip: Boolean, out: OutputStream) {
         when {
             path.startsWith("/__tarcza__/c.css") ->
-                Http.writeSimple(out, 200, "OK", css(host).second, "text/css; charset=utf-8", keepAlive = true, cache = true)
+                serveCachedAsset(css(host), "text/css; charset=utf-8", acceptsGzip, out)
             path.startsWith("/__tarcza__/e.js") ->
-                Http.writeSimple(out, 200, "OK", extendedJs(host).second, "application/javascript; charset=utf-8", keepAlive = true, cache = true)
+                serveCachedAsset(extendedJs(host), "application/javascript; charset=utf-8", acceptsGzip, out)
             else ->
                 Http.writeSimple(out, 200, "OK", "tarcza", keepAlive = true)
         }
     }
 
-    private fun css(host: String): Pair<String, String> = cssCache.getOrPut(host) {
-        val css = filter.cosmeticCss(host)
-        val hash = MessageDigest.getInstance("SHA-1").digest(css.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
-        hash to css
+    private fun serveCachedAsset(cached: CachedAsset, contentType: String, acceptsGzip: Boolean, out: OutputStream) {
+        if (cached.isEmpty) {
+            Http.writeBytes(out, 200, "OK", ByteArray(0), contentType, keepAlive = true, cache = true)
+        } else if (acceptsGzip && cached.gzipBytes != null) {
+            Http.writeBytes(
+                out, 200, "OK", cached.gzipBytes, contentType, keepAlive = true, cache = true, contentEncoding = "gzip",
+            )
+        } else {
+            val plain = cached.plainBytes ?: GZIPInputStream(cached.gzipBytes!!.inputStream()).use { it.readBytes() }
+            Http.writeBytes(out, 200, "OK", plain, contentType, keepAlive = true, cache = true)
+        }
     }
 
-    private fun extendedJs(host: String): Pair<String, String> = jsCache.getOrPut(host) {
-        val js = filter.extendedScript(host)
-        val hash = MessageDigest.getInstance("SHA-1").digest(js.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
-        hash to js
+    private fun css(host: String): CachedAsset = cachedAsset(cssCache, host) { filter.cosmeticCss(host) }
+
+    private fun extendedJs(host: String): CachedAsset = cachedAsset(jsCache, host) { filter.extendedScript(host) }
+
+    private fun cachedAsset(cache: MutableMap<String, CachedAsset>, host: String, produce: () -> String): CachedAsset {
+        synchronized(cache) {
+            cache[host]?.let { return it }
+        }
+        val text = produce()
+        val created = if (text.isEmpty()) {
+            CachedAsset("0", null, null, true)
+        } else {
+            val utf8 = text.toByteArray(Charsets.UTF_8)
+            val hash = MessageDigest.getInstance("SHA-1").digest(utf8).take(6).joinToString("") { "%02x".format(it) }
+            if (utf8.size >= GZIP_MIN_BYTES) {
+                CachedAsset(hash, gzipFast(utf8), null, false)
+            } else {
+                CachedAsset(hash, null, utf8, false)
+            }
+        }
+        synchronized(cache) {
+            cache[host] = created
+        }
+        return created
+    }
+
+    private fun gzipFast(data: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream(data.size / 4 + 64)
+        object : GZIPOutputStream(out) {
+            init { def.setLevel(Deflater.BEST_SPEED) }
+        }.use { it.write(data) }
+        return out.toByteArray()
     }
 
     private fun decode(raw: ByteArray, enc: String?): ByteArray? = runCatching {
@@ -415,6 +593,20 @@ class WebShield(
 
     companion object {
         val PORTS = (8899 downTo 8890).toList()
+        private const val MAX_DESKTOP_GENERIC_CSS = 4_000
+        private const val MAX_ASSET_CACHE = 32
+        private const val SOCKET_IDLE_TIMEOUT_MS = 25_000
+        private const val MAX_HTML_BYTES = 10L * 1024 * 1024
+        private const val GZIP_MIN_BYTES = 1_024
+        private val LIST_PRIORITY = listOf("majkiit_abp", "pl_cookies", "pl_annoy", "pl_social", "easylist", "easyprivacy")
+        private val EMPTY_IFRAME_HTML: ByteArray =
+            "<!doctype html><meta charset=utf-8><meta name=\"tarcza-blocked\" content=\"1\"><style>html,body{margin:0;padding:0;display:none}</style>".toByteArray(Charsets.UTF_8)
+        private val TRANSPARENT_GIF_1X1: ByteArray = byteArrayOf(
+            0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80.toByte(), 0x00, 0x00,
+            0x00, 0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x21, 0xF9.toByte(), 0x04,
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+            0x02, 0x01, 0x44, 0x00, 0x3B,
+        )
 
         /** Strony z dużą liczbą reklam podawanych z własnych domen (DNS ich nie zatrzyma). */
         val DEFAULT_SITES = setOf(
@@ -479,6 +671,13 @@ object Http {
         fun header(name: String) = headers.firstOrNull { it.first.equals(name, true) }?.second
         fun remove(name: String) { headers.removeAll { it.first.equals(name, true) } }
         fun set(name: String, value: String) { remove(name); headers += name to value }
+        fun mapHeader(name: String, transform: (String) -> String) {
+            for (i in headers.indices) {
+                if (headers[i].first.equals(name, true)) {
+                    headers[i] = headers[i].first to transform(headers[i].second)
+                }
+            }
+        }
         fun bytes(): ByteArray = buildString {
             append(first).append("\r\n")
             headers.forEach { (k, v) -> append(k).append(": ").append(v).append("\r\n") }
@@ -520,7 +719,7 @@ object Http {
         }
     }
 
-    private fun hasBody(h: Head, isRequest: Boolean, method: String?): Boolean = when {
+    fun hasBody(h: Head, isRequest: Boolean, method: String?): Boolean = when {
         isRequest -> h.header("content-length")?.toLongOrNull()?.let { it > 0 } == true || h.header("transfer-encoding")?.contains("chunked", true) == true
         method == "HEAD" || h.status in 100..199 || h.status == 204 || h.status == 304 -> false
         else -> true
@@ -590,15 +789,28 @@ object Http {
     }
 
     fun writeSimple(o: OutputStream, code: Int, reason: String, body: String, type: String = "text/plain; charset=utf-8", keepAlive: Boolean = false, cache: Boolean = false) {
-        val b = body.toByteArray(Charsets.UTF_8)
+        writeBytes(o, code, reason, body.toByteArray(Charsets.UTF_8), type, keepAlive, cache)
+    }
+
+    fun writeBytes(
+        o: OutputStream,
+        code: Int,
+        reason: String,
+        body: ByteArray,
+        type: String = "text/plain; charset=utf-8",
+        keepAlive: Boolean = false,
+        cache: Boolean = false,
+        contentEncoding: String? = null,
+    ) {
         val h = buildString {
-            append("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${b.size}\r\n")
+            append("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n")
+            if (contentEncoding != null) append("Content-Encoding: $contentEncoding\r\nVary: Accept-Encoding\r\n")
             append(if (cache) "Cache-Control: max-age=3600\r\n" else "Cache-Control: no-store\r\n")
             append(if (keepAlive) "Connection: keep-alive\r\n" else "Connection: close\r\n")
             append("\r\n")
         }
         o.write(h.toByteArray(Charsets.ISO_8859_1))
-        o.write(b)
+        o.write(body)
         o.flush()
     }
 }

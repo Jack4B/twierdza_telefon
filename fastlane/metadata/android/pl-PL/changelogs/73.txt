@@ -1,0 +1,4 @@
+Optymalizacja CPU i RAM Chrome (Lokalna Tarcza HTTPS):
+• Przepisany silnik Extended CSS / Element Collapser: usunięte skanowanie całego DOM co 120 ms i wymuszony reflow (offsetParent), pauzowanie MutationObserver, przyrostowy TreeWalker + WeakSet (limit 8 ms), pauza kart w tle i requestIdleCallback.
+• Skrypt e.js tylko w głównym dokumencie (nie w iframe) oraz zachowane 304 dla poddokumentów.
+• Leniwy bufor SNI w PacketFirewall i ograniczone mapy auto-bypass.
