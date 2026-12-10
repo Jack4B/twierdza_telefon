@@ -214,9 +214,27 @@ class WebShieldTest {
         assertEquals(200, imgH.status)
         assertEquals("image/gif", imgH.header("content-type"))
         assertEquals("GIF89a", imgB.copyOfRange(0, 6).toString(Charsets.US_ASCII))
+        // Zablokowany PING zwraca 204 No Content z cache (zero błędów/pętli w Chrome), a zablokowany skrypt 403 z cache
+        val (pingH, pingB) = get(tls, "/ads/ping", "empty", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(403, pingH.status)
+        assertTrue(pingH.header("cache-control")?.contains("max-age=") == true)
+        assertEquals(0, pingB.size)
+
+        // Ramka iframe (SUBDOCUMENT) dostaje wyłącznie lekkie reguły domenowe (/__tarcza__/s.css), BEZ ogólnych selektorów i bez e.js!
+        val (subH, subB) = get(tls, "/", "iframe", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(200, subH.status)
+        val subHtml = subB.toString(Charsets.UTF_8)
+        assertTrue("/__tarcza__/s.css?v=" in subHtml, subHtml)
+        assertFalse("/__tarcza__/c.css" in subHtml, "Iframe nie może ładować pełnego c.css z ogólnymi selektorami")
+        assertFalse("/__tarcza__/e.js" in subHtml, "Iframe nie może ładować Extended CSS JS")
+        val subCssHref = subHtml.substringAfter("href=\"").substringBefore('"')
+        val (_, subCssBytes) = get(tls, subCssHref, "style")
+        val subCssText = subCssBytes.toString(Charsets.UTF_8)
+        assertTrue(".wp-ad{display:none!important}" in subCssText, subCssText)
+        assertFalse(".inne-reklamy" in subCssText, "s.css dla iframe musi pomijać ogólne selektory CSS")
         tls.close()
 
-        // Limit ogólnych selektorów CSS (4 000) chroni Chrome przed 40 tys. reguł EasyList, zachowując 100% domenowych
+        // Limit ogólnych selektorów CSS (1 200) chroni Chrome przed dziesiątkami tys. reguł EasyList, zachowując 100% domenowych
         val hugeList = buildString {
             for (i in 1..6_000) append("##.huge-generic-").append(i).append('\n')
             append("wp.pl##.wp-specific-keep\n")
@@ -228,6 +246,6 @@ class WebShieldTest {
         store.setSs("web", "lists", setOf("majkiit_abp"))
         blocker.listFile("majkiit_abp").apply { parentFile.mkdirs() }.writeText(hugeList)
         wCap.rebuild()
-        assertTrue(wCap.state.value.cosmeticRules <= 4_001, "Ogólne selektory powinny być ograniczone budżetem 4000, było: ${wCap.state.value.cosmeticRules}")
+        assertTrue(wCap.state.value.cosmeticRules <= 1_201, "Ogólne selektory powinny być ograniczone budżetem 1200, było: ${wCap.state.value.cosmeticRules}")
     }
 }

@@ -46,6 +46,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -70,6 +72,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ShieldVpnService : VpnService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val tunnelMutex = Mutex()
     private var tun: ParcelFileDescriptor? = null
     private var reader: Thread? = null
     private val running = AtomicBoolean(false)
@@ -386,7 +389,14 @@ class ShieldVpnService : VpnService() {
                         next.trustedWifiNetworks != settings.trustedWifiNetworks
                     val lockdownChanged = next.lockdownMode != settings.lockdownMode
                     val transportChanged = next.dnsTransport != settings.dnsTransport || next.upstream != settings.upstream
+                    val rulesChanged = next.appAllowed != settings.appAllowed ||
+                        next.userAllowed != settings.userAllowed ||
+                        next.userBlocked != settings.userBlocked ||
+                        next.pausedUntil != settings.pausedUntil
                     settings = next
+                    if (rulesChanged) {
+                        cache.clear()
+                    }
                     if (transportChanged) {
                         dohBackoffUntil = 0L
                         dotBackoffUntil = 0L
@@ -442,10 +452,14 @@ class ShieldVpnService : VpnService() {
         }
     }
 
-    private fun restartTunnel() {
+    private suspend fun restartTunnel() = tunnelMutex.withLock {
+        // Zawsze wczytujemy najświeższe ustawienia z DataStore przed zestawieniem tunelu,
+        // żeby zmiana trybu aplikacji (np. „Omiń filtr” dla Proton Mail) nigdy nie przegrała wyścigu z innym kolektorem.
+        settings = container.adblockRepository.current()
         closeTunnel()
         cache.clear()
-        settings = settings.copy()
+        ownerCache.clear()
+        uidPackagesCache.clear()
         if (establish()) container.adblockRuntime.update { it.copy(status = VpnStatus.ON) }
     }
 
@@ -467,6 +481,13 @@ class ShieldVpnService : VpnService() {
                     isClearUrlsEnabled = { settings.httpsClearUrls && !settings.isPaused() },
                     isPhishingGuardEnabled = { settings.httpsPhishingGuard && !settings.isPaused() },
                     isCosmeticEnabled = { settings.httpsCosmeticCss && !settings.isPaused() },
+                    isDomainAllowed = { host, pageHost, pkg ->
+                        val s = settings
+                        s.isUserAllowed(host) ||
+                            s.isUserAllowed(pageHost) ||
+                            s.isAllowedInApp(pkg, host) ||
+                            s.isAllowedInApp(pkg, pageHost)
+                    },
                     onRequestBlocked = { host, path, rule, pkg ->
                         val runtime = container.adblockRuntime
                         val s = settings
@@ -572,21 +593,43 @@ class ShieldVpnService : VpnService() {
                 writeTun = { bytes -> write(output, bytes) },
                 resolveOwner = { proto, src, srcPort, dst, dstPort ->
                     ownerAppFor(proto, src, srcPort, dst, dstPort)?.let {
-                        PacketFirewall.FirewallOwner(it.pkg, it.label, it.system)
+                        PacketFirewall.FirewallOwner(it.pkg, it.label, it.system, it.allPkgs)
                     }
                 },
                 cutReasonFor = { o ->
-                    if (o == null) null else cutReasonFor(Owner(o.pkg, o.label, o.system), settings)
+                    if (o == null) null else cutReasonFor(Owner(o.pkg, o.label, o.system, o.allPkgs), settings)
                 },
                 shouldBlockSni = { host, o ->
-                    val d = decide(host, settings, o?.pkg)
+                    val d = decide(host, settings, o?.allPkgs.orEmpty())
                     if (d?.verdict == DnsVerdict.BLOCK) d.reason.ifBlank { host } else null
                 },
                 isSniBlockingEnabled = { settings.sniBlocking && !settings.isPaused() },
-                // Gdy działa Lokalna Tarcza HTTPS, automatycznie blokujemy QUIC (UDP:443), żeby przeglądarki
-                // nie omijały filtra HTTP/1.1 po HTTP/3 (wzorzec AdGuard).
-                isBlockQuicEnabled = { (settings.blockQuic || (settings.httpsFiltering && proxy != null)) && !settings.isPaused() },
+                // Gdy działa Lokalna Tarcza HTTPS, blokujemy QUIC (UDP:443) przeglądarkom, żeby nie omijały filtra HTTP/1.1 po HTTP/3.
+                // Dla aplikacji Proton (Mail/Drive/Pass) i gdy blockQuic=false dla zwykłych apek, nie wymuszamy blokady QUIC.
+                isBlockQuicEnabled = { settings.blockQuic && !settings.isPaused() },
                 isBlockBrowserDohEnabled = { settings.blockBrowserDoh && !settings.isPaused() },
+                shouldBlockQuic = { o ->
+                    val s = settings
+                    if (s.isPaused()) {
+                        false
+                    } else {
+                        val pkgs = o?.allPkgs.orEmpty()
+                        when {
+                            AdblockSettings.isProtonApp(pkgs) -> false
+                            s.blockQuic -> true
+                            s.httpsFiltering && proxy != null -> httpsMgr.isSupportedBrowser(o?.pkg, s.httpsExcludedBrowsers)
+                            else -> false
+                        }
+                    }
+                },
+                shouldBlockDohBypass = { o ->
+                    val s = settings
+                    val pkgs = o?.allPkgs.orEmpty()
+                    s.blockBrowserDoh &&
+                        !s.isPaused() &&
+                        !AdblockSettings.isProtonApp(pkgs) &&
+                        !s.hasAllowedDohInApp(pkgs)
+                },
                 hasGlobalIpv6 = { hasGlobalIpv6 },
                 httpsInterceptor = if (proxy != null) {
                     { sniHost, _, dstPort, owner ->
@@ -708,7 +751,8 @@ class ShieldVpnService : VpnService() {
                 return
             }
         }
-        val decision = decide(query.name, s, owner?.pkg)
+        val ownerPkgs = owner?.allPkgs.orEmpty()
+        val decision = decide(query.name, s, ownerPkgs)
         val blocked = decision?.verdict == DnsVerdict.BLOCK
         runtime.count(blocked)
         if (decision != null && blocked) {
@@ -732,7 +776,7 @@ class ShieldVpnService : VpnService() {
             if (answer == null) return@execute
 
             // Ochrona przed DNS Rebinding: publiczna domena wskazująca na lokalne IP (192.168.x.x, 10.x.x.x, 127.0.0.1, ::1) → blokada!
-            val checkRebind = s.dnsRebindingGuard && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInApp(owner?.pkg, query.name)
+            val checkRebind = s.dnsRebindingGuard && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInAnyApp(ownerPkgs, query.name)
             val reboundIp = if (checkRebind) {
                 io.github.jack4b.shield.engine.dns.DnsRebindingGuard.findReboundAddress(query.name, answer)
             } else {
@@ -751,10 +795,10 @@ class ShieldVpnService : VpnService() {
             }
 
             // Ochrona przed CNAME cloaking: jeśli odpowiedź przekierowuje na zablokowany tracker (np. eulerian.net), blokujemy.
-            val uncloak = s.cnameUncloaking && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInApp(owner?.pkg, query.name)
+            val uncloak = s.cnameUncloaking && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInAnyApp(ownerPkgs, query.name)
             val cloakedTarget = if (uncloak) {
                 DnsResponse.extractCnames(answer).firstOrNull { cname ->
-                    decide(cname, s, owner?.pkg)?.verdict == DnsVerdict.BLOCK
+                    decide(cname, s, ownerPkgs)?.verdict == DnsVerdict.BLOCK
                 }
             } else {
                 null
@@ -793,9 +837,9 @@ class ShieldVpnService : VpnService() {
     }
 
     /**
-     * Kolejność: tryb rodzinny (działa też przy wstrzymaniu) > wstrzymanie > Twoje „zezwól” > harmonogram > listy.
+     * Kolejność: tryb rodzinny (działa też przy wstrzymaniu) > wstrzymanie > Twoje „zezwól” (w aplikacji / globalnie) > harmonogram > listy.
      */
-    private fun decide(name: String, s: AdblockSettings, pkg: String? = null): DnsDecision? {
+    private fun decide(name: String, s: AdblockSettings, pkgs: List<String> = emptyList()): DnsDecision? {
         if (s.family.enabled) {
             val sets = container.adblockRepository.categorySets
             s.family.categories.firstOrNull { sets[it]?.matches(name) == true }?.let {
@@ -803,9 +847,15 @@ class ShieldVpnService : VpnService() {
             }
         }
         if (s.isPaused()) return null
-        // Zezwolenie tylko w tej aplikacji (np. twimg.com dla X) — reszta telefonu dalej blokuje.
-        if (s.isAllowedInApp(pkg, name)) return DnsDecision(DnsVerdict.ALLOW, getString(R.string.vpn_app_allowed), userAllowed = true)
+        // Zezwolenie tylko w tej aplikacji (np. twimg.com dla X, domeny Proton Mail) — reszta telefonu dalej blokuje.
+        if (s.isAllowedInAnyApp(pkgs, name)) return DnsDecision(DnsVerdict.ALLOW, getString(R.string.vpn_app_allowed), userAllowed = true)
         val d = container.adblockRepository.filter.decide(name)
+        // Proton Mail / Proton suite korzysta z Alternative Routing (DoH): nie blokujemy im domen BrowserDoh.hosts.
+        if (d.verdict == DnsVerdict.BLOCK && s.blockBrowserDoh && AdblockSettings.isProtonApp(pkgs) &&
+            d.reason in io.github.jack4b.shield.data.adblock.BrowserDoh.hosts
+        ) {
+            return DnsDecision(DnsVerdict.ALLOW, "", userAllowed = true)
+        }
         if (d.verdict == DnsVerdict.ALLOW && !d.userAllowed) {
             activeRules.firstOrNull { (_, sets) -> sets.any { it.matches(name) } }?.let { (ruleName, _) ->
                 return DnsDecision(DnsVerdict.BLOCK, getString(R.string.vpn_reason_schedule, ruleName))
@@ -874,7 +924,12 @@ class ShieldVpnService : VpnService() {
         runCatching { output.write(bytes) }
     }
 
-    private data class Owner(val pkg: String, val label: String, val system: Boolean)
+    private data class Owner(
+        val pkg: String,
+        val label: String,
+        val system: Boolean,
+        val allPkgs: List<String> = listOf(pkg),
+    )
 
     private data class PolicySets(
         val source: AdblockSettings,
@@ -939,20 +994,21 @@ class ShieldVpnService : VpnService() {
             val preferred = pkgs.firstOrNull {
                 it in sets.blocked || (onCellular && it in sets.cellularBlocked) || (screenOff && it in s.screenOffBlockedApps)
             }
-            if (preferred != null) return describe(uid, preferred, pkgs.size)
+            if (preferred != null) return describe(uid, preferred, pkgs)
         }
-        ownerCache.getOrPut(uid) { pkgs.firstOrNull()?.let { describe(uid, it, pkgs.size) } ?: systemOwner(uid) }
+        ownerCache.getOrPut(uid) { pkgs.firstOrNull()?.let { describe(uid, it, pkgs) } ?: systemOwner(uid) }
     }.getOrNull()
 
-    private fun describe(uid: Int, pkg: String, shared: Int): Owner {
+    private fun describe(uid: Int, pkg: String, allPkgs: List<String>): Owner {
         val info = runCatching { packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
         val label = info?.let { packageManager.getApplicationLabel(it).toString() } ?: pkg
         val system = info != null && info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
-        // Wspólny UID (np. system Androida = wiele pakietów) — jeden wpis „System Android”.
-        return if (shared > 1 && uid % 100_000 < android.os.Process.FIRST_APPLICATION_UID) {
-            Owner("uid:${uid % 100_000}", SYSTEM_UIDS[uid % 100_000]?.let(::getString) ?: getString(R.string.uid_android), true)
+        val pkgs = allPkgs.ifEmpty { listOf(pkg) }
+        // Wspólny UID (np. system Androida = wiele pakietów) — jeden wpis „System Android”, ale zachowujemy allPkgs.
+        return if (pkgs.size > 1 && uid % 100_000 < android.os.Process.FIRST_APPLICATION_UID) {
+            Owner("uid:${uid % 100_000}", SYSTEM_UIDS[uid % 100_000]?.let(::getString) ?: getString(R.string.uid_android), true, pkgs)
         } else {
-            Owner(pkg, label, system || uid % 100_000 < android.os.Process.FIRST_APPLICATION_UID)
+            Owner(pkg, label, system || uid % 100_000 < android.os.Process.FIRST_APPLICATION_UID, pkgs)
         }
     }
 

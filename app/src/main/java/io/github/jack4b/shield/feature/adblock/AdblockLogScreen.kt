@@ -333,11 +333,12 @@ internal fun LogEntryRow(e: QueryLogEntry, state: AdblockUiState, actions: LogAc
                             onClick = { menu = false; actions.onExplain.invoke(e.name, e.packageName, e.app) },
                         )
                     }
-                    if (e.blocked && e.name !in state.settings.userAllowed) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.hist_25)) }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { menu = false; actions.onAllow(e.name) })
+                    val cleanName = e.name.substringBefore('/').substringBefore('?').trim().lowercase()
+                    if (e.blocked && !state.settings.isUserAllowed(cleanName) && !state.settings.isAllowedInApp(e.packageName, cleanName)) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.hist_25)) }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { menu = false; actions.onAllow(cleanName) })
                     }
-                    if (!e.blocked && e.name !in state.settings.userBlocked) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.log_12)) }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlock(e.name) })
+                    if (!e.blocked && cleanName !in state.settings.userBlocked) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.log_12)) }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlock(cleanName) })
                     }
                     e.packageName?.takeIf { it !in state.settings.blockedApps }?.let { pkg ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.log_13)) }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { menu = false; actions.onBlockApp(pkg) })

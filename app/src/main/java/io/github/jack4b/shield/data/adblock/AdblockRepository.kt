@@ -145,11 +145,13 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             val sets = categorySets
             s.family.categories.filter { sets[it]?.matches(d) == true }.forEach { sources += BlockSource.Family(it) }
         }
+        val appAllowedEntry = pkg?.let { s.matchedAllowedInApp(it, d) }
         BlockExplanation(
             domain = d,
             sources = sources,
             userAllowed = candidates.firstOrNull { it in s.userAllowed },
-            appAllowed = pkg != null && s.isAllowedInApp(pkg, d),
+            appAllowed = appAllowedEntry != null,
+            appAllowedEntry = appAllowedEntry,
         )
     }
 
@@ -399,6 +401,51 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         val now = System.currentTimeMillis()
         val cur = it[TEMP_EXCLUDED].orEmpty().filter { e -> e.substringBefore('|') != pkg && (e.substringAfter('|').toLongOrNull() ?: 0) > now }
         it[TEMP_EXCLUDED] = if (minutes > 0) (cur + "$pkg|${now + minutes * 60_000L}").toSet() else cur.toSet()
+    }
+
+    /**
+     * Atomowa zmiana trybu zapory pojedynczej aplikacji w JEDNEJ transakcji DataStore
+     * (zapobiega wyścigom i wielokrotnemu restartowaniu tunelu VPN przy przełączaniu trybu).
+     */
+    suspend fun applyAppMode(pkg: String, bypass: Boolean, blocked: Boolean, wifiOnly: Boolean) = store.edit {
+        val now = System.currentTimeMillis()
+        val isBanking = io.github.jack4b.shield.engine.apps.BankingApps.isBankingOrEid(pkg)
+        val bankingProfileOn = it[EXCLUDE_BANKING] ?: true
+        val curExcl = it[EXCLUDED] ?: emptySet()
+        val curBlocked = it[BLOCKED_APPS] ?: emptySet()
+        val curCellular = it[CELLULAR_BLOCKED_APPS] ?: emptySet()
+        val curForce = it[BANKING_FORCE_FILTERED] ?: emptySet()
+
+        when {
+            bypass -> {
+                if (!isBanking || !bankingProfileOn) it[EXCLUDED] = curExcl + pkg
+                it[BLOCKED_APPS] = curBlocked - pkg
+                it[CELLULAR_BLOCKED_APPS] = curCellular - pkg
+                it[BANKING_FORCE_FILTERED] = curForce - pkg
+            }
+            blocked -> {
+                it[BLOCKED_APPS] = curBlocked + pkg
+                it[EXCLUDED] = curExcl - pkg
+                it[CELLULAR_BLOCKED_APPS] = curCellular - pkg
+            }
+            wifiOnly -> {
+                it[CELLULAR_BLOCKED_APPS] = curCellular + pkg
+                it[EXCLUDED] = curExcl - pkg
+                it[BLOCKED_APPS] = curBlocked - pkg
+            }
+            else -> { // FILTERED
+                it[EXCLUDED] = curExcl - pkg
+                it[BLOCKED_APPS] = curBlocked - pkg
+                it[CELLULAR_BLOCKED_APPS] = curCellular - pkg
+                if (isBanking) it[BANKING_FORCE_FILTERED] = curForce + pkg
+            }
+        }
+        if (!bypass) {
+            val keptTemp = it[TEMP_EXCLUDED].orEmpty().filter { e ->
+                e.substringBefore('|') != pkg && (e.substringAfter('|').toLongOrNull() ?: 0) > now
+            }.toSet()
+            it[TEMP_EXCLUDED] = keptTemp
+        }
     }
 
     suspend fun setList(id: String, on: Boolean) = store.edit {

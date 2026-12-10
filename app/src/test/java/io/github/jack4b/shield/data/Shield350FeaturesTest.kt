@@ -358,4 +358,99 @@ class Shield350FeaturesTest {
         assertTrue(platinumLight.titleColor.luminance() < 0.25f)
         assertTrue(platinumDark.ringStart.luminance() > 0.55f)
     }
+
+    @Test
+    fun `appAllowed i userAllowed dopasowuja subdomeny bez wzgledu na wielkosc liter, wspoldzielone UID oraz chronia Proton Mail`() = runBlocking<Unit> {
+        val s = io.github.jack4b.shield.data.adblock.AdblockSettings(
+            userAllowed = setOf("example.org"),
+            appAllowed = mapOf(
+                "ch.protonmail.android" to setOf("proton.me", "dns.google"),
+                "com.shared.b" to setOf("api.service.pl"),
+            ),
+        )
+        // Normalizacja wielkości liter, kropki końcowej i ścieżki HTTPS
+        assertTrue(s.isAllowedInApp("ch.protonmail.android", "MAIL-API.PROTON.ME."))
+        assertEquals("proton.me", s.matchedAllowedInApp("ch.protonmail.android", "mail.proton.me/api/v4"))
+        assertFalse(s.isAllowedInApp("com.android.chrome", "mail.proton.me"))
+
+        // Współdzielony UID (kilka pakietów pod jednym UID)
+        assertTrue(s.isAllowedInAnyApp(listOf("com.shared.a", "com.shared.b"), "sub.api.service.pl"))
+        assertFalse(s.isAllowedInAnyApp(listOf("com.shared.a"), "sub.api.service.pl"))
+
+        // Globalne dopasowanie sufiksowe
+        assertTrue(s.isUserAllowed("Sub.Example.Org."))
+        assertFalse(s.isUserAllowed("other.org"))
+
+        // Proton Mail + detekcja DoH allow w aplikacji
+        assertTrue(io.github.jack4b.shield.data.adblock.AdblockSettings.isProtonApp("ch.protonmail.android"))
+        assertTrue(io.github.jack4b.shield.data.adblock.AdblockSettings.isProtonApp(listOf("com.other", "me.proton.android.drive")))
+        assertFalse(io.github.jack4b.shield.data.adblock.AdblockSettings.isProtonApp("com.android.chrome"))
+        assertTrue(s.hasAllowedDohInApp(listOf("ch.protonmail.android")))
+        assertFalse(s.hasAllowedDohInApp(listOf("com.android.chrome")))
+
+        // recentBlockedByApp ukrywa subdomeny dozwolone regułą domeny nadrzędnej
+        val now = 3_000_000L
+        val entries = listOf(
+            QueryLogEntry(now - 2_000, "mail-api.proton.me", true, "list", "Proton Mail", "ch.protonmail.android"),
+            QueryLogEntry(now - 3_000, "sub.example.org", true, "list", "Chrome", "com.android.chrome"),
+            QueryLogEntry(now - 4_000, "ads.other.com", true, "list", "Chrome", "com.android.chrome"),
+        )
+        val grouped = io.github.jack4b.shield.feature.network.recentBlockedByApp(
+            entries = entries,
+            nowMs = now,
+            windowMs = 30_000L,
+            alreadyAllowedGlobal = s.userAllowed,
+            alreadyAllowedPerApp = s.appAllowed,
+        )
+        assertEquals(listOf("com.android.chrome"), grouped.map { it.packageName })
+        assertEquals(listOf("ads.other.com"), grouped.single().domains.map { it.domain })
+
+        // Krótki TTL (2 s) odpowiedzi zablokowanej DNS (żeby wyjątek działał od razu po powrocie do aplikacji)
+        val rawQ = byteArrayOf(
+            0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x06, 'p'.code.toByte(), 'r'.code.toByte(), 'o'.code.toByte(), 't'.code.toByte(), 'o'.code.toByte(), 'n'.code.toByte(),
+            0x02, 'm'.code.toByte(), 'e'.code.toByte(), 0x00,
+            0x00, 0x01, 0x00, 0x01,
+        )
+        val q = io.github.jack4b.shield.engine.dns.DnsQuery.parse(rawQ)!!
+        val ans = q.blockedResponse(nxdomain = false)
+        // Ostatnie 6 bajtów: RDLENGTH(2) + 0.0.0.0(4), przed nimi TTL(4)
+        val ttlOffset = ans.size - 10
+        val ttl = ((ans[ttlOffset].toInt() and 0xFF) shl 24) or
+            ((ans[ttlOffset + 1].toInt() and 0xFF) shl 16) or
+            ((ans[ttlOffset + 2].toInt() and 0xFF) shl 8) or
+            (ans[ttlOffset + 3].toInt() and 0xFF)
+        assertEquals(2, ttl)
+
+        // Atomowe applyAppMode (BYPASS ↔ FILTERED ↔ WIFI_ONLY ↔ BLOCKED) + explain appAllowedEntry
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val db = Room.inMemoryDatabaseBuilder(ctx, ShieldDatabase::class.java).allowMainThreadQueries().build()
+        val repo = AdblockRepository(ctx, db.feeds()) { emptySet() }
+        try {
+            val pkg = "ch.protonmail.android"
+            repo.applyAppMode(pkg, bypass = true, blocked = false, wifiOnly = false)
+            assertTrue(pkg in repo.current().excludedApps)
+            assertFalse(pkg in repo.current().blockedApps)
+
+            repo.applyAppMode(pkg, bypass = false, blocked = false, wifiOnly = true)
+            assertTrue(pkg in repo.current().cellularBlockedApps)
+            assertFalse(pkg in repo.current().excludedApps)
+
+            repo.applyAppMode(pkg, bypass = false, blocked = false, wifiOnly = false)
+            assertFalse(pkg in repo.current().excludedApps)
+            assertFalse(pkg in repo.current().cellularBlockedApps)
+            assertFalse(pkg in repo.current().blockedApps)
+
+            repo.setAppAllowed(pkg, "proton.me", true)
+            val exp = repo.explain("mail-api.proton.me", repo.current(), pkg)
+            assertTrue(exp.appAllowed)
+            assertEquals("proton.me", exp.appAllowedEntry)
+            repo.setAppAllowed(pkg, exp.appAllowedEntry!!, false)
+            assertFalse(repo.current().isAllowedInApp(pkg, "mail-api.proton.me"))
+        } finally {
+            repo.applyAppMode("ch.protonmail.android", bypass = false, blocked = false, wifiOnly = false)
+            repo.setAppAllowed("ch.protonmail.android", "proton.me", false)
+            db.close()
+        }
+    }
 }

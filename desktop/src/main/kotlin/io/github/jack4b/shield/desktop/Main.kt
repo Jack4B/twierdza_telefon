@@ -53,7 +53,7 @@ import kotlinx.coroutines.withContext
  */
 fun main(args: Array<String>) = application {
     val scope = rememberCoroutineScope()
-    val model = remember { Store().let { store -> AppModel(store, Blocker(store), scope) } }
+    val model = remember { Store().let { store -> AppModel(store, Blocker(store, uiThrottleMs = 350L), scope) } }
     var visible by remember { mutableStateOf("--minimized" !in args) }
 
     LaunchedEffect(Unit) {

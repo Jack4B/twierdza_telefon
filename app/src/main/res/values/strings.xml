@@ -2464,4 +2464,10 @@
     <string name="hero_sub_vpn_on">All 4 shields &amp; VPN active</string>
     <string name="hero_sub_vpn_paused">4 shields active · VPN paused</string>
     <string name="hero_style_row_sub">Headline · 4/4 bars · Ring</string>
+    <string name="neta_app_allowed_sec">Allowed only in this app</string>
+    <string name="neta_app_allowed_hint">These domains (and their subdomains) pass in this app despite filter lists, while staying blocked elsewhere.</string>
+    <string name="neta_app_allowed_placeholder">e.g. proton.me</string>
+    <string name="neta_app_allowed_add">Add exception</string>
+    <string name="neta_app_allowed_remove_cd">Remove exception %1$s</string>
+    <string name="neta_app_allowed_invalid">Enter a valid domain, e.g. proton.me</string>
 </resources>

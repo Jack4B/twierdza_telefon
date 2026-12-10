@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
@@ -132,6 +133,19 @@ fun NetworkAppScreen(packageName: String, onBack: () -> Unit) {
         ),
         onBack = onBack,
         onExplain = explain,
+        onAllowDomainInApp = { domain ->
+            gate.guard {
+                scope.launch {
+                    val ok = c.adblockRepository.setAppAllowed(packageName, domain, true)
+                    if (!ok) {
+                        android.widget.Toast.makeText(context, context.getString(R.string.neta_app_allowed_invalid), android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        },
+        onRemoveDomainInApp = { domain ->
+            scope.launch { c.adblockRepository.setAppAllowed(packageName, domain, false) }
+        },
         onFavorite = { on -> scope.launch { c.adblockRepository.setFavorite(packageName, on) } },
         onScreenOffBlocked = { block ->
             if (!block) gate.guard { vm.setAppScreenOffBlocked(packageName, false) }
@@ -178,6 +192,8 @@ fun NetworkAppContent(
     logActions: LogActions,
     onBack: () -> Unit,
     onExplain: (DomainTarget) -> Unit = {},
+    onAllowDomainInApp: (String) -> Unit = {},
+    onRemoveDomainInApp: (String) -> Unit = {},
     onFavorite: (Boolean) -> Unit = {},
     onScreenOffBlocked: (Boolean) -> Unit = {},
     trackerResult: io.github.jack4b.shield.data.privacy.CachedTrackerResult? = null,
@@ -430,12 +446,69 @@ fun NetworkAppContent(
                         allowedLabel = { d ->
                             when {
                                 settings.isAllowedInApp(packageName, d) -> inApp
-                                d in settings.userAllowed -> everywhere
+                                settings.isUserAllowed(d) -> everywhere
                                 else -> null
                             }
                         },
                         onOpen = { onExplain(DomainTarget(it, packageName.takeIf { real }, label)) },
                     )
+                }
+            }
+            if (real) {
+                val allowedForApp = settings.appAllowed[packageName].orEmpty().sorted()
+                item { SectionHeader(stringResource(R.string.neta_app_allowed_sec)) }
+                item {
+                    var newDomain by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+                    GroupCard {
+                        GroupItem(Modifier.padding(Spacing.l)) {
+                            Text(
+                                stringResource(R.string.neta_app_allowed_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            allowedForApp.forEach { dom ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        io.github.jack4b.shield.ui.components.breakableHost(dom),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = s.safe.content,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(onClick = { onRemoveDomainInApp(dom) }) {
+                                        Icon(
+                                            androidx.compose.material.icons.Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.neta_app_allowed_remove_cd, dom),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            androidx.compose.material3.OutlinedTextField(
+                                value = newDomain,
+                                onValueChange = { newDomain = it },
+                                singleLine = true,
+                                placeholder = { Text(stringResource(R.string.neta_app_allowed_placeholder)) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val candidate = newDomain.trim()
+                                    if (candidate.isNotEmpty()) {
+                                        onAllowDomainInApp(candidate)
+                                        newDomain = ""
+                                    }
+                                },
+                                enabled = newDomain.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.neta_app_allowed_add))
+                            }
+                        }
+                    }
                 }
             }
             item { SectionHeader(stringResource(R.string.neta_11)) }

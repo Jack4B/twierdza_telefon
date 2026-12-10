@@ -117,9 +117,10 @@ class DnsQuery private constructor(val raw: ByteArray, val id: Int, val name: St
 
     /**
      * Odpowiedź „zablokowane”: A → 0.0.0.0, AAAA → ::, inne typy → brak rekordów (NODATA);
-     * albo NXDOMAIN, gdy [nxdomain].
+     * albo NXDOMAIN, gdy [nxdomain]. Krótki TTL (2 s) zapobiega zaleganiu `0.0.0.0` w cache
+     * systemowego resolvera `netd` po dodaniu wyjątku dla aplikacji lub domeny.
      */
-    fun blockedResponse(nxdomain: Boolean = false, ttl: Int = 60): ByteArray {
+    fun blockedResponse(nxdomain: Boolean = false, ttl: Int = 2): ByteArray {
         val question = raw.copyOfRange(12, questionEnd)
         val answerLen = when {
             nxdomain -> 0

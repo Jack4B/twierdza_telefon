@@ -712,7 +712,7 @@ class LocalHttpsProxyTest {
         assertEquals(200, ifHead.status)
         assertTrue("meta name=\"tarcza-blocked\"" in ifBody.toString(Charsets.UTF_8))
 
-        // 4. Dozwolony iframe (SUBDOCUMENT) dostaje CSS, ale NIE dostaje skryptu e.js i zachowuje nagłówki cache 304
+        // 4. Dozwolony iframe (SUBDOCUMENT) dostaje lekki arkusz domenowy s.css (bez ogólnych selektorów c.css i bez e.js) i zachowuje nagłówki cache 304
         val (subHead, subBody) = sendGet(
             tls,
             inp,
@@ -723,7 +723,8 @@ class LocalHttpsProxyTest {
         )
         assertEquals(200, subHead.status)
         val subHtml = (HttpCodec.decodeBody(subBody, subHead.header("content-encoding")) ?: subBody).toString(Charsets.UTF_8)
-        assertTrue("/__tarcza__/c.css?v=" in subHtml, subHtml)
+        assertTrue("/__tarcza__/s.css?v=" in subHtml, subHtml)
+        assertFalse("/__tarcza__/c.css" in subHtml, "Subdocument iframe nie powinien ładować pełnego c.css z ogólnymi selektorami")
         assertFalse("/__tarcza__/e.js" in subHtml, "Subdocument iframe nie powinien uruchamiać własnego MutationObservera e.js")
         assertTrue("COND=true" in subHtml, "Nagłówek If-None-Match dla ramki iframe powinien zostać zachowany: $subHtml")
         tls.close()

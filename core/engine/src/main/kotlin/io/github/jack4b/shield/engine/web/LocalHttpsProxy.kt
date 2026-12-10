@@ -54,6 +54,7 @@ class LocalHttpsProxy(
     private val isClearUrlsEnabled: () -> Boolean = { true },
     private val isPhishingGuardEnabled: () -> Boolean = { true },
     private val isCosmeticEnabled: () -> Boolean = { true },
+    private val isDomainAllowed: (host: String, pageHost: String, pkg: String?) -> Boolean = { _, _, _ -> false },
     private val onRequestBlocked: (host: String, path: String, rule: String, pkg: String?) -> Unit = { _, _, _, _ -> },
     private val onPageCleaned: (host: String, pkg: String?) -> Unit = { _, _ -> },
     private val onParamsCleaned: (host: String, count: Int, pkg: String?) -> Unit = { _, _, _ -> },
@@ -68,6 +69,11 @@ class LocalHttpsProxy(
 
     @Volatile private var filter: WebFilter = initialFilter
     private val cssCache: MutableMap<String, CachedAsset> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, CachedAsset>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > 16
+        },
+    )
+    private val subCssCache: MutableMap<String, CachedAsset> = java.util.Collections.synchronizedMap(
         object : LinkedHashMap<String, CachedAsset>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > 16
         },
@@ -87,8 +93,8 @@ class LocalHttpsProxy(
     private fun newWorkerPool(): java.util.concurrent.ThreadPoolExecutor =
         java.util.concurrent.ThreadPoolExecutor(
             0,
-            192,
-            15L,
+            256,
+            12L,
             java.util.concurrent.TimeUnit.SECONDS,
             java.util.concurrent.SynchronousQueue(),
             { r -> Thread(r, "tarcza-https-worker").apply { isDaemon = true } },
@@ -106,6 +112,7 @@ class LocalHttpsProxy(
     fun updateFilter(newFilter: WebFilter) {
         filter = newFilter
         synchronized(cssCache) { cssCache.clear() }
+        synchronized(subCssCache) { subCssCache.clear() }
         synchronized(jsCache) { jsCache.clear() }
     }
 
@@ -161,6 +168,7 @@ class LocalHttpsProxy(
         runCatching { serverSocket?.close() }
         serverSocket = null
         synchronized(cssCache) { cssCache.clear() }
+        synchronized(subCssCache) { subCssCache.clear() }
         synchronized(jsCache) { jsCache.clear() }
         runCatching { pool.shutdownNow() }
     }
@@ -319,10 +327,11 @@ class LocalHttpsProxy(
                     }
                 }
 
-                // 3. Reguły sieciowe WebFilter (blokada reklam first-party po URL, nigdy głównego dokumentu)
+                // 3. Reguły sieciowe WebFilter (blokada reklam first-party po URL, nigdy głównego dokumentu ani dozwolonych domen)
                 val fullUrl = "https://${pre.host}$path"
                 val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"))
-                val match = if (type == WebFilter.Type.DOCUMENT) null else filter.match(WebFilter.Request(fullUrl, type, pageHost))
+                val allowedByUser = isDomainAllowed(pre.host, pageHost, pre.pkg)
+                val match = if (type == WebFilter.Type.DOCUMENT || allowedByUser) null else filter.match(WebFilter.Request(fullUrl, type, pageHost))
                 if (match != null) {
                     blockedRequests.incrementAndGet()
                     onRequestBlocked(pre.host, path, match.rule, pre.pkg)
@@ -452,13 +461,15 @@ class LocalHttpsProxy(
                         var injectedCss = false
                         var injectedJs = false
                         val body = if (isCosmeticEnabled()) {
-                            val cssAsset = css(pre.host)
+                            val isSubdoc = type == WebFilter.Type.SUBDOCUMENT
+                            val cssAsset = if (isSubdoc) subCss(pre.host) else css(pre.host)
+                            val cssPath = if (isSubdoc) "/__tarcza__/s.css" else "/__tarcza__/c.css"
                             val cspHeader = resp.header("content-security-policy")
                             // Skrypt Extended CSS / Element Collapser wstrzykujemy wyłącznie do głównego dokumentu
                             // (nie do każdej ramki iframe), żeby uniknąć dziesiątek MutationObserverów w Chrome.
                             val allowJs = type == WebFilter.Type.DOCUMENT && !WebFilter.isScriptBlockedByCsp(cspHeader)
                             val jsAsset = if (allowJs) extendedJs(pre.host) else null
-                            val cssHref = if (!cssAsset.isEmpty) "/__tarcza__/c.css?v=${cssAsset.hash}".also { injectedCss = true } else null
+                            val cssHref = if (!cssAsset.isEmpty) "$cssPath?v=${cssAsset.hash}".also { injectedCss = true } else null
                             val jsHref = if (jsAsset != null && !jsAsset.isEmpty) "/__tarcza__/e.js?v=${jsAsset.hash}".also { injectedJs = true } else null
                             if (cssHref == null && jsHref == null) {
                                 decoded
@@ -619,13 +630,17 @@ class LocalHttpsProxy(
             WebFilter.Type.STYLESHEET -> HttpCodec.writeSimple(
                 out, 200, "OK", "/* tarcza */", "text/css; charset=utf-8", keepAlive = true, cache = true,
             )
-            else -> HttpCodec.writeSimple(out, 403, "Forbidden", "", keepAlive = true)
+            WebFilter.Type.PING -> HttpCodec.writeBytes(
+                out, 204, "No Content", ByteArray(0), "text/plain", keepAlive = true, cache = true,
+            )
+            else -> HttpCodec.writeSimple(out, 403, "Forbidden", "", keepAlive = true, cache = true)
         }
     }
 
     private fun serveOwn(host: String, path: String, acceptsGzip: Boolean, out: OutputStream) {
         when {
             path.startsWith("/__tarcza__/c.css") -> serveCachedAsset(css(host), "text/css; charset=utf-8", acceptsGzip, out)
+            path.startsWith("/__tarcza__/s.css") -> serveCachedAsset(subCss(host), "text/css; charset=utf-8", acceptsGzip, out)
             path.startsWith("/__tarcza__/e.js") -> serveCachedAsset(extendedJs(host), "application/javascript; charset=utf-8", acceptsGzip, out)
             else -> HttpCodec.writeSimple(out, 200, "OK", "tarcza", keepAlive = true)
         }
@@ -644,7 +659,9 @@ class LocalHttpsProxy(
         }
     }
 
-    private fun css(host: String): CachedAsset = cachedAsset(cssCache, host) { filter.cosmeticCss(host) }
+    private fun css(host: String): CachedAsset = cachedAsset(cssCache, host) { filter.cosmeticCss(host, includeGeneric = true) }
+
+    private fun subCss(host: String): CachedAsset = cachedAsset(subCssCache, host) { filter.cosmeticCss(host, includeGeneric = false) }
 
     private fun extendedJs(host: String): CachedAsset = cachedAsset(jsCache, host) { filter.extendedScript(host) }
 

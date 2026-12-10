@@ -137,7 +137,7 @@ internal fun DomainsTab(data: NetworkData, actions: NetworkActions) {
             DomainRow(
                 rank = rank + 1, domain = d.first, count = d.second, max = max,
                 apps = appsByDomain[d.first].orEmpty(),
-                allowed = d.first in data.state.settings.userAllowed,
+                allowed = data.state.settings.isUserAllowed(d.first),
                 onOpen = { actions.onExplain(DomainTarget(d.first)) },
             )
         }

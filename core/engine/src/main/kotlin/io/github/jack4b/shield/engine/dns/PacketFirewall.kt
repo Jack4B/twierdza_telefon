@@ -33,12 +33,19 @@ class PacketFirewall(
     private val isSniBlockingEnabled: () -> Boolean,
     private val isBlockQuicEnabled: () -> Boolean,
     private val isBlockBrowserDohEnabled: () -> Boolean,
+    private val shouldBlockQuic: (FirewallOwner?) -> Boolean = { isBlockQuicEnabled() },
+    private val shouldBlockDohBypass: (FirewallOwner?) -> Boolean = { isBlockBrowserDohEnabled() },
     private val hasGlobalIpv6: () -> Boolean = { true },
     private val httpsInterceptor: ((sniHost: String, dstIp: String, dstPort: Int, owner: FirewallOwner?) -> HttpsInterceptTarget?)? = null,
     private val onDnsPacket: (IpUdpPacket) -> Unit,
     private val onBlockedEvent: (hostOrTarget: String, reason: String, owner: FirewallOwner?, isSni: Boolean, isQuic: Boolean) -> Unit,
 ) {
-    data class FirewallOwner(val pkg: String, val label: String, val system: Boolean)
+    data class FirewallOwner(
+        val pkg: String,
+        val label: String,
+        val system: Boolean,
+        val allPkgs: List<String> = listOf(pkg),
+    )
 
     data class HttpsInterceptTarget(val proxyPort: Int, val authToken: String)
 
@@ -170,7 +177,7 @@ class PacketFirewall(
         }
 
         // Kontrola QUIC (UDP:443): odrzucenie zmusza przeglądarkę do przejścia na TCP:443 (pod kontrolą SNI).
-        if (isBlockQuicEnabled() && TlsSniExtractor.isQuicPacket(pkt.destinationPort, pkt.payload.size)) {
+        if (shouldBlockQuic(owner) && TlsSniExtractor.isQuicPacket(pkt.destinationPort, pkt.payload.size)) {
             existing?.let(::closeUdp)
             onBlockedEvent("QUIC:${formatTarget(pkt.destination, pkt.destinationPort)}", "QUIC (UDP 443)", owner, false, true)
             return
@@ -234,7 +241,7 @@ class PacketFirewall(
                 return
             }
             // Blokada obchodzenia DNS przez hardcoded IP DoH/DoT (8.8.8.8:443, 1.1.1.1:443, port 853)
-            if (isBlockBrowserDohEnabled() &&
+            if (shouldBlockDohBypass(owner) &&
                 (pkt.destinationPort == 853 || (pkt.destinationPort == 443 && TlsSniExtractor.isKnownPublicDohIp(pkt.destination)))
             ) {
                 writeTun(pkt.rstReply())
@@ -481,6 +488,7 @@ class PacketFirewall(
                 InetSocketAddress(InetAddress.getByAddress(session.dstBytes), session.key.dstPort)
             }
             ch.socket().tcpNoDelay = true
+            runCatching { ch.socket().keepAlive = true }
             session.channel = ch
             val immediate = ch.connect(remote)
             pendingRegistrations.add {
@@ -800,7 +808,7 @@ class PacketFirewall(
         private const val MAX_TCP_SESSIONS = 1024
         private const val MAX_UDP_SESSIONS = 512
         private const val TCP_CLOSING_MS = 10_000L
-        private const val TCP_IDLE_MS = 120_000L
+        private const val TCP_IDLE_MS = 300_000L
         private const val UDP_IDLE_MS = 45_000L
         private const val HEX = "0123456789abcdef"
         private val LOOPBACK_INET: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))

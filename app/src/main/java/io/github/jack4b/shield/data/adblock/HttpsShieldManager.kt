@@ -270,6 +270,16 @@ class HttpsShieldManager(context: Context) {
         val EXCLUDED_BROWSER_PACKAGES: Set<String> = setOf(
             "org.torproject.torbrowser",
             "org.torproject.torbrowser_alpha",
+            "ch.protonmail.android",
+            "ch.protonmail.android.beta",
+            "me.proton.android.mail",
+            "me.proton.android.calendar",
+            "me.proton.android.drive",
+            "proton.android.pass",
+            "ch.protonvpn.android",
+            "org.thoughtcrime.securesms",
+            "com.whatsapp",
+            "org.telegram.messenger",
         )
 
         fun isSupportedBrowser(packageName: String?, excludedBrowsers: Set<String> = emptySet()): Boolean =

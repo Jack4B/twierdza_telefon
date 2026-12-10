@@ -16,10 +16,18 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /** Lista filtrów — identyfikatory jak w telefonie (`FilterCatalog`), więc kopia zapasowa przenosi wybór list. */
@@ -96,12 +104,13 @@ data class BlockerState(
 /**
  * Bloker reklam dla Windows: lokalny serwer DNS (127.0.0.1 i ::1, port 53) z tym samym filtrem co VPN w telefonie
  * (`DnsFilter`, `FilterListParser`, `DnsQuery`) oraz ochroną CNAME cloaking, DNS Rebinding i pamięcią podręczną 60 s.
- * Dozwolone zapytania idą szyfrowanym DNS (DoH), a gdy DoH zawiedzie — zwykłym UDP.
+ * Dozwolone zapytania idą szyfrowanym DNS (DoH po HTTP/2), a gdy DoH zawiedzie — zwykłym UDP.
  */
 class Blocker(
     private val store: Store,
     private val dir: File = File(Store.defaultFile().parentFile, "lists"),
     private val port: Int = 53,
+    internal val uiThrottleMs: Long = 0L,
     private val upstreamForward: ((ByteArray, String?) -> ByteArray?)? = null,
 ) {
     private val _state = MutableStateFlow(BlockerState())
@@ -109,6 +118,7 @@ class Blocker(
 
     @Volatile private var filter = DnsFilter()
     @Volatile private var security = DomainSet.EMPTY
+    @Volatile private var userAllowedSet = DomainSet.EMPTY
     @Volatile private var perList: Map<String, DomainSet> = emptyMap()
     private val statsDir = File(dir.parentFile ?: dir, "stats")
     private val threats = AtomicLong()
@@ -121,7 +131,21 @@ class Blocker(
     private val cache = ConcurrentHashMap<String, Pair<Long, ByteArray>>()
     private val saver = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "tarcza-stats").apply { isDaemon = true } }
     private val sockets = mutableListOf<DatagramSocket>()
-    private val pool = Executors.newFixedThreadPool(16) { r -> Thread(r, "tarcza-dns").apply { isDaemon = true } }
+    private val pool = ThreadPoolExecutor(
+        4,
+        32,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(512),
+        { r -> Thread(r, "tarcza-dns").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardOldestPolicy(),
+    )
+    private val dohClient: HttpClient by lazy {
+        HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_2)
+            .connectTimeout(Duration.ofSeconds(4))
+            .build()
+    }
     private val ids = AtomicLong()
     private val log = ArrayDeque<LogEntry>()
     private val topToday = ConcurrentHashMap<String, Int>()
@@ -129,10 +153,18 @@ class Blocker(
     private val queries = AtomicLong()
     private val blockedCount = AtomicLong()
     @Volatile private var day = LocalDate.now()
+    @Volatile private var lastPublishMs = 0L
+    @Volatile private var lastTopSortMs = 0L
+    @Volatile private var cachedTop: List<Pair<String, Int>> = emptyList()
+    private val publishPending = AtomicBoolean(false)
 
     init {
         loadToday()
-        saver.scheduleWithFixedDelay({ runCatching { saveToday() } }, 30, 30, java.util.concurrent.TimeUnit.SECONDS)
+        saver.scheduleWithFixedDelay({ runCatching { saveToday() } }, 30, 30, TimeUnit.SECONDS)
+    }
+
+    internal fun scheduleUi(delayMs: Long, task: () -> Unit) {
+        runCatching { saver.schedule({ runCatching(task) }, delayMs, TimeUnit.MILLISECONDS) }
     }
 
     // ---------------- konfiguracja (sekcja `adblock` kopii — te same klucze co w telefonie) ----------------
@@ -252,7 +284,9 @@ class Blocker(
         // Firefox: kanarek DoH → bez szyfrowania omijającego Tarczę (jak w telefonie).
         blocked.add(FIREFOX_CANARY)
         val b = blocked.build()
-        filter = DnsFilter(b, allowed.build(), DomainSet.Builder().addAll(userBlocked()).build(), DomainSet.Builder().addAll(userAllowed()).build())
+        val uAllowed = DomainSet.Builder().addAll(userAllowed()).build()
+        userAllowedSet = uAllowed
+        filter = DnsFilter(b, allowed.build(), DomainSet.Builder().addAll(userBlocked()).build(), uAllowed)
         cache.clear()
         _state.value = _state.value.copy(domains = b.size)
     }
@@ -438,6 +472,9 @@ class Blocker(
     /** Czy domena jest blokowana (dla serwera filtrowania stron — CONNECT do zablokowanej domeny nie wychodzi). */
     fun isBlockedHost(host: String): Boolean = !paused && filter.decide(host.lowercase()).verdict == DnsVerdict.BLOCK
 
+    /** Czy użytkownik dodał jawnie regułę „zezwól” dla tej domeny lub jej domeny nadrzędnej. */
+    fun isUserAllowed(host: String): Boolean = userAllowedSet.matches(host.lowercase().trimEnd('.'))
+
     /** Element strony zablokowany przez filtrowanie HTTPS (statystyki i Zdarzenia jak przy DNS). */
     fun recordWeb(what: String, rule: String) = record(what, BlockKind.WEB, rule)
 
@@ -492,20 +529,15 @@ class Blocker(
     }
 
     private fun dohQuery(url: String, payload: ByteArray): ByteArray? = runCatching {
-        val c = URI(url).toURL().openConnection() as HttpURLConnection
-        c.requestMethod = "POST"
-        c.connectTimeout = 4_000
-        c.readTimeout = 4_000
-        c.doOutput = true
-        c.useCaches = false
-        c.setRequestProperty("Content-Type", "application/dns-message")
-        c.setRequestProperty("Accept", "application/dns-message")
-        c.outputStream.use { it.write(payload) }
-        if (c.responseCode != 200) {
-            c.errorStream?.use { it.readBytes() }
-            return@runCatching null
-        }
-        c.inputStream.use { it.readBytes() }.takeIf { it.size >= 12 }
+        val req = HttpRequest.newBuilder(URI(url))
+            .timeout(Duration.ofSeconds(4))
+            .header("Content-Type", "application/dns-message")
+            .header("Accept", "application/dns-message")
+            .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
+            .build()
+        val resp = dohClient.send(req, HttpResponse.BodyHandlers.ofByteArray())
+        if (resp.statusCode() != 200) return@runCatching null
+        resp.body().takeIf { it.size >= 12 }
     }.getOrNull()
 
     @Synchronized
@@ -515,6 +547,8 @@ class Blocker(
             saveToday()
             day = today
             queries.set(0); blockedCount.set(0); threats.set(0); rules.set(0); topToday.clear(); hourly.fill(0)
+            cachedTop = emptyList()
+            lastTopSortMs = 0L
         }
         queries.incrementAndGet()
         val blocked = kind != BlockKind.NONE
@@ -527,16 +561,37 @@ class Blocker(
         }
         log.addFirst(LogEntry(ids.incrementAndGet(), today, LocalTime.now(), host, kind, reason))
         while (log.size > 500) log.removeLast()
-        // Odświeżanie stanu dla UI co najwyżej co ~250 ms wystarczy — tu po prostu po każdym zapytaniu.
-        publish()
+        if (uiThrottleMs <= 0L) {
+            publish(forceTop = topToday.size <= 20)
+        } else {
+            val now = System.currentTimeMillis()
+            if (now - lastPublishMs >= uiThrottleMs) {
+                publishPending.set(false)
+                publish(forceTop = false)
+            } else if (publishPending.compareAndSet(false, true)) {
+                scheduleUi(uiThrottleMs) { flushPublishedState() }
+            }
+        }
     }
 
-    private fun publish() {
+    @Synchronized
+    private fun flushPublishedState() {
+        publishPending.set(false)
+        publish(forceTop = true)
+    }
+
+    private fun publish(forceTop: Boolean = true) {
+        val now = System.currentTimeMillis()
+        lastPublishMs = now
+        if (forceTop || topToday.size <= 20 || now - lastTopSortMs >= 2_000L) {
+            cachedTop = topToday.entries.sortedByDescending { it.value }.take(10).map { it.key to it.value }
+            lastTopSortMs = now
+        }
         _state.value = _state.value.copy(
             todayQueries = queries.get(), todayBlocked = blockedCount.get(), todayThreats = threats.get(), todayRules = rules.get(),
             cnameBlocked = cnameHits.get(), rebindingBlocked = rebindingHits.get(),
             hourly = hourly.toList(),
-            top = topToday.entries.sortedByDescending { it.value }.take(10).map { it.key to it.value },
+            top = cachedTop,
             log = log.toList(),
         )
     }

@@ -20,6 +20,7 @@ import java.util.Collections
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.Deflater
 import java.util.zip.GZIPInputStream
@@ -76,24 +77,34 @@ class WebShield(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > MAX_ASSET_CACHE
         },
     )
+    private val subCssCache: MutableMap<String, CachedAsset> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, CachedAsset>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > MAX_ASSET_CACHE
+        },
+    )
     private val jsCache: MutableMap<String, CachedAsset> = Collections.synchronizedMap(
         object : LinkedHashMap<String, CachedAsset>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > MAX_ASSET_CACHE
         },
     )
     private var server: ServerSocket? = null
+    // Chrome w HTTP/1.1 utrzymuje do 6 gniazd keep-alive na domenę na kartę; przy wielu kartach limit 128 powodował
+    // zrywanie połączeń (AbortPolicy) i lawinę ponowień CONNECT/TLS. Pula 512 z lżejszym stosem 512 KB i szybkim
+    // zwalnianiem bezczynnych połączeń (12 s) eliminuje dławienie Chrome bez rozrostu RAM.
     private val pool = ThreadPoolExecutor(
         0,
-        128,
-        15L,
+        512,
+        10L,
         TimeUnit.SECONDS,
         SynchronousQueue(),
-        { r -> Thread(r, "tarcza-web").apply { isDaemon = true } },
+        { r -> Thread(null, r, "tarcza-web", 512L * 1024L).apply { isDaemon = true } },
         ThreadPoolExecutor.AbortPolicy(),
     )
     private val blocked = AtomicLong()
     private val pages = AtomicLong()
     @Volatile private var day = java.time.LocalDate.now()
+    @Volatile private var lastUiEmitMs = 0L
+    private val uiEmitPending = AtomicBoolean(false)
 
     // ---------------------------------------------------------------- ustawienia (sekcja „web” dokumentu Tarczy)
 
@@ -130,8 +141,8 @@ class WebShield(
     }
 
     fun rebuild() {
-        // Budżet ogólnych selektorów (4 000): 100% reguł domenowych, :style() i Extended CSS działa bez limitu,
-        // ale przeglądarka (Chrome/Edge) nie musi parsować 35–45 tys. globalnych reguł EasyList na każdej karcie!
+        // Budżet ogólnych selektorów (1 200): 100% reguł domenowych, :style() i Extended CSS działa bez limitu,
+        // ale przeglądarka (Chrome/Edge) nie musi parsować dziesiątek tysięcy globalnych reguł EasyList na każdej karcie!
         val b = WebFilter.Builder(maxGenericSelectors = MAX_DESKTOP_GENERIC_CSS)
         val activeIds = lists()
         val ordered = LIST_PRIORITY.mapNotNull { id -> CATALOG.firstOrNull { it.id == id && it.id in activeIds } } +
@@ -143,6 +154,7 @@ class WebShield(
         }
         filter = b.build()
         synchronized(cssCache) { cssCache.clear() }
+        synchronized(subCssCache) { subCssCache.clear() }
         synchronized(jsCache) { jsCache.clear() }
         _state.value = _state.value.copy(networkRules = filter.networkRules, cosmeticRules = filter.cosmeticRules)
     }
@@ -173,6 +185,7 @@ class WebShield(
         runCatching { server?.close() }
         server = null
         synchronized(cssCache) { cssCache.clear() }
+        synchronized(subCssCache) { subCssCache.clear() }
         synchronized(jsCache) { jsCache.clear() }
         _state.value = _state.value.copy(running = false)
     }
@@ -204,7 +217,7 @@ class WebShield(
     }
 
     private fun handle(client: Socket) {
-        client.soTimeout = SOCKET_IDLE_TIMEOUT_MS
+        client.soTimeout = CLIENT_KEEPALIVE_TIMEOUT_MS
         client.tcpNoDelay = true
         val input = BufferedInputStream(client.getInputStream())
         val out = client.getOutputStream()
@@ -235,19 +248,42 @@ class WebShield(
         }
     }
 
-    /** Ruch bez odszyfrowania — przekazywany bajt w bajt. */
+    /** Ruch bez odszyfrowania — przekazywany bajt w bajt z bezpiecznymi limitami czasu. */
     private fun tunnel(client: Socket, clientIn: InputStream, host: String, port: Int) {
         Socket().use { up ->
+            up.tcpNoDelay = true
+            up.keepAlive = true
             up.connect(InetSocketAddress(host, port), 15_000)
-            pipeBoth(clientIn, client.getOutputStream(), up.getInputStream(), up.getOutputStream())
+            up.soTimeout = TUNNEL_IDLE_TIMEOUT_MS
+            client.soTimeout = TUNNEL_IDLE_TIMEOUT_MS
+            pipeBoth(client, clientIn, client.getOutputStream(), up, up.getInputStream(), up.getOutputStream())
         }
     }
 
-    private fun pipeBoth(aIn: InputStream, aOut: OutputStream, bIn: InputStream, bOut: OutputStream) {
-        val t = Thread { runCatching { aIn.copyTo(bOut); bOut.flush() }; runCatching { bOut.close() } }.apply { isDaemon = true; start() }
+    private fun pipeBoth(
+        aSock: Socket,
+        aIn: InputStream,
+        aOut: OutputStream,
+        bSock: Socket,
+        bIn: InputStream,
+        bOut: OutputStream,
+    ) {
+        val done = java.util.concurrent.CountDownLatch(1)
+        val pump = Runnable {
+            try {
+                runCatching { aIn.copyTo(bOut); bOut.flush() }
+            } finally {
+                runCatching { bSock.shutdownOutput() }
+                done.countDown()
+            }
+        }
+        val submitted = runCatching { pool.execute(pump) }.isSuccess
+        if (!submitted) Thread(null, pump, "tarcza-web-pipe", 256L * 1024L).apply { isDaemon = true; start() }
         runCatching { bIn.copyTo(aOut); aOut.flush() }
-        runCatching { aOut.close() }
-        t.join(1_000)
+        runCatching { aSock.shutdownOutput() }
+        runCatching { aSock.close() }
+        runCatching { bSock.close() }
+        runCatching { done.await(1_000, TimeUnit.MILLISECONDS) }
     }
 
     /** Filtrowana strona: TLS z przeglądarką (lokalny certyfikat) ↔ TLS z serwerem (pełna weryfikacja). */
@@ -267,7 +303,10 @@ class WebShield(
         var upOut: OutputStream? = null
         try {
             while (true) {
+                // Bezczynne gniazda keep-alive Chrome zamykamy po 12 s, żeby zwolnić wątki przy wielu kartach.
+                tls.soTimeout = CLIENT_KEEPALIVE_TIMEOUT_MS
                 val req = Http.readHead(bIn) ?: break
+                tls.soTimeout = UPSTREAM_IO_TIMEOUT_MS
                 val path = req.target
                 if (path.startsWith("/__tarcza__/")) {
                     val acceptsGzip = req.header("accept-encoding")?.contains("gzip", ignoreCase = true) == true
@@ -280,7 +319,8 @@ class WebShield(
                 val pageHost = req.header("referer")?.let { runCatching { URI(it).host }.getOrNull() }
                     ?: req.header("origin")?.let { runCatching { URI(it).host }.getOrNull() } ?: host
                 val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"))
-                val m = if (type == WebFilter.Type.DOCUMENT) null else filter.match(WebFilter.Request(url, type, pageHost))
+                val allowedByUser = blocker.isUserAllowed(host) || blocker.isUserAllowed(pageHost)
+                val m = if (type == WebFilter.Type.DOCUMENT || allowedByUser) null else filter.match(WebFilter.Request(url, type, pageHost))
                 if (m != null) {
                     count(blocked)
                     blocker.recordWeb(host + path.take(80), m.rule)
@@ -351,9 +391,11 @@ class WebShield(
                 resp.remove("alt-svc")
 
                 if (resp.status == 101) {
+                    tls.soTimeout = TUNNEL_IDLE_TIMEOUT_MS
+                    up.soTimeout = TUNNEL_IDLE_TIMEOUT_MS
                     bOut.write(resp.bytes())
                     bOut.flush()
-                    pipeBoth(bIn, bOut, uIn, uOut)
+                    pipeBoth(tls, bIn, bOut, up, uIn, uOut)
                     return
                 }
                 val declaredLen = resp.header("content-length")?.trim()?.toLongOrNull()
@@ -375,12 +417,16 @@ class WebShield(
                             continue
                         }
                         count(pages)
-                        val css = css(host)
+                        // Ramki iframe (SUBDOCUMENT) dostają wyłącznie lekkie reguły domenowe (/s.css), bez tysięcy ogólnych
+                        // selektorów — Chrome nie musi budować wielkiego StyleEngine w każdej z 10–15 ramek na karcie!
+                        val isSubdoc = type == WebFilter.Type.SUBDOCUMENT
+                        val css = if (isSubdoc) subCss(host) else css(host)
+                        val cssPath = if (isSubdoc) "/__tarcza__/s.css" else "/__tarcza__/c.css"
                         val cspHeader = resp.header("content-security-policy")
                         // Extended CSS / Element Collapser tylko w głównym dokumencie (nie w każdej ramce iframe).
                         val allowJs = type == WebFilter.Type.DOCUMENT && !WebFilter.isScriptBlockedByCsp(cspHeader)
                         val js = if (allowJs) extendedJs(host) else null
-                        val cssHref = if (css.isEmpty) null else "/__tarcza__/c.css?v=${css.hash}"
+                        val cssHref = if (css.isEmpty) null else "$cssPath?v=${css.hash}"
                         val jsHref = if (js == null || js.isEmpty) null else "/__tarcza__/e.js?v=${js.hash}"
                         val body = if (cssHref == null && jsHref == null) {
                             decoded
@@ -436,13 +482,14 @@ class WebShield(
     private fun connectUpstream(host: String, port: Int): SSLSocket {
         val s = upstreamTls().socketFactory.createSocket() as SSLSocket
         s.tcpNoDelay = true
+        s.keepAlive = true
         s.sslParameters = s.sslParameters.apply {
             endpointIdentificationAlgorithm = "HTTPS"
             serverNames = listOf(SNIHostName(host))
             applicationProtocols = arrayOf("http/1.1")
         }
         s.connect(resolve(host, port), 15_000)
-        s.soTimeout = SOCKET_IDLE_TIMEOUT_MS
+        s.soTimeout = UPSTREAM_IO_TIMEOUT_MS
         s.startHandshake()
         return s
     }
@@ -475,7 +522,10 @@ class WebShield(
             WebFilter.Type.STYLESHEET -> Http.writeSimple(
                 out, 200, "OK", "/* tarcza */", "text/css; charset=utf-8", keepAlive = true, cache = true,
             )
-            else -> Http.writeSimple(out, 403, "Forbidden", "", keepAlive = true)
+            WebFilter.Type.PING -> Http.writeBytes(
+                out, 204, "No Content", ByteArray(0), "text/plain", keepAlive = true, cache = true,
+            )
+            else -> Http.writeSimple(out, 403, "Forbidden", "", keepAlive = true, cache = true)
         }
     }
 
@@ -483,6 +533,8 @@ class WebShield(
         when {
             path.startsWith("/__tarcza__/c.css") ->
                 serveCachedAsset(css(host), "text/css; charset=utf-8", acceptsGzip, out)
+            path.startsWith("/__tarcza__/s.css") ->
+                serveCachedAsset(subCss(host), "text/css; charset=utf-8", acceptsGzip, out)
             path.startsWith("/__tarcza__/e.js") ->
                 serveCachedAsset(extendedJs(host), "application/javascript; charset=utf-8", acceptsGzip, out)
             else ->
@@ -503,7 +555,9 @@ class WebShield(
         }
     }
 
-    private fun css(host: String): CachedAsset = cachedAsset(cssCache, host) { filter.cosmeticCss(host) }
+    private fun css(host: String): CachedAsset = cachedAsset(cssCache, host) { filter.cosmeticCss(host, includeGeneric = true) }
+
+    private fun subCss(host: String): CachedAsset = cachedAsset(subCssCache, host) { filter.cosmeticCss(host, includeGeneric = false) }
 
     private fun extendedJs(host: String): CachedAsset = cachedAsset(jsCache, host) { filter.extendedScript(host) }
 
@@ -551,7 +605,23 @@ class WebShield(
         val today = java.time.LocalDate.now()
         if (today != day) { day = today; blocked.set(0); pages.set(0) }
         c.incrementAndGet()
-        _state.value = _state.value.copy(blockedToday = blocked.get(), pagesToday = pages.get())
+        val throttle = blocker.uiThrottleMs
+        if (throttle <= 0L) {
+            _state.value = _state.value.copy(blockedToday = blocked.get(), pagesToday = pages.get())
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastUiEmitMs >= throttle) {
+            lastUiEmitMs = now
+            uiEmitPending.set(false)
+            _state.value = _state.value.copy(blockedToday = blocked.get(), pagesToday = pages.get())
+        } else if (uiEmitPending.compareAndSet(false, true)) {
+            blocker.scheduleUi(throttle) {
+                uiEmitPending.set(false)
+                lastUiEmitMs = System.currentTimeMillis()
+                _state.value = _state.value.copy(blockedToday = blocked.get(), pagesToday = pages.get())
+            }
+        }
     }
 
     private fun errorPage(host: String, reason: String?) = """<!doctype html><meta charset="utf-8"><title>Tarcza</title>
@@ -593,9 +663,12 @@ class WebShield(
 
     companion object {
         val PORTS = (8899 downTo 8890).toList()
-        private const val MAX_DESKTOP_GENERIC_CSS = 4_000
+        private const val MAX_DESKTOP_GENERIC_CSS = 1_200
         private const val MAX_ASSET_CACHE = 32
-        private const val SOCKET_IDLE_TIMEOUT_MS = 25_000
+        private const val CLIENT_KEEPALIVE_TIMEOUT_MS = 12_000
+        private const val UPSTREAM_IO_TIMEOUT_MS = 30_000
+        private const val TUNNEL_IDLE_TIMEOUT_MS = 120_000
+        private const val UI_EMIT_THROTTLE_MS = 350L
         private const val MAX_HTML_BYTES = 10L * 1024 * 1024
         private const val GZIP_MIN_BYTES = 1_024
         private val LIST_PRIORITY = listOf("majkiit_abp", "pl_cookies", "pl_annoy", "pl_social", "easylist", "easyprivacy")
@@ -803,14 +876,17 @@ object Http {
         contentEncoding: String? = null,
     ) {
         val h = buildString {
-            append("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n")
-            if (contentEncoding != null) append("Content-Encoding: $contentEncoding\r\nVary: Accept-Encoding\r\n")
+            append("HTTP/1.1 $code $reason\r\n")
+            if (code != 204) {
+                append("Content-Type: $type\r\nContent-Length: ${body.size}\r\n")
+                if (contentEncoding != null) append("Content-Encoding: $contentEncoding\r\nVary: Accept-Encoding\r\n")
+            }
             append(if (cache) "Cache-Control: max-age=3600\r\n" else "Cache-Control: no-store\r\n")
             append(if (keepAlive) "Connection: keep-alive\r\n" else "Connection: close\r\n")
             append("\r\n")
         }
         o.write(h.toByteArray(Charsets.ISO_8859_1))
-        o.write(body)
+        if (code != 204 && body.isNotEmpty()) o.write(body)
         o.flush()
     }
 }

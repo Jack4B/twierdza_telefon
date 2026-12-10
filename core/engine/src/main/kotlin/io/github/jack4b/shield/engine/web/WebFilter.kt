@@ -136,8 +136,12 @@ class WebFilter private constructor(
         return rebuilt to removed
     }
 
-    /** Arkusz CSS ukrywający reklamy i nakładki na stronie [host] (każdy selektor osobno — błędny nie psuje pozostałych). */
-    fun cosmeticCss(host: String): String {
+    /**
+     * Arkusz CSS ukrywający reklamy i nakładki na stronie [host] (każdy selektor osobno — błędny nie psuje pozostałych).
+     * Gdy [includeGeneric] == false (np. dla ramek `iframe` / `SUBDOCUMENT`), zwraca wyłącznie lekkie reguły domenowe
+     * i `:style()`, bez tysięcy ogólnych selektorów — znacząco zmniejsza zużycie RAM i CPU w Chrome przy wielu kartach.
+     */
+    fun cosmeticCss(host: String, includeGeneric: Boolean = true): String {
         val h = host.lowercase()
         val page = Request("https://$h/", Type.DOCUMENT, h)
         if (noElemHide.any { it.matches(page) }) return ""
@@ -152,8 +156,8 @@ class WebFilter private constructor(
                 hostSuffixes.forEach { specificExceptions[it]?.let(::addAll) }
             }
         }
-        val out = StringBuilder(4096)
-        val seen = HashSet<String>(256)
+        val out = StringBuilder(if (includeGeneric) 4096 else 512)
+        val seen = HashSet<String>(if (includeGeneric) 256 else 32)
         fun add(sel: String) {
             if (sel !in exceptions && seen.add(sel)) out.append(sel).append("{display:none!important}\n")
         }
@@ -164,7 +168,7 @@ class WebFilter private constructor(
                 }
             }
         }
-        if (noGenericHide.none { it.matches(page) }) {
+        if (includeGeneric && noGenericHide.none { it.matches(page) }) {
             genericHide.forEach { g -> if (!g.isExcluded(h)) add(g.selector) }
         }
         if (!skipSpecific) {

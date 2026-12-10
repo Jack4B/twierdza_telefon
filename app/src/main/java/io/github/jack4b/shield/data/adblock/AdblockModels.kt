@@ -262,17 +262,28 @@ data class AdblockSettings(
         return referenced.count { it !in installedPackages }
     }
 
-    /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
-    fun isAllowedInApp(pkg: String?, host: String): Boolean {
-        val set = appAllowed[pkg ?: return false] ?: return false
-        var h = host
-        while (true) {
-            if (h in set) return true
-            val dot = h.indexOf('.')
-            if (dot < 0) return false
-            h = h.substring(dot + 1)
-        }
+    /** Pasujący wpis w `appAllowed` dla aplikacji [pkg] i hosta [host] (bez wrażliwości na wielkość liter i kropkę końcową). */
+    fun matchedAllowedInApp(pkg: String?, host: String): String? {
+        val set = appAllowed[pkg ?: return null] ?: return null
+        return matchDomainInSet(host, set)
     }
+
+    /** Czy [host] (albo domena nadrzędna) jest dozwolony w aplikacji [pkg]. */
+    fun isAllowedInApp(pkg: String?, host: String): Boolean = matchedAllowedInApp(pkg, host) != null
+
+    /** Czy [host] jest dozwolony w którymkolwiek z pakietów współdzielących UID (np. wielopakietowy UID Androida). */
+    fun isAllowedInAnyApp(pkgs: Collection<String>, host: String): Boolean =
+        pkgs.any { matchedAllowedInApp(it, host) != null }
+
+    /** Czy [host] (albo domena nadrzędna) jest na globalnej liście dozwolonych użytkownika. */
+    fun isUserAllowed(host: String): Boolean = matchDomainInSet(host, userAllowed) != null
+
+    /** Czy aplikacja ma jawnie dozwoloną choć jedną domenę DoH (wtedy zapora nie ucina jej portu 853/IP DoH). */
+    fun hasAllowedDohInApp(pkgs: Collection<String>): Boolean =
+        pkgs.any { pkg ->
+            val set = appAllowed[pkg] ?: return@any false
+            BrowserDoh.hosts.any { dohHost -> matchDomainInSet(dohHost, set) != null }
+        }
 
     /** Adres DoH do użycia albo null (DNS bez szyfrowania lub wybrany DoT). */
     val dohUrl: String?
@@ -318,6 +329,36 @@ data class AdblockSettings(
 
     /** Najbliższy moment, gdy kończy się tymczasowe odblokowanie (do ponownego zestawienia tunelu). */
     fun nextTempExpiry(now: Long = System.currentTimeMillis()): Long? = tempExcluded.values.filter { it > now }.minOrNull()
+
+    companion object {
+        /** Aplikacje Proton (Mail/Calendar/Drive/Pass/VPN) korzystające z Alternative Routing (DoH/DoT) i pinowania TLS. */
+        val PROTON_PACKAGES: Set<String> = setOf(
+            "ch.protonmail.android",
+            "ch.protonmail.android.beta",
+            "me.proton.android.mail",
+            "me.proton.android.calendar",
+            "me.proton.android.drive",
+            "proton.android.pass",
+            "ch.protonvpn.android",
+        )
+
+        fun isProtonApp(pkg: String?): Boolean = pkg != null && (pkg in PROTON_PACKAGES || pkg.startsWith("ch.protonmail.") || pkg.startsWith("me.proton.android."))
+
+        fun isProtonApp(pkgs: Collection<String>): Boolean = pkgs.any(::isProtonApp)
+
+        /** Zwraca najdłuższy pasujący sufiks domeny z [set] (bez wrażliwości na wielkość liter i kropkę końcową). */
+        fun matchDomainInSet(host: String, set: Set<String>): String? {
+            if (set.isEmpty()) return null
+            var h = host.trim().substringBefore('/').substringBefore('?').trimEnd('.').lowercase()
+            if (h.isEmpty()) return null
+            while (true) {
+                if (h in set) return h
+                val dot = h.indexOf('.')
+                if (dot < 0) return null
+                h = h.substring(dot + 1)
+            }
+        }
+    }
 }
 
 data class ListStatus(val entries: Int, val updatedAt: Long, val bytes: Long = 0)
@@ -338,6 +379,8 @@ data class BlockExplanation(
     val userAllowed: String? = null,
     /** Domena dozwolona w tej aplikacji. */
     val appAllowed: Boolean = false,
+    /** Dokładny wpis z `appAllowed` pasujący do tej domeny (może być domeną nadrzędną — do poprawnego cofnięcia). */
+    val appAllowedEntry: String? = null,
 )
 
 /**

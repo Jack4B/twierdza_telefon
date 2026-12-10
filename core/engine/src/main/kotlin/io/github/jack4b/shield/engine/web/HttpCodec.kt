@@ -164,14 +164,17 @@ object HttpCodec {
         contentEncoding: String? = null,
     ) {
         val h = buildString {
-            append("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n")
-            if (!contentEncoding.isNullOrBlank()) append("Content-Encoding: $contentEncoding\r\nVary: Accept-Encoding\r\n")
+            append("HTTP/1.1 $code $reason\r\n")
+            if (code != 204) {
+                append("Content-Type: $type\r\nContent-Length: ${body.size}\r\n")
+                if (!contentEncoding.isNullOrBlank()) append("Content-Encoding: $contentEncoding\r\nVary: Accept-Encoding\r\n")
+            }
             append(if (cache) "Cache-Control: max-age=3600\r\n" else "Cache-Control: no-store\r\n")
             append(if (keepAlive) "Connection: keep-alive\r\n" else "Connection: close\r\n")
             append("\r\n")
         }
         o.write(h.toByteArray(Charsets.ISO_8859_1))
-        o.write(body)
+        if (code != 204 && body.isNotEmpty()) o.write(body)
         o.flush()
     }
 

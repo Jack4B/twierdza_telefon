@@ -2494,4 +2494,10 @@
     <string name="hero_sub_vpn_on">Wszystkie 4 tarcze i VPN aktywne</string>
     <string name="hero_sub_vpn_paused">4 tarcze aktywne · VPN wstrzymany</string>
     <string name="hero_style_row_sub">Napis · Paski 4/4 · Pierścień</string>
+    <string name="neta_app_allowed_sec">Dozwolone tylko w tej aplikacji</string>
+    <string name="neta_app_allowed_hint">Te domeny (i ich subdomeny) przechodzą w tej aplikacji mimo list filtrów; w pozostałych dalej są blokowane.</string>
+    <string name="neta_app_allowed_placeholder">np. proton.me</string>
+    <string name="neta_app_allowed_add">Dodaj wyjątek</string>
+    <string name="neta_app_allowed_remove_cd">Usuń wyjątek %1$s</string>
+    <string name="neta_app_allowed_invalid">Wpisz poprawną domenę, np. proton.me</string>
 </resources>

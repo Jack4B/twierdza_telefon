@@ -139,7 +139,7 @@ internal fun recentBlockedDomains(
     val fallback = mutableListOf<RecentBlockCandidate>()
     for (entry in blocked) {
         val host = cleanHost(entry.name)
-        if (host.isBlank() || host in alreadyAllowed) continue
+        if (host.isBlank() || io.github.jack4b.shield.data.adblock.AdblockSettings.matchDomainInSet(host, alreadyAllowed) != null) continue
         if (!seen.add(host)) continue
         val cand = RecentBlockCandidate(
             domain = host,
@@ -201,9 +201,10 @@ internal fun recentBlockedByApp(
     val byApp = LinkedHashMap<String, AppAcc>()
     for (e in filtered) {
         val host = cleanHost(e.name)
-        if (host.isBlank() || host in alreadyAllowedGlobal) continue
+        if (host.isBlank() || io.github.jack4b.shield.data.adblock.AdblockSettings.matchDomainInSet(host, alreadyAllowedGlobal) != null) continue
         val pkg = e.packageName?.takeIf { it.isNotBlank() }
-        if (pkg != null && alreadyAllowedPerApp[pkg]?.contains(host) == true) continue
+        val perAppSet = pkg?.let { alreadyAllowedPerApp[it] }
+        if (perAppSet != null && io.github.jack4b.shield.data.adblock.AdblockSettings.matchDomainInSet(host, perAppSet) != null) continue
         val key = pkg ?: e.app?.takeIf { it.isNotBlank() } ?: "?"
         val label = e.app?.takeIf { it.isNotBlank() } ?: pkg ?: unknownAppLabel
         val acc = byApp.getOrPut(key) { AppAcc(key, pkg, label, e.time, 0) }

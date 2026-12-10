@@ -773,7 +773,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1900dp")
+    @Config(qualifiers = "+h2250dp")
     fun network_app() = capture("48_network_app") {
         val data = sampleNetwork()
         ShieldTheme(ThemeMode.DARK) {

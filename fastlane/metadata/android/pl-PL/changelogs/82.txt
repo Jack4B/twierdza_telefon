@@ -1,0 +1,5 @@
+3.7.0 — Code review, Proton Mail i reguły dla aplikacji:
+• Naprawiono wyścig przy „Omiń filtr” i zmianie trybu aplikacji (atomowy zapis + Mutex przy restarcie tunelu VPN).
+• Natychmiastowe wyjątki w aplikacjach: krótki TTL 2 s dla blokad DNS, czyszczenie cache, dopasowanie subdomen i obsługa w Tarczy HTTPS.
+• Zgodność z Proton Mail (Alternative Routing DoH/QUIC, TCP keep-alive 5 min).
+• Nowa sekcja „Dozwolone tylko w tej aplikacji” w szczegółach aplikacji.

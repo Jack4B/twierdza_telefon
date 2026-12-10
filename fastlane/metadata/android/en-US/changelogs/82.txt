@@ -1,0 +1,5 @@
+3.7.0 — Code review, Proton Mail & per-app rule fixes:
+• Fixed race when toggling Bypass / app firewall modes (atomic DataStore edit + Mutex on VPN tunnel restart).
+• Instant per-app & global domain allow rules: 2s blocked DNS TTL, instant cache clear, suffix matching, shared-UID support & HTTPS Shield integration.
+• Proton Mail compatibility: Alternative Routing DoH/QUIC preserved + 5-min TCP keep-alive.
+• Manage per-app allowed domains directly in App Details.

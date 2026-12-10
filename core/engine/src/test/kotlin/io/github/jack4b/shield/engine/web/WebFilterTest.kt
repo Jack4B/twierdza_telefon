@@ -269,6 +269,9 @@ class WebFilterTest {
         // 3. $specifichide: wyłącza reguły domenowe dla clean.fakt.pl, ale zachowuje ogólne
         val normalCss = wf.cosmeticCss("www.fakt.pl")
         assertTrue(".fakt-ad{" in normalCss && ".global-ad{" in normalCss)
+        val specificOnlyCss = wf.cosmeticCss("www.fakt.pl", includeGeneric = false)
+        assertTrue(".fakt-ad{" in specificOnlyCss, "Tryb iframe (includeGeneric=false) musi zachować reguły domenowe")
+        assertFalse(".global-ad{" in specificOnlyCss, "Tryb iframe (includeGeneric=false) musi pomijać reguły ogólne")
         val specHideCss = wf.cosmeticCss("clean.fakt.pl")
         assertFalse(".fakt-ad{" in specHideCss, "\$specifichide musi pominąć reguły domenowe")
         assertTrue(".global-ad{" in specHideCss, "\$specifichide zachowuje reguły ogólne")
@@ -282,8 +285,12 @@ class WebFilterTest {
         assertFalse("offsetParent" in js, "Skrypt nie może wywoływać offsetParent (forced synchronous layout)")
         // Zero pełnego querySelectorAll('span,div,p,small,label') na każdą mutację
         assertFalse("querySelectorAll('span,div,p,small,label')" in js, "Zamiast pełnego QSA używamy przyrostowego TreeWalkera")
-        // Zatrzymanie MutationObserver podczas zapisu do DOM (zero samo-wyzwalającej się pętli)
-        assertTrue("mo.disconnect()" in js, "MutationObserver musi być wstrzymywany podczas modyfikacji DOM")
+        // Zatrzymanie MutationObserver podczas zapisu do DOM oraz w kartach w tle (zero wybudzeń V8 w tle!)
+        assertTrue("mo.disconnect()" in js, "MutationObserver musi być wstrzymywany podczas modyfikacji DOM i w tle")
+        assertTrue("pauseDom()" in js)
+        assertFalse("else fullScan=1" in js, "Przepełnienie pendingRoots nie może eskalować do pełnego skanowania DOM")
+        assertTrue("r._s=new WeakSet()" in js, "Reguły proceduralne muszą buforować sprawdzone elementy w WeakSet")
+        assertFalse("[class*=\"ad-slot\" i]" in js, "Kosztowne selektory wieloznakowe case-insensitive nie powinny trafiać do AD_BOX_SEL")
         // Pauza na kartach w tle + harmonogram idle + WeakSet z budżetem czasu
         assertTrue("document.hidden" in js, "Karty w tle nie powinny zużywać CPU")
         assertTrue("visibilitychange" in js)

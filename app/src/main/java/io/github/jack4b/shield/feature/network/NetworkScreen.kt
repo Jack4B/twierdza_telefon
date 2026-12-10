@@ -431,23 +431,12 @@ internal fun rememberAppModeActions(
         onMode = { pkg, mode ->
             val apply: () -> Unit = {
                 scope.launch {
-                    when (mode) {
-                        AppMode.FILTERED -> {
-                            repo.setExcluded(pkg, false)
-                            repo.setAppBlocked(pkg, false)
-                            repo.setAppCellularBlocked(pkg, false)
-                            repo.unblockAppFor(pkg, 0)
-                        }
-                        AppMode.WIFI_ONLY -> {
-                            repo.setAppCellularBlocked(pkg, true)
-                            repo.unblockAppFor(pkg, 0)
-                        }
-                        AppMode.BYPASS -> repo.setExcluded(pkg, true)
-                        AppMode.BLOCKED -> {
-                            repo.setAppBlocked(pkg, true)
-                            repo.unblockAppFor(pkg, 0)
-                        }
-                    }
+                    repo.applyAppMode(
+                        pkg = pkg,
+                        bypass = mode == AppMode.BYPASS,
+                        blocked = mode == AppMode.BLOCKED,
+                        wifiOnly = mode == AppMode.WIFI_ONLY,
+                    )
                 }
             }
             val current = modeOf(settings, pkg)

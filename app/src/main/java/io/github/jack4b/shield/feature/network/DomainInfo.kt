@@ -131,7 +131,11 @@ fun DomainInfoContent(target: DomainTarget, explanation: BlockExplanation?, acti
         val pkg = target.pkg
         if (pkg != null) {
             if (explanation.appAllowed) {
-                OutlinedButton(onClick = { actions.onAllowInApp(pkg, explanation.domain, false) }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                OutlinedButton(
+                    onClick = { actions.onAllowInApp(pkg, explanation.appAllowedEntry ?: explanation.domain, false) },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.di_undo_app, target.appLabel ?: pkg), textAlign = TextAlign.Center)
                 }
             } else if (explanation.userAllowed == null) {
