@@ -794,37 +794,34 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     companion object {
         private const val MAX_BYTES = 32L * 1024 * 1024
         private const val MAX_MOBILE_GENERIC_CSS = 3_500
-        val HTTPS_CORE_LISTS = listOf("majkiit_abp", "majkiit_ublock", "pl_cookies", "pl_annoy", "adguard_mobile", "easylist")
-        private val HTTPS_LIST_PRIORITY = listOf("majkiit_abp", "majkiit_ublock", "pl_cookies", "pl_annoy", "adguard_mobile", "easylist", "easyprivacy")
-        // Tylko listy zawierające reguły kosmetyczne CSS lub ścieżkowe URL; czyste listy DNS (np. adguard_dns — 195 tys.
-        // domen) są już aktywne w DnsFilter / SNI i nie muszą obciążać WebFiltera.
-        private val COSMETIC_CAPABLE_LISTS = setOf(
-            "majkiit_abp", "majkiit_ublock", "pl_cookies", "pl_annoy", "adguard_mobile", "easylist", "easyprivacy",
+        val HTTPS_CORE_LISTS = listOf(
+            "majkiit_abp", "majkiit_ublock", "pl_anti_adblock", "ublock_quick_fixes",
+            "ublock_filters", "pl_cookies", "pl_annoy", "adguard_mobile", "easylist",
         )
+        private val HTTPS_LIST_PRIORITY = listOf(
+            "majkiit_abp", "majkiit_ublock", "pl_anti_adblock", "ublock_quick_fixes",
+            "ublock_filters", "pl_cookies", "pl_annoy", "adguard_mobile", "easylist", "easyprivacy",
+        )
+        // Tylko listy zawierające reguły kosmetyczne CSS, skryptlety anty-adblock lub ścieżkowe URL; czyste listy DNS
+        // (np. adguard_dns — 195 tys. domen) są już aktywne w DnsFilter / SNI i nie muszą obciążać WebFiltera.
+        private val COSMETIC_CAPABLE_LISTS = setOf(
+            "majkiit_abp", "majkiit_ublock", "pl_anti_adblock", "ublock_quick_fixes",
+            "ublock_filters", "pl_cookies", "pl_annoy", "adguard_mobile", "easylist", "easyprivacy",
+        )
+        // Bezpieczne reguły bazowe (bez ogólnych klas-przynęt typu `.ad-banner` / `.adsbygoogle`, które uruchamiały
+        // detektory anty-adblock na donald.pl i polskich portalach; szczegółowe reguły dostarczają listy filtrów).
         private val UNIVERSAL_COSMETIC_RULES = listOf(
             "##iframe[src*=\"doubleclick.net\"]",
             "##iframe[src*=\"googlesyndication.com\"]",
             "##iframe[id^=\"google_ads_iframe\"]",
-            "##ins.adsbygoogle",
-            "##.adsbygoogle",
             "##[id^=\"div-gpt-ad\"]",
-            "##[data-ad-slot]",
-            "##[data-google-query-id]",
-            "##.ad-slot",
-            "##.ad-banner",
-            "##.ad-container",
-            "##.ad-wrapper",
-            "##.ads-container",
-            "##.advertisement",
-            "##.sponsored-content",
             "##.taboola-container",
             "##[id^=\"taboola-\"]",
             "##.OUTBRAIN",
             "##[data-widget-id^=\"AR_\"]",
-            "##.reklama",
-            "##.reklama-box",
-            "##[id*=\"reklama\"]",
-            "##[class*=\"ad-placeholder\"]",
+            "##.fc-ab-root",
+            "##.fc-monetization-dialog-container",
+            "##.fc-dialog-overlay",
             "##.cookie-banner",
             "##.cookie-notice",
             "###onetrust-consent-sdk",

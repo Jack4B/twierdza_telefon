@@ -338,7 +338,7 @@ class LocalCa(private val dir: File) {
             "wp.pl", "wpimg.pl", "o2.pl", "money.pl", "pudelek.pl", "abczdrowie.pl", "dobreprogramy.pl",
             "fotoblogia.pl", "komorkomania.pl", "gadzetomania.pl", "autokult.pl", "parenting.pl",
             "kafeteria.pl", "benchmark.pl", "onet.pl", "interia.pl", "gazeta.pl", "plotek.pl",
-            "sport.pl", "tvn24.pl", "fakt.pl", "se.pl", "natemat.pl", "wykop.pl", "czyjtonumer.info.pl",
+            "sport.pl", "tvn24.pl", "fakt.pl", "se.pl", "natemat.pl", "wykop.pl", "donald.pl", "czyjtonumer.info.pl",
         )
 
         /**

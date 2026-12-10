@@ -180,8 +180,8 @@ fun WebPage(m: AppModel) {
         }
     }
     Text(
-        "Ukrywanie elementów obejmuje reguły ##, blokowanie — reguły sieciowe. Skryptlety uBlock Origin (##+js) nie są wykonywane — " +
-            "jeśli któraś strona dalej pokazuje reklamy albo komunikat o blokowaniu, zgłoś ją.",
+        "Filtrowanie obejmuje reguły sieciowe (z surogatami \$redirect=), ukrywanie elementów ## / Extended CSS, " +
+            "filtrowanie HTML oraz bezpieczne skryptlety anty-adblockowe (##+js / #%#//scriptlet) i ochronę przed wykrywaniem blokera.",
         color = C.muted, style = MaterialTheme.typography.bodySmall,
     )
 }

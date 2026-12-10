@@ -83,6 +83,11 @@ class LocalHttpsProxy(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > 16
         },
     )
+    private val antiJsCache: MutableMap<String, CachedAsset> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, CachedAsset>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > 16
+        },
+    )
     private val autoBypassed = ConcurrentHashMap<String, Long>() // "pkg|host" -> timestamp
     private val autoBypassedApps = ConcurrentHashMap<String, Long>() // "pkg" -> timestamp (gdy przeglądarka odrzuca CA na >=2 hostach)
     private val unknownCaHostsByPkg = ConcurrentHashMap<String, MutableSet<String>>()
@@ -114,6 +119,7 @@ class LocalHttpsProxy(
         synchronized(cssCache) { cssCache.clear() }
         synchronized(subCssCache) { subCssCache.clear() }
         synchronized(jsCache) { jsCache.clear() }
+        synchronized(antiJsCache) { antiJsCache.clear() }
     }
 
     /** Czy dany `(pkg, host)` lub cała aplikacja `pkg` zostały automatycznie wykluczone po błędzie TLS / odrzuceniu CA. */
@@ -341,7 +347,7 @@ class LocalHttpsProxy(
                     blockedRequests.incrementAndGet()
                     onRequestBlocked(pre.host, path, match.rule, pre.pkg)
                     HttpCodec.skipBody(bIn, req, isRequest = true)
-                    writeBlockedResponse(type, bOut)
+                    writeBlockedResponse(type, match.redirect, bOut)
                     if (req.header("connection")?.equals("close", true) == true) break
                     continue
                 }
@@ -462,25 +468,33 @@ class LocalHttpsProxy(
                             break
                         }
 
-                        // 8. Kosmetyka CSS + Extended CSS / Element Collapser (usunięcie reklam, pustych ramek i banerów RODO)
+                        // 8. Filtrowanie HTML (`##^` / `$$`) + Kosmetyka CSS + synchroniczny Anty-Adblock (`/a.js`) + Extended CSS (`/e.js`)
                         var injectedCss = false
                         var injectedJs = false
-                        val body = if (isCosmeticEnabled()) {
+                        val body = if (isCosmeticEnabled() && !allowedByUser) {
+                            val filteredHtml = if (type == WebFilter.Type.DOCUMENT) filter.filterHtml(pre.host, decoded) else decoded
                             val isSubdoc = type == WebFilter.Type.SUBDOCUMENT
                             val cssAsset = if (isSubdoc) subCss(pre.host) else css(pre.host)
                             val cssPath = if (isSubdoc) "/__tarcza__/s.css" else "/__tarcza__/c.css"
                             val cspHeader = resp.header("content-security-policy")
-                            // Skrypt Extended CSS / Element Collapser wstrzykujemy wyłącznie do głównego dokumentu
-                            // (nie do każdej ramki iframe), żeby uniknąć dziesiątek MutationObserverów w Chrome.
+                            // Skrypty Tarczy wstrzykujemy wyłącznie do głównego dokumentu (nie do każdej ramki iframe).
                             val allowJs = type == WebFilter.Type.DOCUMENT && !WebFilter.isScriptBlockedByCsp(cspHeader)
+                            val antiAsset = if (allowJs) antiAdblockJs(pre.host) else null
                             val jsAsset = if (allowJs) extendedJs(pre.host) else null
                             val cssHref = if (!cssAsset.isEmpty) "$cssPath?v=${cssAsset.hash}".also { injectedCss = true } else null
+                            val antiHref = if (antiAsset != null && !antiAsset.isEmpty) "/__tarcza__/a.js?v=${antiAsset.hash}".also { injectedJs = true } else null
                             val jsHref = if (jsAsset != null && !jsAsset.isEmpty) "/__tarcza__/e.js?v=${jsAsset.hash}".also { injectedJs = true } else null
-                            if (cssHref == null && jsHref == null) {
-                                decoded
+                            if (cssHref == null && antiHref == null && jsHref == null) {
+                                filteredHtml
                             } else {
-                                val scriptNonce = if (jsHref != null) WebFilter.extractScriptNonce(cspHeader) else null
-                                WebFilter.injectAssets(decoded, cssHref = cssHref, jsHref = jsHref, scriptNonce = scriptNonce)
+                                val scriptNonce = if (injectedJs) WebFilter.extractScriptNonce(cspHeader) else null
+                                WebFilter.injectAssets(
+                                    filteredHtml,
+                                    cssHref = cssHref,
+                                    jsHref = jsHref,
+                                    scriptNonce = scriptNonce,
+                                    antiAdblockJsHref = antiHref,
+                                )
                             }
                         } else {
                             decoded
@@ -624,7 +638,14 @@ class LocalHttpsProxy(
         }
     }
 
-    private fun writeBlockedResponse(type: WebFilter.Type, out: OutputStream) {
+    private fun writeBlockedResponse(type: WebFilter.Type, redirect: String?, out: OutputStream) {
+        val surrogate = RedirectSurrogates.resolve(redirect)
+        if (surrogate != null) {
+            HttpCodec.writeBytes(
+                out, 200, "OK", surrogate.bytes, surrogate.contentType, keepAlive = true, cache = true,
+            )
+            return
+        }
         when (type) {
             WebFilter.Type.SUBDOCUMENT -> HttpCodec.writeBytes(
                 out, 200, "OK", EMPTY_IFRAME_HTML, "text/html; charset=utf-8", keepAlive = true, cache = true,
@@ -646,6 +667,7 @@ class LocalHttpsProxy(
         when {
             path.startsWith("/__tarcza__/c.css") -> serveCachedAsset(css(host), "text/css; charset=utf-8", acceptsGzip, out)
             path.startsWith("/__tarcza__/s.css") -> serveCachedAsset(subCss(host), "text/css; charset=utf-8", acceptsGzip, out)
+            path.startsWith("/__tarcza__/a.js") -> serveCachedAsset(antiAdblockJs(host), "application/javascript; charset=utf-8", acceptsGzip, out)
             path.startsWith("/__tarcza__/e.js") -> serveCachedAsset(extendedJs(host), "application/javascript; charset=utf-8", acceptsGzip, out)
             else -> HttpCodec.writeSimple(out, 200, "OK", "tarcza", keepAlive = true)
         }
@@ -667,6 +689,8 @@ class LocalHttpsProxy(
     private fun css(host: String): CachedAsset = cachedAsset(cssCache, host) { filter.cosmeticCss(host, includeGeneric = true) }
 
     private fun subCss(host: String): CachedAsset = cachedAsset(subCssCache, host) { filter.cosmeticCss(host, includeGeneric = false) }
+
+    private fun antiAdblockJs(host: String): CachedAsset = cachedAsset(antiJsCache, host) { filter.antiAdblockScript(host, includeStealthShim = true) }
 
     private fun extendedJs(host: String): CachedAsset = cachedAsset(jsCache, host) { filter.extendedScript(host) }
 

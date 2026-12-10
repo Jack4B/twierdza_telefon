@@ -82,8 +82,9 @@ class WebFilterTest {
         assertFalse(".wp-ad{" in onet)
         assertFalse(".ad-box{" in f.cosmeticCss("nohide.example"), "\$generichide")
         assertTrue(".x:has(.y){display:none!important}" in f.cosmeticCss("example.com"))
-        assertTrue(f.skipped >= 2)
+        assertTrue(f.skipped >= 1)
         assertTrue(f.proceduralRules >= 1, "Domenowe :has-text() jest teraz obsługiwane w Extended CSS")
+        assertTrue(f.scriptletRules >= 1, "Domenowe ##+js(nostif) jest teraz obsługiwane przez ScriptletEngine")
     }
 
     @Test
@@ -332,5 +333,77 @@ class WebFilterTest {
         assertEquals("bank.com.pl", WebFilter.site("api.bank.com.pl"))
         assertEquals("bbc.co.uk", WebFilter.site("news.bbc.co.uk"))
         assertEquals("localhost", WebFilter.site("localhost"))
+    }
+
+    @Test
+    fun `skryptlety uBO i AdGuard, surogaty redirect, filtrowanie HTML i bezpieczenstwo`() {
+        val wf = WebFilter.Builder().addList(
+            """
+            ||pagead2.googlesyndication.com^
+            ||pagead2.googlesyndication.com/pagead/js/adsbygoogle.js${'$'}script,redirect=googlesyndication_adsbygoogle.js:10
+            donald.pl##+js(set, window.canRunAds, true)
+            donald.pl##+js(nostif, adblockDetected, 500)
+            donald.pl#%#//scriptlet('prevent-bab')
+            donald.pl#%#window.evil = alert(1)
+            sub.donald.pl#@#+js(nostif, adblockDetected, 500)
+            exempt.donald.pl#@#+js()
+            donald.pl##^script:has-text(detectAdblockWall)
+            wykop.pl${'$'}${'$'}script[tag-content="wykopAntiAdblock"]
+            @@||clean.donald.pl^${'$'}document
+            """.trimIndent(),
+        ).build()
+
+        // 1. Surogat $redirect= wygrywa z ogólną blokadą domenową ||pagead2.googlesyndication.com^
+        val m = wf.match(Request("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", Type.SCRIPT, "donald.pl"))
+        assertNotNull(m)
+        assertEquals("googlesyndication_adsbygoogle.js", m.redirect)
+        assertNotNull(RedirectSurrogates.resolve(m.redirect))
+
+        // 2. Skryptlety uBO + AdGuard są parsowane, surowy JS (#%#window.evil...) jest odrzucany!
+        val calls = wf.scriptletsFor("www.donald.pl")
+        assertEquals(3, calls.size)
+        assertTrue(calls.any { it.name == "set-constant" && it.args == listOf("window.canRunAds", "true") })
+        assertTrue(calls.any { it.name == "no-setTimeout-if" && it.args == listOf("adblockDetected", "500") })
+        assertTrue(calls.any { it.name == "prevent-bab" })
+        val js = wf.antiAdblockScript("www.donald.pl")
+        assertFalse("evil" in js, "Surowy JavaScript spoza białej listy skryptletów musi być odrzucony")
+
+        // 3. Wyjątki #@#+js(...) i #@#+js() oraz @@$document działają poprawnie
+        assertEquals(2, wf.scriptletsFor("sub.donald.pl").size)
+        assertTrue(wf.scriptletsFor("exempt.donald.pl").isEmpty())
+        assertEquals("", wf.antiAdblockScript("clean.donald.pl"))
+
+        // 4. Filtrowanie HTML wycina tylko pasujące inline <script>, zachowuje zewnętrzne <script src> i normalny kod
+        val donaldHtml = "<html><head><script src=\"/app.js\">detectAdblockWall()</script></head>" +
+            "<body><script>if(1){detectAdblockWall();}</script><script>window.news=1;</script></body></html>"
+        val filteredDonald = String(wf.filterHtml("www.donald.pl", donaldHtml.toByteArray()), Charsets.UTF_8)
+        assertTrue("src=\"/app.js\"" in filteredDonald)
+        assertTrue("window.news=1;" in filteredDonald)
+        assertFalse("if(1){detectAdblockWall();}" in filteredDonald)
+        // Na @@$document HTML nie jest modyfikowany
+        assertEquals(donaldHtml, String(wf.filterHtml("clean.donald.pl", donaldHtml.toByteArray()), Charsets.UTF_8))
+
+        val wykopHtml = "<html><body><script>var x='wykopAntiAdblock';</script><p>Mirko</p></body></html>"
+        val filteredWykop = String(wf.filterHtml("wykop.pl", wykopHtml.toByteArray()), Charsets.UTF_8)
+        assertFalse("wykopAntiAdblock" in filteredWykop)
+        assertTrue("<p>Mirko</p>" in filteredWykop)
+
+        // 5. injectAssets wstawia c.css, potem synchroniczny a.js (BEZ defer), potem defer e.js (z nonce)
+        val injected = String(
+            WebFilter.injectAssets(
+                "<html><head><script>page()</script></head></html>".toByteArray(),
+                cssHref = "/__tarcza__/c.css?v=1",
+                jsHref = "/__tarcza__/e.js?v=2",
+                scriptNonce = "abc123",
+                antiAdblockJsHref = "/__tarcza__/a.js?v=3",
+            ),
+            Charsets.UTF_8,
+        )
+        assertTrue(
+            "<head><link rel=\"stylesheet\" href=\"/__tarcza__/c.css?v=1\">" +
+                "<script src=\"/__tarcza__/a.js?v=3\" nonce=\"abc123\"></script>" +
+                "<script defer src=\"/__tarcza__/e.js?v=2\" nonce=\"abc123\"></script><script>page()</script>" in injected,
+            injected,
+        )
     }
 }

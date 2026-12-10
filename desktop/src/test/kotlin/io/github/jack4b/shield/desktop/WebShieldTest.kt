@@ -248,4 +248,58 @@ class WebShieldTest {
         wCap.rebuild()
         assertTrue(wCap.state.value.cosmeticRules <= 1_201, "Ogólne selektory powinny być ograniczone budżetem 1200, było: ${wCap.state.value.cosmeticRules}")
     }
+
+    @Test
+    fun `anty-adblock na Windows wstrzykuje a js, podstawia surogat redirect i omija iframe`() {
+        val d = File(dir, "shield-anti")
+        val store = Store(File(d, "tarcza.json"))
+        val blocker = Blocker(store, File(d, "lists"), port = 0)
+        store.setSs("web", "lists", setOf("majkiit_abp"))
+        store.setBool("web", "anti_adblock_lists_v1", true)
+        blocker.listFile("majkiit_abp").apply { parentFile.mkdirs() }.writeText(
+            """
+            wp.pl##.wp-ad
+            wp.pl##+js(set, window.canRunAds, true)
+            wp.pl#%#//scriptlet('prevent-bab')
+            ||www.wp.pl/ads/bait.js${'$'}script,redirect=noopjs
+            """.trimIndent(),
+        )
+        val w = WebShield(
+            store,
+            blocker,
+            File(d, "web"),
+            upstreamTls = { trusting(upstreamCa.cert!!) },
+            resolve = { _, _ -> InetSocketAddress("127.0.0.1", upstream.localPort) },
+        )
+        w.setSites(setOf("wp.pl"))
+        w.ca.generate(w.sites())
+        w.rebuild()
+        assertTrue(w.start(), w.state.value.error ?: "")
+        shields += w
+        val tls = browser(w)
+        // 1. Główny dokument ma synchroniczny /__tarcza__/a.js (bez defer), a ramka iframe nie ma a.js
+        val (docH, docB) = get(tls, "/", "document")
+        assertEquals(200, docH.status)
+        val docBytes = if (docH.header("content-encoding") == "gzip") java.util.zip.GZIPInputStream(docB.inputStream()).use { it.readBytes() } else docB
+        val docHtml = docBytes.toString(Charsets.UTF_8)
+        assertTrue("<script src=\"/__tarcza__/a.js?v=" in docHtml, docHtml)
+        val aHref = docHtml.substringAfter("src=\"/__tarcza__/a.js").substringBefore('"').let { "/__tarcza__/a.js$it" }
+        val (aH, aB) = get(tls, aHref, "script")
+        assertEquals(200, aH.status)
+        val aBytes = if (aH.header("content-encoding") == "gzip") java.util.zip.GZIPInputStream(aB.inputStream()).use { it.readBytes() } else aB
+        val aJs = aBytes.toString(Charsets.UTF_8)
+        assertTrue("set-constant" in aJs && "prevent-bab" in aJs && "BAIT_RE" in aJs, aJs)
+
+        val (subH, subB) = get(tls, "/", "iframe", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(200, subH.status)
+        val subBytes = if (subH.header("content-encoding") == "gzip") java.util.zip.GZIPInputStream(subB.inputStream()).use { it.readBytes() } else subB
+        assertFalse("/__tarcza__/a.js" in subBytes.toString(Charsets.UTF_8), "Iframe nie może ładować a.js")
+
+        // 2. $redirect=noopjs zwraca 200 OK z JS zamiast 403
+        val (surH, surB) = get(tls, "/ads/bait.js", "script", "Referer: https://www.wp.pl/\r\n")
+        assertEquals(200, surH.status)
+        assertTrue(surH.header("content-type")?.contains("javascript") == true)
+        assertTrue("=>" in surB.toString(Charsets.UTF_8))
+        tls.close()
+    }
 }

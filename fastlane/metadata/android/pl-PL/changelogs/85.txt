@@ -1,0 +1,4 @@
+Ukrywanie blokera (Stealth Anty-Adblock) na Wykopie, Donald.pl i polskich portalach:
+- Bezpieczne skryptlety uBO (##+js) i AdGuard (#%#//scriptlet) uruchamiane synchronicznie przed skryptami strony.
+- Stealth Anti-Bait Shim: atrapy adsbygoogle/gpt/Funding Choices chroniące przed wykrywaniem blokady DNS.
+- Surogaty $redirect= (200 OK zamiast 403), wycinanie skryptów HTML (##^/$$) oraz listy Anty-Adblock i uBlock Quick Fixes.

@@ -11,6 +11,9 @@ class WebFilter private constructor(
     private val blockedDomains: Set<String>,
     private val allowedDomains: Set<String>,
     private val importantRules: List<NetRule>,
+    private val redirectByToken: Map<String, List<NetRule>>,
+    private val redirectByPageDomain: Map<String, List<NetRule>>,
+    private val redirectUntokenized: List<NetRule>,
     private val byToken: Map<String, List<NetRule>>,
     private val byPageDomain: Map<String, List<NetRule>>,
     private val untokenized: List<NetRule>,
@@ -21,6 +24,9 @@ class WebFilter private constructor(
     private val specificHide: Map<String, List<GenericSelector>>,
     private val specificStyles: Map<String, List<StyleRule>>,
     private val specificProcedural: Map<String, List<ExtendedCssScript.ProceduralRule>>,
+    private val specificScriptlets: Map<String, List<ScriptletEngine.ScriptletCall>>,
+    private val scriptletExceptions: Map<String, Set<String>>,
+    private val specificHtmlScripts: Map<String, List<HtmlScriptRule>>,
     private val genericExceptions: Set<String>,
     private val specificExceptions: Map<String, Set<String>>,
     private val noGenericHide: List<NetRule>,
@@ -32,6 +38,8 @@ class WebFilter private constructor(
     val networkRules: Int,
     val cosmeticRules: Int,
     val proceduralRules: Int,
+    val scriptletRules: Int,
+    val htmlScriptRules: Int,
     val removeParamRules: Int,
     val skipped: Int,
 ) {
@@ -45,7 +53,7 @@ class WebFilter private constructor(
         internal val thirdParty: Boolean = pageHost != null && site(host) != site(pageLower)
     }
 
-    data class Match(val rule: String)
+    data class Match(val rule: String, val redirect: String? = null)
 
     /** Czy strona [host] jest całkowicie wyłączona z filtrowania wyjątkiem `@@||domena^$document`. */
     fun isDocumentExempt(host: String): Boolean {
@@ -55,46 +63,45 @@ class WebFilter private constructor(
         return noFilterDocument.any { it.matches(page) }
     }
 
-    /** Czy zablokować żądanie; null = przepuść. Early-exit, leniwa tokenizacja i indeks domenowy (3–5× szybsze na portalach). */
+    /** Czy zablokować żądanie; null = przepuść. Early-exit, leniwa tokenizacja, surogaty `$redirect=` i indeks domenowy. */
     fun match(req: Request): Match? {
         // 0. Wyjątek `@@||strona^$document` wyłącza filtrowanie na całej stronie.
         if (noFilterDocument.isNotEmpty() && isDocumentExempt(req.pageLower)) return null
 
         // 1. Reguły `$important` mają najwyższy priorytet — zawsze wygrywają z wyjątkami `@@`.
         for (r in importantRules) {
-            if (r.matches(req)) return Match(r.text)
+            if (r.matches(req)) return Match(r.text, r.redirect)
         }
 
-        // 2. Szybkie sprawdzenie czystych reguł domenowych O(1) — bez alokacji tokenów URL!
-        var matchedRuleText: String? = findMatchingDomain(req.host, blockedDomains)?.let { "||$it^" }
         var tokens: Set<String>? = null
         fun getTokens(): Set<String> = tokens ?: tokensOf(req.lower).also { tokens = it }
 
-        if (matchedRuleText == null && byToken.isNotEmpty()) {
-            outer@ for (t in getTokens()) {
-                val bucket = byToken[t] ?: continue
-                for (r in bucket) {
-                    if (r.matches(req)) {
-                        matchedRuleText = r.text
-                        break@outer
-                    }
-                }
+        // 2. Reguły `$redirect=` (surogaty anty-adblockowe) mają pierwszeństwo przed twardą blokadą 403,
+        //    aby np. `adsbygoogle.js$redirect=googlesyndication_adsbygoogle.js` zwróciło atrapę 200 OK mimo `||googlesyndication.com^`.
+        var matchedRuleText: String? = null
+        var matchedRedirect: String? = null
+        if (redirectByToken.isNotEmpty() || redirectByPageDomain.isNotEmpty() || redirectUntokenized.isNotEmpty()) {
+            val redHit = findInBuckets(req, redirectByToken, redirectByPageDomain, redirectUntokenized, ::getTokens)
+            if (redHit != null) {
+                matchedRuleText = redHit.text
+                matchedRedirect = redHit.redirect
             }
         }
-        if (matchedRuleText == null && byPageDomain.isNotEmpty()) {
-            matchedRuleText = matchByPageDomain(req, byPageDomain)?.text
+
+        // 3. Szybkie sprawdzenie czystych reguł domenowych O(1) — bez alokacji tokenów URL!
+        if (matchedRuleText == null) {
+            matchedRuleText = findMatchingDomain(req.host, blockedDomains)?.let { "||$it^" }
         }
         if (matchedRuleText == null) {
-            for (r in untokenized) {
-                if (r.matches(req)) {
-                    matchedRuleText = r.text
-                    break
-                }
+            val netHit = findInBuckets(req, byToken, byPageDomain, untokenized, ::getTokens)
+            if (netHit != null) {
+                matchedRuleText = netHit.text
+                matchedRedirect = netHit.redirect
             }
         }
         val blockText = matchedRuleText ?: return null
 
-        // 3. Wyjątki `@@`
+        // 4. Wyjątki `@@`
         if (findMatchingDomain(req.host, allowedDomains) != null) return null
         if (exceptionsByToken.isNotEmpty()) {
             for (t in getTokens()) {
@@ -104,7 +111,27 @@ class WebFilter private constructor(
         }
         if (exceptionsByPageDomain.isNotEmpty() && matchByPageDomain(req, exceptionsByPageDomain) != null) return null
         for (r in exceptionsUntokenized) if (r.matches(req)) return null
-        return Match(blockText)
+        return Match(blockText, matchedRedirect)
+    }
+
+    private inline fun findInBuckets(
+        req: Request,
+        tokenMap: Map<String, List<NetRule>>,
+        pageMap: Map<String, List<NetRule>>,
+        untok: List<NetRule>,
+        getTokens: () -> Set<String>,
+    ): NetRule? {
+        if (tokenMap.isNotEmpty()) {
+            for (t in getTokens()) {
+                val bucket = tokenMap[t] ?: continue
+                for (r in bucket) if (r.matches(req)) return r
+            }
+        }
+        if (pageMap.isNotEmpty()) {
+            matchByPageDomain(req, pageMap)?.let { return it }
+        }
+        for (r in untok) if (r.matches(req)) return r
+        return null
     }
 
     private fun matchByPageDomain(req: Request, map: Map<String, List<NetRule>>): NetRule? {
@@ -247,6 +274,78 @@ class WebFilter private constructor(
         return ExtendedCssScript.buildScript(proceduralRulesFor(h))
     }
 
+    /** Lista domenowych skryptletów anty-adblockowych (`##+js` / `#%#//scriptlet`) dla [host]. */
+    fun scriptletsFor(host: String): List<ScriptletEngine.ScriptletCall> {
+        if (specificScriptlets.isEmpty()) return emptyList()
+        val h = host.lowercase()
+        val page = Request("https://$h/", Type.DOCUMENT, h)
+        if (noFilterDocument.any { it.matches(page) }) return emptyList()
+        val hostSuffixes = suffixes(h)
+        var exKeys: HashSet<String>? = null
+        for (d in hostSuffixes) {
+            val set = scriptletExceptions[d] ?: continue
+            if ("*" in set) return emptyList()
+            (exKeys ?: HashSet<String>(set.size).also { exKeys = it }).addAll(set)
+        }
+        val ex = exKeys
+        val out = ArrayList<ScriptletEngine.ScriptletCall>()
+        val seen = HashSet<String>()
+        for (d in hostSuffixes) {
+            val list = specificScriptlets[d] ?: continue
+            for (c in list) {
+                if (c.excludedDomains != null && matchesAnyDomain(h, c.excludedDomains)) continue
+                val key = c.key()
+                if (ex != null && (key in ex || c.name in ex)) continue
+                if (seen.add(key)) out += c
+            }
+        }
+        return out
+    }
+
+    /**
+     * Zwraca synchroniczny skrypt anty-adblockowy (`/__tarcza__/a.js`, uruchamiany PRZED skryptami strony)
+     * dla [host], obejmujący lekki Stealth Anti-Bait Shim oraz skryptlety `##+js` / `#%#//scriptlet`.
+     */
+    fun antiAdblockScript(host: String, includeStealthShim: Boolean = true): String {
+        val h = host.lowercase()
+        val page = Request("https://$h/", Type.DOCUMENT, h)
+        if (noFilterDocument.any { it.matches(page) }) return ""
+        return ScriptletEngine.buildScript(scriptletsFor(h), includeStealthShim = includeStealthShim)
+    }
+
+    /**
+     * Wycina inline-skrypty dopasowane przez reguły filtrowania HTML (`##^script:has-text(...)`,
+     * `$$script[tag-content="..."]`) jeszcze po stronie proxy — zero kosztu gdy brak reguł dla [host].
+     */
+    fun filterHtml(host: String, html: ByteArray): ByteArray {
+        if (specificHtmlScripts.isEmpty() || html.isEmpty()) return html
+        val h = host.lowercase()
+        val page = Request("https://$h/", Type.DOCUMENT, h)
+        if (noFilterDocument.any { it.matches(page) }) return html
+        val rules = ArrayList<HtmlScriptRule>()
+        for (d in suffixes(h)) {
+            specificHtmlScripts[d]?.forEach { r ->
+                if (!r.isExcluded(h)) rules += r
+            }
+        }
+        if (rules.isEmpty()) return html
+        val text = String(html, Charsets.UTF_8)
+        var changed = false
+        val stripped = INLINE_SCRIPT_TAG_REGEX.replace(text) { m ->
+            val openTag = m.groupValues[1]
+            // Nie dotykamy zewnętrznych `<script src="...">` ani naszego własnego skryptu Tarczy.
+            if (openTag.contains("src=", ignoreCase = true)) return@replace m.value
+            val body = m.groupValues[2]
+            if (body.isNotEmpty() && rules.any { it.matches(body) }) {
+                changed = true
+                ""
+            } else {
+                m.value
+            }
+        }
+        return if (changed) stripped.toByteArray(Charsets.UTF_8) else html
+    }
+
     // ---------------------------------------------------------------- dopasowanie wzorców (zero Regex dla 99,7% reguł)
 
     internal sealed interface UrlMatcher {
@@ -330,6 +429,7 @@ class WebFilter private constructor(
         private val domains: Array<String>?,
         private val notDomains: Array<String>?,
         private val denyAllow: Array<String>? = null,
+        val redirect: String? = null,
     ) {
         val important: Boolean get() = (flags.toInt() and FLAG_IMPORTANT) != 0
 
@@ -391,10 +491,26 @@ class WebFilter private constructor(
         fun isExcluded(host: String): Boolean = excluded != null && matchesAnyDomain(host, excluded)
     }
 
+    internal class HtmlScriptRule(
+        private val literal: String?,
+        private val regex: Regex?,
+        private val excluded: Array<String>?,
+    ) {
+        fun isExcluded(host: String): Boolean = excluded != null && matchesAnyDomain(host, excluded)
+        fun matches(scriptBody: String): Boolean = when {
+            literal != null -> scriptBody.contains(literal, ignoreCase = false)
+            regex != null -> regex.containsMatchIn(scriptBody)
+            else -> false
+        }
+    }
+
     class Builder(private val maxGenericSelectors: Int = Int.MAX_VALUE) {
         private val blockedDomains = HashSet<String>()
         private val allowedDomains = HashSet<String>()
         private val importantRules = mutableListOf<NetRule>()
+        private val redirectByToken = HashMap<String, MutableList<NetRule>>()
+        private val redirectByPageDomain = HashMap<String, MutableList<NetRule>>()
+        private val redirectUntokenized = mutableListOf<NetRule>()
         private val byToken = HashMap<String, MutableList<NetRule>>()
         private val byPageDomain = HashMap<String, MutableList<NetRule>>()
         private val untokenized = mutableListOf<NetRule>()
@@ -406,6 +522,9 @@ class WebFilter private constructor(
         private val specific = HashMap<String, MutableList<GenericSelector>>()
         private val styles = HashMap<String, MutableList<StyleRule>>()
         private val procedural = HashMap<String, MutableList<ExtendedCssScript.ProceduralRule>>()
+        private val scriptlets = HashMap<String, MutableList<ScriptletEngine.ScriptletCall>>()
+        private val scriptletEx = HashMap<String, MutableSet<String>>()
+        private val htmlScripts = HashMap<String, MutableList<HtmlScriptRule>>()
         private val genericEx = HashSet<String>()
         private val specificEx = HashMap<String, MutableSet<String>>()
         private val noGeneric = mutableListOf<NetRule>()
@@ -417,10 +536,13 @@ class WebFilter private constructor(
         private var net = 0
         private var cosmetic = 0
         private var proceduralCount = 0
+        private var scriptletCount = 0
+        private var htmlScriptCount = 0
         private var removeParamCount = 0
         private var skipped = 0
         private var regexCount = 0
         private var removeParamRegexCount = 0
+        private var htmlRegexCount = 0
 
         fun addList(text: String): Builder = apply { text.lineSequence().forEach(::addLine) }
 
@@ -443,7 +565,7 @@ class WebFilter private constructor(
             val idx = line.indexOf(marker)
             val domainsPart = line.substring(0, idx)
             val body = line.substring(idx + marker.length).trim()
-            if (body.isEmpty() || body.startsWith("+js") || body.startsWith("^")) return skip()
+            if (body.isEmpty()) return skip()
 
             val positive: List<String>
             val negativeArr: Array<String>?
@@ -467,6 +589,68 @@ class WebFilter private constructor(
                 positive = pos
                 negativeArr = neg?.toTypedArray()
             }
+
+            // 0a. Skryptlety anty-adblockowe uBlock Origin (`domena##+js(...)` / `domena#@#+js(...)`)
+            if ((marker == "##" || marker == "#@#") && body.startsWith("+js(")) {
+                if (positive.isEmpty()) return skip()
+                if (marker == "#@#") {
+                    if (body == "+js()") {
+                        positive.forEach { scriptletEx.getOrPut(it) { HashSet() } += "*" }
+                        cosmetic++
+                        return
+                    }
+                    val ex = ScriptletEngine.parseUbo(body, negativeArr) ?: return skip()
+                    positive.forEach { scriptletEx.getOrPut(it) { HashSet() } += ex.key() }
+                    cosmetic++
+                    return
+                }
+                val call = ScriptletEngine.parseUbo(body, negativeArr) ?: return skip()
+                scriptletCount++
+                cosmetic++
+                positive.forEach { scriptlets.getOrPut(it) { mutableListOf() } += call }
+                return
+            }
+
+            // 0b. Skryptlety anty-adblockowe AdGuard (`domena#%#//scriptlet(...)` / `domena#@%#//scriptlet(...)`)
+            if (marker == "#%#" || marker == "#@%#") {
+                if (positive.isEmpty() || !body.startsWith("//scriptlet(")) return skip()
+                if (marker == "#@%#") {
+                    if (body == "//scriptlet()") {
+                        positive.forEach { scriptletEx.getOrPut(it) { HashSet() } += "*" }
+                        cosmetic++
+                        return
+                    }
+                    val ex = ScriptletEngine.parseAdGuard(body, negativeArr) ?: return skip()
+                    positive.forEach { scriptletEx.getOrPut(it) { HashSet() } += ex.key() }
+                    cosmetic++
+                    return
+                }
+                val call = ScriptletEngine.parseAdGuard(body, negativeArr) ?: return skip()
+                scriptletCount++
+                cosmetic++
+                positive.forEach { scriptlets.getOrPut(it) { mutableListOf() } += call }
+                return
+            }
+
+            // 0c. Filtrowanie inline `<script>` z HTML po stronie proxy (`domena##^script:has-text(...)` i `domena$$script[tag-content="..."]`)
+            if (marker == "##" && body.startsWith("^")) {
+                if (positive.isEmpty()) return skip()
+                val rule = parseUboHtmlScriptRule(body, negativeArr) ?: return skip()
+                htmlScriptCount++
+                cosmetic++
+                positive.forEach { htmlScripts.getOrPut(it) { mutableListOf() } += rule }
+                return
+            }
+            if (marker == "$$") {
+                if (positive.isEmpty()) return skip()
+                val rule = parseAdGuardHtmlScriptRule(body, negativeArr) ?: return skip()
+                htmlScriptCount++
+                cosmetic++
+                positive.forEach { htmlScripts.getOrPut(it) { mutableListOf() } += rule }
+                return
+            }
+
+            if (body.startsWith("+js") || body.startsWith("^")) return skip()
 
             // 1. Bezpieczne reguły czystego CSS z AdGuard: `domena#$#selektor { deklaracje }` (np. odblokowanie przewijania / rozmycia RODO)
             if (marker == "#$#") {
@@ -584,6 +768,7 @@ class WebFilter private constructor(
             var hasDocumentOpt = false
             var hasRemoveParam = false
             var removeParamRaw: String? = null
+            var redirectToken: String? = null
             if (options.isNotEmpty()) {
                 for (rawOpt in splitOptions(options)) {
                     val trimmed = rawOpt.trim()
@@ -599,8 +784,16 @@ class WebFilter private constructor(
                             flags = (flags and (FLAG_THIRD_PARTY or FLAG_FIRST_PARTY).inv()) or if (!neg) FLAG_FIRST_PARTY else FLAG_THIRD_PARTY
                         }
                         name == "important" -> flags = flags or FLAG_IMPORTANT
-                        // Przekierowanie na „pusty” zasób = po prostu blokada; wielkość liter — adres i tak porównywany małymi literami.
-                        name == "match-case" || name == "all" || name.startsWith("redirect") -> {}
+                        name == "match-case" || name == "all" -> {}
+                        name.startsWith("redirect=") || name.startsWith("redirect-rule=") -> {
+                            if (neg) return skip()
+                            val rawTok = trimmed.substringAfter('=')
+                            val norm = RedirectSurrogates.normalizeToken(rawTok)
+                            if (RedirectSurrogates.resolve(norm) != null) {
+                                redirectToken = norm
+                            }
+                        }
+                        name.startsWith("redirect") -> {}
                         name.startsWith("domain=") || name.startsWith("from=") -> name.substringAfter('=').split('|').forEach { d ->
                             if (d.startsWith('~')) {
                                 val nd = d.drop(1)
@@ -671,7 +864,7 @@ class WebFilter private constructor(
             val lowerBody = body.lowercase()
             val plainDomain = if (!isRegex) extractPureDomain(lowerBody) else null
             // Szybka ścieżka O(1) dla czystych reguł domenowych `||domena^` bez opcji (60–75% wszystkich reguł na listach!).
-            if (plainDomain != null && flags == 0 && typesMask == 0 && notTypesMask == 0 && domains == null && notDomains == null && denyAllow == null && !generichide && !specifichide && !elemhide && !hasDocumentOpt) {
+            if (plainDomain != null && redirectToken == null && flags == 0 && typesMask == 0 && notTypesMask == 0 && domains == null && notDomains == null && denyAllow == null && !generichide && !specifichide && !elemhide && !hasDocumentOpt) {
                 val target = if (exception) allowedDomains else blockedDomains
                 if (target.add(plainDomain)) net++
                 return
@@ -699,6 +892,7 @@ class WebFilter private constructor(
                 domains = domainsArr,
                 notDomains = notDomains?.toTypedArray(),
                 denyAllow = denyAllow?.toTypedArray(),
+                redirect = if (exception) null else redirectToken,
             )
             net++
             if (exception && (generichide || specifichide || elemhide || hasDocumentOpt)) {
@@ -714,6 +908,16 @@ class WebFilter private constructor(
                 return
             }
             val token = if (isRegex) null else tokenFor(lowerBody)
+            if (!exception && rule.redirect != null) {
+                if (token != null) {
+                    redirectByToken.getOrPut(token) { mutableListOf() } += rule
+                } else if (domainsArr != null && domainsArr.isNotEmpty()) {
+                    for (d in domainsArr) redirectByPageDomain.getOrPut(d) { mutableListOf() } += rule
+                } else {
+                    redirectUntokenized += rule
+                }
+                return
+            }
             if (token != null) {
                 val map = if (exception) exByToken else byToken
                 map.getOrPut(token) { mutableListOf() } += rule
@@ -726,6 +930,39 @@ class WebFilter private constructor(
                 val list = if (exception) exUntokenized else untokenized
                 list += rule
             }
+        }
+
+        /** Parsuje uBlock HTML filtering: `^script:has-text(wzorzec)` lub `^script:has-text(/regex/i)`. */
+        private fun parseUboHtmlScriptRule(body: String, excluded: Array<String>?): HtmlScriptRule? {
+            if (!body.startsWith("^script:has-text(") || !body.endsWith(")")) return null
+            val arg = body.substring(17, body.length - 1).trim()
+            return buildHtmlScriptRule(arg, excluded)
+        }
+
+        /** Parsuje AdGuard HTML filtering: `script[tag-content="wzorzec"]`. */
+        private fun parseAdGuardHtmlScriptRule(body: String, excluded: Array<String>?): HtmlScriptRule? {
+            if (!body.startsWith("script[tag-content=\"") || !body.endsWith("\"]")) return null
+            val arg = body.substring(20, body.length - 2).replace("\\\"", "\"").trim()
+            return buildHtmlScriptRule(arg, excluded)
+        }
+
+        private fun buildHtmlScriptRule(raw: String, excluded: Array<String>?): HtmlScriptRule? {
+            if (raw.length < 3 || raw.length > 256) return null
+            if (raw.startsWith('/')) {
+                val last = raw.lastIndexOf('/')
+                if (last <= 1 || htmlRegexCount >= MAX_REGEX_RULES) return null
+                val flags = raw.substring(last + 1)
+                if (!flags.all { it == 'i' || it == 'm' || it == 's' }) return null
+                val opts = buildSet {
+                    if ('i' in flags) add(RegexOption.IGNORE_CASE)
+                    if ('m' in flags) add(RegexOption.MULTILINE)
+                    if ('s' in flags) add(RegexOption.DOT_MATCHES_ALL)
+                }
+                val rx = runCatching { Regex(raw.substring(1, last), opts) }.getOrNull() ?: return null
+                htmlRegexCount++
+                return HtmlScriptRule(literal = null, regex = rx, excluded = excluded)
+            }
+            return HtmlScriptRule(literal = raw, regex = null, excluded = excluded)
         }
 
         private fun addRemoveParamRule(
@@ -800,6 +1037,9 @@ class WebFilter private constructor(
                 blockedDomains = blockedDomains,
                 allowedDomains = allowedDomains,
                 importantRules = importantRules,
+                redirectByToken = redirectByToken,
+                redirectByPageDomain = redirectByPageDomain,
+                redirectUntokenized = redirectUntokenized,
                 byToken = byToken,
                 byPageDomain = byPageDomain,
                 untokenized = untokenized,
@@ -810,6 +1050,9 @@ class WebFilter private constructor(
                 specificHide = specific,
                 specificStyles = styles,
                 specificProcedural = procedural,
+                specificScriptlets = scriptlets,
+                scriptletExceptions = scriptletEx,
+                specificHtmlScripts = htmlScripts,
                 genericExceptions = genericEx,
                 specificExceptions = specificEx,
                 noGenericHide = noGeneric,
@@ -821,6 +1064,8 @@ class WebFilter private constructor(
                 networkRules = net,
                 cosmeticRules = cosmetic,
                 proceduralRules = proceduralCount,
+                scriptletRules = scriptletCount,
+                htmlScriptRules = htmlScriptCount,
                 removeParamRules = removeParamCount,
                 skipped = skipped,
             )
@@ -1048,17 +1293,28 @@ class WebFilter private constructor(
         private val HEAD_TAG_REGEX = Regex("<head(\\s[^>]*)?>")
         private val HTML_TAG_REGEX = Regex("<html(\\s[^>]*)?>")
         private val CSP_NONCE_REGEX = Regex("""'nonce-([A-Za-z0-9+/=_-]{6,128})'""")
+        private val INLINE_SCRIPT_TAG_REGEX = Regex(
+            "<script(\\b[^>]*)>([\\s\\S]*?)</script\\s*>",
+            setOf(RegexOption.IGNORE_CASE),
+        )
 
         /** Dołącza arkusz CSS na początku `<head>` (skanuje tylko pierwsze 8 KB HTML — zero kopiowania całego dokumentu!). */
         fun injectStylesheet(html: ByteArray, href: String): ByteArray =
             injectAssets(html, cssHref = href, jsHref = null, scriptNonce = null)
 
         /**
-         * Dołącza lokalny arkusz CSS (`/__tarcza__/c.css`) i opcjonalnie skrypt Extended CSS (`/__tarcza__/e.js`)
+         * Dołącza lokalny arkusz CSS (`/__tarcza__/c.css`), synchroniczny skrypt anty-adblockowy (`/__tarcza__/a.js` —
+         * uruchamiany PRZED skryptami strony, bez `defer`) i opcjonalnie skrypt Extended CSS (`/__tarcza__/e.js`)
          * na początku `<head>`, z poszanowaniem istniejącego `nonce` CSP strony.
          */
-        fun injectAssets(html: ByteArray, cssHref: String?, jsHref: String?, scriptNonce: String? = null): ByteArray {
-            if (cssHref == null && jsHref == null) return html
+        fun injectAssets(
+            html: ByteArray,
+            cssHref: String?,
+            jsHref: String?,
+            scriptNonce: String? = null,
+            antiAdblockJsHref: String? = null,
+        ): ByteArray {
+            if (cssHref == null && jsHref == null && antiAdblockJsHref == null) return html
             val probeLen = minOf(html.size, 8_192)
             val probeLower = String(html, 0, probeLen, Charsets.ISO_8859_1).lowercase()
             val at = HEAD_TAG_REGEX.find(probeLower)?.range?.last?.plus(1)
@@ -1066,6 +1322,11 @@ class WebFilter private constructor(
                 ?: 0
             val tags = buildString {
                 if (cssHref != null) append("<link rel=\"stylesheet\" href=\"").append(cssHref).append("\">")
+                if (antiAdblockJsHref != null) {
+                    append("<script src=\"").append(antiAdblockJsHref).append("\"")
+                    if (!scriptNonce.isNullOrBlank()) append(" nonce=\"").append(scriptNonce).append("\"")
+                    append("></script>")
+                }
                 if (jsHref != null) {
                     append("<script defer src=\"").append(jsHref).append("\"")
                     if (!scriptNonce.isNullOrBlank()) append(" nonce=\"").append(scriptNonce).append("\"")

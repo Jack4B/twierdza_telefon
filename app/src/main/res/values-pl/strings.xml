@@ -2204,9 +2204,15 @@
     <string name="fl_pl_cookies">Polskie Filtry RODO-Ciasteczkowe</string>
     <string name="fl_pl_cookies_text">Ukrywa wyskakujące banery RODO i zgody na ciasteczka na polskich stronach (dla Tarczy HTTPS).</string>
     <string name="fl_majkiit_ublock">Polskie Filtry — rozszerzenia CSS/uBO</string>
-    <string name="fl_majkiit_ublock_text">Dodatkowe reguły CSS (odblokowanie przewijania, usuwanie rozmycia i reklam WP/Onet/Interia dla Tarczy HTTPS).</string>
+    <string name="fl_majkiit_ublock_text">Dodatkowe reguły CSS i skryptlety anty-adblock (Wykop, Donald, WP, Onet, Interia) dla Tarczy HTTPS.</string>
+    <string name="fl_pl_anti_adblock">Polskie Filtry Anty-Adblock</string>
+    <string name="fl_pl_anti_adblock_text">Skryptlety i obejścia komunikatów o wykrywaniu blokera reklam na polskich portalach (dla Tarczy HTTPS).</string>
     <string name="fl_pl_annoy">Polskie Filtry Elementów Irytujących</string>
     <string name="fl_pl_annoy_text">Ukrywa puste ramki, newslettery, wyskakujące okna i boksy sponsorowane na polskich portalach (FiltersHeroes).</string>
+    <string name="fl_ublock_quick_fixes">uBlock Origin — Quick Fixes (Anty-Adblock)</string>
+    <string name="fl_ublock_quick_fixes_text">Codziennie aktualizowane poprawki anty-adblockowe (Google Funding Choices, Admiral, serwisy WWW) dla Tarczy HTTPS.</string>
+    <string name="fl_ublock_filters">uBlock Origin — Filters (Anty-Adblock)</string>
+    <string name="fl_ublock_filters_text">Główna lista skryptletów i surogatów $redirect= uBlock Origin (dla Tarczy HTTPS).</string>
     <string name="fl_adguard_mobile_text">Mobilne reklamy, pływające banery dolne i puste ramki w przeglądarkach na Androidzie (AdGuard, dla Tarczy HTTPS).</string>
     <string name="https_title">Lokalna Tarcza HTTPS</string>
     <string name="https_entry_sub_on">Aktywna · %1$d reklam · %2$d stron · %3$d parametrów</string>

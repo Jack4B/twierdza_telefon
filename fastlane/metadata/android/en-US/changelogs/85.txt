@@ -1,0 +1,4 @@
+Stealth Anti-Adblock shield against adblock walls (Wykop, Donald.pl, major portals):
+- Safe uBO (##+js) & AdGuard (#%#//scriptlet) engine injected synchronously in <head> before page scripts.
+- Stealth Anti-Bait Shim: neutralizes DNS-blocked adsbygoogle/gpt/Funding Choices probes and restores scroll.
+- $redirect= surrogates (200 OK instead of 403), proxy HTML script filtering (##^/$$), plus Polish Anti-Adblock & uBlock Quick Fixes lists.

@@ -87,6 +87,11 @@ class WebShield(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > MAX_ASSET_CACHE
         },
     )
+    private val antiJsCache: MutableMap<String, CachedAsset> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, CachedAsset>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > MAX_ASSET_CACHE
+        },
+    )
     private var server: ServerSocket? = null
     // Chrome w HTTP/1.1 utrzymuje do 6 gniazd keep-alive na domenę na kartę; przy wielu kartach limit 128 powodował
     // zrywanie połączeń (AbortPolicy) i lawinę ponowień CONNECT/TLS. Pula 512 z lżejszym stosem 512 KB i szybkim
@@ -112,8 +117,23 @@ class WebShield(
     fun setEnabled(v: Boolean) = store.setBool("web", "enabled", v)
     fun sites(): Set<String> = store.ss("web", "sites") ?: DEFAULT_SITES
     fun setSites(v: Set<String>) = store.setSs("web", "sites", v.filterNot(::isProtectedBankingDomain).toSet())
-    fun lists(): Set<String> = store.ss("web", "lists") ?: CATALOG.filter { it.defaultOn }.map { it.id }.toSet()
-    fun setList(id: String, on: Boolean) = store.setSs("web", "lists", if (on) lists() + id else lists() - id)
+    fun lists(): Set<String> {
+        val saved = store.ss("web", "lists")
+            ?: return CATALOG.filter { it.defaultOn }.map { it.id }.toSet()
+        // Jednorazowa migracja dla użytkowników aktualizujących z <3.3.0: dopisujemy nowe listy anty-adblockowe.
+        if (store.bool("web", "anti_adblock_lists_v1") != true) {
+            val upgraded = saved + ANTI_ADBLOCK_DEFAULT_IDS
+            store.setSs("web", "lists", upgraded)
+            store.setBool("web", "anti_adblock_lists_v1", true)
+            return upgraded
+        }
+        return saved
+    }
+    fun setList(id: String, on: Boolean) {
+        val current = lists()
+        store.setBool("web", "anti_adblock_lists_v1", true)
+        store.setSs("web", "lists", if (on) current + id else current - id)
+    }
     fun listFile(l: WebList) = blocker.listFile(l.id)
 
     /** Pobiera listę bez wymogu całych domen (listy dla przeglądarek mają głównie reguły kosmetyczne). */
@@ -141,7 +161,7 @@ class WebShield(
     }
 
     fun rebuild() {
-        // Budżet ogólnych selektorów (1 200): 100% reguł domenowych, :style() i Extended CSS działa bez limitu,
+        // Budżet ogólnych selektorów (1 200): 100% reguł domenowych, :style(), Extended CSS i skryptletów działa bez limitu,
         // ale przeglądarka (Chrome/Edge) nie musi parsować dziesiątek tysięcy globalnych reguł EasyList na każdej karcie!
         val b = WebFilter.Builder(maxGenericSelectors = MAX_DESKTOP_GENERIC_CSS)
         val activeIds = lists()
@@ -156,6 +176,7 @@ class WebShield(
         synchronized(cssCache) { cssCache.clear() }
         synchronized(subCssCache) { subCssCache.clear() }
         synchronized(jsCache) { jsCache.clear() }
+        synchronized(antiJsCache) { antiJsCache.clear() }
         _state.value = _state.value.copy(networkRules = filter.networkRules, cosmeticRules = filter.cosmeticRules)
     }
 
@@ -335,7 +356,7 @@ class WebShield(
                     count(blocked)
                     blocker.recordWeb(host + targetPath.take(80), m.rule)
                     Http.skipBody(bIn, req, isRequest = true)
-                    writeBlockedResponse(type, bOut)
+                    writeBlockedResponse(type, m.redirect, bOut)
                     if (req.header("connection")?.equals("close", true) == true) break
                     continue
                 }
@@ -432,29 +453,43 @@ class WebShield(
                             continue
                         }
                         count(pages)
-                        // Ramki iframe (SUBDOCUMENT) dostają wyłącznie lekkie reguły domenowe (/s.css), bez tysięcy ogólnych
-                        // selektorów — Chrome nie musi budować wielkiego StyleEngine w każdej z 10–15 ramek na karcie!
-                        val isSubdoc = type == WebFilter.Type.SUBDOCUMENT
-                        val css = if (isSubdoc) subCss(host) else css(host)
-                        val cssPath = if (isSubdoc) "/__tarcza__/s.css" else "/__tarcza__/c.css"
-                        val cspHeader = resp.header("content-security-policy")
-                        // Extended CSS / Element Collapser tylko w głównym dokumencie (nie w każdej ramce iframe).
-                        val allowJs = type == WebFilter.Type.DOCUMENT && !WebFilter.isScriptBlockedByCsp(cspHeader)
-                        val js = if (allowJs) extendedJs(host) else null
-                        val cssHref = if (css.isEmpty) null else "$cssPath?v=${css.hash}"
-                        val jsHref = if (js == null || js.isEmpty) null else "/__tarcza__/e.js?v=${js.hash}"
-                        val body = if (cssHref == null && jsHref == null) {
-                            decoded
-                        } else {
-                            val nonce = if (jsHref != null) WebFilter.extractScriptNonce(cspHeader) else null
-                            WebFilter.injectAssets(decoded, cssHref = cssHref, jsHref = jsHref, scriptNonce = nonce)
-                        }
-                        if (cssHref != null || jsHref != null) {
-                            resp.mapHeader("content-security-policy") {
-                                WebFilter.allowSelfAssetsInCsp(it, allowStyle = cssHref != null, allowScript = jsHref != null)
+                        val body = if (!allowedByUser) {
+                            val filteredHtml = if (type == WebFilter.Type.DOCUMENT) filter.filterHtml(host, decoded) else decoded
+                            // Ramki iframe (SUBDOCUMENT) dostają wyłącznie lekkie reguły domenowe (/s.css), bez tysięcy ogólnych
+                            // selektorów — Chrome nie musi budować wielkiego StyleEngine w każdej z 10–15 ramek na karcie!
+                            val isSubdoc = type == WebFilter.Type.SUBDOCUMENT
+                            val css = if (isSubdoc) subCss(host) else css(host)
+                            val cssPath = if (isSubdoc) "/__tarcza__/s.css" else "/__tarcza__/c.css"
+                            val cspHeader = resp.header("content-security-policy")
+                            // Skrypty Tarczy (Anty-Adblock + Extended CSS) tylko w głównym dokumencie (nie w każdej ramce iframe).
+                            val allowJs = type == WebFilter.Type.DOCUMENT && !WebFilter.isScriptBlockedByCsp(cspHeader)
+                            val anti = if (allowJs) antiAdblockJs(host) else null
+                            val js = if (allowJs) extendedJs(host) else null
+                            val cssHref = if (css.isEmpty) null else "$cssPath?v=${css.hash}"
+                            val antiHref = if (anti == null || anti.isEmpty) null else "/__tarcza__/a.js?v=${anti.hash}"
+                            val jsHref = if (js == null || js.isEmpty) null else "/__tarcza__/e.js?v=${js.hash}"
+                            val injectedScript = antiHref != null || jsHref != null
+                            if (cssHref != null || injectedScript) {
+                                resp.mapHeader("content-security-policy") {
+                                    WebFilter.allowSelfAssetsInCsp(it, allowStyle = cssHref != null, allowScript = injectedScript)
+                                }
+                                resp.remove("etag")
+                                resp.remove("last-modified")
                             }
-                            resp.remove("etag")
-                            resp.remove("last-modified")
+                            if (cssHref == null && !injectedScript) {
+                                filteredHtml
+                            } else {
+                                val nonce = if (injectedScript) WebFilter.extractScriptNonce(cspHeader) else null
+                                WebFilter.injectAssets(
+                                    filteredHtml,
+                                    cssHref = cssHref,
+                                    jsHref = jsHref,
+                                    scriptNonce = nonce,
+                                    antiAdblockJsHref = antiHref,
+                                )
+                            }
+                        } else {
+                            decoded
                         }
                         resp.remove("content-encoding"); resp.remove("transfer-encoding"); resp.remove("content-length")
                         val outBody = if (clientAcceptsGzip && body.size >= GZIP_MIN_BYTES) {
@@ -528,7 +563,14 @@ class WebShield(
         }
     }
 
-    private fun writeBlockedResponse(type: WebFilter.Type, out: OutputStream) {
+    private fun writeBlockedResponse(type: WebFilter.Type, redirect: String?, out: OutputStream) {
+        val surrogate = io.github.jack4b.shield.engine.web.RedirectSurrogates.resolve(redirect)
+        if (surrogate != null) {
+            Http.writeBytes(
+                out, 200, "OK", surrogate.bytes, surrogate.contentType, keepAlive = true, cache = true,
+            )
+            return
+        }
         when (type) {
             WebFilter.Type.SUBDOCUMENT -> Http.writeBytes(
                 out, 200, "OK", EMPTY_IFRAME_HTML, "text/html; charset=utf-8", keepAlive = true, cache = true,
@@ -552,6 +594,8 @@ class WebShield(
                 serveCachedAsset(css(host), "text/css; charset=utf-8", acceptsGzip, out)
             path.startsWith("/__tarcza__/s.css") ->
                 serveCachedAsset(subCss(host), "text/css; charset=utf-8", acceptsGzip, out)
+            path.startsWith("/__tarcza__/a.js") ->
+                serveCachedAsset(antiAdblockJs(host), "application/javascript; charset=utf-8", acceptsGzip, out)
             path.startsWith("/__tarcza__/e.js") ->
                 serveCachedAsset(extendedJs(host), "application/javascript; charset=utf-8", acceptsGzip, out)
             else ->
@@ -575,6 +619,8 @@ class WebShield(
     private fun css(host: String): CachedAsset = cachedAsset(cssCache, host) { filter.cosmeticCss(host, includeGeneric = true) }
 
     private fun subCss(host: String): CachedAsset = cachedAsset(subCssCache, host) { filter.cosmeticCss(host, includeGeneric = false) }
+
+    private fun antiAdblockJs(host: String): CachedAsset = cachedAsset(antiJsCache, host) { filter.antiAdblockScript(host, includeStealthShim = true) }
 
     private fun extendedJs(host: String): CachedAsset = cachedAsset(jsCache, host) { filter.extendedScript(host) }
 
@@ -693,7 +739,13 @@ class WebShield(
         private const val UI_EMIT_THROTTLE_MS = 350L
         private const val MAX_HTML_BYTES = 10L * 1024 * 1024
         private const val GZIP_MIN_BYTES = 1_024
-        private val LIST_PRIORITY = listOf("majkiit_abp", "pl_cookies", "pl_annoy", "pl_social", "easylist", "easyprivacy")
+        private val LIST_PRIORITY = listOf(
+            "majkiit_abp", "majkiit_ublock", "pl_anti_adblock", "ublock_quick_fixes",
+            "ublock_filters", "pl_cookies", "pl_annoy", "pl_social", "easylist", "easyprivacy",
+        )
+        private val ANTI_ADBLOCK_DEFAULT_IDS = setOf(
+            "majkiit_ublock", "pl_anti_adblock", "ublock_quick_fixes", "ublock_filters",
+        )
         private val EMPTY_IFRAME_HTML: ByteArray =
             "<!doctype html><meta charset=utf-8><meta name=\"tarcza-blocked\" content=\"1\"><style>html,body{margin:0;padding:0;display:none}</style>".toByteArray(Charsets.UTF_8)
         private val TRANSPARENT_GIF_1X1: ByteArray = byteArrayOf(
@@ -708,13 +760,14 @@ class WebShield(
             "wp.pl", "wpimg.pl", "o2.pl", "money.pl", "pudelek.pl", "abczdrowie.pl", "dobreprogramy.pl", "fotoblogia.pl",
             "komorkomania.pl", "gadzetomania.pl", "autokult.pl", "parenting.pl", "kafeteria.pl", "benchmark.pl",
             "onet.pl", "interia.pl", "gazeta.pl", "plotek.pl", "sport.pl", "tvn24.pl", "fakt.pl", "se.pl", "natemat.pl",
+            "wykop.pl", "donald.pl",
         )
 
         /** Szybkie zestawy stron (1-tap w Ochrona → Filtrowanie stron). */
         val SITE_PRESETS: List<Pair<String, Set<String>>> = listOf(
-            "Polskie portale" to setOf("wp.pl", "wpimg.pl", "o2.pl", "onet.pl", "interia.pl", "gazeta.pl", "tvn24.pl"),
-            "Wiadomości i sport" to setOf("sport.pl", "przegladsportowy.onet.pl", "meczyki.pl", "fakt.pl", "se.pl", "natemat.pl", "rmf24.pl"),
-            "Tech i moto" to setOf("dobreprogramy.pl", "benchmark.pl", "komorkomania.pl", "spidersweb.pl", "purepc.pl", "autokult.pl", "moto.pl"),
+            "Polskie portale" to setOf("wp.pl", "wpimg.pl", "o2.pl", "onet.pl", "interia.pl", "gazeta.pl", "tvn24.pl", "wykop.pl", "donald.pl"),
+            "Wiadomości i sport" to setOf("sport.pl", "przegladsportowy.onet.pl", "meczyki.pl", "fakt.pl", "se.pl", "natemat.pl", "rmf24.pl", "donald.pl"),
+            "Tech i moto" to setOf("dobreprogramy.pl", "benchmark.pl", "komorkomania.pl", "spidersweb.pl", "purepc.pl", "autokult.pl", "moto.pl", "wykop.pl"),
         )
 
         /** Domeny bankowe, rządowe i eID (PL/UK/DE/DK/BE/EU), których Tarcza nigdy nie odszyfrowuje w proxy HTTPS. */
@@ -746,6 +799,10 @@ class WebShield(
         private const val GH = "https://raw.githubusercontent.com"
         val CATALOG = listOf(
             WebList("majkiit_abp", "Polskie Filtry", "$GH/MajkiIT/polish-ads-filter/master/polish-adblock-filters/adblock.txt", true, "reklamy na polskich stronach, także wp.pl"),
+            WebList("majkiit_ublock", "Polskie Filtry — uBlock / Anty-Adblock", "$GH/MajkiIT/polish-ads-filter/master/polish-adblock-filters/adblock_ublock.txt", true, "skryptlety i Extended CSS (Wykop, Donald, WP, Onet, Interia)"),
+            WebList("pl_anti_adblock", "Polskie Filtry Anty-Adblock", "$GH/olegwukr/polish-privacy-filters/master/anti-adblock-suplement.txt", true, "ukrywanie blokera przed komunikatami na polskich stronach"),
+            WebList("ublock_quick_fixes", "uBlock Quick Fixes (Anty-Adblock)", "$GH/uBlockOrigin/uAssets/master/filters/quick-fixes.txt", true, "codzienne poprawki anty-adblock (Google Funding Choices, Admiral…)"),
+            WebList("ublock_filters", "uBlock Filters (Anty-Adblock)", "$GH/uBlockOrigin/uAssets/master/filters/filters.txt", true, "główna baza skryptletów i surogatów \$redirect="),
             WebList("easylist", "EasyList", "$GH/easylist/easylist/gh-pages/easylist.txt", true, "reklamy — lista światowa"),
             WebList("easyprivacy", "EasyPrivacy", "$GH/easylist/easylist/gh-pages/easyprivacy.txt", true, "trackery i statystyki"),
             WebList("pl_cookies", "Polskie Filtry RODO-Ciasteczkowe", "$GH/MajkiIT/polish-ads-filter/master/cookies_filters/adblock_cookies.txt", true, "okienka zgody na ciasteczka"),

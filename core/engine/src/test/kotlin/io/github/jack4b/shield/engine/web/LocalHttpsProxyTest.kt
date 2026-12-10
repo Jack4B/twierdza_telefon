@@ -179,6 +179,16 @@ class LocalHttpsProxyTest {
                             "Content-Length: 0\r\n\r\n").toByteArray(),
                     )
                 }
+                req.target == "/anti-adblock" -> {
+                    val html = ("<!doctype html><html><head><title>Art</title></head><body>" +
+                        "<script>function showAdblockWall(){alert('wykryto');}</script>" +
+                        "<script>window.ok=1;</script><p>Tresc</p></body></html>").toByteArray()
+                    o.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
+                            "Content-Length: ${html.size}\r\n\r\n").toByteArray(),
+                    )
+                    o.write(html)
+                }
                 req.target == "/app.js" -> {
                     HttpCodec.writeSimple(o, 200, "OK", "console.log(1)", "application/javascript", keepAlive = true)
                 }
@@ -619,7 +629,7 @@ class LocalHttpsProxyTest {
         assertTrue("<script defer src=\"/__tarcza__/e.js?v=" in html, html)
 
         // 2. Skrypt `/__tarcza__/e.js` jest serwowany z gzip i zawiera regułę proceduralną + Element Collapser
-        val jsHref = html.substringAfter("src=\"").substringBefore('"')
+        val jsHref = html.substringAfter("defer src=\"").substringBefore('"')
         val (jsHead, jsBody) = sendGet(tls, inp, "www.wp.pl", jsHref, "script")
         assertEquals(200, jsHead.status)
         assertEquals("gzip", jsHead.header("content-encoding"))
@@ -727,6 +737,50 @@ class LocalHttpsProxyTest {
         assertFalse("/__tarcza__/c.css" in subHtml, "Subdocument iframe nie powinien ładować pełnego c.css z ogólnymi selektorami")
         assertFalse("/__tarcza__/e.js" in subHtml, "Subdocument iframe nie powinien uruchamiać własnego MutationObservera e.js")
         assertTrue("COND=true" in subHtml, "Nagłówek If-None-Match dla ramki iframe powinien zostać zachowany: $subHtml")
+        tls.close()
+    }
+
+    @Test
+    fun `anty-adblock wstrzykuje synchroniczny a js, wycina wrogie inline skrypty i podstawia surogaty redirect`() {
+        val filter = WebFilter.Builder()
+            .addList(
+                """
+                www.wp.pl##.wp-ad
+                www.wp.pl##+js(set, window.canRunAds, true)
+                www.wp.pl#%#//scriptlet('prevent-bab')
+                www.wp.pl##^script:has-text(showAdblockWall)
+                ||www.wp.pl/ads/adsbygoogle.js${'$'}script,redirect=googlesyndication_adsbygoogle.js
+                """.trimIndent(),
+            )
+            .build()
+
+        val (ca, proxy) = startProxy()
+        proxy.updateFilter(filter)
+        val (tls, inp) = openTlsClient(ca, proxy, "www.wp.pl")
+
+        // 1. HTML dostaje synchroniczny <script src="/__tarcza__/a.js?v=..."> (BEZ defer) i wycięty inline skrypt anty-adblock!
+        val (head, rawBody) = sendGet(tls, inp, "www.wp.pl", "/anti-adblock", "document")
+        assertEquals(200, head.status)
+        val html = (HttpCodec.decodeBody(rawBody, head.header("content-encoding")) ?: rawBody).toString(Charsets.UTF_8)
+        assertTrue("<script src=\"/__tarcza__/a.js?v=" in html, html)
+        assertFalse("showAdblockWall" in html, "Inline skrypt anty-adblockowy powinien zostać wycięty w proxy: $html")
+        assertTrue("window.ok=1;" in html, "Zwykły skrypt strony musi pozostać nienaruszony: $html")
+
+        // 2. Pobranie /__tarcza__/a.js zawiera Stealth Anti-Bait Shim oraz skompilowane skryptlety
+        val aHref = html.substringAfter("src=\"/__tarcza__/a.js").substringBefore('"').let { "/__tarcza__/a.js$it" }
+        val (aHead, aRaw) = sendGet(tls, inp, "www.wp.pl", aHref, "script")
+        assertEquals(200, aHead.status)
+        val aJs = (HttpCodec.decodeBody(aRaw, aHead.header("content-encoding")) ?: aRaw).toString(Charsets.UTF_8)
+        assertTrue("BAIT_RE" in aJs, aJs)
+        assertTrue("set-constant" in aJs, aJs)
+        assertTrue("prevent-bab" in aJs, aJs)
+
+        // 3. Żądanie pasujące do `$redirect=googlesyndication_adsbygoogle.js` zwraca 200 OK z atrapą zamiast 403!
+        val (surHead, surBody) = sendGet(tls, inp, "www.wp.pl", "/ads/adsbygoogle.js", "script")
+        assertEquals(200, surHead.status)
+        assertTrue(surHead.header("content-type")?.contains("javascript") == true)
+        assertTrue("adsbygoogle" in surBody.toString(Charsets.UTF_8))
+
         tls.close()
     }
 }

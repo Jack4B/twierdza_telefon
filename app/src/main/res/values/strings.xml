@@ -2176,9 +2176,15 @@
     <string name="fl_pl_cookies">Polish GDPR Cookie Filters</string>
     <string name="fl_pl_cookies_text">Hides GDPR cookie consent popups on Polish sites (used by Local HTTPS Shield).</string>
     <string name="fl_majkiit_ublock">Polish Filters — CSS/uBO Extensions</string>
-    <string name="fl_majkiit_ublock_text">Extra CSS rules (scroll unlock, blur removal and WP/Onet/Interia ad cleanup for HTTPS Shield).</string>
+    <string name="fl_majkiit_ublock_text">Extra CSS rules &amp; anti-adblock scriptlets (Wykop, Donald, WP, Onet, Interia) for HTTPS Shield.</string>
+    <string name="fl_pl_anti_adblock">Polish Anti-Adblock Filters</string>
+    <string name="fl_pl_anti_adblock_text">Scriptlets and anti-adblock workarounds for Polish portals (for Local HTTPS Shield).</string>
     <string name="fl_pl_annoy">Polish Annoyance Filters</string>
     <string name="fl_pl_annoy_text">Hides empty frames, newsletters, pop-ups and sponsored boxes on Polish portals (FiltersHeroes).</string>
+    <string name="fl_ublock_quick_fixes">uBlock Origin — Quick Fixes (Anti-Adblock)</string>
+    <string name="fl_ublock_quick_fixes_text">Daily anti-adblock fixes (Google Funding Choices, Admiral, major sites) for Local HTTPS Shield.</string>
+    <string name="fl_ublock_filters">uBlock Origin — Filters (Anti-Adblock)</string>
+    <string name="fl_ublock_filters_text">Main uBlock Origin scriptlets and $redirect= surrogates list (for Local HTTPS Shield).</string>
     <string name="fl_adguard_mobile_text">Mobile web ads, sticky bottom banners and empty ad boxes in Android browsers (AdGuard, for HTTPS Shield).</string>
     <string name="https_title">Local HTTPS Shield</string>
     <string name="https_entry_sub_on">Active · %1$d ads · %2$d pages · %3$d params</string>
