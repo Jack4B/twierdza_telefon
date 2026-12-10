@@ -1,0 +1,5 @@
+3.6.1 — Redesigned Home Hero & per-element custom colors:
+• Sleeker "Full protection 4/4" card — slim glowing horizontal bars and tappable module labels without inner boxes.
+• Subtle live animations: sonar pulse beacon, calm expanding ring wave, and orbiting highlight dot on the shield ring.
+• Informative live telemetry subtitle showing VPN status and blocks today.
+• Independent custom colors (swatches + Hue/Saturation + #HEX) separately for Headline, 4/4 Bars, and Ring.

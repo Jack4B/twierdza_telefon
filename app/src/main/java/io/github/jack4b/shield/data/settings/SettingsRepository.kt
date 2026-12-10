@@ -44,10 +44,16 @@ data class AppSettings(
     val customAccentColor: Int = DEFAULT_CUSTOM_ACCENT,
     /** Czysta czerń OLED (#000000) dla ciemnego motywu. */
     val amoledBlack: Boolean = false,
-    /** Własny kolor akcentu karty głównej Start („Pełna ochrona 4/4”, paski i napis); 0 = jak motyw aplikacji. */
+    /** Własny kolor akcentu karty głównej Start (3.6.0, zachowany jako zapas); 0 = jak motyw aplikacji. */
     val heroAccentColor: Int = 0,
-    /** Czy napis „Pełna ochrona” na ekranie Start ma przyjmować kolor akcentu karty głównej. */
+    /** Czy napis „Pełna ochrona” ma przyjmować kolor akcentu (zapas gdy heroTitleColor == 0). */
     val heroTintTitle: Boolean = true,
+    /** Niezależny kolor napisu „Pełna ochrona” (0 = domyślny). */
+    val heroTitleColor: Int = 0,
+    /** Niezależny kolor pasków 4/4 na karcie głównej (0 = domyślny). */
+    val heroBarColor: Int = 0,
+    /** Niezależny kolor pierścienia tarczy i impulsu na karcie głównej (0 = domyślny). */
+    val heroRingColor: Int = 0,
     /** Ukryj zawartość Tarczy w przełączniku ostatnich aplikacji (FLAG_SECURE). */
     val hideRecents: Boolean = false,
     /** Blokada dostępu do Tarczy odciskiem palca / PIN-em urządzenia. */
@@ -111,6 +117,9 @@ class SettingsRepository(context: Context) {
             amoledBlack = p[AMOLED_BLACK] ?: false,
             heroAccentColor = p[HERO_ACCENT_COLOR] ?: 0,
             heroTintTitle = p[HERO_TINT_TITLE] ?: true,
+            heroTitleColor = p[HERO_TITLE_COLOR] ?: 0,
+            heroBarColor = p[HERO_BAR_COLOR] ?: 0,
+            heroRingColor = p[HERO_RING_COLOR] ?: 0,
             hideRecents = p[HIDE_RECENTS] ?: false,
             appLockEnabled = p[APP_LOCK_ENABLED] ?: false,
             uiMode = p[UI_MODE]?.let { runCatching { UiExperienceMode.valueOf(it) }.getOrNull() } ?: UiExperienceMode.EXPERT,
@@ -223,6 +232,20 @@ class SettingsRepository(context: Context) {
 
     suspend fun setHeroTintTitle(tint: Boolean) = store.edit { it[HERO_TINT_TITLE] = tint }
 
+    suspend fun setHeroTitleColor(argb: Int) = store.edit { it[HERO_TITLE_COLOR] = argb }
+
+    suspend fun setHeroBarColor(argb: Int) = store.edit { it[HERO_BAR_COLOR] = argb }
+
+    suspend fun setHeroRingColor(argb: Int) = store.edit { it[HERO_RING_COLOR] = argb }
+
+    suspend fun resetHeroColors() = store.edit {
+        it[HERO_ACCENT_COLOR] = 0
+        it[HERO_TINT_TITLE] = true
+        it[HERO_TITLE_COLOR] = 0
+        it[HERO_BAR_COLOR] = 0
+        it[HERO_RING_COLOR] = 0
+    }
+
     suspend fun setHideRecents(enabled: Boolean) = store.edit { it[HIDE_RECENTS] = enabled }
 
     suspend fun setAppLockEnabled(enabled: Boolean) = store.edit { it[APP_LOCK_ENABLED] = enabled }
@@ -261,6 +284,9 @@ class SettingsRepository(context: Context) {
         val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val HERO_ACCENT_COLOR = androidx.datastore.preferences.core.intPreferencesKey("hero_accent_color")
         val HERO_TINT_TITLE = booleanPreferencesKey("hero_tint_title")
+        val HERO_TITLE_COLOR = androidx.datastore.preferences.core.intPreferencesKey("hero_title_color")
+        val HERO_BAR_COLOR = androidx.datastore.preferences.core.intPreferencesKey("hero_bar_color")
+        val HERO_RING_COLOR = androidx.datastore.preferences.core.intPreferencesKey("hero_ring_color")
         val HIDE_RECENTS = booleanPreferencesKey("hide_recents")
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val UI_MODE = stringPreferencesKey("ui_experience_mode")

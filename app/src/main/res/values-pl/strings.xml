@@ -2485,4 +2485,12 @@
     <string name="hero_preset_lime">Limonka</string>
     <string name="hero_preset_platinum">Platyna</string>
     <string name="hero_preset_indigo">Indygo</string>
+    <string name="hero_el_title">Napis</string>
+    <string name="hero_el_bars">Paski</string>
+    <string name="hero_el_ring">Pierścień</string>
+    <string name="hero_el_reset_one">Resetuj ten element</string>
+    <string name="hero_el_reset_all">Resetuj wszystko (motyw)</string>
+    <string name="hero_sub_vpn_blocked">VPN aktywny · %1$s blokad dziś</string>
+    <string name="hero_sub_vpn_on">Wszystkie 4 tarcze i VPN aktywne</string>
+    <string name="hero_sub_vpn_paused">4 tarcze aktywne · VPN wstrzymany</string>
 </resources>

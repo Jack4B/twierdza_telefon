@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -174,17 +176,19 @@ fun HomeScreen(
             val label = context.getString(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(profile))
             android.widget.Toast.makeText(context, context.getString(R.string.prof_applied, label), android.widget.Toast.LENGTH_SHORT).show()
         },
-        onSetHeroAccentColor = viewModel::setHeroAccentColor,
-        onSetHeroTintTitle = viewModel::setHeroTintTitle,
+        onSetHeroTitleColor = viewModel::setHeroTitleColor,
+        onSetHeroBarColor = viewModel::setHeroBarColor,
+        onSetHeroRingColor = viewModel::setHeroRingColor,
+        onResetHeroColors = viewModel::resetHeroColors,
         stats = stats,
     )
 }
 
 /**
- * Start (3.6.0): przeprojektowany kokpit ochrony Twierdzy (Taste Design) —
- * konfigurowalna karta Hero „Pełna ochrona 4/4” z 4-kwadrantowym radarem tarczy i interaktywnymi
- * kapsułami modułów (Linki / Połączenia / Wiadomości / Skaner), wbudowanym studiem kolorów 1-tap,
- * uniwersalnym polem sprawdzania, siatką dowodzenia i telemetrią 7 dni.
+ * Start (3.6.1): zwięzły, nowoczesny i informacyjny kokpit ochrony (Taste Design) —
+ * karta Hero „Pełna ochrona 4/4” z subtelną animacją impulsu sonarowego i orbitującego punktu,
+ * smukłymi paskami modułów, żywą telemetrią VPN oraz niezależnym studiem kolorów dla każdego
+ * elementu (Napis / Paski / Pierścień: próbki, suwak Barwa/Nasycenie, kod #HEX).
  */
 @Composable
 fun HomeContent(
@@ -215,14 +219,23 @@ fun HomeContent(
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit = {},
-    onSetHeroAccentColor: (Int) -> Unit = {},
-    onSetHeroTintTitle: (Boolean) -> Unit = {},
+    onSetHeroTitleColor: (Int) -> Unit = {},
+    onSetHeroBarColor: (Int) -> Unit = {},
+    onSetHeroRingColor: (Int) -> Unit = {},
+    onResetHeroColors: () -> Unit = {},
     stats: HomeStats = HomeStats(),
     animate: Boolean = true,
 ) {
     val easy = state.isEasy
     val scheme = MaterialTheme.colorScheme
-    val heroColors = resolveHeroColors(state.heroAccentColor, scheme, state.heroTintTitle)
+    val heroColors = resolveHeroColors(
+        heroTitleColor = state.heroTitleColor,
+        heroBarColor = state.heroBarColor,
+        heroRingColor = state.heroRingColor,
+        heroAccentColor = state.heroAccentColor,
+        heroTintTitle = state.heroTintTitle,
+        scheme = scheme,
+    )
     var styleSheetOpen by rememberSaveable { mutableStateOf(false) }
     val paused = state.adblockOn && state.adblockPaused
     val blockerClick = when {
@@ -241,10 +254,15 @@ fun HomeContent(
     }
     if (styleSheetOpen) {
         HeroAppearanceSheet(
+            heroTitleColor = state.heroTitleColor,
+            heroBarColor = state.heroBarColor,
+            heroRingColor = state.heroRingColor,
             heroAccentColor = state.heroAccentColor,
             heroTintTitle = state.heroTintTitle,
-            onSelectColor = onSetHeroAccentColor,
-            onTintTitle = onSetHeroTintTitle,
+            onTitleColor = onSetHeroTitleColor,
+            onBarColor = onSetHeroBarColor,
+            onRingColor = onSetHeroRingColor,
+            onResetAll = onResetHeroColors,
             onDismiss = { styleSheetOpen = false },
         )
     }
@@ -473,11 +491,12 @@ private fun StartHeader(
 }
 
 /**
- * Karta Główna „Fortress Hero Cockpit” (3.6.0, Taste Design):
- * - Ciemny korpus z punktową poświatą za 4-kwadrantowym radarem tarczy (88 dp) i krawędzią spekularną.
- * - Przycisk palety 1-tap do zmiany kolorów pasków, pierścienia, poświaty i napisu „Pełna ochrona”.
- * - 4 interaktywne kapsuły modułów (Linki / Połączenia / Wiadomości / Skaner) ze świecącymi paskami.
- * - Zintegrowany dok przełącznika 3 profili ochrony zharmonizowany z wybranym akcentem Hero.
+ * Karta Główna Hero (3.6.1, Taste Design):
+ * - Smukła, zwięzła sylwetka bez pudełek w pudełkach, z kierunkową poświatą i spekularną krawędzią.
+ * - Żywy puls sonarowy przy etykiecie stanu i na pierścieniu tarczy + spokojny orbitujący punkt.
+ * - Informacyjny wiersz telemetrii na żywo (stan VPN i blokady dziś).
+ * - Niezależne własne kolory każdego elementu: Napis (`titleColor`), Paski (`barStart..barEnd`),
+ *   Pierścień i puls (`ringStart..ringEnd`) dostępne w 1 dotknięciu przez ikonę palety.
  */
 @Composable
 private fun StatusTile(
@@ -499,30 +518,49 @@ private fun StatusTile(
     val active = state.activeCount
     val full = active == total && total > 0
     val paused = state.adblockOn && state.adblockPaused
-    val accent = when {
-        full -> heroColors.primary
+
+    val ringStart = when {
+        full -> heroColors.ringStart
         active > 0 -> s.suspicious.content
         else -> s.danger.content
     }
-    val secondaryAccent = when {
-        full -> heroColors.secondary
+    val ringEnd = when {
+        full -> heroColors.ringEnd
+        active > 0 -> s.suspicious.content
+        else -> s.danger.content
+    }
+    val barStart = when {
+        full -> heroColors.barStart
+        active > 0 -> s.suspicious.content
+        else -> s.danger.content
+    }
+    val barEnd = when {
+        full -> heroColors.barEnd
         active > 0 -> s.suspicious.content
         else -> s.danger.content
     }
     val titleColor = if (full) heroColors.titleColor else scheme.onSurface
     val moduleStatuses = listOf(state.linkShield, state.callShield, state.messageShield, state.scanner)
     val surface = scheme.surfaceContainer
-    val outerShape = RoundedCornerShape(24.dp)
+    val outerShape = RoundedCornerShape(22.dp)
+
+    val informativeSubtitle = when {
+        !full -> stringResource(R.string.cc_missing, state.missingModules.map { stringResource(it) }.joinToString(", "))
+        state.adblockOn && paused -> stringResource(R.string.hero_sub_vpn_paused)
+        state.adblockOn && state.adblockBlockedToday > 0 -> stringResource(R.string.hero_sub_vpn_blocked, fmt(state.adblockBlockedToday))
+        state.adblockOn -> stringResource(R.string.hero_sub_vpn_on)
+        else -> stringResource(R.string.cc_all_on)
+    }
 
     Surface(
         shape = outerShape,
         color = surface,
         border = BorderStroke(
-            width = if (full) 1.25.dp else 1.dp,
+            width = if (full) 1.2.dp else 1.dp,
             brush = Brush.linearGradient(
-                0f to accent.copy(alpha = if (full) 0.62f else 0.36f),
-                0.5f to scheme.outlineVariant.copy(alpha = 0.75f),
-                1f to secondaryAccent.copy(alpha = if (full) 0.40f else 0.18f),
+                0f to ringStart.copy(alpha = if (full) 0.56f else 0.34f),
+                0.5f to scheme.outlineVariant.copy(alpha = 0.72f),
+                1f to barEnd.copy(alpha = if (full) 0.36f else 0.18f),
             ),
         ),
         modifier = Modifier.fillMaxWidth(),
@@ -531,50 +569,61 @@ private fun StatusTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
-                    // Kierunkowa poświata punktowa za radarem tarczy (prawa górna ćwiartka) + delikatny blask u góry.
+                    // Subtelna punktowa poświata za pierścieniem tarczy + delikatny blask górnej krawędzi
                     drawRect(
                         brush = Brush.radialGradient(
-                            0f to accent.copy(alpha = if (full) 0.22f else 0.14f),
-                            0.55f to secondaryAccent.copy(alpha = if (full) 0.08f else 0.04f),
+                            0f to ringStart.copy(alpha = if (full) 0.20f else 0.12f),
+                            0.55f to ringEnd.copy(alpha = if (full) 0.06f else 0.03f),
                             1f to Color.Transparent,
-                            center = Offset(size.width * 0.84f, size.height * 0.30f),
-                            radius = size.width * 0.72f,
+                            center = Offset(size.width * 0.85f, size.height * 0.34f),
+                            radius = size.width * 0.68f,
                         ),
                     )
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0f to accent.copy(alpha = if (full) 0.09f else 0.05f),
-                            0.45f to Color.Transparent,
+                            0f to ringStart.copy(alpha = if (full) 0.07f else 0.04f),
+                            0.42f to Color.Transparent,
                         ),
                     )
                 },
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(horizontal = Spacing.l, vertical = 16.dp),
             ) {
-                // Górny pasek telemetrii: etykieta stanu + przycisk palety 1-tap + szybki przycisk blokera
+                // Górna belka: żywy puls sonarowy + etykieta stanu + ikona palety 1-tap + szybki przycisk blokera
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
-                    TechLabel(
-                        stringResource(
-                            when {
-                                full -> R.string.start_state_on
-                                active > 0 -> R.string.start_state_partial
-                                else -> R.string.start_state_off
-                            },
-                        ),
-                        color = accent,
-                        modifier = Modifier.weight(1f),
+                    val rawState = stringResource(
+                        when {
+                            full -> R.string.start_state_on
+                            active > 0 -> R.string.start_state_partial
+                            else -> R.string.start_state_off
+                        },
                     )
+                    if (full) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            LivePulseBeacon(color = ringStart, animate = animate)
+                            TechLabel(
+                                rawState.removePrefix("● ").removePrefix("●").trim(),
+                                color = ringStart,
+                            )
+                        }
+                    } else {
+                        TechLabel(rawState, color = ringStart, modifier = Modifier.weight(1f))
+                    }
                     Surface(
                         onClick = onCustomizeStyle,
                         shape = RoundedCornerShape(10.dp),
-                        color = accent.copy(alpha = 0.12f),
-                        contentColor = accent,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
+                        color = ringStart.copy(alpha = 0.12f),
+                        contentColor = ringStart,
+                        border = BorderStroke(1.dp, ringStart.copy(alpha = 0.32f)),
                         modifier = Modifier.size(34.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -610,7 +659,7 @@ private fun StatusTile(
                     }
                 }
 
-                // Centrum Hero: wyrazisty nagłówek + 88 dp radar 4-kwadrantowy
+                // Centrum Hero: wyrazisty nagłówek + żywa telemetria + 76 dp animowany pierścień z pulsem
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.m),
@@ -635,11 +684,7 @@ private fun StatusTile(
                             color = titleColor,
                         )
                         Text(
-                            if (full) {
-                                stringResource(R.string.cc_all_on)
-                            } else {
-                                stringResource(R.string.cc_missing, state.missingModules.map { stringResource(it) }.joinToString(", "))
-                            },
+                            informativeSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                         )
@@ -647,25 +692,24 @@ private fun StatusTile(
                             Text(
                                 stringResource(if (active > 0) R.string.cc_fix else R.string.cc_enable_links),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = accent,
+                                color = ringStart,
                             )
                         }
                     }
-                    FortressEmblem(
-                        statuses = moduleStatuses,
+                    LivePulseRing(
                         active = active,
                         total = total,
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
+                        accent = ringStart,
+                        secondaryAccent = ringEnd,
                         animate = animate && full,
                     )
                 }
 
-                // 4 interaktywne kapsuły modułów ze świecącymi paskami (zastępują dawne anonimowe 4 kreski)
-                ModuleTelemetryBars(
-                    state = state,
-                    startColor = accent,
-                    endColor = secondaryAccent,
+                // Smukły, nowoczesny 4-segmentowy pasek modułów + kompaktowe klikalne etykiety bez pudełek
+                HeroSegmentBar(
+                    statuses = moduleStatuses,
+                    startColor = barStart,
+                    endColor = barEnd,
                     onOpenLinks = onOpenLinks,
                     onOpenCalls = onOpenCalls,
                     onOpenMessages = onOpenMessages,
@@ -676,8 +720,8 @@ private fun StatusTile(
                 androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.55f))
                 ProfileSegmentedDock(
                     active = state.activeProfile,
-                    heroAccent = heroColors.primary,
-                    heroSecondary = heroColors.secondary,
+                    heroAccent = heroColors.ringStart,
+                    heroSecondary = heroColors.ringEnd,
                     onSelect = onSelectProfile,
                 )
             }
@@ -943,15 +987,58 @@ private fun ProfileEditorSheet(
 }
 
 /**
- * 88 dp radarowy emblemat Twierdzy (Taste Design):
- * - subtelna oddychająca poświata (przy pełnej ochronie),
- * - zewnętrzna skala 24 precyzyjnych kresek kompasu,
- * - 4 osobne świecące łuki kwadrantowe (po 1 na moduł: Linki, Połączenia, Wiadomości, Skaner),
- * - ciemny rdzeń z dużym licznikiem w stylu split-color (`4` w kolorze Hero + przygaszone `/4`).
+ * Spokojny żywy znacznik sonarowy przy etykiecie „OCHRONA AKTYWNA”.
+ * Przy `animate = false` (testy zrzutów) rysuje statyczną delikatną poświatę.
  */
 @Composable
-private fun FortressEmblem(
-    statuses: List<ModuleStatus>,
+private fun LivePulseBeacon(color: Color, animate: Boolean) {
+    val wave = if (animate) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "beacon")
+        val t by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 2_200,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+            ),
+            label = "sonar",
+        )
+        t
+    } else {
+        -1f
+    }
+    Canvas(Modifier.size(14.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val coreR = 3.dp.toPx()
+        if (wave >= 0f) {
+            val sonarR = coreR + wave * (size.minDimension / 2f - coreR)
+            val alpha = (1f - wave) * 0.55f
+            drawCircle(
+                color = color.copy(alpha = alpha),
+                radius = sonarR,
+                center = center,
+                style = Stroke(width = 1.4.dp.toPx()),
+            )
+        } else {
+            drawCircle(
+                color = color.copy(alpha = 0.24f),
+                radius = 5.5.dp.toPx(),
+                center = center,
+            )
+        }
+        drawCircle(color = color, radius = coreR, center = center)
+    }
+}
+
+/**
+ * 76 dp nowoczesny pierścień tarczy z subtelnym pulsem sonarowym i wolno orbitującym punktem świetlnym.
+ * Przy `animate = false` (zrzuty ekranu) utrzymuje stabilny, ostry kadr z punktem na godz. 12.
+ */
+@Composable
+private fun LivePulseRing(
     active: Int,
     total: Int,
     accent: Color,
@@ -960,154 +1047,186 @@ private fun FortressEmblem(
 ) {
     val scheme = MaterialTheme.colorScheme
     val track = scheme.surfaceContainerHighest
-    val coreFill = scheme.surfaceContainerLowest
-    val coreRim = scheme.outlineVariant
-    val warnColor = ShieldTheme.status.suspicious.content
     val muted = ShieldTheme.muted
-    val pulse = if (animate) {
-        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "ring")
-        val p by transition.animateFloat(
-            initialValue = 0.14f,
-            targetValue = 0.34f,
+    val progress = if (total > 0) (active.toFloat() / total).coerceIn(0f, 1f) else 0f
+
+    val sonar: Float
+    val orbitDeg: Float
+    val glowAlpha: Float
+    if (animate) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "heroRing")
+        val s by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(2_400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 2_600,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+            ),
+            label = "ringSonar",
+        )
+        val o by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 4_800,
+                    easing = androidx.compose.animation.core.LinearEasing,
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+            ),
+            label = "ringOrbit",
+        )
+        val g by transition.animateFloat(
+            initialValue = 0.14f,
+            targetValue = 0.28f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 2_400,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                ),
                 repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
             ),
-            label = "glow",
+            label = "ringGlow",
         )
-        p
+        sonar = s
+        orbitDeg = o
+        glowAlpha = g
     } else {
-        0.22f
+        sonar = -1f
+        orbitDeg = 0f
+        glowAlpha = 0.20f
     }
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(88.dp)) {
+
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(76.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.minDimension / 2f
+            val half = size.minDimension / 2f
+            val stroke = 5.5.dp.toPx()
+            val ringInset = 8.dp.toPx()
+            val ringRadius = half - ringInset
+            val arcSize = androidx.compose.ui.geometry.Size(ringRadius * 2f, ringRadius * 2f)
+            val topLeft = Offset(center.x - ringRadius, center.y - ringRadius)
+
             if (active > 0) {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        0f to accent.copy(alpha = pulse),
-                        0.68f to secondaryAccent.copy(alpha = pulse * 0.35f),
+                        0f to accent.copy(alpha = glowAlpha),
+                        0.68f to secondaryAccent.copy(alpha = glowAlpha * 0.35f),
                         1f to Color.Transparent,
                         center = center,
-                        radius = radius,
+                        radius = half,
                     ),
-                    radius = radius,
+                    radius = half,
                     center = center,
                 )
             }
-            // Zewnętrzna podziałka radarowa (24 precyzyjne kreski)
-            val tickOuter = radius - 1.5.dp.toPx()
-            val tickInner = tickOuter - 3.dp.toPx()
-            for (i in 0 until 24) {
-                val angleRad = Math.toRadians(i * 15.0 - 90.0)
-                val cosA = kotlin.math.cos(angleRad).toFloat()
-                val sinA = kotlin.math.sin(angleRad).toFloat()
-                val major = i % 6 == 0
-                val inner = if (major) tickInner - 1.5.dp.toPx() else tickInner
-                drawLine(
-                    color = if (major && active == total) accent.copy(alpha = 0.55f) else coreRim.copy(alpha = 0.55f),
-                    start = Offset(center.x + cosA * inner, center.y + sinA * inner),
-                    end = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter),
-                    strokeWidth = if (major) 1.5.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
+
+            // Rozchodząca się delikatna fala sonarowa poza pierścieniem
+            if (active == total && total > 0) {
+                if (sonar >= 0f) {
+                    val waveR = ringRadius + stroke * 0.4f + sonar * (half - ringRadius - stroke * 0.4f)
+                    drawCircle(
+                        color = accent.copy(alpha = (1f - sonar) * 0.36f),
+                        radius = waveR,
+                        center = center,
+                        style = Stroke(width = 1.4.dp.toPx()),
+                    )
+                } else {
+                    drawCircle(
+                        color = accent.copy(alpha = 0.16f),
+                        radius = half - 1.8.dp.toPx(),
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                }
             }
-            // 4 kwadrantowe łuki modułów z przerwą 14°
-            val stroke = 6.dp.toPx()
-            val arcInset = 9.5.dp.toPx()
-            val arcSize = androidx.compose.ui.geometry.Size(size.width - arcInset * 2, size.height - arcInset * 2)
-            val topLeft = Offset(arcInset, arcInset)
-            val count = statuses.size.coerceAtLeast(1)
-            val gap = 14f
-            val sweep = (360f / count) - gap
-            statuses.forEachIndexed { idx, st ->
-                val start = -90f + idx * (360f / count) + gap / 2f
-                // Tło toru kwadrantu
+
+            // Tor tła pierścienia
+            drawArc(
+                color = track,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+
+            // Świecący łuk aktywnej ochrony
+            if (progress > 0f) {
+                val sweep = 360f * progress
                 drawArc(
-                    color = track,
-                    startAngle = start,
+                    color = accent.copy(alpha = 0.24f),
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke + 4.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(accent, secondaryAccent, accent), center = center),
+                    startAngle = -90f,
                     sweepAngle = sweep,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
-                when (st) {
-                    ModuleStatus.ACTIVE -> {
-                        // Delikatny bloom pod aktywnym łukiem
-                        drawArc(
-                            color = accent.copy(alpha = 0.28f),
-                            startAngle = start,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = stroke + 4.dp.toPx(), cap = StrokeCap.Round),
-                        )
-                        drawArc(
-                            brush = Brush.sweepGradient(listOf(accent, secondaryAccent, accent), center = center),
-                            startAngle = start,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round),
-                        )
-                    }
-                    ModuleStatus.NEEDS_SETUP -> {
-                        drawArc(
-                            color = warnColor.copy(alpha = 0.55f),
-                            startAngle = start,
-                            sweepAngle = sweep * 0.45f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round),
-                        )
-                    }
-                    else -> Unit
-                }
             }
-            // Ciemny rdzeń wewnętrzny z delikatnym obramowaniem
-            val coreRadius = radius - 17.dp.toPx()
-            drawCircle(color = coreFill.copy(alpha = 0.92f), radius = coreRadius, center = center)
-            drawCircle(
-                color = if (active == total) accent.copy(alpha = 0.28f) else coreRim.copy(alpha = 0.45f),
-                radius = coreRadius,
-                center = center,
-                style = Stroke(width = 1.dp.toPx()),
-            )
+
+            // Orbitujący punkt świetlny (przy pełnej ochronie)
+            if (active == total && total > 0) {
+                val rad = Math.toRadians((orbitDeg - 90f).toDouble())
+                val dotCenter = Offset(
+                    x = center.x + kotlin.math.cos(rad).toFloat() * ringRadius,
+                    y = center.y + kotlin.math.sin(rad).toFloat() * ringRadius,
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.42f),
+                    radius = 5.5.dp.toPx(),
+                    center = dotCenter,
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.92f),
+                    radius = 2.4.dp.toPx(),
+                    center = dotCenter,
+                )
+            }
         }
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)) {
+                withStyle(SpanStyle(color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)) {
                     append(active.toString())
                 }
                 withStyle(SpanStyle(color = muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)) {
                     append("/$total")
                 }
             },
-            style = TechType.number.copy(lineHeight = 24.sp),
+            style = TechType.number.copy(lineHeight = 22.sp),
             maxLines = 1,
             softWrap = false,
         )
     }
 }
 
-private data class ModuleBarSpec(
+private data class HeroSegmentSpec(
     val labelRes: Int,
     val status: ModuleStatus,
     val onClick: () -> Unit,
 )
 
 /**
- * 4 interaktywne kapsuły modułów ze świecącymi paskami (Linki / Połączenia / Wiadomości / Skaner).
- * Na szerokim ekranie 4 w wierszu; na wąskim (360 dp) lub przy dużej czcionce 130% → czysty układ 2×2.
+ * Smukły 4-segmentowy pasek modułów + lekkie klikalne etykiety bez ramek i pudełek w środku.
+ * Każdy pasek i każda etykieta prowadzą 1 dotknięciem bezpośrednio do odpowiedniego modułu.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModuleTelemetryBars(
-    state: HomeUiState,
+private fun HeroSegmentBar(
+    statuses: List<ModuleStatus>,
     startColor: Color,
     endColor: Color,
     onOpenLinks: () -> Unit,
@@ -1115,108 +1234,98 @@ private fun ModuleTelemetryBars(
     onOpenMessages: () -> Unit,
     onOpenScanner: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val warn = ShieldTheme.status.suspicious.content
+    val track = scheme.surfaceContainerHighest
     val items = listOf(
-        ModuleBarSpec(R.string.module_links, state.linkShield, onOpenLinks),
-        ModuleBarSpec(R.string.stats_cell_calls, state.callShield, onOpenCalls),
-        ModuleBarSpec(R.string.module_messages, state.messageShield, onOpenMessages),
-        ModuleBarSpec(R.string.module_scanner, state.scanner, onOpenScanner),
+        HeroSegmentSpec(R.string.module_links, statuses.getOrElse(0) { ModuleStatus.OFF }, onOpenLinks),
+        HeroSegmentSpec(R.string.stats_cell_calls, statuses.getOrElse(1) { ModuleStatus.OFF }, onOpenCalls),
+        HeroSegmentSpec(R.string.module_messages, statuses.getOrElse(2) { ModuleStatus.OFF }, onOpenMessages),
+        HeroSegmentSpec(R.string.module_scanner, statuses.getOrElse(3) { ModuleStatus.OFF }, onOpenScanner),
     )
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (fits(maxWidth, 360.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                items.forEach { spec ->
-                    ModuleTelemetryCapsule(spec, startColor, endColor, Modifier.weight(1f))
-                }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                items.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        row.forEach { spec ->
-                            ModuleTelemetryCapsule(spec, startColor, endColor, Modifier.weight(1f))
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items.forEach { spec ->
+                val isActive = spec.status == ModuleStatus.ACTIVE
+                val isSetup = spec.status == ModuleStatus.NEEDS_SETUP
+                val label = stringResource(spec.labelRes)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .drawBehind {
+                            if (isActive) {
+                                drawRoundRect(
+                                    color = startColor.copy(alpha = 0.24f),
+                                    topLeft = Offset(0f, -1.dp.toPx()),
+                                    size = androidx.compose.ui.geometry.Size(size.width, size.height + 3.dp.toPx()),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
+                                )
+                            }
                         }
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(track)
+                        .semantics { contentDescription = label }
+                        .clickable(onClick = spec.onClick),
+                ) {
+                    when {
+                        isActive -> Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(Brush.horizontalGradient(listOf(startColor, endColor))),
+                        )
+                        isSetup -> Box(
+                            Modifier
+                                .fillMaxWidth(0.34f)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(warn.copy(alpha = 0.80f)),
+                        )
                     }
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun ModuleTelemetryCapsule(
-    spec: ModuleBarSpec,
-    startColor: Color,
-    endColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val warn = ShieldTheme.status.suspicious.content
-    val isActive = spec.status == ModuleStatus.ACTIVE
-    val isSetup = spec.status == ModuleStatus.NEEDS_SETUP
-    val track = scheme.surfaceContainerHighest
-    Surface(
-        onClick = spec.onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (isActive) startColor.copy(alpha = 0.08f) else scheme.surfaceContainerLow.copy(alpha = 0.65f),
-        border = BorderStroke(
-            width = 1.dp,
-            color = when {
-                isActive -> startColor.copy(alpha = 0.28f)
-                isSetup -> warn.copy(alpha = 0.30f)
-                else -> scheme.outlineVariant.copy(alpha = 0.6f)
-            },
-        ),
-        modifier = modifier,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(track),
-            ) {
-                when {
-                    isActive -> Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Brush.horizontalGradient(listOf(startColor, endColor))),
+            items.forEach { spec ->
+                val isActive = spec.status == ModuleStatus.ACTIVE
+                val isSetup = spec.status == ModuleStatus.NEEDS_SETUP
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = spec.onClick)
+                        .padding(vertical = 2.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    isActive -> startColor
+                                    isSetup -> warn
+                                    else -> ShieldTheme.muted
+                                },
+                            ),
                     )
-                    isSetup -> Box(
-                        Modifier
-                            .fillMaxWidth(0.32f)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(warn.copy(alpha = 0.78f)),
+                    Text(
+                        stringResource(spec.labelRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isActive) scheme.onSurface.copy(alpha = 0.86f) else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                isActive -> startColor
-                                isSetup -> warn
-                                else -> ShieldTheme.muted
-                            },
-                        ),
-                )
-                Text(
-                    stringResource(spec.labelRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isActive) scheme.onSurface else scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                )
             }
         }
     }

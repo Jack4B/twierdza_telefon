@@ -1,0 +1,5 @@
+3.6.1 — Nowa karta główna i własne kolory każdego elementu:
+• Smuklejsza karta „Pełna ochrona 4/4” — powrót do czystych poziomych pasków i klikalnych etykiet modułów bez pudełek w środku.
+• Subtelna animacja: puls sonarowy przy statusie, rozchodząca się fala i orbitujący punkt na pierścieniu tarczy.
+• Informacyjny podtytuł na żywo (stan VPN i blokady dziś).
+• Niezależne własne kolory (próbki + Barwa/Nasycenie + #HEX) osobno dla Napisu, Pasków 4/4 i Pierścienia.

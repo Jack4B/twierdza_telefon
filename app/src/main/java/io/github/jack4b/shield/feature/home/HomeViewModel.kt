@@ -69,6 +69,12 @@ data class HomeUiState(
     val heroAccentColor: Int = 0,
     /** Czy napis „Pełna ochrona” ma przyjmować kolor akcentu karty głównej. */
     val heroTintTitle: Boolean = true,
+    /** Niezależny kolor napisu „Pełna ochrona” (0 = domyślny). */
+    val heroTitleColor: Int = 0,
+    /** Niezależny kolor pasków 4/4 (0 = domyślny). */
+    val heroBarColor: Int = 0,
+    /** Niezależny kolor pierścienia tarczy i impulsu (0 = domyślny). */
+    val heroRingColor: Int = 0,
 ) {
     val isEasy: Boolean get() = uiMode == io.github.jack4b.shield.data.settings.UiExperienceMode.EASY
     val isBankingMode: Boolean get() = bankingModeUntil > System.currentTimeMillis()
@@ -144,6 +150,9 @@ class HomeViewModel(
             uiMode = s.uiMode,
             heroAccentColor = s.heroAccentColor,
             heroTintTitle = s.heroTintTitle,
+            heroTitleColor = s.heroTitleColor,
+            heroBarColor = s.heroBarColor,
+            heroRingColor = s.heroRingColor,
         )
     }
 
@@ -178,6 +187,10 @@ class HomeViewModel(
     fun setLockdownMode(v: Boolean) = viewModelScope.launch { adblockRepo?.setLockdownMode(v) }
     fun setHeroAccentColor(argb: Int) = viewModelScope.launch { settings.setHeroAccentColor(argb) }
     fun setHeroTintTitle(tint: Boolean) = viewModelScope.launch { settings.setHeroTintTitle(tint) }
+    fun setHeroTitleColor(argb: Int) = viewModelScope.launch { settings.setHeroTitleColor(argb) }
+    fun setHeroBarColor(argb: Int) = viewModelScope.launch { settings.setHeroBarColor(argb) }
+    fun setHeroRingColor(argb: Int) = viewModelScope.launch { settings.setHeroRingColor(argb) }
+    fun resetHeroColors() = viewModelScope.launch { settings.resetHeroColors() }
 
     fun selectProfile(profile: io.github.jack4b.shield.engine.backup.ProtectionProfile) {
         viewModelScope.launch {

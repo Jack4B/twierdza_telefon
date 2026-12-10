@@ -280,48 +280,82 @@ class Shield350FeaturesTest {
             settings.setAppLockEnabled(true)
             settings.setHeroAccentColor(0xFF10B981.toInt())
             settings.setHeroTintTitle(false)
+            settings.setHeroTitleColor(0xFFF8FAFC.toInt())
+            settings.setHeroBarColor(0xFFF59E0B.toInt())
+            settings.setHeroRingColor(0xFF06B6D4.toInt())
             val saved = settings.settings.first()
             assertTrue(saved.hideRecents)
             assertTrue(saved.appLockEnabled)
             assertEquals(0xFF10B981.toInt(), saved.heroAccentColor)
             assertFalse(saved.heroTintTitle)
+            assertEquals(0xFFF8FAFC.toInt(), saved.heroTitleColor)
+            assertEquals(0xFFF59E0B.toInt(), saved.heroBarColor)
+            assertEquals(0xFF06B6D4.toInt(), saved.heroRingColor)
 
             val exported = backup.export()
             settings.setHideRecents(false)
             settings.setAppLockEnabled(false)
-            settings.setHeroAccentColor(0)
-            settings.setHeroTintTitle(true)
+            settings.resetHeroColors()
+            assertEquals(0, settings.settings.first().heroTitleColor)
+            assertEquals(0, settings.settings.first().heroBarColor)
+            assertEquals(0, settings.settings.first().heroRingColor)
+
             backup.restore(backup.preview(exported))
             val restored = settings.settings.first()
             assertTrue(restored.hideRecents)
             assertTrue(restored.appLockEnabled)
             assertEquals(0xFF10B981.toInt(), restored.heroAccentColor)
             assertFalse(restored.heroTintTitle)
+            assertEquals(0xFFF8FAFC.toInt(), restored.heroTitleColor)
+            assertEquals(0xFFF59E0B.toInt(), restored.heroBarColor)
+            assertEquals(0xFF06B6D4.toInt(), restored.heroRingColor)
         } finally {
             settings.setHideRecents(false)
             settings.setAppLockEnabled(false)
-            settings.setHeroAccentColor(0)
-            settings.setHeroTintTitle(true)
+            settings.resetHeroColors()
             db.close()
         }
     }
 
     @Test
-    fun `resolveHeroColors dopasowuje kontrast karty Hero na motywie ciemnym i jasnym`() {
+    fun `resolveHeroColors wspiera niezalezne kolory elementow Hero i dba o kontrast na jasnym oraz ciemnym motywie`() {
         val darkScheme = androidx.compose.material3.darkColorScheme()
         val lightScheme = androidx.compose.material3.lightColorScheme()
 
-        val themeDefault = io.github.jack4b.shield.feature.home.resolveHeroColors(0, darkScheme, tintTitle = true)
-        assertEquals(darkScheme.primary, themeDefault.primary)
-        assertEquals(darkScheme.primary, themeDefault.titleColor)
+        val themeDefault = io.github.jack4b.shield.feature.home.resolveHeroColors(scheme = darkScheme)
+        assertEquals(darkScheme.primary, themeDefault.ringStart)
+        assertEquals(darkScheme.primary, themeDefault.barStart)
+        assertEquals(darkScheme.onSurface, themeDefault.titleColor)
 
+        val custom = io.github.jack4b.shield.feature.home.resolveHeroColors(
+            heroTitleColor = 0xFF38BDF8.toInt(),
+            heroBarColor = 0xFFF59E0B.toInt(),
+            heroRingColor = 0xFF10B981.toInt(),
+            scheme = darkScheme,
+        )
+        assertFalse(custom.titleColor == custom.barStart)
+        assertFalse(custom.barStart == custom.ringStart)
+        assertFalse(custom.titleColor == custom.ringStart)
+
+        // Kompatybilność wsteczna z pojedynczym heroAccentColor (3.6.0)
         val noTint = io.github.jack4b.shield.feature.home.resolveHeroColors(0xFF10B981.toInt(), darkScheme, tintTitle = false)
         assertEquals(darkScheme.onSurface, noTint.titleColor)
 
         // Platyna na jasnym motywie musi zostać przyciemniona (wysoki kontrast na białym tle).
-        val platinumLight = io.github.jack4b.shield.feature.home.resolveHeroColors(0xFFE2E8F0.toInt(), lightScheme, tintTitle = true)
-        val platinumDark = io.github.jack4b.shield.feature.home.resolveHeroColors(0xFFE2E8F0.toInt(), darkScheme, tintTitle = true)
-        assertTrue(platinumLight.primary.luminance() < 0.25f)
-        assertTrue(platinumDark.primary.luminance() > 0.55f)
+        val platinumLight = io.github.jack4b.shield.feature.home.resolveHeroColors(
+            heroTitleColor = 0xFFF1F5F9.toInt(),
+            heroBarColor = 0xFFF1F5F9.toInt(),
+            heroRingColor = 0xFFF1F5F9.toInt(),
+            scheme = lightScheme,
+        )
+        val platinumDark = io.github.jack4b.shield.feature.home.resolveHeroColors(
+            heroTitleColor = 0xFFF1F5F9.toInt(),
+            heroBarColor = 0xFFF1F5F9.toInt(),
+            heroRingColor = 0xFFF1F5F9.toInt(),
+            scheme = darkScheme,
+        )
+        assertTrue(platinumLight.ringStart.luminance() < 0.25f)
+        assertTrue(platinumLight.titleColor.luminance() < 0.25f)
+        assertTrue(platinumDark.ringStart.luminance() > 0.55f)
     }
 }

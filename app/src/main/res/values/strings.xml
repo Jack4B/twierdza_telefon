@@ -2455,4 +2455,12 @@
     <string name="hero_preset_lime">Cyber Lime</string>
     <string name="hero_preset_platinum">Platinum</string>
     <string name="hero_preset_indigo">Indigo</string>
+    <string name="hero_el_title">Headline</string>
+    <string name="hero_el_bars">Bars</string>
+    <string name="hero_el_ring">Ring &amp; pulse</string>
+    <string name="hero_el_reset_one">Reset element</string>
+    <string name="hero_el_reset_all">Reset all to theme</string>
+    <string name="hero_sub_vpn_blocked">VPN active · %1$s blocked today</string>
+    <string name="hero_sub_vpn_on">All 4 shields &amp; VPN active</string>
+    <string name="hero_sub_vpn_paused">4 shields active · VPN paused</string>
 </resources>

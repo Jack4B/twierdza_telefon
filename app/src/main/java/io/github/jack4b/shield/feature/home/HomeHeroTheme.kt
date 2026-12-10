@@ -2,6 +2,7 @@ package io.github.jack4b.shield.feature.home
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,129 +32,175 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.jack4b.shield.R
 import io.github.jack4b.shield.ui.components.TechLabel
+import io.github.jack4b.shield.ui.theme.CUSTOM_ACCENT_PRESETS
 import io.github.jack4b.shield.ui.theme.Spacing
+import io.github.jack4b.shield.ui.theme.TechType
+import io.github.jack4b.shield.ui.theme.formatHexColor
+import io.github.jack4b.shield.ui.theme.hsvToArgb
+import io.github.jack4b.shield.ui.theme.parseHexColor
 import io.github.jack4b.shield.ui.theme.rgbToHsv
 
-/** Gotowa para barw (główny + uzupełniający gradient) dla karty głównej Start „Pełna ochrona 4/4”. */
-data class HeroColorPreset(
-    val argb: Int,
-    @StringRes val labelRes: Int,
-    val secondaryArgb: Int,
-)
+/** Edytowalny element karty Hero („Pełna ochrona 4/4”). */
+enum class HeroElement(@StringRes val labelRes: Int) {
+    TITLE(R.string.hero_el_title),
+    BARS(R.string.hero_el_bars),
+    RING(R.string.hero_el_ring),
+}
 
-val HERO_COLOR_PRESETS: List<HeroColorPreset> = listOf(
-    HeroColorPreset(0, R.string.hero_preset_theme, 0),
-    HeroColorPreset(0xFF38BDF8.toInt(), R.string.hero_preset_cyan, 0xFF6366F1.toInt()),
-    HeroColorPreset(0xFF10B981.toInt(), R.string.hero_preset_emerald, 0xFF2DD4BF.toInt()),
-    HeroColorPreset(0xFFF59E0B.toInt(), R.string.hero_preset_gold, 0xFFFB923C.toInt()),
-    HeroColorPreset(0xFFF43F5E.toInt(), R.string.hero_preset_ruby, 0xFFFB7185.toInt()),
-    HeroColorPreset(0xFFA855F7.toInt(), R.string.hero_preset_amethyst, 0xFFEC4899.toInt()),
-    HeroColorPreset(0xFF84CC16.toInt(), R.string.hero_preset_lime, 0xFF22D3EE.toInt()),
-    HeroColorPreset(0xFFE2E8F0.toInt(), R.string.hero_preset_platinum, 0xFF94A3B8.toInt()),
-    HeroColorPreset(0xFF818CF8.toInt(), R.string.hero_preset_indigo, 0xFF38BDF8.toInt()),
-)
+/** 13 próbek dla własnego koloru elementu Hero (12 żywych + czysta platyna/biel). */
+val HERO_ELEMENT_SWATCHES: List<Int> = CUSTOM_ACCENT_PRESETS + listOf(0xFFF1F5F9.toInt())
 
-/** Wyliczone, gwarantujące kontrast tokeny barwne karty Hero dla trybu ciemnego lub jasnego. */
+/** Wyliczone tokeny barwne poszczególnych elementów karty Hero (napis, paski, pierścień + impuls). */
 data class ResolvedHeroColors(
-    val primary: Color,
-    val secondary: Color,
     val titleColor: Color,
-    val glow: Color,
+    val barStart: Color,
+    val barEnd: Color,
+    val ringStart: Color,
+    val ringEnd: Color,
+    val primary: Color = ringStart,
+    val secondary: Color = ringEnd,
 )
 
 /**
- * Wylicza spójną parę kolorów dla pasków, pierścienia, poświaty i napisu „Pełna ochrona”.
- * Automatycznie dopasowuje jasność na jasnym motywie, żeby napis i paski zachowały kontrast ≥ 4,5:1.
+ * Wylicza niezależne kolory dla:
+ * - napisu „Pełna ochrona” ([heroTitleColor]),
+ * - pasków 4/4 ([heroBarColor]),
+ * - pierścienia tarczy i impulsu ([heroRingColor]).
+ *
+ * Zachowuje pełną kompatybilność z [heroAccentColor] z 3.6.0 oraz automatycznie dba o czytelność
+ * na jasnym i ciemnym motywie.
  */
+fun resolveHeroColors(
+    heroTitleColor: Int = 0,
+    heroBarColor: Int = 0,
+    heroRingColor: Int = 0,
+    heroAccentColor: Int = 0,
+    heroTintTitle: Boolean = true,
+    scheme: ColorScheme,
+): ResolvedHeroColors {
+    val isDark = scheme.surface.luminance() < 0.5f
+
+    val effectiveRing = if (heroRingColor != 0) heroRingColor else heroAccentColor
+    val effectiveBar = if (heroBarColor != 0) heroBarColor else heroAccentColor
+
+    val (ringStart, ringEnd) = resolvePair(effectiveRing, scheme, isDark)
+    val (barStart, barEnd) = resolvePair(effectiveBar, scheme, isDark)
+
+    val titleColor = when {
+        heroTitleColor != 0 -> tuneForSurface(Color(heroTitleColor), isDark)
+        heroAccentColor != 0 && heroTintTitle -> tuneForSurface(Color(heroAccentColor), isDark)
+        else -> scheme.onSurface
+    }
+
+    return ResolvedHeroColors(
+        titleColor = titleColor,
+        barStart = barStart,
+        barEnd = barEnd,
+        ringStart = ringStart,
+        ringEnd = ringEnd,
+        primary = ringStart,
+        secondary = ringEnd,
+    )
+}
+
+/** Krótki wariant kompatybilny z istniejącymi wywołaniami. */
 fun resolveHeroColors(
     heroAccentColor: Int,
     scheme: ColorScheme,
     tintTitle: Boolean,
-): ResolvedHeroColors {
-    val isDark = scheme.surface.luminance() < 0.5f
-    if (heroAccentColor == 0) {
-        val p = scheme.primary
-        val s = scheme.tertiary
-        return ResolvedHeroColors(
-            primary = p,
-            secondary = s,
-            titleColor = if (tintTitle) p else scheme.onSurface,
-            glow = p,
-        )
-    }
-    val preset = HERO_COLOR_PRESETS.firstOrNull { it.argb == heroAccentColor }
-    val rawPrimary = Color(heroAccentColor)
-    val rawSecondary = if (preset != null && preset.secondaryArgb != 0) {
-        Color(preset.secondaryArgb)
+): ResolvedHeroColors = resolveHeroColors(
+    heroAccentColor = heroAccentColor,
+    heroTintTitle = tintTitle,
+    scheme = scheme,
+)
+
+private fun resolvePair(argb: Int, scheme: ColorScheme, isDark: Boolean): Pair<Color, Color> {
+    if (argb == 0) return scheme.primary to scheme.tertiary
+    val base = tuneForSurface(Color(argb), isDark)
+    val (h, s, v) = rgbToHsv(base.toArgb())
+    val shifted = if (s < 0.14f) {
+        Color.hsv(h, s, if (isDark) (v - 0.18f).coerceAtLeast(0.58f) else (v + 0.16f).coerceAtMost(0.55f))
     } else {
-        val (h, sat, _) = rgbToHsv(heroAccentColor)
-        Color.hsv((h + 44f) % 360f, sat.coerceIn(0.45f, 0.90f), if (isDark) 0.96f else 0.70f)
+        Color.hsv((h + 24f) % 360f, s.coerceIn(0.48f, 0.92f), v)
     }
-    val adjustedPrimary = tuneForSurface(rawPrimary, isDark)
-    val adjustedSecondary = tuneForSurface(rawSecondary, isDark)
-    return ResolvedHeroColors(
-        primary = adjustedPrimary,
-        secondary = adjustedSecondary,
-        titleColor = if (tintTitle) adjustedPrimary else scheme.onSurface,
-        glow = adjustedPrimary,
-    )
+    return base to shifted
 }
 
 private fun tuneForSurface(color: Color, isDark: Boolean): Color {
     val (h, s, v) = rgbToHsv(color.toArgb())
     return if (isDark) {
-        // W trybie ciemnym podbijamy jasność bardzo ciemnych barw, zachowując neutralność platyny.
-        if (s < 0.14f) Color.hsv(h, s, v.coerceAtLeast(0.84f))
-        else Color.hsv(h, s.coerceIn(0.48f, 0.94f), v.coerceIn(0.76f, 0.98f))
+        if (s < 0.14f) Color.hsv(h, s, v.coerceAtLeast(0.86f))
+        else Color.hsv(h, s.coerceIn(0.35f, 0.96f), v.coerceIn(0.74f, 0.98f))
     } else {
-        // W trybie jasnym przyciemniamy jasne neony i platynę, by utrzymać wysoki kontrast na białym tle.
-        if (s < 0.14f) Color.hsv(h, s.coerceAtLeast(0.08f), 0.30f)
-        else Color.hsv(h, s.coerceIn(0.58f, 0.96f), v.coerceAtMost(0.62f))
+        if (s < 0.14f) Color.hsv(h, s.coerceAtLeast(0.06f), 0.28f)
+        else Color.hsv(h, s.coerceIn(0.55f, 0.96f), v.coerceAtMost(0.62f))
     }
 }
 
 /**
- * Arkusz personalizacji karty głównej Start („Pełna ochrona 4/4”):
- * gotowe palety dual-tone, suwak własnego odcienia oraz przełącznik kolorowania napisu.
+ * Studio kolorów karty Hero (3.6.1):
+ * pozwala ustawić niezależny własny kolor (próbki + suwak Barwa + Nasycenie + kod #HEX) osobno dla:
+ * 1) Napisu „Pełna ochrona”, 2) Pasków 4/4, 3) Pierścienia i impulsu — z natychmiastowym podglądem na żywo.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HeroAppearanceSheet(
+    heroTitleColor: Int,
+    heroBarColor: Int,
+    heroRingColor: Int,
     heroAccentColor: Int,
     heroTintTitle: Boolean,
-    onSelectColor: (Int) -> Unit,
-    onTintTitle: (Boolean) -> Unit,
+    onTitleColor: (Int) -> Unit,
+    onBarColor: (Int) -> Unit,
+    onRingColor: (Int) -> Unit,
+    onResetAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         HeroAppearanceContent(
+            heroTitleColor = heroTitleColor,
+            heroBarColor = heroBarColor,
+            heroRingColor = heroRingColor,
             heroAccentColor = heroAccentColor,
             heroTintTitle = heroTintTitle,
-            onSelectColor = onSelectColor,
-            onTintTitle = onTintTitle,
+            onTitleColor = onTitleColor,
+            onBarColor = onBarColor,
+            onRingColor = onRingColor,
+            onResetAll = onResetAll,
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -167,18 +214,66 @@ internal fun HeroAppearanceSheet(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HeroAppearanceContent(
-    heroAccentColor: Int,
-    heroTintTitle: Boolean,
-    onSelectColor: (Int) -> Unit,
-    onTintTitle: (Boolean) -> Unit,
+    heroTitleColor: Int,
+    heroBarColor: Int,
+    heroRingColor: Int,
+    heroAccentColor: Int = 0,
+    heroTintTitle: Boolean = true,
+    onTitleColor: (Int) -> Unit,
+    onBarColor: (Int) -> Unit,
+    onRingColor: (Int) -> Unit,
+    onResetAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val resolved = resolveHeroColors(heroAccentColor, scheme, heroTintTitle)
-    val initialHue = remember(heroAccentColor) {
-        if (heroAccentColor == 0) rgbToHsv(scheme.primary.toArgb()).first else rgbToHsv(heroAccentColor).first
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val resolved = resolveHeroColors(
+        heroTitleColor = heroTitleColor,
+        heroBarColor = heroBarColor,
+        heroRingColor = heroRingColor,
+        heroAccentColor = heroAccentColor,
+        heroTintTitle = heroTintTitle,
+        scheme = scheme,
+    )
+
+    var activeElement by rememberSaveable { mutableStateOf(HeroElement.BARS) }
+
+    val activeRawArgb = when (activeElement) {
+        HeroElement.TITLE -> heroTitleColor
+        HeroElement.BARS -> heroBarColor
+        HeroElement.RING -> heroRingColor
     }
-    var sliderHue by remember(initialHue) { mutableFloatStateOf(initialHue) }
+    val activePreviewColor = when (activeElement) {
+        HeroElement.TITLE -> resolved.titleColor
+        HeroElement.BARS -> resolved.barStart
+        HeroElement.RING -> resolved.ringStart
+    }
+    val onApplyActive: (Int) -> Unit = { argb ->
+        when (activeElement) {
+            HeroElement.TITLE -> onTitleColor(argb)
+            HeroElement.BARS -> onBarColor(argb)
+            HeroElement.RING -> onRingColor(argb)
+        }
+    }
+
+    val initArgb = if (activeRawArgb != 0) activeRawArgb else activePreviewColor.toArgb()
+    val initHsv = remember(activeElement, initArgb) { rgbToHsv(initArgb) }
+    var hue by remember(activeElement, initArgb) { mutableFloatStateOf(initHsv.first) }
+    var sat by remember(activeElement, initArgb) { mutableFloatStateOf(initHsv.second) }
+    var hexInput by remember(activeElement, initArgb) { mutableStateOf(formatHexColor(initArgb)) }
+    var hexError by remember(activeElement, initArgb) { mutableStateOf(false) }
+
+    val hueSpectrum = remember {
+        listOf(
+            Color.hsv(0f, 0.92f, 0.95f),
+            Color.hsv(60f, 0.92f, 0.95f),
+            Color.hsv(120f, 0.92f, 0.95f),
+            Color.hsv(180f, 0.92f, 0.95f),
+            Color.hsv(240f, 0.92f, 0.95f),
+            Color.hsv(300f, 0.92f, 0.95f),
+            Color.hsv(359f, 0.92f, 0.95f),
+        )
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
@@ -188,7 +283,7 @@ internal fun HeroAppearanceContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
-            Icon(Icons.Rounded.Palette, null, tint = resolved.primary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Palette, null, tint = resolved.ringStart, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.hero_style_title), style = MaterialTheme.typography.titleLarge)
                 Text(
@@ -199,45 +294,62 @@ internal fun HeroAppearanceContent(
             }
         }
 
-        // Podgląd na żywo napisu i 4 świecących pasków
+        // Podgląd na żywo: dokładnie te 3 konfigurowalne elementy (Napis, Pierścień, Paski 4/4)
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = scheme.surfaceContainerHigh,
             border = BorderStroke(
                 1.dp,
-                Brush.linearGradient(listOf(resolved.primary.copy(alpha = 0.65f), resolved.secondary.copy(alpha = 0.35f))),
+                Brush.linearGradient(listOf(resolved.ringStart.copy(alpha = 0.6f), resolved.barEnd.copy(alpha = 0.35f))),
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.horizontalGradient(
-                            listOf(resolved.glow.copy(alpha = 0.16f), Color.Transparent, resolved.secondary.copy(alpha = 0.12f)),
+                            listOf(resolved.ringStart.copy(alpha = 0.14f), Color.Transparent, resolved.barEnd.copy(alpha = 0.10f)),
                         ),
                     )
                     .padding(Spacing.m),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        TechLabel(stringResource(R.string.start_state_on), color = resolved.primary)
+                        TechLabel(stringResource(R.string.start_state_on), color = resolved.ringStart)
                         Text(
                             stringResource(R.string.start_title_full),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = resolved.titleColor,
                         )
                     }
-                    Text(
-                        "4/4",
-                        style = io.github.jack4b.shield.ui.theme.TechType.number,
-                        color = resolved.primary,
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(52.dp)) {
+                        Canvas(Modifier.size(52.dp)) {
+                            val stroke = 4.5.dp.toPx()
+                            val inset = stroke / 2f + 2.dp.toPx()
+                            drawArc(
+                                brush = Brush.sweepGradient(listOf(resolved.ringStart, resolved.ringEnd, resolved.ringStart)),
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = Size(size.width - inset * 2, size.height - inset * 2),
+                                style = Stroke(stroke, cap = StrokeCap.Round),
+                            )
+                        }
+                        Text(
+                            "4/4",
+                            style = TechType.number.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                            color = resolved.ringStart,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     repeat(4) {
@@ -246,117 +358,171 @@ internal fun HeroAppearanceContent(
                                 .weight(1f)
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(Brush.horizontalGradient(listOf(resolved.primary, resolved.secondary))),
+                                .background(Brush.horizontalGradient(listOf(resolved.barStart, resolved.barEnd))),
                         )
                     }
                 }
             }
         }
 
-        // Gotowe palety dual-tone
+        // Wybór elementu do pokolorowania: Napis | Paski | Pierścień
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            HeroElement.entries.forEach { el ->
+                val dot = when (el) {
+                    HeroElement.TITLE -> resolved.titleColor
+                    HeroElement.BARS -> resolved.barStart
+                    HeroElement.RING -> resolved.ringStart
+                }
+                FilterChip(
+                    selected = activeElement == el,
+                    onClick = { activeElement = el },
+                    leadingIcon = {
+                        Box(
+                            Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(dot)
+                                .border(1.dp, scheme.outlineVariant, CircleShape),
+                        )
+                    },
+                    label = { Text(stringResource(el.labelRes), maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+
+        // 13 gotowych kółek kolorów dla wybranego elementu
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            HERO_COLOR_PRESETS.forEach { preset ->
-                val selected = heroAccentColor == preset.argb
-                val swatchColors = if (preset.argb == 0) {
-                    listOf(scheme.primary, scheme.tertiary)
-                } else {
-                    listOf(Color(preset.argb), Color(preset.secondaryArgb))
+            HERO_ELEMENT_SWATCHES.forEach { swatch ->
+                val hex = formatHexColor(swatch)
+                val selected = activeRawArgb != 0 && (swatch and 0x00FFFFFF) == (activeRawArgb and 0x00FFFFFF)
+                val dotColor = Color(swatch)
+                val cd = stringResource(R.string.set_custom_preset_cd, hex)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) scheme.onSurface else scheme.outlineVariant,
+                            shape = CircleShape,
+                        )
+                        .semantics { contentDescription = cd }
+                        .clickable {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onApplyActive(swatch)
+                        },
+                ) {
+                    if (selected) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = if (dotColor.luminance() > 0.45f) Color(0xFF101318) else Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
-                FilterChip(
-                    selected = selected,
-                    onClick = { onSelectColor(preset.argb) },
-                    leadingIcon = {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(swatchColors))
-                                .border(1.dp, scheme.outlineVariant, CircleShape),
-                        ) {
-                            if (selected) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = if (swatchColors.first().luminance() > 0.55f) Color.Black else Color.White,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                            }
-                        }
-                    },
-                    label = { Text(stringResource(preset.labelRes), maxLines = 1, softWrap = false) },
-                )
             }
         }
 
-        // Suwak własnego odcienia (0..360°)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            TechLabel(stringResource(R.string.hero_style_hue))
+        // Suwak Barwa (Hue 0–359°)
+        val hueLabel = stringResource(R.string.set_custom_hue)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(hueLabel, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                Text("${hue.toInt()}°", style = MaterialTheme.typography.labelMedium, color = activePreviewColor)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .height(9.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Brush.horizontalGradient(hueSpectrum)),
+            )
+            Slider(
+                value = hue,
+                onValueChange = { next ->
+                    hue = next
+                    onApplyActive(hsvToArgb(next, sat.coerceAtLeast(0.05f), 0.96f))
+                },
+                valueRange = 0f..359f,
+                colors = SliderDefaults.colors(thumbColor = activePreviewColor, activeTrackColor = activePreviewColor),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = hueLabel },
+            )
+        }
+
+        // Suwak Nasycenie (0–100%, pozwala też na czystą biel/platynę)
+        val satLabel = stringResource(R.string.set_custom_sat)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(satLabel, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                Text("${(sat * 100f).toInt()}%", style = MaterialTheme.typography.labelMedium, color = activePreviewColor)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(9.dp)
+                    .clip(RoundedCornerShape(5.dp))
                     .background(
                         Brush.horizontalGradient(
-                            listOf(
-                                Color.hsv(0f, 0.85f, 0.95f),
-                                Color.hsv(60f, 0.85f, 0.95f),
-                                Color.hsv(120f, 0.85f, 0.95f),
-                                Color.hsv(180f, 0.85f, 0.95f),
-                                Color.hsv(240f, 0.85f, 0.95f),
-                                Color.hsv(300f, 0.85f, 0.95f),
-                                Color.hsv(360f, 0.85f, 0.95f),
-                            ),
+                            listOf(Color.hsv(hue, 0f, 0.94f), Color.hsv(hue, 1f, 0.96f)),
                         ),
                     ),
             )
             Slider(
-                value = sliderHue,
-                onValueChange = { h ->
-                    sliderHue = h
-                    onSelectColor(Color.hsv(h % 360f, 0.84f, 0.96f).toArgb())
+                value = sat,
+                onValueChange = { next ->
+                    sat = next
+                    onApplyActive(hsvToArgb(hue, next, 0.96f))
                 },
-                valueRange = 0f..360f,
-                colors = SliderDefaults.colors(
-                    thumbColor = resolved.primary,
-                    activeTrackColor = resolved.primary,
-                ),
+                valueRange = 0f..1f,
+                colors = SliderDefaults.colors(thumbColor = activePreviewColor, activeTrackColor = activePreviewColor),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = satLabel },
             )
         }
 
-        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+        // Własny kod HEX (#RRGGBB)
+        OutlinedTextField(
+            value = hexInput,
+            onValueChange = { raw ->
+                val trimmed = raw.take(7)
+                hexInput = trimmed
+                val parsed = parseHexColor(trimmed)
+                hexError = parsed == null && trimmed.length >= 6
+                if (parsed != null) onApplyActive(parsed)
+            },
+            singleLine = true,
+            isError = hexError,
+            label = { Text(stringResource(R.string.set_custom_hex_label)) },
+            supportingText = if (hexError) ({ Text(stringResource(R.string.set_custom_hex_err)) }) else null,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-        // Przełącznik kolorowania napisu „Pełna ochrona”
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onTintTitle(!heroTintTitle) }
-                .padding(vertical = 4.dp),
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.55f))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.hero_style_tint_title), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    stringResource(R.string.hero_style_tint_sub),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
+            if (activeRawArgb != 0) {
+                TextButton(onClick = { onApplyActive(0) }) {
+                    Text(stringResource(R.string.hero_el_reset_one), maxLines = 1, softWrap = false)
+                }
             }
-            Switch(checked = heroTintTitle, onCheckedChange = onTintTitle)
-        }
-
-        if (heroAccentColor != 0) {
-            OutlinedButton(
-                onClick = { onSelectColor(0) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.hero_style_reset), maxLines = 1, softWrap = false)
+            if (heroTitleColor != 0 || heroBarColor != 0 || heroRingColor != 0 || heroAccentColor != 0) {
+                OutlinedButton(onClick = onResetAll) {
+                    Text(stringResource(R.string.hero_el_reset_all), maxLines = 1, softWrap = false)
+                }
             }
         }
     }
