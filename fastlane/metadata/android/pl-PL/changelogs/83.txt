@@ -1,0 +1,5 @@
+Naprawa przekroczenia czasu oczekiwania (timeout) na Wi-Fi (m.in. proton.me):
+- IPv6 ULA: Tarcza odrzuca lokalne adresy fc00::/7 (fd00:: z routerów OpenWrt/ASUS/FRITZ!Box bez internetu IPv6) i wymaga prawdziwej trasy ::/0.
+- Szybki failover TCP (8 s + RST) w Pełnej Zaporze zamiast wielominutowego zawieszenia przy martwym adresie IP.
+- Bezpieczne MTU 1400 (MSS 1320) pod łącza PPPoE/DS-Lite.
+- Reset cache DNS i backoff DoH/DoT przy zmianie Wi-Fi ↔ 5G + ponowienie zerwanego gniazda DoH.

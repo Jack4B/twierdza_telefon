@@ -1,0 +1,5 @@
+Fix Wi-Fi connection timeouts (e.g. proton.me) when switching between Wi-Fi and 5G:
+- IPv6 ULA fix: ignore router-local fc00::/7 (fd00::) addresses and require a real ::/0 default route before advertising IPv6 in the VPN tunnel.
+- Fast 8s TCP upstream connect timeout with RST failover in Full Firewall for Happy Eyeballs.
+- Safe 1400 TUN MTU (1320 MSS) for PPPoE/DS-Lite Wi-Fi links.
+- Reset DNS cache and DoH/DoT backoff on Wi-Fi ↔ 5G switch, plus automatic stale-socket DoH retry.

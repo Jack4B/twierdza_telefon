@@ -11,7 +11,11 @@ import javax.net.ssl.HttpsURLConnection
  */
 object DohClient {
 
-    fun query(url: String, payload: ByteArray, timeoutMs: Int = 4_000): ByteArray? = runCatching {
+    fun query(url: String, payload: ByteArray, timeoutMs: Int = 4_000): ByteArray? =
+        queryOnce(url, payload, timeoutMs, forceClose = false)
+            ?: queryOnce(url, payload, timeoutMs, forceClose = true)
+
+    private fun queryOnce(url: String, payload: ByteArray, timeoutMs: Int, forceClose: Boolean): ByteArray? = runCatching {
         val c = URL(url).openConnection() as HttpsURLConnection
         c.requestMethod = "POST"
         c.connectTimeout = timeoutMs
@@ -20,6 +24,7 @@ object DohClient {
         c.useCaches = false
         c.setRequestProperty("Content-Type", "application/dns-message")
         c.setRequestProperty("Accept", "application/dns-message")
+        if (forceClose) c.setRequestProperty("Connection", "close")
         c.outputStream.use { it.write(payload) }
         if (c.responseCode != 200) {
             c.errorStream?.use { it.readBytes() } // opróżnij, żeby połączenie wróciło do puli

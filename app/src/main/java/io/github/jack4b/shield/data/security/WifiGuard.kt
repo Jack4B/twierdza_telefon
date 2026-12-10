@@ -78,14 +78,11 @@ object WifiGuard {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
         val dnsServers = lp?.dnsServers?.filter { it.hostAddress != virtualV4Dns }.orEmpty()
         val strictPrivateDns = lp?.privateDnsServerName != null
-        val hasGlobalIpv6 = lp?.linkAddresses?.any { la ->
-            val a = la.address
-            a is java.net.Inet6Address &&
-                !a.isLinkLocalAddress &&
-                !a.isLoopbackAddress &&
-                !a.isSiteLocalAddress &&
-                !a.isAnyLocalAddress
+        val hasIpv6Addr = lp?.linkAddresses?.any { isGlobalUnicastIpv6(it.address) } == true
+        val hasIpv6DefaultRoute = lp?.routes?.any { r ->
+            r.isDefaultRoute && r.destination.address is java.net.Inet6Address
         } == true
+        val hasGlobalIpv6 = hasIpv6Addr && hasIpv6DefaultRoute
 
         val wifiId = if (isWifi) identifyWifi(caps, lp, dnsServers) else null
         val alert = if (isWifi) {
@@ -94,6 +91,20 @@ object WifiGuard {
             null
         }
         return NetworkSnapshot(isWifi, isCellular, alert, dnsServers, strictPrivateDns, hasGlobalIpv6, wifiId)
+    }
+
+    /**
+     * Prawdziwy publiczny adres IPv6 (Global Unicast `2000::/3`).
+     * Odrzuca adresy lokalne ULA (`fc00::/7`, np. `fd00::...` z domowych routerów OpenWrt/ASUS/FRITZ!Box bez
+     * internetu IPv6), link-local (`fe80::/10`), loopback i multicast.
+     */
+    internal fun isGlobalUnicastIpv6(a: InetAddress): Boolean {
+        if (a !is java.net.Inet6Address) return false
+        if (a.isLinkLocalAddress || a.isLoopbackAddress || a.isSiteLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress) {
+            return false
+        }
+        val b = a.address
+        return b.size == 16 && (b[0].toInt() and 0xE0) == 0x20
     }
 
     /**

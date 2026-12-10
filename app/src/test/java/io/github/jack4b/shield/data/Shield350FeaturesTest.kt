@@ -453,4 +453,15 @@ class Shield350FeaturesTest {
             db.close()
         }
     }
+
+    @Test
+    fun `WifiGuard isGlobalUnicastIpv6 odrzuca lokalne ULA fd00 routera a przepuszcza globalne 2000`() {
+        assertFalse(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("fd00::1")))
+        assertFalse(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("fc12:3456::1")))
+        assertFalse(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("fe80::1")))
+        assertFalse(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("::1")))
+        assertFalse(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("192.168.1.10")))
+        assertTrue(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("2606:4700:4700::1111")))
+        assertTrue(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("2a01:110f:1234::1")))
+    }
 }

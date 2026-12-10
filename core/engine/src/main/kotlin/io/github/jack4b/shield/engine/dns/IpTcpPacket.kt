@@ -42,8 +42,8 @@ class IpTcpPacket private constructor(
         )
     }
 
-    /** Odpowiedź SYN-ACK przyjmująca połączenie z opcją MSS. */
-    fun synAckReply(serverSeq: Long, windowSize: Int = 65535, mss: Int = 1360): ByteArray {
+    /** Odpowiedź SYN-ACK przyjmująca połączenie z opcją MSS dopasowaną do MTU 1400 (IPv4/IPv6/PPPoE). */
+    fun synAckReply(serverSeq: Long, windowSize: Int = 65535, mss: Int = 1320): ByteArray {
         val options = byteArrayOf(
             2, 4, (mss ushr 8).toByte(), (mss and 0xFF).toByte(),
         )

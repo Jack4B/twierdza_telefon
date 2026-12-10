@@ -238,7 +238,7 @@ class ShieldVpnService : VpnService() {
         val full = settings.fullFirewall
         val builder = Builder()
             .setSession(getString(R.string.vpn_session))
-            .setMtu(1500)
+            .setMtu(1400)
             .addAddress(V4_CLIENT, 32)
             .addDnsServer(V4_DNS)
             .setBlocking(true)
@@ -300,11 +300,21 @@ class ShieldVpnService : VpnService() {
         return pkgs.filterTo(HashSet()) { io.github.jack4b.shield.engine.apps.BankingApps.isBankingOrEid(it) }
     }
 
+    @Volatile private var lastNetworkKey: String? = null
+
     private fun refreshUnderlyingNetwork(allowTunnelRestart: Boolean = false) {
         val snap = io.github.jack4b.shield.data.security.WifiGuard.inspect(this, settings, V4_DNS)
         onCellular = snap.isCellular
         hasGlobalIpv6 = snap.hasGlobalIpv6
         upstreams = resolveUpstreams(settings.upstream, snap.dnsServers)
+        val netKey = "${snap.isCellular}|${snap.wifiId.orEmpty()}|${snap.hasGlobalIpv6}"
+        if (lastNetworkKey != null && lastNetworkKey != netKey) {
+            // Zmiana sieci (np. 5G ↔ Wi-Fi): czyścimy cache DNS (inne IP/NAT64) oraz backoff DoH/DoT!
+            dohBackoffUntil = 0L
+            dotBackoffUntil = 0L
+            cache.clear()
+        }
+        lastNetworkKey = netKey
         val alert = if (settings.publicWifiGuard) snap.alert else null
         container.adblockRuntime.update {
             it.copy(
@@ -881,18 +891,18 @@ class ShieldVpnService : VpnService() {
     }
 
     private fun forward(payload: ByteArray): ByteArray? {
-        // Szyfrowany DNS: DoT (port 853) lub DoH (HTTPS RFC 8484); przy błędzie (portal Wi-Fi) — awaryjnie zwykły UDP przez 5 min.
+        // Szyfrowany DNS: DoT (port 853) lub DoH (HTTPS RFC 8484); przy chwilowym błędzie (np. przełączenie Wi-Fi) — awaryjnie UDP przez 30 s.
         val s = settings
         val now = System.currentTimeMillis()
         val dot = s.dotHost
         if (dot != null && now > dotBackoffUntil) {
             io.github.jack4b.shield.data.adblock.DotClient.query(dot, payload)?.let { return it }
-            dotBackoffUntil = now + 5 * 60_000
+            dotBackoffUntil = now + 30_000L
         }
         val doh = s.dohUrl
         if (doh != null && now > dohBackoffUntil) {
             DohClient.query(doh, payload)?.let { return it }
-            dohBackoffUntil = now + 5 * 60_000
+            dohBackoffUntil = now + 30_000L
         }
         return udpForward(payload)
     }

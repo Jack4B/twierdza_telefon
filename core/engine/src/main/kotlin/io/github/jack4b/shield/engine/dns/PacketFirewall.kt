@@ -69,6 +69,7 @@ class PacketFirewall(
         @Volatile var lastActive: Long = System.currentTimeMillis(),
         var upstreamStarted: Boolean = false,
         var connected: Boolean = false,
+        @Volatile var connectStartedAt: Long = 0L,
         var readPaused: Boolean = false,
         var clientFin: Boolean = false,
         var outputShutdown: Boolean = false,
@@ -490,6 +491,7 @@ class PacketFirewall(
             ch.socket().tcpNoDelay = true
             runCatching { ch.socket().keepAlive = true }
             session.channel = ch
+            session.connectStartedAt = System.currentTimeMillis()
             val immediate = ch.connect(remote)
             pendingRegistrations.add {
                 val closed = synchronized(session) { session.closed }
@@ -572,7 +574,7 @@ class PacketFirewall(
                     }
                 }
                 val now = System.currentTimeMillis()
-                if (now - lastGc >= 3_000L) {
+                if (now - lastGc >= 1_500L) {
                     lastGc = now
                     cleanupIdle(now)
                 }
@@ -768,10 +770,17 @@ class PacketFirewall(
     }
 
     private fun cleanupIdle(now: Long) {
-        tcpSessions.values.filter { s ->
-            (s.serverFin && now - s.closingSince > TCP_CLOSING_MS) ||
-                (!s.serverFin && now - s.lastActive > TCP_IDLE_MS)
-        }.forEach { closeTcp(it, sendRst = false) }
+        tcpSessions.values.forEach { s ->
+            when {
+                // Jeśli upstream TCP nie nawiąże połączenia w 8 s (np. martwa trasa IPv6/Wi-Fi),
+                // wysyłamy RST, żeby Happy Eyeballs przeglądarki natychmiast przełączył się na zapasowy adres IP!
+                s.upstreamStarted && !s.connected && s.connectStartedAt > 0L && now - s.connectStartedAt > TCP_CONNECT_TIMEOUT_MS ->
+                    closeTcp(s, sendRst = true)
+                (s.serverFin && now - s.closingSince > TCP_CLOSING_MS) ||
+                    (!s.serverFin && now - s.lastActive > TCP_IDLE_MS) ->
+                    closeTcp(s, sendRst = false)
+            }
+        }
         udpSessions.values.filter { now - it.lastActive > UDP_IDLE_MS }.forEach { closeUdp(it) }
     }
 
@@ -801,12 +810,13 @@ class PacketFirewall(
     }.getOrDefault("ip:$port")
 
     companion object {
-        private const val MSS_CHUNK = 1360
+        private const val MSS_CHUNK = 1320
         private const val MIN_WINDOW_FLOOR = 8_192
         private const val MAX_IN_FLIGHT = 64_000
         private const val MAX_SNI_BUFFER = 8_192
         private const val MAX_TCP_SESSIONS = 1024
         private const val MAX_UDP_SESSIONS = 512
+        private const val TCP_CONNECT_TIMEOUT_MS = 8_000L
         private const val TCP_CLOSING_MS = 10_000L
         private const val TCP_IDLE_MS = 300_000L
         private const val UDP_IDLE_MS = 45_000L
