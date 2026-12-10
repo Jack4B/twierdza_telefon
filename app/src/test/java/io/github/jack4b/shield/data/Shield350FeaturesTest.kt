@@ -111,6 +111,75 @@ class Shield350FeaturesTest {
     }
 
     @Test
+    fun `DayStats porownuje zawartosc tablic a pickInitialRecentWindow wybiera najkrotsze niepuste okno`() {
+        val a = io.github.jack4b.shield.data.adblock.DayStats(10, IntArray(24) { if (it == 5) 3 else 0 }, IntArray(24) { if (it == 5) 1 else 0 })
+        val b = io.github.jack4b.shield.data.adblock.DayStats(10, a.total.copyOf(), a.blocked.copyOf())
+        val c = io.github.jack4b.shield.data.adblock.DayStats(10, a.total.copyOf(), IntArray(24))
+        assertEquals(a, b)
+        assertEquals(a.hashCode(), b.hashCode())
+        assertFalse(a == c)
+
+        val now = 5_000_000L
+        assertEquals(
+            io.github.jack4b.shield.feature.network.RecentBlockWindow.SEC_30,
+            io.github.jack4b.shield.feature.network.pickInitialRecentWindow(emptyList(), now),
+        )
+        val entry45s = listOf(QueryLogEntry(now - 45_000, "shop.huawei.com", true, "HaGeZi", "Chrome", "com.android.chrome"))
+        assertEquals(
+            io.github.jack4b.shield.feature.network.RecentBlockWindow.MIN_2,
+            io.github.jack4b.shield.feature.network.pickInitialRecentWindow(entry45s, now),
+        )
+        val entry5m = listOf(QueryLogEntry(now - 300_000, "shop.huawei.com", true, "HaGeZi", "Chrome", "com.android.chrome"))
+        assertEquals(
+            io.github.jack4b.shield.feature.network.RecentBlockWindow.MIN_10,
+            io.github.jack4b.shield.feature.network.pickInitialRecentWindow(entry5m, now),
+        )
+        val entry30m = listOf(QueryLogEntry(now - 1_800_000, "shop.huawei.com", true, "HaGeZi", "Chrome", "com.android.chrome"))
+        assertEquals(
+            io.github.jack4b.shield.feature.network.RecentBlockWindow.ALL,
+            io.github.jack4b.shield.feature.network.pickInitialRecentWindow(entry30m, now),
+        )
+    }
+
+    @Test
+    fun `ShieldCustomTabsService odpowiada na IPC CustomTabs a RedirectUnwrapper rozpakowuje linki Pepper i afiliacyjne`() {
+        val binder = io.github.jack4b.shield.feature.links.ShieldCustomTabsService.CustomTabsStubBinder()
+        for (code in listOf(
+            io.github.jack4b.shield.feature.links.ShieldCustomTabsService.TRANSACTION_WARMUP,
+            io.github.jack4b.shield.feature.links.ShieldCustomTabsService.TRANSACTION_NEW_SESSION,
+            io.github.jack4b.shield.feature.links.ShieldCustomTabsService.TRANSACTION_MAY_LAUNCH_URL,
+            io.github.jack4b.shield.feature.links.ShieldCustomTabsService.TRANSACTION_NEW_SESSION_WITH_EXTRAS,
+        )) {
+            val data = android.os.Parcel.obtain()
+            val reply = android.os.Parcel.obtain()
+            try {
+                data.writeInterfaceToken(io.github.jack4b.shield.feature.links.ShieldCustomTabsService.DESCRIPTOR)
+                assertTrue(binder.transact(code, data, reply, 0))
+                reply.readException()
+                assertEquals(1, reply.readInt())
+            } finally {
+                data.recycle()
+                reply.recycle()
+            }
+        }
+
+        // Pepper.pl (digidip.net) + parametry śledzące utm/awc → czysty link sklepu offline.
+        val analyzer = io.github.jack4b.shield.engine.link.LinkAnalyzer()
+        val pepperUrl = "https://pepper-pl.digidip.net/visit?url=https%3A%2F%2Fwww.x-kom.pl%2Fp%2F12345.html%3Futm_source%3Dpepper%26awc%3D999%26tduid%3Dabc%26id%3D7"
+        val report = analyzer.analyze(pepperUrl)!!
+        assertEquals("https://www.x-kom.pl/p/12345.html?id=7", report.cleanedUrl)
+        assertTrue(report.removedParams.containsAll(listOf("utm_source", "awc", "tduid")))
+        assertTrue("pepper-pl.digidip.net" in report.via)
+
+        // Awin (ued) i Allegro (/events/clicks?redirect=...)
+        val awin = io.github.jack4b.shield.engine.link.ParsedUrl.parse("https://www.awin1.com/cread.php?awinmid=1&ued=https%3A%2F%2Fmediaexpert.pl%2Ftv")!!
+        assertEquals("https://mediaexpert.pl/tv", io.github.jack4b.shield.engine.link.RedirectUnwrapper.unwrap(awin))
+
+        val allegro = io.github.jack4b.shield.engine.link.ParsedUrl.parse("https://allegro.pl/events/clicks?redirect=https%3A%2F%2Fallegro.pl%2Foferta%2F123")!!
+        assertEquals("https://allegro.pl/oferta/123", io.github.jack4b.shield.engine.link.RedirectUnwrapper.unwrap(allegro))
+    }
+
+    @Test
     fun `hurtowe akcje kategorii i sprzatanie osieroconych regul po odinstalowanych aplikacjach`() = runBlocking<Unit> {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         val db = Room.inMemoryDatabaseBuilder(ctx, ShieldDatabase::class.java).allowMainThreadQueries().build()

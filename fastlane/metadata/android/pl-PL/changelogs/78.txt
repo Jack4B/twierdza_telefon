@@ -1,0 +1,3 @@
+• Poprawka „drgawek” arkusza „Ostatnie blokady”: usunięto kolidujące animacje, stała wysokość arkusza z LazyColumn, zamrożony zrzut (Odśwież +N) i poprawiona równość DayStats.
+• Link Shield (Custom Tabs): dodano CustomTabsService — Pepper, Gmail, Reddit czy X nie omijają już Tarczy prosto do Chrome (gdy Tarcza jest domyślną przeglądarką).
+• Offline rozpakowywanie przekierowań (Pepper/digidip, Awin, TradeDoubler, Ceneo, Allegro) i usuwanie awc/tduid.

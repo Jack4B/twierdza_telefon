@@ -2433,4 +2433,10 @@
     <string name="fix_allow_in_app">Only in this app</string>
     <string name="fix_allow_global">Allow everywhere</string>
     <string name="fix_allowed_app_toast">Allowed %1$s in %2$s</string>
+    <string name="fix_refresh">Refresh</string>
+    <plurals name="fix_app_domains">
+        <item quantity="one">%1$d domain</item>
+        <item quantity="other">%1$d domains</item>
+    </plurals>
+    <string name="fix_app_meta_v2">%1$s · %2$s</string>
 </resources>

@@ -2461,4 +2461,12 @@
     <string name="fix_allow_in_app">Tylko w tej apce</string>
     <string name="fix_allow_global">Zezwól wszędzie</string>
     <string name="fix_allowed_app_toast">Dozwolono %1$s w: %2$s</string>
+    <string name="fix_refresh">Odśwież</string>
+    <plurals name="fix_app_domains">
+        <item quantity="one">%1$d domena</item>
+        <item quantity="few">%1$d domeny</item>
+        <item quantity="many">%1$d domen</item>
+        <item quantity="other">%1$d domen</item>
+    </plurals>
+    <string name="fix_app_meta_v2">%1$s · %2$s</string>
 </resources>

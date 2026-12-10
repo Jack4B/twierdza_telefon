@@ -114,7 +114,7 @@ internal object KnownLists {
         "hsctatracking", "mkt_tok", "oly_anon_id", "oly_enc_id", "rb_clickid", "s_cid", "vero_conv",
         "vero_id", "wickedid", "twclid", "ttclid", "li_fat_id", "epik", "pk_*", "piwik_*", "mtm_*",
         "matomo_*", "ref_src", "ref_url", "spm", "scm", "si", "feature", "trk", "trkCampaign", "sc_campaign",
-        "zanpid", "cmpid", "ncid", "srsltid",
+        "zanpid", "cmpid", "ncid", "srsltid", "awc", "tduid", "irgwc", "cjevent", "gad_source", "gad_campaignid", "wep_id",
     )
 
     /** `si` i `feature` to trackery tylko w kontekście tych serwisów (gdzie indziej mogą być znaczące). */

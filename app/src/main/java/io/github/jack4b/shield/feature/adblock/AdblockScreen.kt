@@ -259,7 +259,7 @@ fun AdblockContent(
     val standby = vpn.status == VpnStatus.STANDBY && !banking
     val paused = on && settings.isPaused()
     val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    var quickFixOpen by remember { mutableStateOf(false) }
+    var quickFixOpen by rememberSaveable { mutableStateOf(false) }
     if (quickFixOpen) {
         io.github.jack4b.shield.feature.network.QuickTroubleshooterSheet(
             log = state.recentBlocks.ifEmpty { state.log },

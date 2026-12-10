@@ -1,0 +1,3 @@
+• Fixed jitter/shaking in "Recent blocks" bottom sheet: removed nested spring animations, locked height with keyed LazyColumn, frozen snapshot + Refresh (+N), and fixed DayStats equality.
+• Link Shield Custom Tabs: added CustomTabsService so Pepper, Gmail, Reddit, and X route links through Shield instead of bypassing straight to Chrome (when set as default browser).
+• Offline unwrapping of deal redirects (digidip/Pepper, Awin, TradeDoubler, Ceneo, Allegro) & awc/tduid cleanup.

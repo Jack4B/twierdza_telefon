@@ -96,6 +96,16 @@
                 <data android:scheme="https" />
             </intent-filter>
             <intent-filter android:label="@string/link_check_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/xhtml+xml" />
+            </intent-filter>
+            <intent-filter android:label="@string/link_check_label">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
@@ -106,6 +116,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Custom Tabs: pozwala przejmować linki z aplikacji typu Pepper, Gmail, Reddit, X gdy Tarcza jest domyślną przeglądarką. -->
+        <service
+            android:name=".feature.links.ShieldCustomTabsService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="android.support.customtabs.action.CustomTabsService" />
+            </intent-filter>
+        </service>
 
         <!-- Call Shield: Android przekazuje połączenia przychodzące aplikacji z rolą "Filtrowanie połączeń". -->
         <!-- Kod QR na zdjęciu / zrzucie ekranu: Udostępnij → Sprawdź kod QR. -->

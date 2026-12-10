@@ -620,7 +620,7 @@ private fun TechTabs(tab: NetworkTab, onTab: (NetworkTab) -> Unit, tabs: List<Ne
 @Composable
 private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (NetworkTab) -> Unit, easyMode: Boolean = false) {
     var allInsights by rememberSaveable { mutableStateOf(false) }
-    var quickFixOpen by remember { mutableStateOf(false) }
+    var quickFixOpen by rememberSaveable { mutableStateOf(false) }
     val state = data.state
     val today = listOfNotNull(data.week.lastOrNull())
     val domains = NetworkInsights.topDomains(today, 5)

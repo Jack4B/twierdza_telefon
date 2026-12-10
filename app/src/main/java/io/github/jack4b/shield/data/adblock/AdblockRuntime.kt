@@ -87,6 +87,19 @@ data class QueryLogEntry(
 data class DayStats(val day: Int = 0, val total: IntArray = IntArray(24), val blocked: IntArray = IntArray(24)) {
     val totalSum: Int get() = total.sum()
     val blockedSum: Int get() = blocked.sum()
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is DayStats) return false
+        return day == other.day && total.contentEquals(other.total) && blocked.contentEquals(other.blocked)
+    }
+
+    override fun hashCode(): Int {
+        var result = day
+        result = 31 * result + total.contentHashCode()
+        result = 31 * result + blocked.contentHashCode()
+        return result
+    }
 }
 
 /** Stan działającego VPN dla ekranów (usługa ↔ UI w jednym procesie). */

@@ -1,7 +1,6 @@
 package io.github.jack4b.shield.feature.network
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,18 +9,21 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShieldMoon
@@ -30,6 +32,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -38,11 +41,10 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,7 +100,7 @@ data class AppRecentBlocks(
 internal fun looksLikeTelemetryOrAd(domain: String, reason: String): Boolean {
     val d = domain.lowercase()
     val r = reason.lowercase()
-    if ("telemetry" in r || "analytics" in r || "easyprivacy" in r || "oem" in r || "adguard" in r || "tracker" in r) return true
+    if ("telemetry" in r || "analytics" in r || "easyprivacy" in r || "oem" in r || "tracker" in r) return true
     return TELEMETRY_TOKENS.any { it in d }
 }
 
@@ -248,6 +251,28 @@ internal fun recentBlockedByApp(
         }
 }
 
+/** Wybiera najkrótsze niepuste okno czasu przy otwarciu arkusza (30 s → 2 min → 10 min → Sesja). */
+internal fun pickInitialRecentWindow(
+    entries: List<QueryLogEntry>,
+    nowMs: Long,
+    alreadyAllowedGlobal: Set<String> = emptySet(),
+    alreadyAllowedPerApp: Map<String, Set<String>> = emptyMap(),
+): RecentBlockWindow {
+    for (win in RecentBlockWindow.entries) {
+        val found = recentBlockedByApp(
+            entries = entries,
+            nowMs = nowMs,
+            windowMs = win.windowMs,
+            alreadyAllowedGlobal = alreadyAllowedGlobal,
+            alreadyAllowedPerApp = alreadyAllowedPerApp,
+            maxApps = 1,
+            maxDomainsPerApp = 1,
+        )
+        if (found.isNotEmpty()) return win
+    }
+    return RecentBlockWindow.SEC_30
+}
+
 /** Zwięzła karta „Coś nie działa?” uruchamiająca asystenta ostatnich blokad według aplikacji. */
 @Composable
 internal fun QuickFixTriggerButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -282,7 +307,16 @@ internal fun QuickFixTriggerButton(onClick: () -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** Wysuwany arkusz „Ostatnie blokady” pogrupowany po aplikacjach z wyborem okna czasu i 1-tap Zezwól. */
+/**
+ * Wysuwany arkusz „Ostatnie blokady” pogrupowany po aplikacjach.
+ *
+ * Ważne dla stabilności UX i animacji:
+ * - Arkusz ma stałą wysokość (84% ekranu) i wewnętrzny [LazyColumn] ze stabilnymi kluczami —
+ *   rozwijanie kart aplikacji ani zmiana okna czasu nie zmienia wysokości [ModalBottomSheet], więc
+ *   nie uruchamia ponownie sprężynowych kotwic M3 (zero „trzęsienia jak galaretka”).
+ * - Lista jest zamrażana jako zrzut w chwili otwarcia (z ręcznym przyciskiem Odśwież +N),
+ *   dzięki czemu domeny nie znikają ani nie przeskakują spod palca podczas czytania.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuickTroubleshooterSheet(
@@ -311,6 +345,7 @@ internal fun QuickTroubleshooterSheet(
                 onPause5m()
                 onDismiss()
             },
+            inModalSheet = true,
         )
     }
 }
@@ -325,29 +360,36 @@ internal fun QuickTroubleshooterContent(
     onAllowInApp: (String, String) -> Unit = { _, d -> onAllowDomain(d) },
     onStartBankingMode: () -> Unit,
     onPause5m: () -> Unit,
-    nowMs: Long = System.currentTimeMillis(),
+    nowMs: Long? = null,
+    inModalSheet: Boolean = false,
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val unknownLabel = stringResource(R.string.unknown_app)
-    var window by rememberSaveable { mutableStateOf(RecentBlockWindow.SEC_30) }
-    val expandedOverrides = remember { mutableStateMapOf<String, Boolean>() }
 
-    val groups = remember(log, userAllowed, appAllowed, window, nowMs, unknownLabel) {
+    // Zamrożony zrzut z chwili otwarcia arkusza: blokady w tle nie przesuwają wierszy pod palcem.
+    var snapshotLog by remember { mutableStateOf(log) }
+    var snapshotNowMs by remember { mutableStateOf(nowMs ?: System.currentTimeMillis()) }
+
+    var window by rememberSaveable {
+        mutableStateOf(pickInitialRecentWindow(snapshotLog, snapshotNowMs, userAllowed, appAllowed))
+    }
+
+    val groups = remember(snapshotLog, userAllowed, appAllowed, window, snapshotNowMs, unknownLabel) {
         recentBlockedByApp(
-            entries = log,
-            nowMs = nowMs,
+            entries = snapshotLog,
+            nowMs = snapshotNowMs,
             windowMs = window.windowMs,
             alreadyAllowedGlobal = userAllowed,
             alreadyAllowedPerApp = appAllowed,
             unknownAppLabel = unknownLabel,
         )
     }
-    val hasAnyInSession = remember(log, userAllowed, appAllowed, nowMs, unknownLabel) {
+    val hasAnyInSession = remember(snapshotLog, userAllowed, appAllowed, snapshotNowMs, unknownLabel) {
         if (groups.isNotEmpty()) true
         else recentBlockedByApp(
-            entries = log,
-            nowMs = nowMs,
+            entries = snapshotLog,
+            nowMs = snapshotNowMs,
             windowMs = null,
             alreadyAllowedGlobal = userAllowed,
             alreadyAllowedPerApp = appAllowed,
@@ -357,20 +399,111 @@ internal fun QuickTroubleshooterContent(
         ).isNotEmpty()
     }
 
+    // Stabilny zbiór rozwiniętych kart (klucze aplikacji — nie zależy od zmieniającego się indeksu).
+    var expandedKeys by remember {
+        mutableStateOf(groups.take(2).mapTo(LinkedHashSet()) { it.key }.toSet())
+    }
+
+    val latestSnapshotTime = remember(snapshotLog) { snapshotLog.maxOfOrNull { it.time } ?: 0L }
+    val newBlocksCount = remember(log, latestSnapshotTime) {
+        if (log === snapshotLog) 0 else log.count { it.blocked && it.time > latestSnapshotTime }
+    }
+
+    fun selectWindow(next: RecentBlockWindow) {
+        window = next
+        val nextGroups = recentBlockedByApp(
+            entries = snapshotLog,
+            nowMs = snapshotNowMs,
+            windowMs = next.windowMs,
+            alreadyAllowedGlobal = userAllowed,
+            alreadyAllowedPerApp = appAllowed,
+            unknownAppLabel = unknownLabel,
+            maxApps = 2,
+            maxDomainsPerApp = 1,
+        )
+        if (nextGroups.isNotEmpty() && nextGroups.none { it.key in expandedKeys }) {
+            expandedKeys = expandedKeys + nextGroups.first().key
+        }
+    }
+
+    fun refreshSnapshot() {
+        val freshNow = nowMs ?: System.currentTimeMillis()
+        snapshotLog = log
+        snapshotNowMs = freshNow
+        val freshGroups = recentBlockedByApp(
+            entries = log,
+            nowMs = freshNow,
+            windowMs = window.windowMs,
+            alreadyAllowedGlobal = userAllowed,
+            alreadyAllowedPerApp = appAllowed,
+            unknownAppLabel = unknownLabel,
+            maxApps = 2,
+            maxDomainsPerApp = 1,
+        )
+        if (freshGroups.isNotEmpty() && freshGroups.none { it.key in expandedKeys }) {
+            expandedKeys = expandedKeys + freshGroups.first().key
+        }
+    }
+
+    val handleAllowInApp: (String, String, String) -> Unit = { pkg, domain, appLabel ->
+        onAllowInApp(pkg, domain)
+        android.widget.Toast.makeText(
+            context,
+            context.getString(R.string.fix_allowed_app_toast, domain, appLabel),
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
+    val handleAllowGlobal: (String) -> Unit = { domain ->
+        onAllowDomain(domain)
+        android.widget.Toast.makeText(
+            context,
+            context.getString(R.string.fix_allowed_toast, domain),
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    val rootModifier = if (inModalSheet) {
+        Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.84f)
+            .navigationBarsPadding()
+            .padding(horizontal = Spacing.screen)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = Spacing.l)
+    }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.screen)
-            .padding(bottom = Spacing.xl),
+        modifier = rootModifier,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.fix_title_v2), style = MaterialTheme.typography.titleLarge)
-            Text(
-                stringResource(R.string.fix_sub_v2),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-            )
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.fix_title_v2), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.fix_sub_v2),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            if (newBlocksCount > 0) {
+                FilledTonalButton(
+                    onClick = { refreshSnapshot() },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp).padding(end = 4.dp))
+                    Text("+$newBlocksCount", maxLines = 1, softWrap = false)
+                }
+            } else {
+                IconButton(onClick = { refreshSnapshot() }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.fix_refresh))
+                }
+            }
         }
 
         // Wybór przedziału czasu: 30 s | 2 min | 10 min | Sesja (FlowRow nie ucina etykiet przy 130% czcionki)
@@ -382,203 +515,259 @@ internal fun QuickTroubleshooterContent(
             RecentBlockWindow.entries.forEach { opt ->
                 FilterChip(
                     selected = window == opt,
-                    onClick = { window = opt },
+                    onClick = { selectWindow(opt) },
                     label = { Text(stringResource(opt.labelRes), maxLines = 1, softWrap = false) },
                 )
             }
         }
 
-        Column(
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            if (groups.isEmpty()) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = scheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(Spacing.s),
-                        modifier = Modifier.padding(Spacing.m),
-                    ) {
-                        Text(
-                            stringResource(if (hasAnyInSession && window != RecentBlockWindow.ALL) R.string.fix_empty_window else R.string.fix_empty_all),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
+        if (inModalSheet) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                contentPadding = PaddingValues(vertical = Spacing.xs),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) {
+                if (groups.isEmpty()) {
+                    item(key = "empty") {
+                        QuickTroubleshooterEmptyCard(
+                            hasAnyInSession = hasAnyInSession,
+                            window = window,
+                            onShowAll = { selectWindow(RecentBlockWindow.ALL) },
                         )
-                        if (hasAnyInSession && window != RecentBlockWindow.ALL) {
-                            FilledTonalButton(onClick = { window = RecentBlockWindow.ALL }) {
-                                Text(stringResource(R.string.fix_expand_window), maxLines = 1, softWrap = false)
-                            }
+                    }
+                } else {
+                    items(groups, key = { it.key }) { group ->
+                        val isExpanded = group.key in expandedKeys
+                        AppRecentBlockCard(
+                            group = group,
+                            isExpanded = isExpanded,
+                            nowMs = snapshotNowMs,
+                            onToggle = {
+                                expandedKeys = if (isExpanded) expandedKeys - group.key else expandedKeys + group.key
+                            },
+                            onAllowInApp = handleAllowInApp,
+                            onAllowGlobal = handleAllowGlobal,
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (groups.isEmpty()) {
+                    QuickTroubleshooterEmptyCard(
+                        hasAnyInSession = hasAnyInSession,
+                        window = window,
+                        onShowAll = { selectWindow(RecentBlockWindow.ALL) },
+                    )
+                } else {
+                    groups.forEach { group ->
+                        key(group.key) {
+                            val isExpanded = group.key in expandedKeys
+                            AppRecentBlockCard(
+                                group = group,
+                                isExpanded = isExpanded,
+                                nowMs = snapshotNowMs,
+                                onToggle = {
+                                    expandedKeys = if (isExpanded) expandedKeys - group.key else expandedKeys + group.key
+                                },
+                                onAllowInApp = handleAllowInApp,
+                                onAllowGlobal = handleAllowGlobal,
+                            )
                         }
                     }
                 }
-            } else {
-                groups.forEachIndexed { index, group ->
-                    val isExpanded = expandedOverrides[group.key] ?: (index < 2)
-                    val ago = formatAgo(nowMs - group.latestMs)
-                    val realPkg = group.packageName?.takeIf { isRealPackage(it) }
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = scheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, if (isExpanded) scheme.primary.copy(alpha = 0.35f) else scheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth().animateContentSize(),
-                    ) {
-                        Column(Modifier.fillMaxWidth()) {
+            }
+        }
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.fillMaxWidth().padding(bottom = if (inModalSheet) Spacing.m else 0.dp),
+        ) {
+            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilledTonalButton(
+                    onClick = onStartBankingMode,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Icon(Icons.Rounded.ShieldMoon, null, modifier = Modifier.size(18.dp).padding(end = 6.dp))
+                    Text(stringResource(R.string.fix_bank_5m), maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onPause5m,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Icon(Icons.Rounded.Pause, null, modifier = Modifier.size(18.dp).padding(end = 6.dp))
+                    Text(stringResource(R.string.fix_pause_5m), maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTroubleshooterEmptyCard(
+    hasAnyInSession: Boolean,
+    window: RecentBlockWindow,
+    onShowAll: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = scheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            modifier = Modifier.padding(Spacing.m),
+        ) {
+            Text(
+                stringResource(if (hasAnyInSession && window != RecentBlockWindow.ALL) R.string.fix_empty_window else R.string.fix_empty_all),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+            if (hasAnyInSession && window != RecentBlockWindow.ALL) {
+                FilledTonalButton(onClick = onShowAll) {
+                    Text(stringResource(R.string.fix_expand_window), maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppRecentBlockCard(
+    group: AppRecentBlocks,
+    isExpanded: Boolean,
+    nowMs: Long,
+    onToggle: () -> Unit,
+    onAllowInApp: (pkg: String, domain: String, appLabel: String) -> Unit,
+    onAllowGlobal: (domain: String) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val ago = formatAgo(nowMs - group.latestMs)
+    val domainsText = pluralStringResource(R.plurals.fix_app_domains, group.domains.size, group.domains.size)
+    val realPkg = group.packageName?.takeIf { isRealPackage(it) }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = scheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, if (isExpanded) scheme.primary.copy(alpha = 0.35f) else scheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = Spacing.m, vertical = Spacing.s),
+            ) {
+                io.github.jack4b.shield.data.apps.AppIcon(group.packageName ?: "?", 32.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        group.appLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.fix_app_meta_v2, domainsText, ago),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = ShieldTheme.muted,
+                )
+            }
+            if (isExpanded) {
+                group.domains.forEach { item ->
+                    key(item.domain) {
+                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.s),
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { expandedOverrides[group.key] = !isExpanded }
-                                    .padding(horizontal = Spacing.m, vertical = Spacing.s),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                io.github.jack4b.shield.data.apps.AppIcon(group.packageName ?: "?", 32.dp)
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    breakableHost(item.domain),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (item.count > 1) {
                                     Text(
-                                        group.appLabel,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        "×${item.count}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ShieldTheme.status.danger.content,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        stringResource(R.string.fix_app_meta, group.domains.size, ago),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = scheme.onSurfaceVariant,
+                                        softWrap = false,
                                     )
                                 }
-                                Icon(
-                                    if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
-                                    tint = ShieldTheme.muted,
-                                )
                             }
-                            if (isExpanded) {
-                                group.domains.forEach { item ->
-                                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.s),
+                            val itemAgo = formatAgo(nowMs - item.timestampMs)
+                            val meta = buildString {
+                                if (item.looksLikeTelemetry) {
+                                    append(stringResource(R.string.fix_tag_telemetry))
+                                }
+                                if (item.reason.isNotBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(item.reason)
+                                }
+                                if (isNotEmpty()) append(" · ")
+                                append(itemAgo)
+                            }
+                            Text(
+                                meta,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (item.looksLikeTelemetry) ShieldTheme.status.suspicious.content else scheme.onSurfaceVariant,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                if (realPkg != null) {
+                                    FilledTonalButton(
+                                        onClick = { onAllowInApp(realPkg, item.domain, group.appLabel) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(
-                                                breakableHost(item.domain),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            if (item.count > 1) {
-                                                Text(
-                                                    "×${item.count}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = ShieldTheme.status.danger.content,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                )
-                                            }
-                                        }
-                                        val itemAgo = formatAgo(nowMs - item.timestampMs)
-                                        val meta = buildString {
-                                            if (item.looksLikeTelemetry) {
-                                                append(stringResource(R.string.fix_tag_telemetry))
-                                            }
-                                            if (item.reason.isNotBlank()) {
-                                                if (isNotEmpty()) append(" · ")
-                                                append(item.reason)
-                                            }
-                                            if (isNotEmpty()) append(" · ")
-                                            append(itemAgo)
-                                        }
-                                        Text(
-                                            meta,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (item.looksLikeTelemetry) ShieldTheme.status.suspicious.content else scheme.onSurfaceVariant,
-                                        )
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            if (realPkg != null) {
-                                                FilledTonalButton(
-                                                    onClick = {
-                                                        onAllowInApp(realPkg, item.domain)
-                                                        android.widget.Toast.makeText(
-                                                            context,
-                                                            context.getString(R.string.fix_allowed_app_toast, item.domain, group.appLabel),
-                                                            android.widget.Toast.LENGTH_SHORT,
-                                                        ).show()
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                ) {
-                                                    Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp).padding(end = 4.dp))
-                                                    Text(stringResource(R.string.fix_allow_in_app), maxLines = 1, softWrap = false)
-                                                }
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        onAllowDomain(item.domain)
-                                                        android.widget.Toast.makeText(
-                                                            context,
-                                                            context.getString(R.string.fix_allowed_toast, item.domain),
-                                                            android.widget.Toast.LENGTH_SHORT,
-                                                        ).show()
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                ) {
-                                                    Text(stringResource(R.string.fix_allow_global), maxLines = 1, softWrap = false)
-                                                }
-                                            } else {
-                                                FilledTonalButton(
-                                                    onClick = {
-                                                        onAllowDomain(item.domain)
-                                                        android.widget.Toast.makeText(
-                                                            context,
-                                                            context.getString(R.string.fix_allowed_toast, item.domain),
-                                                            android.widget.Toast.LENGTH_SHORT,
-                                                        ).show()
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                                ) {
-                                                    Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp).padding(end = 4.dp))
-                                                    Text(stringResource(R.string.fix_allow_btn), maxLines = 1, softWrap = false)
-                                                }
-                                            }
-                                        }
+                                        Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp).padding(end = 4.dp))
+                                        Text(stringResource(R.string.fix_allow_in_app), maxLines = 1, softWrap = false)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onAllowGlobal(item.domain) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(stringResource(R.string.fix_allow_global), maxLines = 1, softWrap = false)
+                                    }
+                                } else {
+                                    FilledTonalButton(
+                                        onClick = { onAllowGlobal(item.domain) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp).padding(end = 4.dp))
+                                        Text(stringResource(R.string.fix_allow_btn), maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            FilledTonalButton(
-                onClick = onStartBankingMode,
-                modifier = Modifier.heightIn(min = 44.dp),
-            ) {
-                Icon(Icons.Rounded.ShieldMoon, null, modifier = Modifier.size(18.dp).padding(end = 6.dp))
-                Text(stringResource(R.string.fix_bank_5m), maxLines = 1, softWrap = false)
-            }
-            OutlinedButton(
-                onClick = onPause5m,
-                modifier = Modifier.heightIn(min = 44.dp),
-            ) {
-                Icon(Icons.Rounded.Pause, null, modifier = Modifier.size(18.dp).padding(end = 6.dp))
-                Text(stringResource(R.string.fix_pause_5m), maxLines = 1, softWrap = false)
             }
         }
     }

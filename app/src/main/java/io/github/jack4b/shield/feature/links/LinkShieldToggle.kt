@@ -14,9 +14,15 @@ class LinkShieldToggle(context: Context, private val settings: SettingsRepositor
 
     suspend fun setEnabled(enabled: Boolean) {
         settings.setLinkShieldEnabled(enabled)
+        val state = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         appContext.packageManager.setComponentEnabledSetting(
             ComponentName(appContext, LinkInterceptActivity::class.java),
-            if (enabled) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            state,
+            PackageManager.DONT_KILL_APP,
+        )
+        appContext.packageManager.setComponentEnabledSetting(
+            ComponentName(appContext, ShieldCustomTabsService::class.java),
+            state,
             PackageManager.DONT_KILL_APP,
         )
     }

@@ -28,6 +28,15 @@ object RedirectUnwrapper {
         Rule(hostIs("disq.us"), listOf("url")),
         Rule(hostIs("exit.sc"), listOf("url")),
         Rule(hostIs("nojs.domaintools.com", "redirect.viglink.com"), listOf("u", "url")),
+        // Popularne przekierowania afiliacyjne / agregatory okazji (m.in. Pepper.pl, Ceneo, Allegro):
+        Rule(hostIs("digidip.net"), listOf("url")),
+        Rule(hostIs("awin1.com"), listOf("ued", "p")),
+        Rule(hostIs("tradedoubler.com"), listOf("url")),
+        Rule(hostIs("webep1.com"), listOf("url", "target")),
+        Rule(hostIs("ad.admitad.com"), listOf("ulp")),
+        Rule(hostIs("go.skimresources.com", "go.redirectingat.com"), listOf("url")),
+        Rule(hostIs("redirect.ceneo.pl"), listOf("url")),
+        Rule({ h, p -> (h == "allegro.pl" || h == "www.allegro.pl") && p.startsWith("/events/clicks") }, listOf("redirect")),
     )
 
     /** Hosty, gdzie cel jest całym zapytaniem (`https://href.li/?https://cel.pl`). */
