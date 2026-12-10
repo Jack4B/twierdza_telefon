@@ -56,7 +56,6 @@ import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -76,8 +75,17 @@ class ShieldVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     private var reader: Thread? = null
     private val running = AtomicBoolean(false)
-    private val pool = Executors.newFixedThreadPool(12)
+    private val pool = java.util.concurrent.ThreadPoolExecutor(
+        4,
+        24,
+        30L,
+        java.util.concurrent.TimeUnit.SECONDS,
+        java.util.concurrent.ArrayBlockingQueue(256),
+        { r -> Thread(r, "tarcza-dns-worker").apply { isDaemon = true } },
+        java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy(),
+    )
     private val cache = DnsCache()
+    private val inFlightDns = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<ByteArray?>>()
     @Volatile private var settings = AdblockSettings()
     @Volatile private var upstreams: List<InetAddress> = emptyList()
     @Volatile private var onCellular: Boolean = false
@@ -779,14 +787,26 @@ class ShieldVpnService : VpnService() {
             write(output, packet.reply(query.blockedResponse(nxdomain = s.nxdomain)))
             return
         }
+        val appSpecificAllow = s.isAllowedInAnyApp(ownerPkgs, query.name)
+        val canUseGlobalCache = !s.isPaused() && decision?.userAllowed != true && !appSpecificAllow && s.cacheSeconds > 0
+        val cached = if (canUseGlobalCache) cache.get(query) else null
+        if (cached != null) {
+            // Trafienie z już zweryfikowanego cache DNS (CNAME + Rebinding sprawdzone przed zapisem) —
+            // odpowiadamy natychmiast (~0,05 ms) bez kolejkowania za wolnymi zapytaniami DoH/UDP!
+            write(output, packet.reply(cached))
+            if (s.logEnabled) {
+                val reason = decision?.reason.orEmpty()
+                pool.execute { runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, false, reason, owner?.label, owner?.pkg)) }
+            }
+            return
+        }
         pool.execute {
             val ttl = settings.cacheSeconds
-            val cached = if (ttl > 0) cache.get(query) else null
-            val answer = cached ?: forward(query.raw)
+            val answer = coalescedForward(query)
             if (answer == null) return@execute
 
             // Ochrona przed DNS Rebinding: publiczna domena wskazująca na lokalne IP (192.168.x.x, 10.x.x.x, 127.0.0.1, ::1) → blokada!
-            val checkRebind = s.dnsRebindingGuard && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInAnyApp(ownerPkgs, query.name)
+            val checkRebind = s.dnsRebindingGuard && !s.isPaused() && decision?.userAllowed != true && !appSpecificAllow
             val reboundIp = if (checkRebind) {
                 io.github.jack4b.shield.engine.dns.DnsRebindingGuard.findReboundAddress(query.name, answer)
             } else {
@@ -805,7 +825,7 @@ class ShieldVpnService : VpnService() {
             }
 
             // Ochrona przed CNAME cloaking: jeśli odpowiedź przekierowuje na zablokowany tracker (np. eulerian.net), blokujemy.
-            val uncloak = s.cnameUncloaking && !s.isPaused() && decision?.userAllowed != true && !s.isAllowedInAnyApp(ownerPkgs, query.name)
+            val uncloak = s.cnameUncloaking && !s.isPaused() && decision?.userAllowed != true && !appSpecificAllow
             val cloakedTarget = if (uncloak) {
                 DnsResponse.extractCnames(answer).firstOrNull { cname ->
                     decide(cname, s, ownerPkgs)?.verdict == DnsVerdict.BLOCK
@@ -824,9 +844,38 @@ class ShieldVpnService : VpnService() {
                 return@execute
             }
 
-            if (cached == null && ttl > 0) cache.put(query, answer, ttl)
+            // Zapisujemy w globalnym cache tylko po weryfikacji CNAME i DNS Rebinding (i nigdy wyjątków per-aplikacja).
+            if (canUseGlobalCache && ttl > 0) cache.put(query, answer, ttl)
             if (s.logEnabled) runtime.record(QueryLogEntry(System.currentTimeMillis(), query.name, false, decision?.reason.orEmpty(), owner?.label, owner?.pkg))
             write(output, packet.reply(answer))
+        }
+    }
+
+    /** Deduplikacja równoległych zapytań o tę samą domenę i typ (A/AAAA/HTTPS): wiele kart/skryptów → 1 zapytanie DoH. */
+    private fun coalescedForward(query: DnsQuery): ByteArray? {
+        val key = "${query.type}|${query.name}"
+        val own = java.util.concurrent.CompletableFuture<ByteArray?>()
+        val existing = inFlightDns.putIfAbsent(key, own)
+        if (existing != null) {
+            val shared = runCatching { existing.get(5, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() ?: return null
+            return if (shared.size >= 12) {
+                shared.copyOf().also {
+                    it[0] = (query.id ushr 8).toByte()
+                    it[1] = query.id.toByte()
+                }
+            } else {
+                null
+            }
+        }
+        return try {
+            val res = forward(query.raw)
+            own.complete(res)
+            res
+        } catch (_: Throwable) {
+            own.complete(null)
+            null
+        } finally {
+            inFlightDns.remove(key, own)
         }
     }
 

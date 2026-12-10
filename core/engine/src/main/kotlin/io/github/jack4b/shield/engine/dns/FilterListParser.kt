@@ -20,7 +20,9 @@ object FilterListParser {
     private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")
     private val SINKS = setOf("0.0.0.0", "127.0.0.1", "::", "::1", "::0")
     private val SKIP_HOSTS = setOf("localhost", "localhost.localdomain", "local", "broadcasthost", "0.0.0.0", "ip6-localhost", "ip6-loopback")
-    private val WHOLE_DOMAIN_MODIFIERS = setOf("important", "all", "document", "doc", "third-party", "3p", "popup", "~third-party", "first-party", "1p")
+    // Wyłącznie modyfikatory obejmujące CAŁĄ domenę niezależnie od kontekstu. Reguły $third-party, $first-party
+    // i $popup zależą od kontekstu strony w przeglądarce — na poziomie DNS powodowały fałszywe blokady całych serwisów!
+    private val WHOLE_DOMAIN_MODIFIERS = setOf("important", "all", "document", "doc")
     private val WS = Regex("\\s+")
     private val DNSMASQ = Regex("^(address|local|server)=/")
     /** Komentarz na końcu wiersza hosts: „0.0.0.0 x.pl # opis” — tylko po odstępie (bez niego `#` to reguła kosmetyczna). */

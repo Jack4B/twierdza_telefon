@@ -315,10 +315,16 @@ class LocalHttpsProxy(
                 val pageHost = req.header("referer")?.let { runCatching { URI(it).host }.getOrNull() }
                     ?: req.header("origin")?.let { runCatching { URI(it).host }.getOrNull() }
                     ?: pre.host
+                val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"), req.header("upgrade"))
 
-                // 2. ClearURLs + $removeparam w locie (tylko dla bezpiecznych zapytań GET/HEAD spoza ścieżek OAuth/logowania)
+                // 2. ClearURLs (dla dokumentów/nawigacji) + $removeparam w locie (z pominięciem zasobów statycznych ?v=123 i ścieżek OAuth)
                 if (isClearUrlsEnabled() && '?' in path && (req.method == "GET" || req.method == "HEAD") && !isAuthPath(path)) {
-                    val cleaned = cleanRequestPath(pre.host, path, pageHost)
+                    val runClearUrls = type == WebFilter.Type.DOCUMENT || type == WebFilter.Type.SUBDOCUMENT || type == WebFilter.Type.OTHER
+                    val cleaned = if (runClearUrls || filter.removeParamRules > 0) {
+                        cleanRequestPath(pre.host, path, pageHost, runClearUrls = runClearUrls)
+                    } else {
+                        null
+                    }
                     if (cleaned != null) {
                         path = cleaned.first
                         req.target = path
@@ -329,7 +335,6 @@ class LocalHttpsProxy(
 
                 // 3. Reguły sieciowe WebFilter (blokada reklam first-party po URL, nigdy głównego dokumentu ani dozwolonych domen)
                 val fullUrl = "https://${pre.host}$path"
-                val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"))
                 val allowedByUser = isDomainAllowed(pre.host, pageHost, pre.pkg)
                 val match = if (type == WebFilter.Type.DOCUMENT || allowedByUser) null else filter.match(WebFilter.Request(fullUrl, type, pageHost))
                 if (match != null) {
@@ -675,9 +680,7 @@ class LocalHttpsProxy(
         } else {
             val utf8 = text.toByteArray(Charsets.UTF_8)
             val hash = MessageDigest.getInstance("SHA-1").digest(utf8).take(6).joinToString("") { "%02x".format(it) }
-            val gzOut = ByteArrayOutputStream(utf8.size / 6 + 64)
-            java.util.zip.GZIPOutputStream(gzOut).use { it.write(utf8) }
-            CachedAsset(hash, gzOut.toByteArray(), false)
+            CachedAsset(hash, gzipFast(utf8), false)
         }
         synchronized(cache) {
             cache[host] = created
@@ -685,18 +688,20 @@ class LocalHttpsProxy(
         return created
     }
 
-    private fun cleanRequestPath(host: String, path: String, pageHost: String?): Pair<String, Int>? {
+    private fun cleanRequestPath(host: String, path: String, pageHost: String?, runClearUrls: Boolean = true): Pair<String, Int>? {
         var curPath = path
         var totalRemoved = 0
-        ParsedUrl.parse("https://$host$curPath")?.let { parsed ->
-            val cleaned = UrlCleaner.cleanQuery(parsed)
-            if (cleaned.removed.isNotEmpty()) {
-                val base = curPath.substringBefore('?')
-                curPath = if (cleaned.query.isNullOrEmpty()) base else "$base?${cleaned.query}"
-                totalRemoved += cleaned.removed.size
+        if (runClearUrls) {
+            ParsedUrl.parse("https://$host$curPath")?.let { parsed ->
+                val cleaned = UrlCleaner.cleanQuery(parsed)
+                if (cleaned.removed.isNotEmpty()) {
+                    val base = curPath.substringBefore('?')
+                    curPath = if (cleaned.query.isNullOrEmpty()) base else "$base?${cleaned.query}"
+                    totalRemoved += cleaned.removed.size
+                }
             }
         }
-        if ('?' in curPath) {
+        if ('?' in curPath && filter.removeParamRules > 0) {
             filter.removeParams("https://$host$curPath", pageHost)?.let { (newUrl, count) ->
                 val prefix = "https://$host"
                 if (newUrl.startsWith(prefix)) {
@@ -732,7 +737,7 @@ class LocalHttpsProxy(
                 totalRemoved += cleaned.removed.size
             }
         }
-        if ('?' in curUrl) {
+        if ('?' in curUrl && filter.removeParamRules > 0) {
             filter.removeParams(curUrl, pageHost)?.let { (newUrl, count) ->
                 curUrl = newUrl
                 totalRemoved += count
@@ -749,13 +754,20 @@ class LocalHttpsProxy(
     }
 
     private fun pipeBoth(aIn: InputStream, aOut: OutputStream, bIn: InputStream, bOut: OutputStream) {
-        val t = Thread {
-            runCatching { aIn.copyTo(bOut); bOut.flush() }
-            runCatching { bOut.close() }
-        }.apply { isDaemon = true; start() }
+        val done = java.util.concurrent.CountDownLatch(1)
+        val pump = Runnable {
+            try {
+                runCatching { aIn.copyTo(bOut); bOut.flush() }
+            } finally {
+                runCatching { bOut.close() }
+                done.countDown()
+            }
+        }
+        val submitted = runCatching { pool.execute(pump) }.isSuccess
+        if (!submitted) Thread(pump, "tarcza-ws-pipe").apply { isDaemon = true; start() }
         runCatching { bIn.copyTo(aOut); aOut.flush() }
         runCatching { aOut.close() }
-        t.join(1_500)
+        runCatching { done.await(1_500, java.util.concurrent.TimeUnit.MILLISECONDS) }
     }
 
     private fun tlsErrorPage(host: String, reason: String?): String = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tarcza — Błąd TLS</title>

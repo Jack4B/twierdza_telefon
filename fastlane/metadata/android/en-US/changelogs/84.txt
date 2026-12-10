@@ -1,0 +1,4 @@
+Faster page loads and rule correctness fixes (code review):
+- DNS: concurrent query coalescing, instant verified cache fast-path, elastic 4–24 thread pool, and zero-allocation DomainSet lookup.
+- Web filter: lazy tokenization, domain-scoped rule index, skip UrlCleaner on JS/CSS/images, faster gzip.
+- Rules: stop blocking whole domains in DNS on $third-party/$popup; support @@$document, combined cosmetic exceptions, and WebSocket upgrade detection.

@@ -11,18 +11,28 @@ class DomainSet private constructor(private val hashes: LongArray) {
     /** Czy domena lub któraś z jej domen nadrzędnych (min. 2 etykiety) jest w zbiorze. */
     fun matches(host: String): Boolean = matchedSuffix(host) != null
 
-    /** Najdłuższy pasujący sufiks (do dziennika: „zablokowane przez …”). */
+    /** Najdłuższy pasujący sufiks (do dziennika: „zablokowane przez …”). Zero alokacji String przy braku trafienia. */
     fun matchedSuffix(host: String): String? {
         if (hashes.isEmpty()) return null
-        var h = host.trimEnd('.').lowercase()
+        var end = host.length
+        while (end > 0 && host[end - 1] == '.') end--
+        if (end == 0) return null
+        var start = 0
         while (true) {
-            if (hashes.binarySearch(hash(h)) >= 0) return h
-            val dot = h.indexOf('.')
-            if (dot < 0) return null
-            h = h.substring(dot + 1)
-            if ('.' !in h) {
+            if (hashes.binarySearch(hashRange(host, start, end)) >= 0) {
+                return host.substring(start, end).lowercase()
+            }
+            val dot = host.indexOf('.', start)
+            if (dot < 0 || dot + 1 >= end) return null
+            start = dot + 1
+            val nextDot = host.indexOf('.', start)
+            if (nextDot < 0 || nextDot >= end) {
                 // Pojedyncza etykieta (TLD) — tylko gdy ktoś jawnie wpisał np. „zip”.
-                return if (hashes.binarySearch(hash(h)) >= 0) h else null
+                return if (hashes.binarySearch(hashRange(host, start, end)) >= 0) {
+                    host.substring(start, end).lowercase()
+                } else {
+                    null
+                }
             }
         }
     }
@@ -33,7 +43,9 @@ class DomainSet private constructor(private val hashes: LongArray) {
 
         fun add(domain: String): Builder {
             if (n == data.size) data = data.copyOf(n * 2)
-            data[n++] = hash(domain.trimEnd('.').lowercase())
+            var end = domain.length
+            while (end > 0 && domain[end - 1] == '.') end--
+            data[n++] = hashRange(domain, 0, end)
             return this
         }
 
@@ -54,11 +66,17 @@ class DomainSet private constructor(private val hashes: LongArray) {
 
         fun of(vararg domains: String) = Builder().addAll(domains.asList()).build()
 
-        fun hash(s: String): Long {
+        fun hash(s: String): Long = hashRange(s, 0, s.length)
+
+        internal fun hashRange(s: String, start: Int, end: Int): Long {
             var h = -0x340d631b7bdddcdbL // FNV offset basis
-            for (c in s) {
-                h = h xor c.code.toLong()
+            var i = start
+            while (i < end) {
+                val c = s[i]
+                val lc = if (c in 'A'..'Z') (c.code + 32) else c.code
+                h = h xor lc.toLong()
                 h *= 0x100000001b3L
+                i++
             }
             return h
         }

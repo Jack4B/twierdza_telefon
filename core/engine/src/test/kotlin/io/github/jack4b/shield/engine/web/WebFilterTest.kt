@@ -298,4 +298,39 @@ class WebFilterTest {
         assertTrue("createTreeWalker" in js)
         assertTrue("requestIdleCallback" in js)
     }
+
+    @Test
+    fun `wyjatki @@$document, laczone generichide+specifichide, Upgrade websocket i site bez split`() {
+        val wf = WebFilter.Builder().addList(
+            """
+            ||ads.example^
+            ||ws-ad.example^${'$'}websocket
+            ##.global-ad
+            portal.pl##.portal-ad
+            safe.pl##.safe-ad
+            @@||safe.pl^${'$'}document
+            @@||combo.portal.pl^${'$'}generichide,specifichide
+            """.trimIndent(),
+        ).build()
+
+        // 1. @@||safe.pl^$document wyłącza blokowanie podzasobów oraz kosmetykę CSS/JS na safe.pl
+        assertTrue(wf.isDocumentExempt("www.safe.pl"))
+        assertNull(wf.match(Request("https://ads.example/a.js", Type.SCRIPT, "www.safe.pl")))
+        assertEquals("", wf.cosmeticCss("www.safe.pl"))
+        assertEquals("", wf.extendedScript("www.safe.pl"))
+
+        // 2. Łączony wyjątek $generichide,specifichide wyłącza OBA rodzaje ukrywania
+        assertEquals("", wf.cosmeticCss("combo.portal.pl"))
+        assertTrue(".portal-ad{" in wf.cosmeticCss("www.portal.pl"))
+
+        // 3. Upgrade: websocket rozpoznawany poprawnie mimo Sec-Fetch-Dest: empty
+        assertEquals(Type.WEBSOCKET, WebFilter.typeFromFetchDest("empty", upgrade = "websocket"))
+        assertNotNull(wf.match(Request("https://ws-ad.example/socket", Type.WEBSOCKET, "www.portal.pl")))
+
+        // 4. Zero-alokacyjne site() dla domen 2- i 3-poziomowych
+        assertEquals("wp.pl", WebFilter.site("www.wiadomosci.wp.pl"))
+        assertEquals("bank.com.pl", WebFilter.site("api.bank.com.pl"))
+        assertEquals("bbc.co.uk", WebFilter.site("news.bbc.co.uk"))
+        assertEquals("localhost", WebFilter.site("localhost"))
+    }
 }

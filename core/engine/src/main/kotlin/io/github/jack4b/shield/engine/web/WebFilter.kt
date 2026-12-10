@@ -12,8 +12,10 @@ class WebFilter private constructor(
     private val allowedDomains: Set<String>,
     private val importantRules: List<NetRule>,
     private val byToken: Map<String, List<NetRule>>,
+    private val byPageDomain: Map<String, List<NetRule>>,
     private val untokenized: List<NetRule>,
     private val exceptionsByToken: Map<String, List<NetRule>>,
+    private val exceptionsByPageDomain: Map<String, List<NetRule>>,
     private val exceptionsUntokenized: List<NetRule>,
     private val genericHide: List<GenericSelector>,
     private val specificHide: Map<String, List<GenericSelector>>,
@@ -24,6 +26,7 @@ class WebFilter private constructor(
     private val noGenericHide: List<NetRule>,
     private val noSpecificHide: List<NetRule>,
     private val noElemHide: List<NetRule>,
+    private val noFilterDocument: List<NetRule>,
     private val removeParamList: List<RemoveParamRule>,
     private val removeParamExceptions: List<RemoveParamRule>,
     val networkRules: Int,
@@ -38,24 +41,37 @@ class WebFilter private constructor(
     data class Request(val url: String, val type: Type, val pageHost: String?) {
         internal val lower = url.lowercase()
         internal val host: String = lower.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore(':')
-        internal val thirdParty: Boolean = pageHost != null && site(host) != site(pageHost.lowercase())
+        internal val pageLower: String = pageHost?.lowercase() ?: host
+        internal val thirdParty: Boolean = pageHost != null && site(host) != site(pageLower)
     }
 
     data class Match(val rule: String)
 
-    /** Czy zablokować żądanie; null = przepuść. Early-exit przy pierwszym trafieniu (10× szybsze na portalach). */
+    /** Czy strona [host] jest całkowicie wyłączona z filtrowania wyjątkiem `@@||domena^$document`. */
+    fun isDocumentExempt(host: String): Boolean {
+        if (noFilterDocument.isEmpty()) return false
+        val h = host.lowercase()
+        val page = Request("https://$h/", Type.DOCUMENT, h)
+        return noFilterDocument.any { it.matches(page) }
+    }
+
+    /** Czy zablokować żądanie; null = przepuść. Early-exit, leniwa tokenizacja i indeks domenowy (3–5× szybsze na portalach). */
     fun match(req: Request): Match? {
+        // 0. Wyjątek `@@||strona^$document` wyłącza filtrowanie na całej stronie.
+        if (noFilterDocument.isNotEmpty() && isDocumentExempt(req.pageLower)) return null
+
         // 1. Reguły `$important` mają najwyższy priorytet — zawsze wygrywają z wyjątkami `@@`.
         for (r in importantRules) {
             if (r.matches(req)) return Match(r.text)
         }
 
-        // 2. Szybkie sprawdzenie czystych reguł domenowych O(1) (bez tokenizacji URL, gdy trafimy od razu!).
+        // 2. Szybkie sprawdzenie czystych reguł domenowych O(1) — bez alokacji tokenów URL!
         var matchedRuleText: String? = findMatchingDomain(req.host, blockedDomains)?.let { "||$it^" }
-        val tokens = tokensOf(req.lower)
+        var tokens: Set<String>? = null
+        fun getTokens(): Set<String> = tokens ?: tokensOf(req.lower).also { tokens = it }
 
-        if (matchedRuleText == null) {
-            outer@ for (t in tokens) {
+        if (matchedRuleText == null && byToken.isNotEmpty()) {
+            outer@ for (t in getTokens()) {
                 val bucket = byToken[t] ?: continue
                 for (r in bucket) {
                     if (r.matches(req)) {
@@ -64,6 +80,9 @@ class WebFilter private constructor(
                     }
                 }
             }
+        }
+        if (matchedRuleText == null && byPageDomain.isNotEmpty()) {
+            matchedRuleText = matchByPageDomain(req, byPageDomain)?.text
         }
         if (matchedRuleText == null) {
             for (r in untokenized) {
@@ -77,12 +96,31 @@ class WebFilter private constructor(
 
         // 3. Wyjątki `@@`
         if (findMatchingDomain(req.host, allowedDomains) != null) return null
-        for (t in tokens) {
-            val bucket = exceptionsByToken[t] ?: continue
-            for (r in bucket) if (r.matches(req)) return null
+        if (exceptionsByToken.isNotEmpty()) {
+            for (t in getTokens()) {
+                val bucket = exceptionsByToken[t] ?: continue
+                for (r in bucket) if (r.matches(req)) return null
+            }
         }
+        if (exceptionsByPageDomain.isNotEmpty() && matchByPageDomain(req, exceptionsByPageDomain) != null) return null
         for (r in exceptionsUntokenized) if (r.matches(req)) return null
         return Match(blockText)
+    }
+
+    private fun matchByPageDomain(req: Request, map: Map<String, List<NetRule>>): NetRule? {
+        val page = req.pageLower
+        if (page.isEmpty()) return null
+        var start = 0
+        while (true) {
+            val sub = if (start == 0) page else page.substring(start)
+            val bucket = map[sub]
+            if (bucket != null) {
+                for (r in bucket) if (r.matches(req)) return r
+            }
+            val dot = page.indexOf('.', start)
+            if (dot < 0 || dot + 1 >= page.length) return null
+            start = dot + 1
+        }
     }
 
     /**
@@ -144,7 +182,7 @@ class WebFilter private constructor(
     fun cosmeticCss(host: String, includeGeneric: Boolean = true): String {
         val h = host.lowercase()
         val page = Request("https://$h/", Type.DOCUMENT, h)
-        if (noElemHide.any { it.matches(page) }) return ""
+        if (noFilterDocument.any { it.matches(page) } || noElemHide.any { it.matches(page) }) return ""
         val skipSpecific = noSpecificHide.any { it.matches(page) }
         val hostSuffixes = suffixes(h)
         val hasSpecEx = hostSuffixes.any { it in specificExceptions }
@@ -184,11 +222,11 @@ class WebFilter private constructor(
         return out.toString()
     }
 
-    /** Lista domenowych reguł proceduralnych Extended CSS dla [host] (pusta jeśli `$elemhide` lub `$specifichide`). */
+    /** Lista domenowych reguł proceduralnych Extended CSS dla [host] (pusta jeśli `$document`, `$elemhide` lub `$specifichide`). */
     fun proceduralRulesFor(host: String): List<ExtendedCssScript.ProceduralRule> {
         val h = host.lowercase()
         val page = Request("https://$h/", Type.DOCUMENT, h)
-        if (noElemHide.any { it.matches(page) } || noSpecificHide.any { it.matches(page) }) return emptyList()
+        if (noFilterDocument.any { it.matches(page) } || noElemHide.any { it.matches(page) } || noSpecificHide.any { it.matches(page) }) return emptyList()
         val out = ArrayList<ExtendedCssScript.ProceduralRule>()
         suffixes(h).forEach { d ->
             specificProcedural[d]?.forEach { r ->
@@ -200,12 +238,12 @@ class WebFilter private constructor(
 
     /**
      * Zwraca lekki, lokalny skrypt Extended CSS + Element Collapser (`/__tarcza__/e.js`) dla [host]
-     * (pusty łańcuch, jeśli dla domeny obowiązuje wyjątek `$elemhide`).
+     * (pusty łańcuch, jeśli dla domeny obowiązuje wyjątek `$document` lub `$elemhide`).
      */
     fun extendedScript(host: String): String {
         val h = host.lowercase()
         val page = Request("https://$h/", Type.DOCUMENT, h)
-        if (noElemHide.any { it.matches(page) }) return ""
+        if (noFilterDocument.any { it.matches(page) } || noElemHide.any { it.matches(page) }) return ""
         return ExtendedCssScript.buildScript(proceduralRulesFor(h))
     }
 
@@ -306,7 +344,7 @@ class WebFilter private constructor(
             if (notTypesMask != 0 && (notTypesMask and typeBit) != 0) return false
             if (denyAllow != null && matchesAnyDomain(req.host, denyAllow)) return false
             if (domains != null || notDomains != null) {
-                val page = req.pageHost?.lowercase() ?: req.host
+                val page = req.pageLower
                 if (notDomains != null && matchesAnyDomain(page, notDomains)) return false
                 if (domains != null && !matchesAnyDomain(page, domains)) return false
             }
@@ -331,7 +369,7 @@ class WebFilter private constructor(
                 if ((f and FLAG_FIRST_PARTY) != 0 && req.thirdParty) return false
             }
             if (domains != null || notDomains != null) {
-                val page = req.pageHost?.lowercase() ?: req.host
+                val page = req.pageLower
                 if (notDomains != null && matchesAnyDomain(page, notDomains)) return false
                 if (domains != null && !matchesAnyDomain(page, domains)) return false
             }
@@ -358,8 +396,10 @@ class WebFilter private constructor(
         private val allowedDomains = HashSet<String>()
         private val importantRules = mutableListOf<NetRule>()
         private val byToken = HashMap<String, MutableList<NetRule>>()
+        private val byPageDomain = HashMap<String, MutableList<NetRule>>()
         private val untokenized = mutableListOf<NetRule>()
         private val exByToken = HashMap<String, MutableList<NetRule>>()
+        private val exByPageDomain = HashMap<String, MutableList<NetRule>>()
         private val exUntokenized = mutableListOf<NetRule>()
         private val generic = mutableListOf<GenericSelector>()
         private val seenGeneric = HashSet<String>()
@@ -371,6 +411,7 @@ class WebFilter private constructor(
         private val noGeneric = mutableListOf<NetRule>()
         private val noSpecific = mutableListOf<NetRule>()
         private val noElem = mutableListOf<NetRule>()
+        private val noDocument = mutableListOf<NetRule>()
         private val removeParams = mutableListOf<RemoveParamRule>()
         private val removeParamEx = mutableListOf<RemoveParamRule>()
         private var net = 0
@@ -616,11 +657,13 @@ class WebFilter private constructor(
                 return
             }
 
-            if (hasDocumentOpt) return skip()
+            // Blokujące `||domena^$document` pomijamy w proxy HTTPS (całe domeny blokuje DNS),
+            // ale wyjątki `@@||domena^$document` (białe listy stron w Polskich Filtrach/EasyList) honorujemy!
+            if (hasDocumentOpt && !exception) return skip()
 
             val isWildcardBody = body.isEmpty() || body == "*"
             if (isWildcardBody || body == "|" || body == "||") {
-                val allowedCosmeticEx = exception && (generichide || specifichide || elemhide)
+                val allowedCosmeticEx = exception && (generichide || specifichide || elemhide || hasDocumentOpt)
                 val allowedScopedWildcard = isWildcardBody && domains != null && (typesMask != 0 || (flags and FLAG_THIRD_PARTY) != 0 || denyAllow != null)
                 if (!allowedCosmeticEx && !allowedScopedWildcard) return skip()
             }
@@ -628,7 +671,7 @@ class WebFilter private constructor(
             val lowerBody = body.lowercase()
             val plainDomain = if (!isRegex) extractPureDomain(lowerBody) else null
             // Szybka ścieżka O(1) dla czystych reguł domenowych `||domena^` bez opcji (60–75% wszystkich reguł na listach!).
-            if (plainDomain != null && flags == 0 && typesMask == 0 && notTypesMask == 0 && domains == null && notDomains == null && denyAllow == null && !generichide && !specifichide && !elemhide) {
+            if (plainDomain != null && flags == 0 && typesMask == 0 && notTypesMask == 0 && domains == null && notDomains == null && denyAllow == null && !generichide && !specifichide && !elemhide && !hasDocumentOpt) {
                 val target = if (exception) allowedDomains else blockedDomains
                 if (target.add(plainDomain)) net++
                 return
@@ -646,27 +689,42 @@ class WebFilter private constructor(
                 else -> buildPatternMatcher(lowerBody)
             }
 
+            val domainsArr = domains?.toTypedArray()
             val rule = NetRule(
                 text = line,
                 matcher = matcher,
                 flags = flags.toByte(),
                 typesMask = typesMask,
                 notTypesMask = notTypesMask,
-                domains = domains?.toTypedArray(),
+                domains = domainsArr,
                 notDomains = notDomains?.toTypedArray(),
                 denyAllow = denyAllow?.toTypedArray(),
             )
             net++
-            when {
-                exception && generichide -> noGeneric += rule
-                exception && specifichide -> noSpecific += rule
-                exception && elemhide -> noElem += rule
-                !exception && rule.important -> importantRules += rule
-                else -> {
-                    val token = if (isRegex) null else tokenFor(lowerBody)
-                    val (map, list) = if (exception) exByToken to exUntokenized else byToken to untokenized
-                    if (token == null) list += rule else map.getOrPut(token) { mutableListOf() } += rule
-                }
+            if (exception && (generichide || specifichide || elemhide || hasDocumentOpt)) {
+                // Reguły łączone (np. `@@||portal.pl^$generichide,specifichide` lub `$document`) rejestrujemy niezależnie!
+                if (generichide) noGeneric += rule
+                if (specifichide) noSpecific += rule
+                if (elemhide) noElem += rule
+                if (hasDocumentOpt) noDocument += rule
+                return
+            }
+            if (!exception && rule.important) {
+                importantRules += rule
+                return
+            }
+            val token = if (isRegex) null else tokenFor(lowerBody)
+            if (token != null) {
+                val map = if (exception) exByToken else byToken
+                map.getOrPut(token) { mutableListOf() } += rule
+            } else if (domainsArr != null && domainsArr.isNotEmpty()) {
+                // Reguły z `domain=...` bez tokenu URL (np. `*$third-party,script,domain=fakt.pl`) indeksujemy po domenie
+                // strony zamiast skanować je liniowo w `untokenized` na każdym żądaniu w całym internecie!
+                val pageMap = if (exception) exByPageDomain else byPageDomain
+                for (d in domainsArr) pageMap.getOrPut(d) { mutableListOf() } += rule
+            } else {
+                val list = if (exception) exUntokenized else untokenized
+                list += rule
             }
         }
 
@@ -743,8 +801,10 @@ class WebFilter private constructor(
                 allowedDomains = allowedDomains,
                 importantRules = importantRules,
                 byToken = byToken,
+                byPageDomain = byPageDomain,
                 untokenized = untokenized,
                 exceptionsByToken = exByToken,
+                exceptionsByPageDomain = exByPageDomain,
                 exceptionsUntokenized = exUntokenized,
                 genericHide = generic,
                 specificHide = specific,
@@ -755,6 +815,7 @@ class WebFilter private constructor(
                 noGenericHide = noGeneric,
                 noSpecificHide = noSpecific,
                 noElemHide = noElem,
+                noFilterDocument = noDocument,
                 removeParamList = removeParams,
                 removeParamExceptions = removeParamEx,
                 networkRules = net,
@@ -787,19 +848,22 @@ class WebFilter private constructor(
             "websocket" to Type.WEBSOCKET, "other" to Type.OTHER,
         )
 
-        /** Typ z nagłówka `Sec-Fetch-Dest`. */
-        fun typeFromFetchDest(dest: String?): Type = when (dest?.lowercase()) {
-            "document" -> Type.DOCUMENT
-            "iframe", "frame", "fencedframe" -> Type.SUBDOCUMENT
-            "script", "worker", "sharedworker", "serviceworker", "audioworklet", "paintworklet" -> Type.SCRIPT
-            "image" -> Type.IMAGE
-            "style" -> Type.STYLESHEET
-            "empty" -> Type.XHR
-            "audio", "video", "track" -> Type.MEDIA
-            "font" -> Type.FONT
-            "object", "embed" -> Type.OBJECT
-            "report" -> Type.PING
-            else -> Type.OTHER
+        /** Typ zasobu z nagłówków `Sec-Fetch-Dest` oraz `Upgrade` (dla WebSocket). */
+        fun typeFromFetchDest(dest: String?, upgrade: String? = null): Type {
+            if (upgrade != null && upgrade.equals("websocket", ignoreCase = true)) return Type.WEBSOCKET
+            return when (dest?.lowercase()) {
+                "document" -> Type.DOCUMENT
+                "iframe", "frame", "fencedframe" -> Type.SUBDOCUMENT
+                "script", "worker", "sharedworker", "serviceworker", "audioworklet", "paintworklet" -> Type.SCRIPT
+                "image" -> Type.IMAGE
+                "style" -> Type.STYLESHEET
+                "empty" -> Type.XHR
+                "audio", "video", "track" -> Type.MEDIA
+                "font" -> Type.FONT
+                "object", "embed" -> Type.OBJECT
+                "report" -> Type.PING
+                else -> Type.OTHER
+            }
         }
 
         private fun isDomainChar(c: Char): Boolean = c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '.'
@@ -965,12 +1029,18 @@ class WebFilter private constructor(
             return (0 until parts.size - 1).map { parts.drop(it).joinToString(".") } + host.takeIf { '.' !in it }.let { listOfNotNull(it) }
         }
 
-        /** Domena „strony” do oceny third-party: ostatnie dwie etykiety (lub trzy dla com.pl, co.uk…). */
+        /** Domena „strony” do oceny third-party: ostatnie dwie etykiety (lub trzy dla com.pl, co.uk…) — bez alokacji split(). */
         internal fun site(host: String): String {
-            val p = host.split('.')
-            if (p.size <= 2) return host
-            val two = p.takeLast(2).joinToString(".")
-            return if (p[p.size - 2] in SECOND_LEVEL) p.takeLast(3).joinToString(".") else two
+            val lastDot = host.lastIndexOf('.')
+            if (lastDot <= 0) return host
+            val prevDot = host.lastIndexOf('.', lastDot - 1)
+            if (prevDot < 0) return host
+            val secondLevel = host.substring(prevDot + 1, lastDot)
+            if (secondLevel in SECOND_LEVEL) {
+                val thirdDot = host.lastIndexOf('.', prevDot - 1)
+                return if (thirdDot < 0) host else host.substring(thirdDot + 1)
+            }
+            return host.substring(prevDot + 1)
         }
 
         private val SECOND_LEVEL = setOf("com", "co", "org", "net", "gov", "edu", "ac", "waw", "krakow", "info", "biz")

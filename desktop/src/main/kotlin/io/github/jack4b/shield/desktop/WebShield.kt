@@ -315,15 +315,25 @@ class WebShield(
                     if (req.header("connection")?.equals("close", true) == true) break
                     continue
                 }
-                val url = "https://$host$path"
                 val pageHost = req.header("referer")?.let { runCatching { URI(it).host }.getOrNull() }
                     ?: req.header("origin")?.let { runCatching { URI(it).host }.getOrNull() } ?: host
-                val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"))
+                val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"), req.header("upgrade"))
+                var targetPath = path
+                if ('?' in targetPath && filter.removeParamRules > 0 && (req.method == "GET" || req.method == "HEAD") && !isAuthPath(targetPath)) {
+                    filter.removeParams("https://$host$targetPath", pageHost)?.let { (newUrl, _) ->
+                        val prefix = "https://$host"
+                        if (newUrl.startsWith(prefix)) {
+                            targetPath = newUrl.substring(prefix.length).ifEmpty { "/" }
+                            req.target = targetPath
+                        }
+                    }
+                }
+                val url = "https://$host$targetPath"
                 val allowedByUser = blocker.isUserAllowed(host) || blocker.isUserAllowed(pageHost)
                 val m = if (type == WebFilter.Type.DOCUMENT || allowedByUser) null else filter.match(WebFilter.Request(url, type, pageHost))
                 if (m != null) {
                     count(blocked)
-                    blocker.recordWeb(host + path.take(80), m.rule)
+                    blocker.recordWeb(host + targetPath.take(80), m.rule)
                     Http.skipBody(bIn, req, isRequest = true)
                     writeBlockedResponse(type, bOut)
                     if (req.header("connection")?.equals("close", true) == true) break
@@ -337,6 +347,11 @@ class WebShield(
                     // Tylko dla HTML prosimy o gzip/deflate (bez brotli/zstd), żeby móc wstrzyknąć CSS/JS;
                     // zasoby statyczne (JS/CSS/obrazy/JSON) zachowują natywną kompresję Brotli/zstd z Chrome!
                     req.set("accept-encoding", "gzip, deflate")
+                    if (type == WebFilter.Type.DOCUMENT) {
+                        // Usuwamy warunkowe nagłówki tylko dla głównego dokumentu, żeby 304 nie serwowało starego HTML bez CSS.
+                        req.remove("if-none-match")
+                        req.remove("if-modified-since")
+                    }
                 }
                 req.remove("proxy-connection")
 
@@ -438,6 +453,8 @@ class WebShield(
                             resp.mapHeader("content-security-policy") {
                                 WebFilter.allowSelfAssetsInCsp(it, allowStyle = cssHref != null, allowScript = jsHref != null)
                             }
+                            resp.remove("etag")
+                            resp.remove("last-modified")
                         }
                         resp.remove("content-encoding"); resp.remove("transfer-encoding"); resp.remove("content-length")
                         val outBody = if (clientAcceptsGzip && body.size >= GZIP_MIN_BYTES) {
@@ -600,6 +617,11 @@ class WebShield(
             else -> null
         }
     }.getOrNull()
+
+    private fun isAuthPath(path: String): Boolean {
+        val p = path.substringBefore('?').lowercase()
+        return "/oauth" in p || "/auth" in p || "/login" in p || "/signin" in p || "/callback" in p || "/sso" in p
+    }
 
     private fun count(c: AtomicLong) {
         val today = java.time.LocalDate.now()

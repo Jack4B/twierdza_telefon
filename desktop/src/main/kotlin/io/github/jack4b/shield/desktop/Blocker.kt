@@ -413,8 +413,10 @@ class Blocker(
             return q.blockedResponse(nxdomain = nxdomain() || host == FIREFOX_CANARY)
         }
 
-        val resp = cachedOrForward(data, host, q.type)
-        if (resp != null && !paused && !userExplicitAllow && host != FIREFOX_CANARY) {
+        val cacheKey = "$host:${q.type}"
+        val fromCache = if (!paused && !userExplicitAllow && host != FIREFOX_CANARY) getCached(cacheKey, data) else null
+        val resp = fromCache ?: coalescedForward(cacheKey, data, host)
+        if (resp != null && fromCache == null && !paused && !userExplicitAllow && host != FIREFOX_CANARY) {
             // 1. Ochrona przed CNAME cloaking (tracker ukryty pod subdomeną odwiedzanej strony)
             if (cnameUncloaking()) {
                 val cnames = DnsResponse.extractCnames(resp)
@@ -437,6 +439,8 @@ class Blocker(
                     return q.blockedResponse(nxdomain = true)
                 }
             }
+            // Zapisujemy w cache dopiero po pozytywnej weryfikacji CNAME i DNS Rebinding — trafienia z cache są natychmiastowe!
+            putCached(cacheKey, resp)
         }
         // 3. Detektor anomalii DGA (nagły skok losowych domen malware na komputerze)
         if (!paused && host != FIREFOX_CANARY) {
@@ -449,24 +453,44 @@ class Blocker(
         return resp
     }
 
-    private fun cachedOrForward(data: ByteArray, host: String, qtype: Int): ByteArray? {
-        val key = "$host:$qtype"
+    private val inFlightDns = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<ByteArray?>>()
+
+    private fun getCached(key: String, reqData: ByteArray): ByteArray? {
         val now = System.currentTimeMillis()
         cache[key]?.let { (exp, body) ->
             if (exp > now && body.size >= 12) {
-                val copy = body.copyOf()
-                copy[0] = data[0]
-                copy[1] = data[1]
-                return copy
+                return body.copyOf().also { it[0] = reqData[0]; it[1] = reqData[1] }
             }
             cache.remove(key)
         }
-        val resp = forward(data, host) ?: return null
+        return null
+    }
+
+    private fun putCached(key: String, resp: ByteArray) {
         if (resp.size >= 12 && (resp[3].toInt() and 0x0F) == 0) {
             if (cache.size >= 2_000) cache.clear()
-            cache[key] = (now + CACHE_TTL_MS) to resp.copyOf()
+            cache[key] = (System.currentTimeMillis() + CACHE_TTL_MS) to resp.copyOf()
         }
-        return resp
+    }
+
+    /** Deduplikacja równoległych zapytań o tę samą domenę (np. kilka kart Chrome naraz → 1 zapytanie DoH). */
+    private fun coalescedForward(key: String, data: ByteArray, host: String): ByteArray? {
+        val own = java.util.concurrent.CompletableFuture<ByteArray?>()
+        val existing = inFlightDns.putIfAbsent(key, own)
+        if (existing != null) {
+            val shared = runCatching { existing.get(5, TimeUnit.SECONDS) }.getOrNull() ?: return null
+            return if (shared.size >= 12) shared.copyOf().also { it[0] = data[0]; it[1] = data[1] } else null
+        }
+        return try {
+            val res = forward(data, host)
+            own.complete(res)
+            res
+        } catch (t: Throwable) {
+            own.complete(null)
+            null
+        } finally {
+            inFlightDns.remove(key, own)
+        }
     }
 
     /** Czy domena jest blokowana (dla serwera filtrowania stron — CONNECT do zablokowanej domeny nie wychodzi). */

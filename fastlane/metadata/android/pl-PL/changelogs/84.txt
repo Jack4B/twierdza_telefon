@@ -1,0 +1,4 @@
+Szybsze wczytywanie stron i poprawki reguł (code review):
+- DNS: deduplikacja równoczesnych zapytań, natychmiastowa ścieżka cache, elastyczna pula 4–24 wątków i zerowa alokacja w DomainSet.
+- Filtr WWW: leniwe tokeny, indeks reguł domenowych, brak zbędnego UrlCleaner na JS/CSS/obrazkach i szybszy gzip.
+- Reguły: DNS nie blokuje już całych domen z $third-party/$popup; wsparcie @@$document, łączonych wyjątków kosmetycznych i WebSocket.

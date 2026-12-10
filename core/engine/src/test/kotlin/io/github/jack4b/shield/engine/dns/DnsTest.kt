@@ -110,6 +110,8 @@ class DnsTest {
             ||banery.pl^
             ||mocne.pl^${'$'}important
             ||zly.pl^${'$'}all
+            ||tylko-3p.pl^${'$'}third-party
+            ||okienko.pl^${'$'}popup
             @@||dobry.ads.example.com^
             ||tylko-tu.pl^${'$'}domain=onet.pl
             ||ze-sciezka.pl/reklama.js
@@ -119,9 +121,9 @@ class DnsTest {
         )
         assertEquals(listOf("ads.example.com", "komentarz.example.com", "tracker.pl", "wild.com", "banery.pl", "mocne.pl", "zly.pl"), r.blocked)
         assertEquals(listOf("dobry.ads.example.com"), r.allowed)
-        assertEquals(5, r.skipped)
+        assertEquals(7, r.skipped)
         assertEquals(1, r.cosmetic)
-        assertEquals(3, r.pathRules)
+        assertEquals(5, r.pathRules)
     }
 
     @Test
