@@ -65,6 +65,10 @@ data class HomeUiState(
     val activeProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile = io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
     /** Poziom złożoności interfejsu (Łatwy / Ekspert). */
     val uiMode: io.github.jack4b.shield.data.settings.UiExperienceMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EXPERT,
+    /** Własny kolor karty głównej Start (0 = z motywu aplikacji). */
+    val heroAccentColor: Int = 0,
+    /** Czy napis „Pełna ochrona” ma przyjmować kolor akcentu karty głównej. */
+    val heroTintTitle: Boolean = true,
 ) {
     val isEasy: Boolean get() = uiMode == io.github.jack4b.shield.data.settings.UiExperienceMode.EASY
     val isBankingMode: Boolean get() = bankingModeUntil > System.currentTimeMillis()
@@ -138,6 +142,8 @@ class HomeViewModel(
             flaggedToday = flagged,
             activeProfile = s.activeProfile,
             uiMode = s.uiMode,
+            heroAccentColor = s.heroAccentColor,
+            heroTintTitle = s.heroTintTitle,
         )
     }
 
@@ -170,6 +176,8 @@ class HomeViewModel(
     fun setPublicWifiGuard(v: Boolean) = viewModelScope.launch { adblockRepo?.setPublicWifiGuard(v) }
     fun setBlockNewApps(v: Boolean) = viewModelScope.launch { adblockRepo?.setBlockNewApps(v) }
     fun setLockdownMode(v: Boolean) = viewModelScope.launch { adblockRepo?.setLockdownMode(v) }
+    fun setHeroAccentColor(argb: Int) = viewModelScope.launch { settings.setHeroAccentColor(argb) }
+    fun setHeroTintTitle(tint: Boolean) = viewModelScope.launch { settings.setHeroTintTitle(tint) }
 
     fun selectProfile(profile: io.github.jack4b.shield.engine.backup.ProtectionProfile) {
         viewModelScope.launch {

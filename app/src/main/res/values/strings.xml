@@ -2439,4 +2439,20 @@
         <item quantity="other">%1$d domains</item>
     </plurals>
     <string name="fix_app_meta_v2">%1$s · %2$s</string>
+    <string name="hero_style_cd">Customize protection card colors</string>
+    <string name="hero_style_title">Protection card colors</string>
+    <string name="hero_style_sub">Change the colors of the 4/4 shield bars, ring glow, and headline.</string>
+    <string name="hero_style_tint_title">Colorize headline</string>
+    <string name="hero_style_tint_sub">Apply the chosen accent color to the “Full protection” title as well.</string>
+    <string name="hero_style_hue">Custom color hue</string>
+    <string name="hero_style_reset">Match app theme</string>
+    <string name="hero_preset_theme">App theme</string>
+    <string name="hero_preset_cyan">Cyan</string>
+    <string name="hero_preset_emerald">Emerald</string>
+    <string name="hero_preset_gold">Gold</string>
+    <string name="hero_preset_ruby">Ruby</string>
+    <string name="hero_preset_amethyst">Amethyst</string>
+    <string name="hero_preset_lime">Cyber Lime</string>
+    <string name="hero_preset_platinum">Platinum</string>
+    <string name="hero_preset_indigo">Indigo</string>
 </resources>

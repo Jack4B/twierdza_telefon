@@ -1,0 +1,3 @@
+• Redesigned Home screen (Fortress Hero Cockpit): 88 dp 4-quadrant radar shield emblem with precision compass ticks, radial spotlight glow, and specular border.
+• 4 interactive glowing module capsules (Links, Calls, Messages, Scanner) replacing plain bars — tap any module to open it directly.
+• 1-tap Hero Color Studio right on the "Full protection 4/4" card: 9 dual-tone palettes, custom hue slider, headline colorize toggle, and harmonized 7-day sparkline.

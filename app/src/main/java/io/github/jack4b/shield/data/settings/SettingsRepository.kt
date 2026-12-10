@@ -44,6 +44,10 @@ data class AppSettings(
     val customAccentColor: Int = DEFAULT_CUSTOM_ACCENT,
     /** Czysta czerń OLED (#000000) dla ciemnego motywu. */
     val amoledBlack: Boolean = false,
+    /** Własny kolor akcentu karty głównej Start („Pełna ochrona 4/4”, paski i napis); 0 = jak motyw aplikacji. */
+    val heroAccentColor: Int = 0,
+    /** Czy napis „Pełna ochrona” na ekranie Start ma przyjmować kolor akcentu karty głównej. */
+    val heroTintTitle: Boolean = true,
     /** Ukryj zawartość Tarczy w przełączniku ostatnich aplikacji (FLAG_SECURE). */
     val hideRecents: Boolean = false,
     /** Blokada dostępu do Tarczy odciskiem palca / PIN-em urządzenia. */
@@ -105,6 +109,8 @@ class SettingsRepository(context: Context) {
             dynamicColor = p[DYNAMIC_COLOR] ?: false,
             customAccentColor = p[CUSTOM_ACCENT_COLOR] ?: DEFAULT_CUSTOM_ACCENT,
             amoledBlack = p[AMOLED_BLACK] ?: false,
+            heroAccentColor = p[HERO_ACCENT_COLOR] ?: 0,
+            heroTintTitle = p[HERO_TINT_TITLE] ?: true,
             hideRecents = p[HIDE_RECENTS] ?: false,
             appLockEnabled = p[APP_LOCK_ENABLED] ?: false,
             uiMode = p[UI_MODE]?.let { runCatching { UiExperienceMode.valueOf(it) }.getOrNull() } ?: UiExperienceMode.EXPERT,
@@ -213,6 +219,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setAmoledBlack(enabled: Boolean) = store.edit { it[AMOLED_BLACK] = enabled }
 
+    suspend fun setHeroAccentColor(argb: Int) = store.edit { it[HERO_ACCENT_COLOR] = argb }
+
+    suspend fun setHeroTintTitle(tint: Boolean) = store.edit { it[HERO_TINT_TITLE] = tint }
+
     suspend fun setHideRecents(enabled: Boolean) = store.edit { it[HIDE_RECENTS] = enabled }
 
     suspend fun setAppLockEnabled(enabled: Boolean) = store.edit { it[APP_LOCK_ENABLED] = enabled }
@@ -249,6 +259,8 @@ class SettingsRepository(context: Context) {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val CUSTOM_ACCENT_COLOR = androidx.datastore.preferences.core.intPreferencesKey("custom_accent_color")
         val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
+        val HERO_ACCENT_COLOR = androidx.datastore.preferences.core.intPreferencesKey("hero_accent_color")
+        val HERO_TINT_TITLE = booleanPreferencesKey("hero_tint_title")
         val HIDE_RECENTS = booleanPreferencesKey("hide_recents")
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val UI_MODE = stringPreferencesKey("ui_experience_mode")

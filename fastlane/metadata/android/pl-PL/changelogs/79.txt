@@ -1,0 +1,3 @@
+• Przeprojektowany ekran główny Start (Fortress Hero Cockpit): 88 dp radarowy emblemat 4-kwadrantowy z podziałką kompasu, kierunkową poświatą i krawędzią spekularną.
+• 4 interaktywne kapsuły modułów ze świecącymi paskami (Linki, Połączenia, Wiadomości, Skaner) — dotknięcie otwiera wybrany moduł.
+• Studio kolorów karty ochrony 1-tap (ikona palety na karcie „Pełna ochrona 4/4”): 9 palet dual-tone, własny suwak odcienia oraz przełącznik kolorowania napisu „Pełna ochrona” i wykresu 7 dni.

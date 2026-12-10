@@ -1610,6 +1610,21 @@ open class ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun hero_color_studio() = capture("71_hero_style") {
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                io.github.jack4b.shield.feature.home.HeroAppearanceContent(
+                    heroAccentColor = 0xFF10B981.toInt(),
+                    heroTintTitle = true,
+                    onSelectColor = {},
+                    onTintTitle = {},
+                )
+            }
+        }
+    }
+
     /** Imitacja arkusza "Otwórz za pomocą" nad inną aplikacją. */
     @Composable
     private fun Sheet(content: @Composable () -> Unit) {

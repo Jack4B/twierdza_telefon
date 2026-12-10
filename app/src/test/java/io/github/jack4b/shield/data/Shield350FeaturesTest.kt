@@ -1,6 +1,7 @@
 package io.github.jack4b.shield.data
 
 import android.app.Application
+import androidx.compose.ui.graphics.luminance
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -277,21 +278,50 @@ class Shield350FeaturesTest {
         try {
             settings.setHideRecents(true)
             settings.setAppLockEnabled(true)
+            settings.setHeroAccentColor(0xFF10B981.toInt())
+            settings.setHeroTintTitle(false)
             val saved = settings.settings.first()
             assertTrue(saved.hideRecents)
             assertTrue(saved.appLockEnabled)
+            assertEquals(0xFF10B981.toInt(), saved.heroAccentColor)
+            assertFalse(saved.heroTintTitle)
 
             val exported = backup.export()
             settings.setHideRecents(false)
             settings.setAppLockEnabled(false)
+            settings.setHeroAccentColor(0)
+            settings.setHeroTintTitle(true)
             backup.restore(backup.preview(exported))
             val restored = settings.settings.first()
             assertTrue(restored.hideRecents)
             assertTrue(restored.appLockEnabled)
+            assertEquals(0xFF10B981.toInt(), restored.heroAccentColor)
+            assertFalse(restored.heroTintTitle)
         } finally {
             settings.setHideRecents(false)
             settings.setAppLockEnabled(false)
+            settings.setHeroAccentColor(0)
+            settings.setHeroTintTitle(true)
             db.close()
         }
+    }
+
+    @Test
+    fun `resolveHeroColors dopasowuje kontrast karty Hero na motywie ciemnym i jasnym`() {
+        val darkScheme = androidx.compose.material3.darkColorScheme()
+        val lightScheme = androidx.compose.material3.lightColorScheme()
+
+        val themeDefault = io.github.jack4b.shield.feature.home.resolveHeroColors(0, darkScheme, tintTitle = true)
+        assertEquals(darkScheme.primary, themeDefault.primary)
+        assertEquals(darkScheme.primary, themeDefault.titleColor)
+
+        val noTint = io.github.jack4b.shield.feature.home.resolveHeroColors(0xFF10B981.toInt(), darkScheme, tintTitle = false)
+        assertEquals(darkScheme.onSurface, noTint.titleColor)
+
+        // Platyna na jasnym motywie musi zostać przyciemniona (wysoki kontrast na białym tle).
+        val platinumLight = io.github.jack4b.shield.feature.home.resolveHeroColors(0xFFE2E8F0.toInt(), lightScheme, tintTitle = true)
+        val platinumDark = io.github.jack4b.shield.feature.home.resolveHeroColors(0xFFE2E8F0.toInt(), darkScheme, tintTitle = true)
+        assertTrue(platinumLight.primary.luminance() < 0.25f)
+        assertTrue(platinumDark.primary.luminance() > 0.55f)
     }
 }

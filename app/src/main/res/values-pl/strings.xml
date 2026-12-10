@@ -2469,4 +2469,20 @@
         <item quantity="other">%1$d domen</item>
     </plurals>
     <string name="fix_app_meta_v2">%1$s · %2$s</string>
+    <string name="hero_style_cd">Zmień kolory karty ochrony</string>
+    <string name="hero_style_title">Kolory karty ochrony</string>
+    <string name="hero_style_sub">Zmień kolory pasków 4/4, pierścienia tarczy i napisu „Pełna ochrona”.</string>
+    <string name="hero_style_tint_title">Koloruj napis „Pełna ochrona”</string>
+    <string name="hero_style_tint_sub">Nadaj głównemu tytułowi wybrany kolor akcentu zamiast bieli.</string>
+    <string name="hero_style_hue">Własny odcień</string>
+    <string name="hero_style_reset">Jak motyw aplikacji</string>
+    <string name="hero_preset_theme">Motyw</string>
+    <string name="hero_preset_cyan">Cyjan</string>
+    <string name="hero_preset_emerald">Szmaragd</string>
+    <string name="hero_preset_gold">Złoto</string>
+    <string name="hero_preset_ruby">Rubin</string>
+    <string name="hero_preset_amethyst">Ametyst</string>
+    <string name="hero_preset_lime">Limonka</string>
+    <string name="hero_preset_platinum">Platyna</string>
+    <string name="hero_preset_indigo">Indygo</string>
 </resources>
