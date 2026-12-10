@@ -1,0 +1,3 @@
+3.6.2 — Kolory karty głównej w Ochrona → Wygląd:
+• Przeniesiono konfigurację kolorów karty „Pełna ochrona 4/4” (Napis, Paski 4/4, Pierścień) z ekranu Start do Ochrona → Wygląd, tuż pod paletą motywu aplikacji, z podglądem 3 aktywnych kolorów na wierszu.
+• Czystszy górny pasek karty głównej Start bez zbędnej ikony konfiguracji.

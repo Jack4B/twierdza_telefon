@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MonitorHeart
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -176,19 +175,14 @@ fun HomeScreen(
             val label = context.getString(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(profile))
             android.widget.Toast.makeText(context, context.getString(R.string.prof_applied, label), android.widget.Toast.LENGTH_SHORT).show()
         },
-        onSetHeroTitleColor = viewModel::setHeroTitleColor,
-        onSetHeroBarColor = viewModel::setHeroBarColor,
-        onSetHeroRingColor = viewModel::setHeroRingColor,
-        onResetHeroColors = viewModel::resetHeroColors,
         stats = stats,
     )
 }
 
 /**
- * Start (3.6.1): zwięzły, nowoczesny i informacyjny kokpit ochrony (Taste Design) —
+ * Start (3.6.2): zwięzły, nowoczesny i informacyjny kokpit ochrony (Taste Design) —
  * karta Hero „Pełna ochrona 4/4” z subtelną animacją impulsu sonarowego i orbitującego punktu,
- * smukłymi paskami modułów, żywą telemetrią VPN oraz niezależnym studiem kolorów dla każdego
- * elementu (Napis / Paski / Pierścień: próbki, suwak Barwa/Nasycenie, kod #HEX).
+ * smukłymi paskami modułów oraz żywą telemetrią VPN (kolory elementów konfigurowane w Ochrona → Wygląd).
  */
 @Composable
 fun HomeContent(
@@ -219,10 +213,6 @@ fun HomeContent(
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit = {},
-    onSetHeroTitleColor: (Int) -> Unit = {},
-    onSetHeroBarColor: (Int) -> Unit = {},
-    onSetHeroRingColor: (Int) -> Unit = {},
-    onResetHeroColors: () -> Unit = {},
     stats: HomeStats = HomeStats(),
     animate: Boolean = true,
 ) {
@@ -236,7 +226,6 @@ fun HomeContent(
         heroTintTitle = state.heroTintTitle,
         scheme = scheme,
     )
-    var styleSheetOpen by rememberSaveable { mutableStateOf(false) }
     val paused = state.adblockOn && state.adblockPaused
     val blockerClick = when {
         paused -> onResumeAdblock
@@ -251,20 +240,6 @@ fun HomeContent(
             QuickInput.Kind.TEXT -> onCheckMessage(text.trim())
             null -> Unit
         }
-    }
-    if (styleSheetOpen) {
-        HeroAppearanceSheet(
-            heroTitleColor = state.heroTitleColor,
-            heroBarColor = state.heroBarColor,
-            heroRingColor = state.heroRingColor,
-            heroAccentColor = state.heroAccentColor,
-            heroTintTitle = state.heroTintTitle,
-            onTitleColor = onSetHeroTitleColor,
-            onBarColor = onSetHeroBarColor,
-            onRingColor = onSetHeroRingColor,
-            onResetAll = onResetHeroColors,
-            onDismiss = { styleSheetOpen = false },
-        )
     }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -295,7 +270,6 @@ fun HomeContent(
                     heroColors = heroColors,
                     animate = animate,
                     onClick = if (easy) onOpenHelp else if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }),
-                    onCustomizeStyle = { styleSheetOpen = true },
                     onBlockerAction = blockerClick,
                     onSelectProfile = onSelectProfile,
                     onOpenLinks = onOpenLinks,
@@ -491,12 +465,11 @@ private fun StartHeader(
 }
 
 /**
- * Karta Główna Hero (3.6.1, Taste Design):
+ * Karta Główna Hero (3.6.2, Taste Design):
  * - Smukła, zwięzła sylwetka bez pudełek w pudełkach, z kierunkową poświatą i spekularną krawędzią.
  * - Żywy puls sonarowy przy etykiecie stanu i na pierścieniu tarczy + spokojny orbitujący punkt.
  * - Informacyjny wiersz telemetrii na żywo (stan VPN i blokady dziś).
- * - Niezależne własne kolory każdego elementu: Napis (`titleColor`), Paski (`barStart..barEnd`),
- *   Pierścień i puls (`ringStart..ringEnd`) dostępne w 1 dotknięciu przez ikonę palety.
+ * - Niezależne własne kolory każdego elementu (Napis, Paski, Pierścień) konfigurowane w Ochrona → Wygląd.
  */
 @Composable
 private fun StatusTile(
@@ -504,7 +477,6 @@ private fun StatusTile(
     heroColors: ResolvedHeroColors,
     animate: Boolean,
     onClick: () -> Unit,
-    onCustomizeStyle: () -> Unit,
     onBlockerAction: () -> Unit,
     onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit,
     onOpenLinks: () -> Unit,
@@ -591,7 +563,7 @@ private fun StatusTile(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(horizontal = Spacing.l, vertical = 16.dp),
             ) {
-                // Górna belka: żywy puls sonarowy + etykieta stanu + ikona palety 1-tap + szybki przycisk blokera
+                // Górna belka: żywy puls sonarowy + etykieta stanu + szybki przycisk blokera
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -617,22 +589,6 @@ private fun StatusTile(
                         }
                     } else {
                         TechLabel(rawState, color = ringStart, modifier = Modifier.weight(1f))
-                    }
-                    Surface(
-                        onClick = onCustomizeStyle,
-                        shape = RoundedCornerShape(10.dp),
-                        color = ringStart.copy(alpha = 0.12f),
-                        contentColor = ringStart,
-                        border = BorderStroke(1.dp, ringStart.copy(alpha = 0.32f)),
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Rounded.Palette,
-                                contentDescription = stringResource(R.string.hero_style_cd),
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
                     }
                     val blockerLabel = stringResource(
                         when {

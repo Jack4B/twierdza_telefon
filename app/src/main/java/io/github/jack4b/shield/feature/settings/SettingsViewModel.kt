@@ -44,6 +44,10 @@ class SettingsViewModel(
     fun setDynamicColor(enabled: Boolean) = launch { repository.setDynamicColor(enabled) }
     fun setCustomAccentColor(argb: Int) = launch { repository.setCustomAccentColor(argb) }
     fun setAmoledBlack(enabled: Boolean) = launch { repository.setAmoledBlack(enabled) }
+    fun setHeroTitleColor(argb: Int) = launch { repository.setHeroTitleColor(argb) }
+    fun setHeroBarColor(argb: Int) = launch { repository.setHeroBarColor(argb) }
+    fun setHeroRingColor(argb: Int) = launch { repository.setHeroRingColor(argb) }
+    fun resetHeroColors() = launch { repository.resetHeroColors() }
     fun setHideRecents(enabled: Boolean) = launch { repository.setHideRecents(enabled) }
     fun setAppLockEnabled(enabled: Boolean) = launch { repository.setAppLockEnabled(enabled) }
     fun setUiMode(mode: io.github.jack4b.shield.data.settings.UiExperienceMode) = launch { repository.setUiMode(mode) }

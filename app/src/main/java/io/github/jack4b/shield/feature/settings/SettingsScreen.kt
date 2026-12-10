@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
@@ -161,6 +162,10 @@ fun SettingsScreen(
         onDynamicColor = viewModel::setDynamicColor,
         onCustomAccent = viewModel::setCustomAccentColor,
         onAmoledBlack = viewModel::setAmoledBlack,
+        onHeroTitleColor = viewModel::setHeroTitleColor,
+        onHeroBarColor = viewModel::setHeroBarColor,
+        onHeroRingColor = viewModel::setHeroRingColor,
+        onResetHeroColors = viewModel::resetHeroColors,
         onHideRecents = viewModel::setHideRecents,
         onAppLock = viewModel::setAppLockEnabled,
         onUiMode = viewModel::setUiMode,
@@ -206,6 +211,10 @@ fun SettingsContent(
     onDynamicColor: (Boolean) -> Unit,
     onCustomAccent: (Int) -> Unit = {},
     onAmoledBlack: (Boolean) -> Unit = {},
+    onHeroTitleColor: (Int) -> Unit = {},
+    onHeroBarColor: (Int) -> Unit = {},
+    onHeroRingColor: (Int) -> Unit = {},
+    onResetHeroColors: () -> Unit = {},
     onHideRecents: (Boolean) -> Unit = {},
     onAppLock: (Boolean) -> Unit = {},
     onUiMode: (io.github.jack4b.shield.data.settings.UiExperienceMode) -> Unit = {},
@@ -218,6 +227,21 @@ fun SettingsContent(
 ) {
     val settings = state.settings
     val easy = settings.isEasy
+    var heroSheetOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (heroSheetOpen) {
+        io.github.jack4b.shield.feature.home.HeroAppearanceSheet(
+            heroTitleColor = settings.heroTitleColor,
+            heroBarColor = settings.heroBarColor,
+            heroRingColor = settings.heroRingColor,
+            heroAccentColor = settings.heroAccentColor,
+            heroTintTitle = settings.heroTintTitle,
+            onTitleColor = onHeroTitleColor,
+            onBarColor = onHeroBarColor,
+            onRingColor = onHeroRingColor,
+            onResetAll = onResetHeroColors,
+            onDismiss = { heroSheetOpen = false },
+        )
+    }
     TopLevelScaffold(
         title = stringResource(section?.title ?: R.string.nav_settings),
         subtitle = if (section == null) stringResource(if (easy) R.string.prot_sub_easy else R.string.prot_sub) else null,
@@ -601,6 +625,43 @@ fun SettingsContent(
                             onChange = onCustomAccent,
                         )
                     }
+                    Divider()
+                    val heroPreview = io.github.jack4b.shield.feature.home.resolveHeroColors(
+                        heroTitleColor = settings.heroTitleColor,
+                        heroBarColor = settings.heroBarColor,
+                        heroRingColor = settings.heroRingColor,
+                        heroAccentColor = settings.heroAccentColor,
+                        heroTintTitle = settings.heroTintTitle,
+                        scheme = MaterialTheme.colorScheme,
+                    )
+                    ListRow(
+                        title = stringResource(R.string.hero_style_title),
+                        subtitle = stringResource(R.string.hero_style_row_sub),
+                        leading = { IconBubble(Icons.Rounded.Palette, size = 40) },
+                        trailing = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                listOf(heroPreview.titleColor, heroPreview.barStart, heroPreview.ringStart).forEach { dot ->
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .size(11.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(dot)
+                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape),
+                                    )
+                                }
+                                Icon(
+                                    androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                        modifier = Modifier.clickable { heroSheetOpen = true },
+                    )
                 }
             }
             item { SectionHeader(stringResource(R.string.set_app_privacy_sec)) }

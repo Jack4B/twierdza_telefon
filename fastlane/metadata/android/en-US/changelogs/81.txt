@@ -1,0 +1,3 @@
+3.6.2 — Hero card colors moved to Protection → Appearance:
+• Moved "Protection card colors" (Headline, 4/4 Bars, Ring) out of the Home screen into Protection → Appearance right alongside the app theme palette, with live 3-dot color preview.
+• Cleaner Home Hero header without configuration clutter.

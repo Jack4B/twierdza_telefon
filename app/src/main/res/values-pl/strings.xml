@@ -2493,4 +2493,5 @@
     <string name="hero_sub_vpn_blocked">VPN aktywny · %1$s blokad dziś</string>
     <string name="hero_sub_vpn_on">Wszystkie 4 tarcze i VPN aktywne</string>
     <string name="hero_sub_vpn_paused">4 tarcze aktywne · VPN wstrzymany</string>
+    <string name="hero_style_row_sub">Napis · Paski 4/4 · Pierścień</string>
 </resources>
