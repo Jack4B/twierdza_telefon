@@ -136,10 +136,11 @@ class WebShieldTest {
         assertEquals(body.size.toString(), h.header("content-length"))
         assertTrue(seenEncodings.all { it == "gzip, deflate" }, "bez brotli/zstd do serwera: $seenEncodings")
 
-        val (_, css) = get(tls, html.substringAfter("href=\"").substringBefore('"'), "style")
-        val cssText = css.toString(Charsets.UTF_8)
-        assertTrue(".wp-ad{display:none!important}" in cssText)
-        assertTrue(".inne-reklamy{" in cssText)
+        val (cssH, css) = get(tls, html.substringAfter("href=\"").substringBefore('"'), "style")
+        val cssBytes = if (cssH.header("content-encoding") == "gzip") java.util.zip.GZIPInputStream(css.inputStream()).use { it.readBytes() } else css
+        val cssText = cssBytes.toString(Charsets.UTF_8)
+        assertTrue(".wp-ad{display:none!important}" in cssText, cssText)
+        assertTrue(".inne-reklamy{" in cssText, cssText)
 
         val (ad, adBody) = get(tls, "/ads/x.js", "script", "Referer: https://www.wp.pl/\r\n")
         assertEquals(403, ad.status, "reklama zablokowana")
@@ -246,7 +247,7 @@ class WebShieldTest {
         store.setSs("web", "lists", setOf("majkiit_abp"))
         blocker.listFile("majkiit_abp").apply { parentFile.mkdirs() }.writeText(hugeList)
         wCap.rebuild()
-        assertTrue(wCap.state.value.cosmeticRules <= 1_201, "Ogólne selektory powinny być ograniczone budżetem 1200, było: ${wCap.state.value.cosmeticRules}")
+        assertTrue(wCap.state.value.cosmeticRules <= 1_205, "Ogólne selektory powinny być ograniczone budżetem 1200 (+ domenowe), było: ${wCap.state.value.cosmeticRules}")
     }
 
     @Test
@@ -256,6 +257,7 @@ class WebShieldTest {
         val blocker = Blocker(store, File(d, "lists"), port = 0)
         store.setSs("web", "lists", setOf("majkiit_abp"))
         store.setBool("web", "anti_adblock_lists_v1", true)
+        store.setBool("web", "anti_adblock_lists_v2", true)
         blocker.listFile("majkiit_abp").apply { parentFile.mkdirs() }.writeText(
             """
             wp.pl##.wp-ad
@@ -301,5 +303,53 @@ class WebShieldTest {
         assertTrue(surH.header("content-type")?.contains("javascript") == true)
         assertTrue("=>" in surB.toString(Charsets.UTF_8))
         tls.close()
+    }
+
+    @Test
+    fun `Windows 3 4 0 - ClearURLs w locie, 1-tap bypassSites bez nowego CA, userRules i wbudowane reguly Wykop`() {
+        val d = File(dir, "shield-340")
+        val store = Store(File(d, "tarcza.json"))
+        val blocker = Blocker(store, File(d, "lists"), port = 0)
+        store.setSs("web", "lists", emptySet())
+        store.setBool("web", "anti_adblock_lists_v1", true)
+        store.setBool("web", "anti_adblock_lists_v2", true)
+        val w = WebShield(
+            store,
+            blocker,
+            File(d, "web"),
+            upstreamTls = { trusting(upstreamCa.cert!!) },
+            resolve = { _, _ -> InetSocketAddress("127.0.0.1", upstream.localPort) },
+        )
+        w.setSites(setOf("wp.pl", "wykop.pl"))
+        w.ca.generate(w.sites())
+        w.setUserRules(setOf("wp.pl##.moje-ukrycie"))
+        assertTrue(w.start(), w.state.value.error ?: "")
+        shields += w
+
+        // 1. 1-tap bypassSites wyłącza filtrowanie subdomeny/domeny bez generowania nowego CA
+        assertTrue(w.isFiltered("www.wp.pl"))
+        w.setBypassSites(setOf("login.wp.pl"))
+        assertFalse(w.isFiltered("login.wp.pl"))
+        assertTrue(w.isFiltered("www.wp.pl"))
+
+        // 2. ClearURLs w locie na żądaniu GET usuwa fbclid / utm_source (zostaje czyste "/") i zwiększa licznik paramsCleanedToday
+        val tls = browser(w)
+        val (h, b) = get(tls, "/?fbclid=TRACK123&utm_source=fb", "document")
+        assertEquals(200, h.status)
+        val bodyBytes = if (h.header("content-encoding") == "gzip") java.util.zip.GZIPInputStream(b.inputStream()).use { it.readBytes() } else b
+        val html = bodyBytes.toString(Charsets.UTF_8)
+        assertTrue("zażółć" in html, "Po wycięciu parametrów śledzących ścieżka powinna trafić na '/': $html")
+        assertTrue(w.state.value.paramsCleanedToday >= 2L, "ClearURLs powinien zliczyć wycięte parametry")
+
+        // 3. Własna reguła userRules jest wstrzykiwana w /__tarcza__/c.css
+        val cssHref = html.substringAfter("href=\"").substringBefore('"')
+        val (cssH, cssB) = get(tls, cssHref, "style")
+        val cssBytes = if (cssH.header("content-encoding") == "gzip") java.util.zip.GZIPInputStream(cssB.inputStream()).use { it.readBytes() } else cssB
+        val cssText = cssBytes.toString(Charsets.UTF_8)
+        assertTrue(".moje-ukrycie{display:none!important}" in cssText, cssText)
+        tls.close()
+
+        // 4. pl_annoy jest domyślnie włączone w katalogu
+        assertTrue(WebShield.CATALOG.first { it.id == "pl_annoy" }.defaultOn)
     }
 }

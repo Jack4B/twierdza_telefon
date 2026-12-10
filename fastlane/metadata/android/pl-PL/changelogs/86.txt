@@ -1,0 +1,4 @@
+Zaufane sieci Wi-Fi (SSID + notatka), wycinanie boksów „ad” (Wykop) i poprawki Tarczy HTTPS:
+- Zaufane sieci Wi-Fi: wpisuj SSID i własną notatkę (Dom, Praca, Hotel, Teść), dodawaj ręcznie i edytuj po kliknięciu.
+- Wycinanie kartonowych boksów „ad” (.pub-slot-wrapper i SVG „ad”), poprawki $redirect-rule= i PSL, surogaty MP3/MP4/VMAP oraz skryptlety set-attr i json-prune-fetch-response.
+- 1-tap wykluczenia domen HTTPS (bez nowego CA), własne reguły CSS i filtr HTTPS w Dzienniku.

@@ -464,4 +464,39 @@ class Shield350FeaturesTest {
         assertTrue(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("2606:4700:4700::1111")))
         assertTrue(io.github.jack4b.shield.data.security.WifiGuard.isGlobalUnicastIpv6(java.net.InetAddress.getByName("2a01:110f:1234::1")))
     }
+
+    @Test
+    fun `TrustedWifiEntry koduje SSID i notatke, zachowuje wsteczna zgodnosc i dopasowuje po ID oraz SSID`() {
+        val legacy = io.github.jack4b.shield.data.adblock.TrustedWifiEntry.decode("Wi-Fi 192.168.1.1")!!
+        assertEquals("Wi-Fi 192.168.1.1", legacy.id)
+        assertEquals("", legacy.ssid)
+        assertEquals("", legacy.note)
+        assertEquals("Wi-Fi 192.168.1.1", legacy.displayLabel())
+        assertTrue(legacy.matches("Wi-Fi 192.168.1.1"))
+
+        val rich = io.github.jack4b.shield.data.adblock.TrustedWifiEntry(
+            id = "Wi-Fi 192.168.0.1",
+            ssid = "FunBox-5G",
+            note = "Teść",
+        )
+        val encoded = rich.encode()
+        assertEquals("Wi-Fi 192.168.0.1|FunBox-5G|Teść", encoded)
+        val decoded = io.github.jack4b.shield.data.adblock.TrustedWifiEntry.decode(encoded)!!
+        assertEquals("Teść · FunBox-5G", decoded.displayLabel())
+        assertEquals("Wi-Fi 192.168.0.1", decoded.technicalSubtitle())
+        assertTrue(decoded.matches("Wi-Fi 192.168.0.1"))
+        assertTrue(decoded.matches("funbox-5g"))
+        assertFalse(decoded.matches("Hotel-Free"))
+
+        val settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+            trustedWifiNetworks = setOf("Wi-Fi 192.168.1.1", encoded),
+            httpsBypassDomains = setOf("login.wp.pl"),
+        )
+        assertTrue(settings.isTrustedWifi("Wi-Fi 192.168.1.1"))
+        assertTrue(settings.isTrustedWifi("Wi-Fi 192.168.0.1"))
+        assertTrue(settings.isTrustedWifi("FunBox-5G"))
+        assertFalse(settings.isTrustedWifi("Wi-Fi 10.0.0.1"))
+        assertTrue(settings.isHttpsBypassedDomain("sub.login.wp.pl"))
+        assertFalse(settings.isHttpsBypassedDomain("www.wp.pl"))
+    }
 }

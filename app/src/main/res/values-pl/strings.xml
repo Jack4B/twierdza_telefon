@@ -2229,9 +2229,9 @@
     <string name="https_stat_pages">Oczyszczone strony</string>
     <string name="https_stat_params">ClearURLs</string>
     <string name="https_stat_phish">Phishing</string>
-    <string name="https_rules_loaded">Załadowane reguły HTTPS: %1$d sieciowych · %2$d CSS (%3$d Extended CSS)</string>
-    <string name="https_pack_ready">Wszystkie 6 list HTTPS aktywne i pobrane (w tym AdGuard Mobile + Extended CSS)</string>
-    <string name="https_pack_desc">Włącza i pobiera Polskie Filtry (ABP + uBO CSS), RODO-Ciasteczkowe, Elementy Irytujące, AdGuard Mobile Ads i EasyList — usuwa reklamy i zwija puste ramki na wp.pl i onet.pl.</string>
+    <string name="https_rules_loaded">Załadowane reguły HTTPS: %1$d sieciowych · %2$d CSS (%3$d Extended CSS · %4$d skryptletów)</string>
+    <string name="https_pack_ready">Wszystkie 9 list HTTPS aktywne i pobrane (w tym Anty-Adblock, uBO Quick Fixes, AdGuard Mobile i Extended CSS)</string>
+    <string name="https_pack_desc">Włącza i pobiera komplet 9 list HTTPS (Polskie Filtry ABP + uBO, Anty-Adblock, uBO Quick Fixes i Filters, RODO, Irytujące, AdGuard Mobile i EasyList).</string>
     <string name="https_pack_btn">Pobierz i włącz pełny pakiet filtrów HTTPS</string>
     <string name="https_pack_done_toast">Pakiet filtrów HTTPS aktywny (%1$d reguł)</string>
     <string name="https_ca_resumed_toast">Nowy certyfikat CA aktywny! Jeśli przeglądarka była już otwarta, zamknij ją i otwórz ponownie, aby wczytała nowy CA.</string>
@@ -2506,4 +2506,30 @@
     <string name="neta_app_allowed_add">Dodaj wyjątek</string>
     <string name="neta_app_allowed_remove_cd">Usuń wyjątek %1$s</string>
     <string name="neta_app_allowed_invalid">Wpisz poprawną domenę, np. proton.me</string>
+
+    <!-- 3.8.1: Zaufane sieci Wi-Fi (SSID + notatka), 1-tap wykluczenia HTTPS, własne reguły CSS, filtr HTTPS w dzienniku -->
+    <string name="wg_add_manual">Dodaj sieć (SSID + notatka)</string>
+    <string name="wg_dialog_add_title">Dodaj zaufaną sieć Wi-Fi</string>
+    <string name="wg_dialog_edit_title">Edytuj zaufaną sieć Wi-Fi</string>
+    <string name="wg_dialog_tech_id">Wykryty podpis sieci: %1$s</string>
+    <string name="wg_dialog_ssid_label">Nazwa sieci (SSID)</string>
+    <string name="wg_dialog_ssid_hint">np. FunBox-5G, Biuro-WiFi</string>
+    <string name="wg_dialog_note_label">Notatka (np. Dom, Praca, Hotel, Teść)</string>
+    <string name="wg_dialog_note_hint">Własny opis, żeby łatwo odróżnić sieci</string>
+    <string name="wg_note_preset_home">Dom</string>
+    <string name="wg_note_preset_work">Praca</string>
+    <string name="wg_note_preset_hotel">Hotel</string>
+    <string name="wg_note_preset_family">Teść</string>
+    <string name="wg_dialog_hint_android">Android bez uprawnień lokalizacji ukrywa nazwę Wi-Fi pod adresem routera — wpisanie SSID i krótkiej notatki pozwala od razu rozpoznać zapisaną sieć.</string>
+    <string name="wg_dialog_delete">Usuń</string>
+    <string name="https_bypass_domains_title">1-tap wykluczenia domen HTTPS (%1$d)</string>
+    <string name="https_bypass_domains_desc">Natychmiast pomija Tarczę HTTPS dla wybranych domen bez konieczności przebudowy certyfikatu CA.</string>
+    <string name="https_bypass_domains_hint">Domena do pominięcia (np. strona.pl)</string>
+    <string name="https_user_rules_title">Własne reguły kosmetyczne i filtrujące (%1$d)</string>
+    <string name="https_user_rules_desc">Dodaj własne reguły uBO / AdGuard, aby ukryć dodatkowe boksy lub dodać wyjątki (np. wykop.pl##.moj-boks lub @@||strona.pl^).</string>
+    <string name="https_user_rules_hint">np. wykop.pl##.pub-slot-wrapper</string>
+    <string name="https_user_rules_added_toast">Dodano regułę i przeładowano filtr HTTPS</string>
+    <string name="https_user_rules_invalid_toast">Wpisz poprawną regułę (nie może zaczynać się od !)</string>
+    <string name="https_bypass_domain_invalid_toast">Wpisz poprawną domenę (np. strona.pl)</string>
+    <string name="filter_https">HTTPS</string>
 </resources>

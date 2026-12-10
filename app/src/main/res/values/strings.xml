@@ -2201,9 +2201,9 @@
     <string name="https_stat_pages">Pages cleaned</string>
     <string name="https_stat_params">ClearURLs</string>
     <string name="https_stat_phish">Phishing</string>
-    <string name="https_rules_loaded">Loaded HTTPS rules: %1$d network · %2$d CSS (%3$d Extended CSS)</string>
-    <string name="https_pack_ready">All 6 HTTPS filter lists active &amp; downloaded (incl. AdGuard Mobile + Extended CSS)</string>
-    <string name="https_pack_desc">Enable &amp; download Polish Filters (ABP + uBO CSS), GDPR Cookies, Annoyances, AdGuard Mobile Ads &amp; EasyList for zero empty frames on wp.pl / onet.pl.</string>
+    <string name="https_rules_loaded">Loaded HTTPS rules: %1$d network · %2$d CSS (%3$d Extended CSS · %4$d scriptlets)</string>
+    <string name="https_pack_ready">All 9 HTTPS filter lists active &amp; downloaded (incl. Anti-Adblock, uBO Quick Fixes, AdGuard Mobile &amp; Extended CSS)</string>
+    <string name="https_pack_desc">Enable &amp; download all 9 HTTPS lists (Polish Filters ABP + uBO, Anti-Adblock, uBO Quick Fixes &amp; Filters, GDPR Cookies, Annoyances, AdGuard Mobile &amp; EasyList).</string>
     <string name="https_pack_btn">Download &amp; enable HTTPS filter pack</string>
     <string name="https_pack_done_toast">HTTPS filter pack active (%1$d rules loaded)</string>
     <string name="https_ca_resumed_toast">New CA active! If your browser was already open, close &amp; reopen it so it loads the new certificate.</string>
@@ -2476,4 +2476,30 @@
     <string name="neta_app_allowed_add">Add exception</string>
     <string name="neta_app_allowed_remove_cd">Remove exception %1$s</string>
     <string name="neta_app_allowed_invalid">Enter a valid domain, e.g. proton.me</string>
+
+    <!-- 3.8.1: Trusted Wi-Fi (SSID + handwritten note), 1-tap HTTPS exclusions, custom cosmetic rules, HTTPS log filter -->
+    <string name="wg_add_manual">Add network (SSID + note)</string>
+    <string name="wg_dialog_add_title">Add trusted Wi-Fi</string>
+    <string name="wg_dialog_edit_title">Edit trusted Wi-Fi</string>
+    <string name="wg_dialog_tech_id">Detected network ID: %1$s</string>
+    <string name="wg_dialog_ssid_label">Wi-Fi name (SSID)</string>
+    <string name="wg_dialog_ssid_hint">e.g. HomeWiFi_5G, Office-Guest</string>
+    <string name="wg_dialog_note_label">Note (e.g. Home, Work, Hotel, Family)</string>
+    <string name="wg_dialog_note_hint">Your own label to tell networks apart</string>
+    <string name="wg_note_preset_home">Home</string>
+    <string name="wg_note_preset_work">Work</string>
+    <string name="wg_note_preset_hotel">Hotel</string>
+    <string name="wg_note_preset_family">Family</string>
+    <string name="wg_dialog_hint_android">Android hides Wi-Fi SSIDs without location permission, so adding the SSID and a short note makes your saved networks easy to recognize.</string>
+    <string name="wg_dialog_delete">Remove</string>
+    <string name="https_bypass_domains_title">1-tap HTTPS domain exclusions (%1$d)</string>
+    <string name="https_bypass_domains_desc">Skip HTTPS filtering for specific domains immediately without regenerating your CA certificate.</string>
+    <string name="https_bypass_domains_hint">Domain to skip (e.g. example.com)</string>
+    <string name="https_user_rules_title">Custom cosmetic &amp; filter rules (%1$d)</string>
+    <string name="https_user_rules_desc">Add uBO / AdGuard rules to hide extra boxes or exempt elements (e.g. wykop.pl##.my-box or @@||site.com^).</string>
+    <string name="https_user_rules_hint">e.g. wykop.pl##.pub-slot-wrapper</string>
+    <string name="https_user_rules_added_toast">Rule added and HTTPS filter reloaded</string>
+    <string name="https_user_rules_invalid_toast">Enter a valid filter rule (cannot start with !)</string>
+    <string name="https_bypass_domain_invalid_toast">Enter a valid domain (e.g. example.com)</string>
+    <string name="filter_https">HTTPS</string>
 </resources>

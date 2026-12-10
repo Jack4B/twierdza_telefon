@@ -138,7 +138,7 @@ object WifiGuard {
         settings: AdblockSettings,
         wifiId: String? = null,
     ): WifiSecurityAlert? {
-        if (wifiId != null && wifiId in settings.trustedWifiNetworks) return null
+        if (settings.isTrustedWifi(wifiId)) return null
         val netId = wifiId.orEmpty()
         // 1. Otwarte lub przestarzałe (WEP) Wi-Fi na Android 12+ bez uprawnienia lokalizacji.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

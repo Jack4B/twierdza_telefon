@@ -229,6 +229,23 @@ fun NetworkScreen(
     val appActions = rememberAppModeActions(state.settings, gate)
     val (explain, domainSheet) = rememberDomainInfo(state.settings, gate)
     domainSheet()
+    var pendingTrustWifi by remember { mutableStateOf<String?>(null) }
+    pendingTrustWifi?.let { netId ->
+        val isTechOnly = netId.startsWith("Wi-Fi ", ignoreCase = true)
+        io.github.jack4b.shield.feature.adblock.TrustedWifiDialog(
+            initial = io.github.jack4b.shield.data.adblock.TrustedWifiEntry(
+                id = netId,
+                ssid = if (isTechOnly) "" else netId,
+            ),
+            onDismiss = { pendingTrustWifi = null },
+            onSave = { id, ssid, note, replaceRaw ->
+                vm.saveTrustedWifi(id, ssid, note, replaceRaw)
+                val label = io.github.jack4b.shield.data.adblock.TrustedWifiEntry(id, ssid, note).displayLabel()
+                android.widget.Toast.makeText(context, context.getString(R.string.wg_trusted_toast, label), android.widget.Toast.LENGTH_SHORT).show()
+                pendingTrustWifi = null
+            },
+        )
+    }
     NetworkContent(
         data = NetworkData(
             state = state,
@@ -287,10 +304,7 @@ fun NetworkScreen(
                 vm.blockApp(pkg)
                 vm.dismissAnomalyAlert()
             },
-            onTrustWifi = { netId ->
-                vm.setTrustedWifi(netId, true)
-                android.widget.Toast.makeText(context, context.getString(R.string.wg_trusted_toast, netId), android.widget.Toast.LENGTH_SHORT).show()
-            },
+            onTrustWifi = { netId -> pendingTrustWifi = netId },
             onApplyTravelProfile = {
                 scope.launch {
                     c.profileManager.applyProfile(io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL)

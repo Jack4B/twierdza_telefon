@@ -1,0 +1,4 @@
+Trusted Wi-Fi (SSID + notes), Wykop "ad" box removal & HTTPS Shield fixes:
+- Trusted Wi-Fi: enter SSID and your own note (Home, Work, Hotel, Family), add manually or tap to edit.
+- Removes cardboard "ad" boxes (.pub-slot-wrapper & SVG "ad"), fixes $redirect-rule= & PSL, adds MP3/MP4/VMAP surrogates + set-attr & json-prune-fetch-response scriptlets.
+- 1-tap HTTPS domain exclusions (no CA rebuild), custom CSS/filter rules, and HTTPS filter chip in DNS Log.

@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.desktop
 
+import io.github.jack4b.shield.engine.link.ParsedUrl
+import io.github.jack4b.shield.engine.link.UrlCleaner
 import io.github.jack4b.shield.engine.web.WebFilter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,8 +42,10 @@ data class WebState(
     val port: Int = 0,
     val networkRules: Int = 0,
     val cosmeticRules: Int = 0,
+    val scriptletRules: Int = 0,
     val blockedToday: Long = 0,
     val pagesToday: Long = 0,
+    val paramsCleanedToday: Long = 0,
 )
 
 /**
@@ -107,6 +111,7 @@ class WebShield(
     )
     private val blocked = AtomicLong()
     private val pages = AtomicLong()
+    private val paramsCleaned = AtomicLong()
     @Volatile private var day = java.time.LocalDate.now()
     @Volatile private var lastUiEmitMs = 0L
     private val uiEmitPending = AtomicBoolean(false)
@@ -115,16 +120,26 @@ class WebShield(
 
     fun enabled() = store.bool("web", "enabled") ?: false
     fun setEnabled(v: Boolean) = store.setBool("web", "enabled", v)
+    fun clearUrlsEnabled() = store.bool("web", "clear_urls") ?: true
+    fun setClearUrlsEnabled(v: Boolean) = store.setBool("web", "clear_urls", v)
     fun sites(): Set<String> = store.ss("web", "sites") ?: DEFAULT_SITES
     fun setSites(v: Set<String>) = store.setSs("web", "sites", v.filterNot(::isProtectedBankingDomain).toSet())
+    fun bypassSites(): Set<String> = store.ss("web", "bypass_sites") ?: emptySet()
+    fun setBypassSites(v: Set<String>) = store.setSs("web", "bypass_sites", v.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet())
+    fun userRules(): Set<String> = store.ss("web", "user_rules") ?: emptySet()
+    fun setUserRules(v: Set<String>) {
+        store.setSs("web", "user_rules", v.map { it.trim().take(512) }.filter { it.isNotEmpty() && !it.startsWith('!') }.toSet())
+        rebuild()
+    }
     fun lists(): Set<String> {
         val saved = store.ss("web", "lists")
             ?: return CATALOG.filter { it.defaultOn }.map { it.id }.toSet()
-        // Jednorazowa migracja dla użytkowników aktualizujących z <3.3.0: dopisujemy nowe listy anty-adblockowe.
-        if (store.bool("web", "anti_adblock_lists_v1") != true) {
+        // Jednorazowa migracja dla użytkowników aktualizujących z <3.4.0: dopisujemy listy anty-adblockowe i irytujące.
+        if (store.bool("web", "anti_adblock_lists_v2") != true) {
             val upgraded = saved + ANTI_ADBLOCK_DEFAULT_IDS
             store.setSs("web", "lists", upgraded)
             store.setBool("web", "anti_adblock_lists_v1", true)
+            store.setBool("web", "anti_adblock_lists_v2", true)
             return upgraded
         }
         return saved
@@ -132,6 +147,7 @@ class WebShield(
     fun setList(id: String, on: Boolean) {
         val current = lists()
         store.setBool("web", "anti_adblock_lists_v1", true)
+        store.setBool("web", "anti_adblock_lists_v2", true)
         store.setSs("web", "lists", if (on) current + id else current - id)
     }
     fun listFile(l: WebList) = blocker.listFile(l.id)
@@ -164,6 +180,8 @@ class WebShield(
         // Budżet ogólnych selektorów (1 200): 100% reguł domenowych, :style(), Extended CSS i skryptletów działa bez limitu,
         // ale przeglądarka (Chrome/Edge) nie musi parsować dziesiątek tysięcy globalnych reguł EasyList na każdej karcie!
         val b = WebFilter.Builder(maxGenericSelectors = MAX_DESKTOP_GENERIC_CSS)
+        UNIVERSAL_COSMETIC_RULES.forEach(b::addLine)
+        userRules().forEach(b::addLine)
         val activeIds = lists()
         val ordered = LIST_PRIORITY.mapNotNull { id -> CATALOG.firstOrNull { it.id == id && it.id in activeIds } } +
             CATALOG.filter { it.id in activeIds && it.id !in LIST_PRIORITY }
@@ -177,10 +195,19 @@ class WebShield(
         synchronized(subCssCache) { subCssCache.clear() }
         synchronized(jsCache) { jsCache.clear() }
         synchronized(antiJsCache) { antiJsCache.clear() }
-        _state.value = _state.value.copy(networkRules = filter.networkRules, cosmeticRules = filter.cosmeticRules)
+        _state.value = _state.value.copy(
+            networkRules = filter.networkRules,
+            cosmeticRules = filter.cosmeticRules,
+            scriptletRules = filter.scriptletRules + filter.htmlScriptRules,
+        )
     }
 
-    fun isFiltered(host: String) = !isProtectedBankingDomain(host) && sites().any { host == it || host.endsWith(".$it") } && ca.covers(host)
+    fun isFiltered(host: String): Boolean {
+        val h = host.lowercase().trimEnd('.')
+        if (isProtectedBankingDomain(h)) return false
+        if (bypassSites().any { h == it || h.endsWith(".$it") }) return false
+        return sites().any { h == it || h.endsWith(".$it") } && ca.covers(h)
+    }
 
     // ---------------------------------------------------------------- serwer
 
@@ -208,6 +235,7 @@ class WebShield(
         synchronized(cssCache) { cssCache.clear() }
         synchronized(subCssCache) { subCssCache.clear() }
         synchronized(jsCache) { jsCache.clear() }
+        synchronized(antiJsCache) { antiJsCache.clear() }
         _state.value = _state.value.copy(running = false)
     }
 
@@ -340,13 +368,12 @@ class WebShield(
                     ?: req.header("origin")?.let { runCatching { URI(it).host }.getOrNull() } ?: host
                 val type = WebFilter.typeFromFetchDest(req.header("sec-fetch-dest"), req.header("upgrade"))
                 var targetPath = path
-                if ('?' in targetPath && filter.removeParamRules > 0 && (req.method == "GET" || req.method == "HEAD") && !isAuthPath(targetPath)) {
-                    filter.removeParams("https://$host$targetPath", pageHost)?.let { (newUrl, _) ->
-                        val prefix = "https://$host"
-                        if (newUrl.startsWith(prefix)) {
-                            targetPath = newUrl.substring(prefix.length).ifEmpty { "/" }
-                            req.target = targetPath
-                        }
+                val runClearUrls = clearUrlsEnabled()
+                if ('?' in targetPath && (runClearUrls || filter.removeParamRules > 0) && (req.method == "GET" || req.method == "HEAD") && !isAuthPath(targetPath)) {
+                    cleanRequestPath(host, targetPath, pageHost, runClearUrls = runClearUrls)?.let { (newPath, removedCount) ->
+                        targetPath = newPath
+                        req.target = targetPath
+                        count(paramsCleaned, removedCount.toLong())
                     }
                 }
                 val url = "https://$host$targetPath"
@@ -426,6 +453,17 @@ class WebShield(
                 // Usuwamy Alt-Svc (h3=":443"), żeby Chrome nie uciekł na HTTP/3 QUIC z pominięciem filtra.
                 resp.remove("alt-svc")
 
+                // Czyszczenie parametrów śledzących także w nagłówku przekierowania 3xx Location.
+                if (resp.status in 300..399 && runClearUrls) {
+                    val loc = resp.header("location")
+                    if (loc != null && '?' in loc) {
+                        cleanRedirectLocation(host, loc, pageHost)?.let { (newLoc, removedCount) ->
+                            resp.set("Location", newLoc)
+                            count(paramsCleaned, removedCount.toLong())
+                        }
+                    }
+                }
+
                 if (resp.status == 101) {
                     tls.soTimeout = TUNNEL_IDLE_TIMEOUT_MS
                     up.soTimeout = TUNNEL_IDLE_TIMEOUT_MS
@@ -455,6 +493,7 @@ class WebShield(
                         count(pages)
                         val body = if (!allowedByUser) {
                             val filteredHtml = if (type == WebFilter.Type.DOCUMENT) filter.filterHtml(host, decoded) else decoded
+                            val htmlFiltered = filteredHtml !== decoded
                             // Ramki iframe (SUBDOCUMENT) dostają wyłącznie lekkie reguły domenowe (/s.css), bez tysięcy ogólnych
                             // selektorów — Chrome nie musi budować wielkiego StyleEngine w każdej z 10–15 ramek na karcie!
                             val isSubdoc = type == WebFilter.Type.SUBDOCUMENT
@@ -469,9 +508,11 @@ class WebShield(
                             val antiHref = if (anti == null || anti.isEmpty) null else "/__tarcza__/a.js?v=${anti.hash}"
                             val jsHref = if (js == null || js.isEmpty) null else "/__tarcza__/e.js?v=${js.hash}"
                             val injectedScript = antiHref != null || jsHref != null
-                            if (cssHref != null || injectedScript) {
-                                resp.mapHeader("content-security-policy") {
-                                    WebFilter.allowSelfAssetsInCsp(it, allowStyle = cssHref != null, allowScript = injectedScript)
+                            if (cssHref != null || injectedScript || htmlFiltered) {
+                                if (cssHref != null || injectedScript) {
+                                    resp.mapHeader("content-security-policy") {
+                                        WebFilter.allowSelfAssetsInCsp(it, allowStyle = cssHref != null, allowScript = injectedScript)
+                                    }
                                 }
                                 resp.remove("etag")
                                 resp.remove("last-modified")
@@ -664,30 +705,102 @@ class WebShield(
         }
     }.getOrNull()
 
+    private fun cleanRequestPath(host: String, path: String, pageHost: String?, runClearUrls: Boolean = true): Pair<String, Int>? {
+        var curPath = path
+        var totalRemoved = 0
+        if (runClearUrls) {
+            ParsedUrl.parse("https://$host$curPath")?.let { parsed ->
+                val cleaned = UrlCleaner.cleanQuery(parsed)
+                if (cleaned.removed.isNotEmpty()) {
+                    val base = curPath.substringBefore('?')
+                    curPath = if (cleaned.query.isNullOrEmpty()) base else "$base?${cleaned.query}"
+                    totalRemoved += cleaned.removed.size
+                }
+            }
+        }
+        if ('?' in curPath && filter.removeParamRules > 0) {
+            filter.removeParams("https://$host$curPath", pageHost)?.let { (newUrl, count) ->
+                val prefix = "https://$host"
+                if (newUrl.startsWith(prefix)) {
+                    curPath = newUrl.substring(prefix.length).ifEmpty { "/" }
+                    totalRemoved += count
+                }
+            }
+        }
+        return if (totalRemoved > 0) curPath to totalRemoved else null
+    }
+
+    private fun cleanRedirectLocation(host: String, location: String, pageHost: String?): Pair<String, Int>? {
+        val loc = location.trim()
+        if (loc.isEmpty()) return null
+        val isAbsolute = loc.startsWith("https://", ignoreCase = true) || loc.startsWith("http://", ignoreCase = true)
+        if (!isAbsolute && !loc.startsWith("/")) return null
+        val pathPart = if (isAbsolute) {
+            val afterScheme = loc.indexOf("://") + 3
+            val slash = loc.indexOf('/', afterScheme)
+            if (slash < 0) "/" else loc.substring(slash)
+        } else {
+            loc
+        }
+        if (isAuthPath(pathPart)) return null
+        var curUrl = if (isAbsolute) loc else "https://$host$loc"
+        var totalRemoved = 0
+        ParsedUrl.parse(curUrl)?.let { parsed ->
+            val cleaned = UrlCleaner.cleanQuery(parsed)
+            if (cleaned.removed.isNotEmpty()) {
+                val base = curUrl.substringBefore('?')
+                val frag = curUrl.substringAfter('#', "").let { if (it.isEmpty()) "" else "#$it" }
+                curUrl = if (cleaned.query.isNullOrEmpty()) "$base$frag" else "$base?${cleaned.query}$frag"
+                totalRemoved += cleaned.removed.size
+            }
+        }
+        if ('?' in curUrl && filter.removeParamRules > 0) {
+            filter.removeParams(curUrl, pageHost)?.let { (newUrl, count) ->
+                curUrl = newUrl
+                totalRemoved += count
+            }
+        }
+        if (totalRemoved == 0) return null
+        val resultLoc = if (isAbsolute) curUrl else curUrl.removePrefix("https://$host").ifEmpty { "/" }
+        return resultLoc to totalRemoved
+    }
+
     private fun isAuthPath(path: String): Boolean {
         val p = path.substringBefore('?').lowercase()
         return "/oauth" in p || "/auth" in p || "/login" in p || "/signin" in p || "/callback" in p || "/sso" in p
     }
 
-    private fun count(c: AtomicLong) {
+    private fun count(c: AtomicLong, delta: Long = 1L) {
         val today = java.time.LocalDate.now()
-        if (today != day) { day = today; blocked.set(0); pages.set(0) }
-        c.incrementAndGet()
+        if (today != day) { day = today; blocked.set(0); pages.set(0); paramsCleaned.set(0) }
+        c.addAndGet(delta)
         val throttle = blocker.uiThrottleMs
         if (throttle <= 0L) {
-            _state.value = _state.value.copy(blockedToday = blocked.get(), pagesToday = pages.get())
+            _state.value = _state.value.copy(
+                blockedToday = blocked.get(),
+                pagesToday = pages.get(),
+                paramsCleanedToday = paramsCleaned.get(),
+            )
             return
         }
         val now = System.currentTimeMillis()
         if (now - lastUiEmitMs >= throttle) {
             lastUiEmitMs = now
             uiEmitPending.set(false)
-            _state.value = _state.value.copy(blockedToday = blocked.get(), pagesToday = pages.get())
+            _state.value = _state.value.copy(
+                blockedToday = blocked.get(),
+                pagesToday = pages.get(),
+                paramsCleanedToday = paramsCleaned.get(),
+            )
         } else if (uiEmitPending.compareAndSet(false, true)) {
             blocker.scheduleUi(throttle) {
                 uiEmitPending.set(false)
                 lastUiEmitMs = System.currentTimeMillis()
-                _state.value = _state.value.copy(blockedToday = blocked.get(), pagesToday = pages.get())
+                _state.value = _state.value.copy(
+                    blockedToday = blocked.get(),
+                    pagesToday = pages.get(),
+                    paramsCleanedToday = paramsCleaned.get(),
+                )
             }
         }
     }
@@ -744,7 +857,28 @@ class WebShield(
             "ublock_filters", "pl_cookies", "pl_annoy", "pl_social", "easylist", "easyprivacy",
         )
         private val ANTI_ADBLOCK_DEFAULT_IDS = setOf(
-            "majkiit_ublock", "pl_anti_adblock", "ublock_quick_fixes", "ublock_filters",
+            "majkiit_ublock", "pl_anti_adblock", "ublock_quick_fixes", "ublock_filters", "pl_annoy",
+        )
+        private val UNIVERSAL_COSMETIC_RULES = listOf(
+            "##iframe[src*=\"doubleclick.net\"]",
+            "##iframe[src*=\"googlesyndication.com\"]",
+            "##iframe[id^=\"google_ads_iframe\"]",
+            "##[id^=\"div-gpt-ad\"]",
+            "##.taboola-container",
+            "##[id^=\"taboola-\"]",
+            "##.OUTBRAIN",
+            "##[data-widget-id^=\"AR_\"]",
+            "##.fc-ab-root",
+            "##.fc-monetization-dialog-container",
+            "##.fc-dialog-overlay",
+            "##.cookie-banner",
+            "##.cookie-notice",
+            "###onetrust-consent-sdk",
+            "###didomi-host",
+            "###cmpbox",
+            "###qc-cmp2-container",
+            "wykop.pl##.pub-slot-wrapper",
+            "wykop.pl##.pub-slot",
         )
         private val EMPTY_IFRAME_HTML: ByteArray =
             "<!doctype html><meta charset=utf-8><meta name=\"tarcza-blocked\" content=\"1\"><style>html,body{margin:0;padding:0;display:none}</style>".toByteArray(Charsets.UTF_8)
@@ -806,8 +940,8 @@ class WebShield(
             WebList("easylist", "EasyList", "$GH/easylist/easylist/gh-pages/easylist.txt", true, "reklamy — lista światowa"),
             WebList("easyprivacy", "EasyPrivacy", "$GH/easylist/easylist/gh-pages/easyprivacy.txt", true, "trackery i statystyki"),
             WebList("pl_cookies", "Polskie Filtry RODO-Ciasteczkowe", "$GH/MajkiIT/polish-ads-filter/master/cookies_filters/adblock_cookies.txt", true, "okienka zgody na ciasteczka"),
+            WebList("pl_annoy", "Polskie Filtry Irytujące", "$GH/FiltersHeroes/PolishAnnoyanceFilters/master/PPB.txt", true, "puste ramki, wyskakujące okna, newslettery, „czytaj też”"),
             WebList("pl_social", "Polskie Filtry Społecznościowe", "$GH/MajkiIT/polish-ads-filter/master/adblock_social_filters/adblock_social_list.txt", false, "przyciski i wtyczki serwisów społecznościowych"),
-            WebList("pl_annoy", "Polskie Filtry Irytujące", "$GH/FiltersHeroes/PolishAnnoyanceFilters/master/PPB.txt", false, "wyskakujące okna, newslettery, „czytaj też”"),
         )
     }
 }

@@ -187,6 +187,10 @@ class AdblockViewModel(
     fun setAppsCellularBlocked(pkgs: Collection<String>, block: Boolean) = launch { repo.setAppsCellularBlocked(pkgs, block) }
     fun setAppsExcluded(pkgs: Collection<String>, bypass: Boolean) = launch { repo.setAppsExcluded(pkgs, bypass) }
     fun setTrustedWifi(networkId: String, trusted: Boolean) = launch { repo.setTrustedWifi(networkId, trusted) }
+    fun saveTrustedWifi(id: String, ssid: String, note: String, replaceRaw: String? = null) = launch {
+        repo.saveTrustedWifi(id = id, ssid = ssid, note = note, replaceRaw = replaceRaw)
+    }
+    fun removeTrustedWifi(rawOrId: String) = launch { repo.removeTrustedWifi(rawOrId) }
     fun setLockdownMode(v: Boolean) = launch { repo.setLockdownMode(v) }
     fun setAnomalyGuard(v: Boolean) = launch { repo.setAnomalyGuard(v) }
     fun setFullFirewall(v: Boolean) = launch { repo.setFullFirewall(v) }

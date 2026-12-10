@@ -406,4 +406,65 @@ class WebFilterTest {
             injected,
         )
     }
+
+    @Test
+    fun `redirect-rule nie blokuje samodzielnie, PSL site(), surogaty mp3 mp4 vmap oraz nowe skryptlety i SVG ad`() {
+        val wf = WebFilter.Builder().addList(
+            """
+            ||cdn.example/video/ad.mp4${'$'}media,redirect-rule=noop-1s.mp4
+            ||blocked.example/vast.xml${'$'}xmlhttprequest
+            ||blocked.example/vast.xml${'$'}redirect-rule=noopvmap-1.0
+            ||direct.example/audio.mp3${'$'}media,redirect=noop-0.1s.mp3
+            wykop.pl##+js(set-attr, body, data-adblock, 0)
+            wykop.pl##+js(json-prune-fetch-response, ads.items, ads, /api/feed)
+            wykop.pl##+js(no-xhr-if, /track1)
+            wykop.pl##+js(no-xhr-if, /track2)
+            """.trimIndent(),
+        ).build()
+
+        // 1. $redirect-rule= bez towarzyszącej reguły blokującej NIE blokuje żądania!
+        assertNull(
+            wf.match(Request("https://cdn.example/video/ad.mp4", Type.MEDIA, "www.wykop.pl")),
+            "\$redirect-rule= nie może samodzielnie blokować żądania",
+        )
+
+        // 2. $redirect-rule= doczepia surogat, gdy inna reguła zablokowała żądanie
+        val vmapHit = wf.match(Request("https://blocked.example/vast.xml", Type.XHR, "www.wykop.pl"))
+        assertNotNull(vmapHit)
+        assertEquals("noopvmap-1.0", vmapHit.redirect)
+        val vmapSurrogate = RedirectSurrogates.resolve(vmapHit.redirect)
+        assertNotNull(vmapSurrogate)
+        assertEquals("application/xml; charset=utf-8", vmapSurrogate.contentType)
+        assertTrue("<vmap:VMAP" in vmapSurrogate.bytes.toString(Charsets.UTF_8))
+
+        // 3. $redirect= blokuje samodzielnie i zwraca prawidłowy MIME audio/mpeg oraz video/mp4
+        val mp3Hit = wf.match(Request("https://direct.example/audio.mp3", Type.MEDIA, "www.wykop.pl"))
+        assertNotNull(mp3Hit)
+        val mp3Surrogate = RedirectSurrogates.resolve(mp3Hit.redirect)
+        assertNotNull(mp3Surrogate)
+        assertEquals("audio/mpeg", mp3Surrogate.contentType)
+        assertTrue(mp3Surrogate.bytes.size > 100)
+        val mp4Surrogate = RedirectSurrogates.resolve("noop-1s.mp4")
+        assertNotNull(mp4Surrogate)
+        assertEquals("video/mp4", mp4Surrogate.contentType)
+
+        // 4. PublicSuffixList w WebFilter.site() obsługuje złożone sufiksy (.wroc.pl, .co.uk, .github.io)
+        assertEquals("um.wroc.pl", WebFilter.site("news.um.wroc.pl"))
+        assertEquals("bbc.co.uk", WebFilter.site("www.bbc.co.uk"))
+        assertEquals("jan.github.io", WebFilter.site("app.jan.github.io"))
+
+        // 5. Skryptlety set-attr, json-prune-fetch-response, współdzielona lista _xhrRes, Element.prototype.append i error listener
+        val calls = wf.scriptletsFor("www.wykop.pl")
+        assertEquals(4, calls.size)
+        val aJs = wf.antiAdblockScript("www.wykop.pl")
+        assertTrue("set-attr" in aJs && "json-prune-fetch-response" in aJs, aJs)
+        assertTrue("_xhrRes" in aJs && "_xhrHooked" in aJs, aJs)
+        assertTrue("['append','prepend','after']" in aJs, aJs)
+        assertTrue("addEventListener('error'" in aJs, aJs)
+
+        // 6. ExtendedCssScript obsługuje wykopowe .pub-slot-wrapper oraz placeholdery <svg> z napisem "ad"
+        val eJs = wf.extendedScript("www.wykop.pl")
+        assertTrue(".pub-slot-wrapper" in eJs, eJs)
+        assertTrue("querySelectorAll('svg')" in eJs, eJs)
+    }
 }

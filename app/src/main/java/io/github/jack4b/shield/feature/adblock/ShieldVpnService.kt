@@ -377,7 +377,7 @@ class ShieldVpnService : VpnService() {
         watchers = scope.launch {
             launch {
                 container.adblockRepository.settings
-                    .map { listOf(it.lists, it.userBlocked, it.userAllowed, it.securityFeeds, it.blockBrowserDoh, it.customLists, it.neededCategories) }
+                    .map { listOf(it.lists, it.userBlocked, it.userAllowed, it.securityFeeds, it.blockBrowserDoh, it.customLists, it.neededCategories, it.httpsUserRules) }
                     .distinctUntilChanged().drop(1)
                     .collectLatest {
                         container.adblockRepository.ensureCategoryLists(container.adblockRepository.current())
@@ -394,6 +394,8 @@ class ShieldVpnService : VpnService() {
                                     httpsNetworkRules = wf.networkRules,
                                     httpsCosmeticRules = wf.cosmeticRules,
                                     httpsProceduralRules = wf.proceduralRules,
+                                    httpsScriptletRules = wf.scriptletRules,
+                                    httpsHtmlScriptRules = wf.htmlScriptRules,
                                 )
                             }
                         }
@@ -575,6 +577,8 @@ class ShieldVpnService : VpnService() {
                                 httpsNetworkRules = initialWf.networkRules,
                                 httpsCosmeticRules = initialWf.cosmeticRules,
                                 httpsProceduralRules = initialWf.proceduralRules,
+                                httpsScriptletRules = initialWf.scriptletRules,
+                                httpsHtmlScriptRules = initialWf.htmlScriptRules,
                             )
                         }
                         // Jeśli włączone listy kosmetyczne nie zostały jeszcze pobrane na dysk, pobieramy je w tle i odświeżamy filtr!
@@ -588,6 +592,8 @@ class ShieldVpnService : VpnService() {
                                     httpsNetworkRules = updatedWf.networkRules,
                                     httpsCosmeticRules = updatedWf.cosmeticRules,
                                     httpsProceduralRules = updatedWf.proceduralRules,
+                                    httpsScriptletRules = updatedWf.scriptletRules,
+                                    httpsHtmlScriptRules = updatedWf.htmlScriptRules,
                                 )
                             }
                         }
@@ -657,6 +663,7 @@ class ShieldVpnService : VpnService() {
                             proxy.isRunning &&
                             s.httpsFiltering &&
                             !s.isPaused() &&
+                            !s.isHttpsBypassedDomain(sniHost) &&
                             httpsMgr.isSupportedBrowser(pkg, s.httpsExcludedBrowsers) &&
                             httpsMgr.ca.covers(sniHost) &&
                             !proxy.isAutoBypassed(pkg, sniHost)
@@ -715,9 +722,12 @@ class ShieldVpnService : VpnService() {
             fw?.stop()
             if (packetFirewall === fw) packetFirewall = null
             proxy?.stop()
-            if (httpsProxy === proxy) httpsProxy = null
-            if (activeHttpsProxy === proxy) activeHttpsProxy = null
-            container.adblockRuntime.update { it.copy(httpsActive = false) }
+            val wasActiveProxy = proxy != null && httpsProxy === proxy
+            if (wasActiveProxy) httpsProxy = null
+            if (proxy != null && activeHttpsProxy === proxy) activeHttpsProxy = null
+            if (wasActiveProxy || httpsProxy == null) {
+                container.adblockRuntime.update { it.copy(httpsActive = false) }
+            }
         }
     }
 
@@ -1275,6 +1285,11 @@ class ShieldVpnService : VpnService() {
         running.set(false)
         packetFirewall?.stop()
         packetFirewall = null
+        httpsProxy?.let { p ->
+            runCatching { p.stop() }
+            if (activeHttpsProxy === p) activeHttpsProxy = null
+        }
+        httpsProxy = null
         runCatching { tun?.close() }
         tun = null
         reader?.interrupt()
@@ -1490,6 +1505,8 @@ class ShieldVpnService : VpnService() {
                     httpsNetworkRules = wf.networkRules,
                     httpsCosmeticRules = wf.cosmeticRules,
                     httpsProceduralRules = wf.proceduralRules,
+                    httpsScriptletRules = wf.scriptletRules,
+                    httpsHtmlScriptRules = wf.htmlScriptRules,
                 )
             }
         }

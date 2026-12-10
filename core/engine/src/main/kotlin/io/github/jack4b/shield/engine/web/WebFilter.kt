@@ -1,11 +1,16 @@
 package io.github.jack4b.shield.engine.web
 
+import io.github.jack4b.shield.engine.link.PublicSuffixList
+import java.util.concurrent.ConcurrentHashMap
+
 /**
- * Lekki i ultra-oszczędny pamięciowo filtr stron (jak uBlock Origin / AdGuard, bez skryptletów):
+ * Lekki i ultra-oszczędny pamięciowo filtr stron (jak uBlock Origin / AdGuard):
  * - reguły sieciowe ABP/uBO (`||host^`, ścieżki, wyrażenia regularne, opcje `$third-party`, typy zasobów, `domain=`,
- *   `important`, wyjątki `@@`) bez kompilowania `java.util.regex.Pattern` dla 99,7% reguł (zamiast tego zbiór czystych
- *   domen O(1) oraz dopasowanie glob/kotwic w czystym Kotlinie — 20–40× mniejsze zużycie RAM na Androidzie!),
- * - reguły kosmetyczne (`##selektor`, `domena##selektor`, `#@#`, `:style(...)`, `#$#`, `$generichide` / `$elemhide`).
+ *   `important`, wyjątki `@@`, surogaty `$redirect=` i `$redirect-rule=`) bez kompilowania `java.util.regex.Pattern`
+ *   dla 99,7% reguł (zamiast tego zbiór czystych domen O(1) oraz dopasowanie glob/kotwic w czystym Kotlinie —
+ *   20–40× mniejsze zużycie RAM na Androidzie!),
+ * - reguły kosmetyczne (`##selektor`, `domena##selektor`, `#@#`, `:style(...)`, `#$#`, `$generichide` / `$elemhide`),
+ * - reguły proceduralne Extended CSS, skryptlety `##+js` / `#%#//scriptlet` oraz filtrowanie HTML (`##^` / `$$`).
  */
 class WebFilter private constructor(
     private val blockedDomains: Set<String>,
@@ -14,6 +19,9 @@ class WebFilter private constructor(
     private val redirectByToken: Map<String, List<NetRule>>,
     private val redirectByPageDomain: Map<String, List<NetRule>>,
     private val redirectUntokenized: List<NetRule>,
+    private val redirectOnlyByToken: Map<String, List<NetRule>>,
+    private val redirectOnlyByPageDomain: Map<String, List<NetRule>>,
+    private val redirectOnlyUntokenized: List<NetRule>,
     private val byToken: Map<String, List<NetRule>>,
     private val byPageDomain: Map<String, List<NetRule>>,
     private val untokenized: List<NetRule>,
@@ -63,20 +71,25 @@ class WebFilter private constructor(
         return noFilterDocument.any { it.matches(page) }
     }
 
-    /** Czy zablokować żądanie; null = przepuść. Early-exit, leniwa tokenizacja, surogaty `$redirect=` i indeks domenowy. */
+    /** Czy zablokować żądanie; null = przepuść. Early-exit, leniwa tokenizacja, surogaty `$redirect=` / `$redirect-rule=` i indeks domenowy. */
     fun match(req: Request): Match? {
         // 0. Wyjątek `@@||strona^$document` wyłącza filtrowanie na całej stronie.
         if (noFilterDocument.isNotEmpty() && isDocumentExempt(req.pageLower)) return null
 
-        // 1. Reguły `$important` mają najwyższy priorytet — zawsze wygrywają z wyjątkami `@@`.
-        for (r in importantRules) {
-            if (r.matches(req)) return Match(r.text, r.redirect)
-        }
-
         var tokens: Set<String>? = null
         fun getTokens(): Set<String> = tokens ?: tokensOf(req.lower).also { tokens = it }
 
-        // 2. Reguły `$redirect=` (surogaty anty-adblockowe) mają pierwszeństwo przed twardą blokadą 403,
+        fun findRedirectOnly(): String? {
+            if (redirectOnlyByToken.isEmpty() && redirectOnlyByPageDomain.isEmpty() && redirectOnlyUntokenized.isEmpty()) return null
+            return findInBuckets(req, redirectOnlyByToken, redirectOnlyByPageDomain, redirectOnlyUntokenized, ::getTokens)?.redirect
+        }
+
+        // 1. Reguły `$important` mają najwyższy priorytet — zawsze wygrywają z wyjątkami `@@`.
+        for (r in importantRules) {
+            if (r.matches(req)) return Match(r.text, r.redirect ?: findRedirectOnly())
+        }
+
+        // 2. Reguły `$redirect=` (blokują + zwracają surogat) mają pierwszeństwo przed twardą blokadą 403,
         //    aby np. `adsbygoogle.js$redirect=googlesyndication_adsbygoogle.js` zwróciło atrapę 200 OK mimo `||googlesyndication.com^`.
         var matchedRuleText: String? = null
         var matchedRedirect: String? = null
@@ -111,7 +124,10 @@ class WebFilter private constructor(
         }
         if (exceptionsByPageDomain.isNotEmpty() && matchByPageDomain(req, exceptionsByPageDomain) != null) return null
         for (r in exceptionsUntokenized) if (r.matches(req)) return null
-        return Match(blockText, matchedRedirect)
+
+        // 5. Reguły `$redirect-rule=` NIE blokują same — doczepiają surogat wyłącznie, gdy żądanie zostało zablokowane!
+        val finalRedirect = matchedRedirect ?: findRedirectOnly()
+        return Match(blockText, finalRedirect)
     }
 
     private inline fun findInBuckets(
@@ -511,6 +527,9 @@ class WebFilter private constructor(
         private val redirectByToken = HashMap<String, MutableList<NetRule>>()
         private val redirectByPageDomain = HashMap<String, MutableList<NetRule>>()
         private val redirectUntokenized = mutableListOf<NetRule>()
+        private val redirectOnlyByToken = HashMap<String, MutableList<NetRule>>()
+        private val redirectOnlyByPageDomain = HashMap<String, MutableList<NetRule>>()
+        private val redirectOnlyUntokenized = mutableListOf<NetRule>()
         private val byToken = HashMap<String, MutableList<NetRule>>()
         private val byPageDomain = HashMap<String, MutableList<NetRule>>()
         private val untokenized = mutableListOf<NetRule>()
@@ -769,6 +788,7 @@ class WebFilter private constructor(
             var hasRemoveParam = false
             var removeParamRaw: String? = null
             var redirectToken: String? = null
+            var isRedirectRuleOnly = false
             if (options.isNotEmpty()) {
                 for (rawOpt in splitOptions(options)) {
                     val trimmed = rawOpt.trim()
@@ -787,10 +807,15 @@ class WebFilter private constructor(
                         name == "match-case" || name == "all" -> {}
                         name.startsWith("redirect=") || name.startsWith("redirect-rule=") -> {
                             if (neg) return skip()
+                            val only = name.startsWith("redirect-rule=")
                             val rawTok = trimmed.substringAfter('=')
                             val norm = RedirectSurrogates.normalizeToken(rawTok)
                             if (RedirectSurrogates.resolve(norm) != null) {
                                 redirectToken = norm
+                                isRedirectRuleOnly = only
+                            } else if (only) {
+                                // Reguła `$redirect-rule=` z nieobsługiwanym surogatem NIE może stać się zwykłą regułą blokującą!
+                                return skip()
                             }
                         }
                         name.startsWith("redirect") -> {}
@@ -853,6 +878,7 @@ class WebFilter private constructor(
             // Blokujące `||domena^$document` pomijamy w proxy HTTPS (całe domeny blokuje DNS),
             // ale wyjątki `@@||domena^$document` (białe listy stron w Polskich Filtrach/EasyList) honorujemy!
             if (hasDocumentOpt && !exception) return skip()
+            if (isRedirectRuleOnly && exception) return skip()
 
             val isWildcardBody = body.isEmpty() || body == "*"
             if (isWildcardBody || body == "|" || body == "||") {
@@ -903,11 +929,21 @@ class WebFilter private constructor(
                 if (hasDocumentOpt) noDocument += rule
                 return
             }
+            val token = if (isRegex) null else tokenFor(lowerBody)
+            if (!exception && isRedirectRuleOnly && rule.redirect != null) {
+                if (token != null) {
+                    redirectOnlyByToken.getOrPut(token) { mutableListOf() } += rule
+                } else if (domainsArr != null && domainsArr.isNotEmpty()) {
+                    for (d in domainsArr) redirectOnlyByPageDomain.getOrPut(d) { mutableListOf() } += rule
+                } else {
+                    redirectOnlyUntokenized += rule
+                }
+                return
+            }
             if (!exception && rule.important) {
                 importantRules += rule
                 return
             }
-            val token = if (isRegex) null else tokenFor(lowerBody)
             if (!exception && rule.redirect != null) {
                 if (token != null) {
                     redirectByToken.getOrPut(token) { mutableListOf() } += rule
@@ -1040,6 +1076,9 @@ class WebFilter private constructor(
                 redirectByToken = redirectByToken,
                 redirectByPageDomain = redirectByPageDomain,
                 redirectUntokenized = redirectUntokenized,
+                redirectOnlyByToken = redirectOnlyByToken,
+                redirectOnlyByPageDomain = redirectOnlyByPageDomain,
+                redirectOnlyUntokenized = redirectOnlyUntokenized,
                 byToken = byToken,
                 byPageDomain = byPageDomain,
                 untokenized = untokenized,
@@ -1274,8 +1313,20 @@ class WebFilter private constructor(
             return (0 until parts.size - 1).map { parts.drop(it).joinToString(".") } + host.takeIf { '.' !in it }.let { listOfNotNull(it) }
         }
 
-        /** Domena „strony” do oceny third-party: ostatnie dwie etykiety (lub trzy dla com.pl, co.uk…) — bez alokacji split(). */
+        private val SITE_CACHE = ConcurrentHashMap<String, String>(128)
+        private const val SITE_CACHE_MAX = 512
+
+        /** Domena „strony” (eTLD+1) do oceny third-party z użyciem Public Suffix List + lekkiego cache'u O(1). */
         internal fun site(host: String): String {
+            if (host.isEmpty() || '.' !in host) return host
+            SITE_CACHE[host]?.let { return it }
+            val resolved = PublicSuffixList.DEFAULT?.registrable(host) ?: fallbackSite(host)
+            if (SITE_CACHE.size >= SITE_CACHE_MAX) SITE_CACHE.clear()
+            SITE_CACHE.putIfAbsent(host, resolved)
+            return resolved
+        }
+
+        private fun fallbackSite(host: String): String {
             val lastDot = host.lastIndexOf('.')
             if (lastDot <= 0) return host
             val prevDot = host.lastIndexOf('.', lastDot - 1)

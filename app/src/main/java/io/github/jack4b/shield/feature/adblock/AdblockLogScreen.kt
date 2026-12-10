@@ -75,7 +75,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class LogFilter(@androidx.annotation.StringRes val label: Int) { ALL(R.string.cat_all), BLOCKED(R.string.filter_blocked), ALLOWED(R.string.filter_allowed) }
+enum class LogFilter(@androidx.annotation.StringRes val label: Int) {
+    ALL(R.string.cat_all),
+    BLOCKED(R.string.filter_blocked),
+    ALLOWED(R.string.filter_allowed),
+    HTTPS(R.string.filter_https),
+}
 
 data class LogActions(
     val onEnableLog: () -> Unit = {},
@@ -99,7 +104,14 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
     var shown by rememberSaveable(filter, byApp, query) { androidx.compose.runtime.mutableIntStateOf(50) }
     val unknownLabel = stringResource(R.string.unknown_app)
     val entries = state.log
-        .filter { when (filter) { LogFilter.ALL -> true; LogFilter.BLOCKED -> it.blocked; LogFilter.ALLOWED -> !it.blocked } }
+        .filter {
+            when (filter) {
+                LogFilter.ALL -> true
+                LogFilter.BLOCKED -> it.blocked
+                LogFilter.ALLOWED -> !it.blocked
+                LogFilter.HTTPS -> it.reason.startsWith("HTTPS") || it.reason.startsWith("Phishing HTML")
+            }
+        }
         .filter { query.isBlank() || it.name.contains(query, true) || it.app?.contains(query, true) == true }
 
     val body: @Composable (PaddingValues) -> Unit = { padding ->

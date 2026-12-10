@@ -104,6 +104,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             httpsClearUrls = p[HTTPS_CLEAR_URLS] ?: true,
             httpsPhishingGuard = p[HTTPS_PHISHING_GUARD] ?: true,
             httpsExcludedBrowsers = p[HTTPS_EXCLUDED_BROWSERS] ?: emptySet(),
+            httpsBypassDomains = p[HTTPS_BYPASS_DOMAINS] ?: emptySet(),
+            httpsUserRules = p[HTTPS_USER_RULES] ?: emptySet(),
             trustedWifiNetworks = p[TRUSTED_WIFI_NETWORKS] ?: emptySet(),
         )
     }
@@ -270,9 +272,52 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun setTrustedWifi(networkId: String, trusted: Boolean) {
         val clean = networkId.trim()
         if (clean.isEmpty()) return
-        store.edit {
-            val cur = it[TRUSTED_WIFI_NETWORKS] ?: emptySet()
-            it[TRUSTED_WIFI_NETWORKS] = if (trusted) cur + clean else cur - clean
+        if (trusted) {
+            saveTrustedWifi(id = clean, ssid = "", note = "")
+        } else {
+            removeTrustedWifi(clean)
+        }
+    }
+
+    /**
+     * Zapisuje lub aktualizuje zaufaną sieć Wi-Fi z nazwą (SSID) i odręczną notatką (np. „Dom”, „Praca”, „Hotel”, „Teść”).
+     * Gdy [replaceRaw] nie jest null (edycja istniejącego wpisu), podmienia dokładnie ten wpis bez duplikatów.
+     */
+    suspend fun saveTrustedWifi(
+        id: String,
+        ssid: String,
+        note: String,
+        replaceRaw: String? = null,
+    ) {
+        val entry = TrustedWifiEntry(
+            id = id.trim().ifEmpty { ssid.trim().ifEmpty { note.trim() } },
+            ssid = ssid.trim(),
+            note = note.trim(),
+        )
+        val encoded = entry.encode()
+        if (encoded.isEmpty()) return
+        val key = entry.identityKey()
+        store.edit { prefs ->
+            val cur = prefs[TRUSTED_WIFI_NETWORKS] ?: emptySet()
+            val cleaned = cur.filterTo(LinkedHashSet()) { raw ->
+                if (replaceRaw != null && raw == replaceRaw) return@filterTo false
+                val decoded = TrustedWifiEntry.decode(raw)
+                decoded == null || decoded.identityKey() != key
+            }
+            cleaned += encoded
+            prefs[TRUSTED_WIFI_NETWORKS] = cleaned
+        }
+    }
+
+    /** Usuwa zaufaną sieć Wi-Fi po surowym wpisie albo identyfikatorze/SSID. */
+    suspend fun removeTrustedWifi(rawOrId: String) {
+        val clean = rawOrId.trim()
+        if (clean.isEmpty()) return
+        store.edit { prefs ->
+            val cur = prefs[TRUSTED_WIFI_NETWORKS] ?: emptySet()
+            prefs[TRUSTED_WIFI_NETWORKS] = cur.filterNotTo(LinkedHashSet()) { raw ->
+                raw == clean || TrustedWifiEntry.decode(raw)?.matches(clean) == true
+            }
         }
     }
 
@@ -360,6 +405,23 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun toggleHttpsExcludedBrowser(pkg: String) = store.edit {
         val cur = it[HTTPS_EXCLUDED_BROWSERS] ?: emptySet()
         it[HTTPS_EXCLUDED_BROWSERS] = if (pkg in cur) cur - pkg else cur + pkg
+    }
+    suspend fun addHttpsBypassDomain(domain: String): Boolean {
+        val clean = normalizeDomain(domain) ?: return false
+        store.edit { it[HTTPS_BYPASS_DOMAINS] = (it[HTTPS_BYPASS_DOMAINS] ?: emptySet()) + clean }
+        return true
+    }
+    suspend fun removeHttpsBypassDomain(domain: String) = store.edit {
+        it[HTTPS_BYPASS_DOMAINS] = (it[HTTPS_BYPASS_DOMAINS] ?: emptySet()) - domain.trim().lowercase()
+    }
+    suspend fun addHttpsUserRule(rule: String): Boolean {
+        val clean = rule.trim().take(512)
+        if (clean.isEmpty() || clean.startsWith('!')) return false
+        store.edit { it[HTTPS_USER_RULES] = (it[HTTPS_USER_RULES] ?: emptySet()) + clean }
+        return true
+    }
+    suspend fun removeHttpsUserRule(rule: String) = store.edit {
+        it[HTTPS_USER_RULES] = (it[HTTPS_USER_RULES] ?: emptySet()) - rule
     }
 
     suspend fun setExcluded(pkg: String, excluded: Boolean) = store.edit {
@@ -775,6 +837,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             val builder = io.github.jack4b.shield.engine.web.WebFilter.Builder(maxGenericSelectors = MAX_MOBILE_GENERIC_CSS)
             // Uniwersalne reguły kosmetyczne (wycinają puste ramki reklamowe, boksy sponsorowane i nakładki).
             UNIVERSAL_COSMETIC_RULES.forEach(builder::addLine)
+            // Własne reguły kosmetyczne / filtrujące użytkownika (mają pierwszeństwo przed listami).
+            s.httpsUserRules.forEach(builder::addLine)
             // Priorytet: polskie listy i własne listy przed EasyList, aby polskie ogólne selektory miały pierwszeństwo.
             val orderedIds = buildList {
                 HTTPS_LIST_PRIORITY.forEach { if (it in s.lists) add(it) }
@@ -828,6 +892,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             "###didomi-host",
             "###cmpbox",
             "###qc-cmp2-container",
+            "wykop.pl##.pub-slot-wrapper",
+            "wykop.pl##.pub-slot",
         )
         private val ENABLED = booleanPreferencesKey("enabled")
         private val PAUSED = longPreferencesKey("paused_until")
@@ -881,6 +947,8 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val HTTPS_CLEAR_URLS = booleanPreferencesKey("https_clear_urls")
         private val HTTPS_PHISHING_GUARD = booleanPreferencesKey("https_phishing_guard")
         private val HTTPS_EXCLUDED_BROWSERS = stringSetPreferencesKey("https_excluded_browsers")
+        private val HTTPS_BYPASS_DOMAINS = stringSetPreferencesKey("https_bypass_domains")
+        private val HTTPS_USER_RULES = stringSetPreferencesKey("https_user_rules")
         private val TRUSTED_WIFI_NETWORKS = stringSetPreferencesKey("trusted_wifi_networks")
 
         private val DOMAIN = Regex("^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$")

@@ -48,12 +48,32 @@ fun WebPage(m: AppModel) {
             if (m.webBusy) CircularProgressIndicator(Modifier.size(32.dp), color = C.accent, strokeWidth = 3.dp)
             else TechSwitch(on) { m.setWeb(it) }
         }
-        if (on) Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            listOf(fmt(s.blockedToday) to "zablokowane dziś", fmt(s.pagesToday) to "stron oczyszczonych", fmt(s.networkRules) to "reguł sieciowych", fmt(s.cosmeticRules) to "reguł ukrywania").forEach { (v, l) ->
+        if (on) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            listOf(
+                fmt(s.blockedToday) to "zablokowane dziś",
+                fmt(s.pagesToday) to "stron oczyszczonych",
+                fmt(s.paramsCleanedToday) to "ClearURLs",
+                fmt(s.networkRules) to "reguł sieciowych",
+                fmt(s.cosmeticRules) to "reguł ukrywania",
+                fmt(s.scriptletRules) to "skryptletów",
+            ).forEach { (v, l) ->
                 Column {
                     Text(v, style = T.number)
                     TechLabel(l)
                 }
+            }
+        }
+    }
+
+    // Ochrona w locie (ClearURLs)
+    Tile {
+        ListRow(
+            "ClearURLs w locie (także przekierowania 3xx)",
+            "Usuwa parametry śledzące (fbclid, gclid, utm_*, reguły \$removeparam) z adresów i przekierowań.",
+        ) {
+            TechSwitch(m.web.clearUrlsEnabled()) {
+                m.web.setClearUrlsEnabled(it)
+                m.changed()
             }
         }
     }
@@ -126,6 +146,67 @@ fun WebPage(m: AppModel) {
     )
     TechButton("Przywróć domyślną listę", Icons.Rounded.RestartAlt, enabled = m.web.sites() != WebShield.DEFAULT_SITES && !m.webBusy) { m.setWebSites(WebShield.DEFAULT_SITES) }
 
+    // 1-tap wykluczenia domen (bez przebudowy certyfikatu CA!)
+    var bypassInput by remember { mutableStateOf("") }
+    val bypassDomain = Domains.normalizeUserDomain(bypassInput)
+    val bypassList = m.web.bypassSites().sorted()
+    SectionHeader("1-tap wykluczenia domen (bez nowego certyfikatu) · ${bypassList.size}")
+    TechField(bypassInput, { bypassInput = it }, "Pomiń filtrowanie dla domeny, np. login.wp.pl", mono = true, leading = Icons.Rounded.Add) {
+        TechButton("Pomiń", filled = bypassDomain != null, enabled = bypassDomain != null) {
+            m.web.setBypassSites(m.web.bypassSites() + bypassDomain!!)
+            bypassInput = ""
+            m.changed("Pominięto ${bypassDomain}")
+        }
+    }
+    if (bypassList.isNotEmpty()) {
+        GroupCard(
+            rows = bypassList.map { h ->
+                {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(h, style = T.mono, modifier = Modifier.weight(1f))
+                        IconTile(Icons.Rounded.Delete, "Usuń wykluczenie $h") {
+                            m.web.setBypassSites(m.web.bypassSites() - h)
+                            m.changed()
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    // Własne reguły kosmetyczne i filtrujące (uBO / AdGuard)
+    var userRuleInput by remember { mutableStateOf("") }
+    val validRule = userRuleInput.trim().let { it.isNotEmpty() && !it.startsWith('!') }
+    val userRules = m.web.userRules().sorted()
+    SectionHeader("własne reguły kosmetyczne i filtrujące · ${userRules.size}")
+    TechField(userRuleInput, { userRuleInput = it }, "np. wykop.pl##.moj-boks albo @@||strona.pl^", mono = true, leading = Icons.Rounded.Add) {
+        TechButton("Dodaj", filled = validRule, enabled = validRule) {
+            val r = userRuleInput.trim()
+            userRuleInput = ""
+            m.io {
+                m.web.setUserRules(m.web.userRules() + r)
+                m.changed("Dodano regułę i przeładowano filtr")
+            }
+        }
+    }
+    if (userRules.isNotEmpty()) {
+        GroupCard(
+            rows = userRules.map { r ->
+                {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(r, style = T.mono, modifier = Modifier.weight(1f))
+                        IconTile(Icons.Rounded.Delete, "Usuń regułę $r") {
+                            m.io {
+                                m.web.setUserRules(m.web.userRules() - r)
+                                m.changed()
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
     // Listy reguł
     var busy by remember { mutableStateOf<String?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -180,8 +261,8 @@ fun WebPage(m: AppModel) {
         }
     }
     Text(
-        "Filtrowanie obejmuje reguły sieciowe (z surogatami \$redirect=), ukrywanie elementów ## / Extended CSS, " +
-            "filtrowanie HTML oraz bezpieczne skryptlety anty-adblockowe (##+js / #%#//scriptlet) i ochronę przed wykrywaniem blokera.",
+        "Filtrowanie obejmuje reguły sieciowe (z surogatami \$redirect= i \$redirect-rule=), ClearURLs w locie, " +
+            "ukrywanie elementów ## / Extended CSS, filtrowanie HTML oraz bezpieczne skryptlety anty-adblockowe (##+js / #%#//scriptlet).",
         color = C.muted, style = MaterialTheme.typography.bodySmall,
     )
 }

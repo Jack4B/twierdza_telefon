@@ -471,8 +471,10 @@ class LocalHttpsProxy(
                         // 8. Filtrowanie HTML (`##^` / `$$`) + Kosmetyka CSS + synchroniczny Anty-Adblock (`/a.js`) + Extended CSS (`/e.js`)
                         var injectedCss = false
                         var injectedJs = false
+                        var htmlFiltered = false
                         val body = if (isCosmeticEnabled() && !allowedByUser) {
                             val filteredHtml = if (type == WebFilter.Type.DOCUMENT) filter.filterHtml(pre.host, decoded) else decoded
+                            htmlFiltered = filteredHtml !== decoded
                             val isSubdoc = type == WebFilter.Type.SUBDOCUMENT
                             val cssAsset = if (isSubdoc) subCss(pre.host) else css(pre.host)
                             val cssPath = if (isSubdoc) "/__tarcza__/s.css" else "/__tarcza__/c.css"
@@ -499,10 +501,12 @@ class LocalHttpsProxy(
                         } else {
                             decoded
                         }
-                        if (injectedCss || injectedJs) {
+                        if (injectedCss || injectedJs || htmlFiltered) {
                             // Upewnij się, że żaden nagłówek Content-Security-Policy portalu nie zablokuje same-origin zasobów Tarczy.
-                            resp.mapHeader("content-security-policy") {
-                                WebFilter.allowSelfAssetsInCsp(it, allowStyle = injectedCss, allowScript = injectedJs)
+                            if (injectedCss || injectedJs) {
+                                resp.mapHeader("content-security-policy") {
+                                    WebFilter.allowSelfAssetsInCsp(it, allowStyle = injectedCss, allowScript = injectedJs)
+                                }
                             }
                             resp.remove("etag")
                             resp.remove("last-modified")

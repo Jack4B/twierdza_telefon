@@ -133,6 +133,8 @@ data class AdblockActions(
     val onDnsRebindingGuard: (Boolean) -> Unit = {},
     val onPublicWifiGuard: (Boolean) -> Unit = {},
     val onTrustedWifi: (String, Boolean) -> Unit = { _, _ -> },
+    val onSaveTrustedWifi: (id: String, ssid: String, note: String, replaceRaw: String?) -> Unit = { _, _, _, _ -> },
+    val onRemoveTrustedWifi: (String) -> Unit = {},
     val onBlockNewApps: (Boolean) -> Unit = {},
     val onNrdEnabled: (Boolean) -> Unit = {},
     val onAnomalyGuard: (Boolean) -> Unit = {},
@@ -222,6 +224,8 @@ fun AdblockScreen(
             onDnsRebindingGuard = vm::setDnsRebindingGuard,
             onPublicWifiGuard = vm::setPublicWifiGuard,
             onTrustedWifi = vm::setTrustedWifi,
+            onSaveTrustedWifi = vm::saveTrustedWifi,
+            onRemoveTrustedWifi = vm::removeTrustedWifi,
             onBlockNewApps = vm::setBlockNewApps,
             onNrdEnabled = vm::setNrdEnabled,
             onAnomalyGuard = vm::setAnomalyGuard,
@@ -562,6 +566,27 @@ fun AdblockContent(
                     )
                     if (settings.publicWifiGuard) {
                         val currentWifi = vpn.currentWifiId
+                        val trustedEntries = remember(settings.trustedWifiNetworks) { settings.trustedWifiEntries }
+                        var wifiDialogEntry by remember { mutableStateOf<io.github.jack4b.shield.data.adblock.TrustedWifiEntry?>(null) }
+                        var showWifiDialog by remember { mutableStateOf(false) }
+
+                        if (showWifiDialog) {
+                            TrustedWifiDialog(
+                                initial = wifiDialogEntry,
+                                onDismiss = { showWifiDialog = false },
+                                onSave = { id, ssid, note, replaceRaw ->
+                                    actions.onSaveTrustedWifi(id, ssid, note, replaceRaw)
+                                    showWifiDialog = false
+                                },
+                                onRemove = wifiDialogEntry?.raw?.takeIf { it.isNotEmpty() }?.let { raw ->
+                                    {
+                                        actions.onRemoveTrustedWifi(raw)
+                                        showWifiDialog = false
+                                    }
+                                },
+                            )
+                        }
+
                         GroupItem(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
                             Text(stringResource(R.string.wg_trusted_title), style = MaterialTheme.typography.titleSmall)
                             Text(
@@ -569,39 +594,80 @@ fun AdblockContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (!currentWifi.isNullOrBlank() && currentWifi !in settings.trustedWifiNetworks) {
+                            if (!currentWifi.isNullOrBlank() && !settings.isTrustedWifi(currentWifi)) {
                                 FilledTonalButton(
-                                    onClick = { actions.onTrustedWifi(currentWifi, true) },
+                                    onClick = {
+                                        val isTechOnly = currentWifi.startsWith("Wi-Fi ", ignoreCase = true)
+                                        wifiDialogEntry = io.github.jack4b.shield.data.adblock.TrustedWifiEntry(
+                                            id = currentWifi,
+                                            ssid = if (isTechOnly) "" else currentWifi,
+                                        )
+                                        showWifiDialog = true
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(stringResource(R.string.wg_trust_current, currentWifi), maxLines = 1)
                                 }
                             }
-                            if (settings.trustedWifiNetworks.isEmpty()) {
+                            OutlinedButton(
+                                onClick = {
+                                    wifiDialogEntry = io.github.jack4b.shield.data.adblock.TrustedWifiEntry(id = "")
+                                    showWifiDialog = true
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.wg_add_manual), maxLines = 1)
+                            }
+                            if (trustedEntries.isEmpty()) {
                                 Text(
                                     stringResource(R.string.wg_trusted_empty),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             } else {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                Column(
                                     verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    settings.trustedWifiNetworks.sorted().forEach { net ->
-                                        androidx.compose.material3.InputChip(
-                                            selected = net == currentWifi,
-                                            onClick = { actions.onTrustedWifi(net, false) },
-                                            label = { Text(net, maxLines = 1) },
-                                            trailingIcon = {
+                                    trustedEntries.forEach { entry ->
+                                        val activeNow = currentWifi != null && entry.matches(currentWifi)
+                                        val label = entry.displayLabel()
+                                        val tech = entry.technicalSubtitle()
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    wifiDialogEntry = entry
+                                                    showWifiDialog = true
+                                                }
+                                                .padding(vertical = Spacing.xs),
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (activeNow) s.safe.content else MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                if (tech != null) {
+                                                    Text(
+                                                        text = tech,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = { actions.onRemoveTrustedWifi(entry.raw.ifEmpty { entry.id }) },
+                                            ) {
                                                 Icon(
                                                     Icons.Rounded.Close,
-                                                    stringResource(R.string.wg_remove_cd, net),
-                                                    modifier = Modifier.size(16.dp),
+                                                    stringResource(R.string.wg_remove_cd, label),
+                                                    modifier = Modifier.size(18.dp),
                                                 )
-                                            },
-                                        )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -860,3 +926,109 @@ private fun CustomDohField(saved: String, onSave: (String) -> Unit) {
         }
     }
 }
+
+/**
+ * Dialog dodawania / edycji zaufanej sieci Wi-Fi z nazwą (SSID) i odręczną notatką (np. Dom, Praca, Hotel, Teść).
+ * Dzięki notatce i SSID użytkownik od razu odróżnia sieci nawet gdy Android bez lokalizacji zwraca samo `Wi-Fi 192.168.1.1`.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TrustedWifiDialog(
+    initial: io.github.jack4b.shield.data.adblock.TrustedWifiEntry?,
+    onDismiss: () -> Unit,
+    onSave: (id: String, ssid: String, note: String, replaceRaw: String?) -> Unit,
+    onRemove: (() -> Unit)? = null,
+) {
+    val isEdit = initial?.raw?.isNotEmpty() == true
+    val techId = initial?.id.orEmpty().trim()
+    var ssid by rememberSaveable(initial?.raw, techId) {
+        mutableStateOf(
+            initial?.ssid?.takeIf { it.isNotBlank() }
+                ?: techId.takeIf { it.isNotBlank() && !it.startsWith("Wi-Fi ", ignoreCase = true) }
+                ?: "",
+        )
+    }
+    var note by rememberSaveable(initial?.raw, techId) { mutableStateOf(initial?.note.orEmpty()) }
+    val presets = listOf(
+        stringResource(R.string.wg_note_preset_home),
+        stringResource(R.string.wg_note_preset_work),
+        stringResource(R.string.wg_note_preset_hotel),
+        stringResource(R.string.wg_note_preset_family),
+    )
+    val canSave = techId.isNotBlank() || ssid.isNotBlank() || note.isNotBlank()
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(if (isEdit) R.string.wg_dialog_edit_title else R.string.wg_dialog_add_title))
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                if (techId.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.wg_dialog_tech_id, techId),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                OutlinedTextField(
+                    value = ssid,
+                    onValueChange = { ssid = it },
+                    label = { Text(stringResource(R.string.wg_dialog_ssid_label)) },
+                    placeholder = { Text(stringResource(R.string.wg_dialog_ssid_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text(stringResource(R.string.wg_dialog_note_label)) },
+                    placeholder = { Text(stringResource(R.string.wg_dialog_note_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    presets.forEach { preset ->
+                        androidx.compose.material3.FilterChip(
+                            selected = note.trim().equals(preset, ignoreCase = true),
+                            onClick = { note = preset },
+                            label = { Text(preset) },
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.wg_dialog_hint_android),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val effectiveId = techId.ifBlank { ssid.trim().ifBlank { note.trim() } }
+                    onSave(effectiveId, ssid.trim(), note.trim(), initial?.raw?.takeIf { it.isNotEmpty() })
+                },
+                enabled = canSave,
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                if (onRemove != null) {
+                    TextButton(onClick = onRemove) {
+                        Text(stringResource(R.string.wg_dialog_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        },
+    )
+}
+

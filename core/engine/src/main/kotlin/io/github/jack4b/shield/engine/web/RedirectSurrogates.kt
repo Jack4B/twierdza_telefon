@@ -46,6 +46,31 @@ object RedirectSurrogates {
         "<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>".toByteArray(Charsets.UTF_8),
     )
 
+    private val NOOP_VMAP_XML = Surrogate(
+        "application/xml; charset=utf-8",
+        """<?xml version="1.0" encoding="UTF-8"?><vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0"/>""".toByteArray(Charsets.UTF_8),
+    )
+
+    // Minimalna poprawna cisza MPEG-1 Layer 3 (1 ramka 128 kbps 44.1 kHz, 417 B) — nie psuje dekoderów audio/video.
+    private val NOOP_MP3 = Surrogate(
+        "audio/mpeg",
+        ByteArray(417).apply {
+            this[0] = 0xFF.toByte()
+            this[1] = 0xFB.toByte()
+            this[2] = 0x90.toByte()
+            this[3] = 0x00
+        },
+    )
+
+    // Minimalny nagłówek ISO BMFF ftyp dla pustego strumienia MP4 (nie zwraca JS jako video/mp4!).
+    private val NOOP_MP4 = Surrogate(
+        "video/mp4",
+        byteArrayOf(
+            0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D,
+            0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6F, 0x6D, 0x6D, 0x70, 0x34, 0x31,
+        ),
+    )
+
     private val GIF_1X1 = Surrogate("image/gif", TRANSPARENT_GIF_1X1)
 
     private val ADSBYGOOGLE_JS = Surrogate(
@@ -214,8 +239,10 @@ object RedirectSurrogates {
     fun resolve(rawToken: String?): Surrogate? {
         if (rawToken.isNullOrBlank()) return null
         return when (normalizeToken(rawToken)) {
-            "noopjs", "noop.js", "empty", "blank-js", "noop-0.1s.mp3", "noop-1s.mp4",
-            "noopmp3-0.1s", "noopmp4-1s", "noopvmap-1.0" -> NOOP_JS
+            "noopjs", "noop.js", "empty", "blank-js" -> NOOP_JS
+            "noop-0.1s.mp3", "noopmp3-0.1s", "blank-mp3" -> NOOP_MP3
+            "noop-1s.mp4", "noopmp4-1s", "blank-mp4" -> NOOP_MP4
+            "noopvmap-1.0", "noopvmap-1.0.xml", "noopvast-2.0", "noopvast-3.0" -> NOOP_VMAP_XML
             "noopcss", "noop.css", "blank-css" -> NOOP_CSS
             "nooptxt", "noop.txt", "nooptext", "blank-text" -> NOOP_TXT
             "noopjson", "empty.json" -> NOOP_JSON

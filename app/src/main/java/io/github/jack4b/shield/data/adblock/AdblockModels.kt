@@ -248,9 +248,28 @@ data class AdblockSettings(
     val httpsPhishingGuard: Boolean = true,
     /** 3.2.0: Przeglądarki ręcznie wyłączone z Lokalnej Tarczy HTTPS (1-tap przełącznik na ekranie HTTPS Shield). */
     val httpsExcludedBrowsers: Set<String> = emptySet(),
-    /** 3.5.0: Zaufane sieci Wi-Fi (identyfikatory sieci domowych/biurowych, dla których WifiGuard nie alarmuje). */
+    /** 3.8.1: Domeny 1-tap wyłączone z Lokalnej Tarczy HTTPS (bez przebudowy certyfikatu CA). */
+    val httpsBypassDomains: Set<String> = emptySet(),
+    /** 3.8.1: Własne reguły kosmetyczne / filtrujące użytkownika (np. `wykop.pl##.boks`, `@@||strona.pl^`). */
+    val httpsUserRules: Set<String> = emptySet(),
+    /** 3.5.0 / 3.8.1: Zaufane sieci Wi-Fi (format `id` lub `id|ssid|note`, np. `Wi-Fi 192.168.1.1|FunBox-5G|Dom`). */
     val trustedWifiNetworks: Set<String> = emptySet(),
 ) {
+    /** Zdekodowana i posortowana lista zaufanych sieci Wi-Fi (z SSID i odręczną notatką). */
+    val trustedWifiEntries: List<TrustedWifiEntry>
+        get() = trustedWifiNetworks.mapNotNull(TrustedWifiEntry::decode).sortedBy { it.displayLabel().lowercase() }
+
+    /** Czy sieć [networkId] (SSID lub podpis bramy/DNS) znajduje się na liście zaufanych sieci Wi-Fi. */
+    fun isTrustedWifi(networkId: String?): Boolean {
+        val q = networkId?.trim()
+        if (q.isNullOrEmpty()) return false
+        return trustedWifiNetworks.any { raw ->
+            raw.equals(q, ignoreCase = true) || TrustedWifiEntry.decode(raw)?.matches(q) == true
+        }
+    }
+
+    /** Czy domena [host] (lub domena nadrzędna) jest wykluczona 1-tap z Lokalnej Tarczy HTTPS. */
+    fun isHttpsBypassedDomain(host: String): Boolean = matchDomainInSet(host, httpsBypassDomains) != null
     /** Ile nieistniejących (odinstalowanych) pakietów zalega jeszcze w regułach zapory i harmonogramach. */
     fun orphanedAppCount(installedPackages: Set<String>): Int {
         if (installedPackages.isEmpty()) return 0
@@ -425,3 +444,78 @@ class AdblockLifetime(context: android.content.Context, private val week: () -> 
         _state.value = read()
     }
 }
+
+/**
+ * Zaufana sieć Wi-Fi z nazwą (SSID) i odręczną notatką (np. „Dom”, „Praca”, „Hotel”, „Teść”).
+ * Kodowana wstecznie kompatybilnie w zbiorze `trusted_wifi_networks`:
+ * - stary format: `"Wi-Fi 192.168.1.1"` → `TrustedWifiEntry(id = "Wi-Fi 192.168.1.1", ssid = "", note = "")`
+ * - nowy format: `"id|ssid|note"` (np. `"Wi-Fi 192.168.1.1|FunBox-5G|Dom"`).
+ */
+data class TrustedWifiEntry(
+    val id: String,
+    val ssid: String = "",
+    val note: String = "",
+    val raw: String = "",
+) {
+    fun encode(): String {
+        val cId = sanitize(id)
+        val cSsid = sanitize(ssid)
+        val cNote = sanitize(note)
+        val effectiveId = cId.ifEmpty { cSsid.ifEmpty { cNote } }
+        return if (cSsid.isEmpty() && cNote.isEmpty()) effectiveId else "$effectiveId|$cSsid|$cNote"
+    }
+
+    /** Czytelna etykieta wyświetlana na chipie/liście (np. „Dom · FunBox-5G”, „Teść · Wi-Fi 192.168.0.1”). */
+    fun displayLabel(): String {
+        val primary = ssid.ifBlank { id }
+        return when {
+            note.isNotBlank() && primary.isNotBlank() && !note.equals(primary, ignoreCase = true) -> "$note · $primary"
+            note.isNotBlank() -> note
+            else -> primary
+        }
+    }
+
+    /** Pomocniczy podpis techniczny (np. `Wi-Fi 192.168.1.1`), jeśli różni się od wyświetlanego SSID. */
+    fun technicalSubtitle(): String? {
+        if (id.isBlank()) return null
+        if (ssid.isNotBlank() && !id.equals(ssid, ignoreCase = true)) return id
+        return null
+    }
+
+    /** Dopasowuje zarówno po identyfikatorze technicznym (np. `Wi-Fi 192.168.1.1`), jak i po wpisanym SSID. */
+    fun matches(networkId: String): Boolean {
+        val q = networkId.trim()
+        if (q.isEmpty()) return false
+        if (id.isNotEmpty() && id.equals(q, ignoreCase = true)) return true
+        if (ssid.isNotEmpty() && ssid.equals(q, ignoreCase = true)) return true
+        return false
+    }
+
+    /** Klucz deduplikacji przy aktualizacji istniejącego wpisu. */
+    fun identityKey(): String = id.ifBlank { ssid }.lowercase()
+
+    companion object {
+        private fun sanitize(s: String): String =
+            s.trim().replace('|', ' ').replace('\n', ' ').replace('\r', ' ').take(64)
+
+        fun decode(raw: String): TrustedWifiEntry? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            if ('|' !in trimmed) {
+                return TrustedWifiEntry(id = trimmed, raw = raw)
+            }
+            val parts = trimmed.split('|', limit = 3)
+            val id = parts.getOrElse(0) { "" }.trim()
+            val ssid = parts.getOrElse(1) { "" }.trim()
+            val note = parts.getOrElse(2) { "" }.trim()
+            if (id.isEmpty() && ssid.isEmpty() && note.isEmpty()) return null
+            return TrustedWifiEntry(
+                id = id.ifEmpty { ssid.ifEmpty { note } },
+                ssid = ssid,
+                note = note,
+                raw = raw,
+            )
+        }
+    }
+}
+

@@ -105,6 +105,8 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
     val s = ShieldTheme.status
 
     var domainInput by remember { mutableStateOf("") }
+    var bypassDomainInput by remember { mutableStateOf("") }
+    var userRuleInput by remember { mutableStateOf("") }
     var selfTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var pendingAutoResume by remember { mutableStateOf(false) }
@@ -550,6 +552,7 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                                 vpn.httpsNetworkRules,
                                 vpn.httpsCosmeticRules,
                                 vpn.httpsProceduralRules,
+                                vpn.httpsScriptletRules + vpn.httpsHtmlScriptRules,
                             ),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (vpn.httpsRulesCount >= 1000) s.safe.content else s.suspicious.content,
@@ -717,6 +720,144 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                                 modifier = Modifier.padding(top = Spacing.s),
                             ) {
                                 Text(stringResource(R.string.https_reset_sites_btn))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4b. 1-tap wykluczenia domen HTTPS (bez przebudowy certyfikatu CA) + własne reguły kosmetyczne
+            item { SectionHeader(stringResource(R.string.https_bypass_domains_title, settings.httpsBypassDomains.size)) }
+            item {
+                GroupCard {
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Text(
+                            stringResource(R.string.https_bypass_domains_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                            modifier = Modifier.fillMaxWidth().padding(top = Spacing.s),
+                        ) {
+                            OutlinedTextField(
+                                value = bypassDomainInput,
+                                onValueChange = { bypassDomainInput = it },
+                                singleLine = true,
+                                placeholder = { Text(stringResource(R.string.https_bypass_domains_hint)) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    val raw = bypassDomainInput.trim()
+                                    scope.launch {
+                                        if (repo.addHttpsBypassDomain(raw)) {
+                                            bypassDomainInput = ""
+                                        } else {
+                                            snackbar.showSnackbar(context.getString(R.string.https_bypass_domain_invalid_toast))
+                                        }
+                                    }
+                                },
+                                enabled = bypassDomainInput.isNotBlank(),
+                            ) {
+                                Text(stringResource(R.string.https_add_site_btn))
+                            }
+                        }
+                        if (settings.httpsBypassDomains.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                modifier = Modifier.padding(top = Spacing.s),
+                            ) {
+                                settings.httpsBypassDomains.sorted().forEach { domain ->
+                                    InputChip(
+                                        selected = false,
+                                        onClick = { scope.launch { repo.removeHttpsBypassDomain(domain) } },
+                                        label = { Text(domain) },
+                                        trailingIcon = {
+                                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { SectionHeader(stringResource(R.string.https_user_rules_title, settings.httpsUserRules.size)) }
+            item {
+                GroupCard {
+                    GroupItem(Modifier.padding(Spacing.l)) {
+                        Text(
+                            stringResource(R.string.https_user_rules_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                            modifier = Modifier.fillMaxWidth().padding(top = Spacing.s),
+                        ) {
+                            OutlinedTextField(
+                                value = userRuleInput,
+                                onValueChange = { userRuleInput = it },
+                                singleLine = true,
+                                placeholder = { Text(stringResource(R.string.https_user_rules_hint)) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    val raw = userRuleInput.trim()
+                                    scope.launch {
+                                        if (repo.addHttpsUserRule(raw)) {
+                                            userRuleInput = ""
+                                            withContext(Dispatchers.IO) {
+                                                ShieldVpnService.reloadHttpsWebFilter(repo, runtime)
+                                            }
+                                            snackbar.showSnackbar(context.getString(R.string.https_user_rules_added_toast))
+                                        } else {
+                                            snackbar.showSnackbar(context.getString(R.string.https_user_rules_invalid_toast))
+                                        }
+                                    }
+                                },
+                                enabled = userRuleInput.isNotBlank(),
+                            ) {
+                                Text(stringResource(R.string.https_add_site_btn))
+                            }
+                        }
+                        if (settings.httpsUserRules.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                modifier = Modifier.fillMaxWidth().padding(top = Spacing.s),
+                            ) {
+                                settings.httpsUserRules.sorted().forEach { rule ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = rule,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.removeHttpsUserRule(rule)
+                                                    withContext(Dispatchers.IO) {
+                                                        ShieldVpnService.reloadHttpsWebFilter(repo, runtime)
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

@@ -60,6 +60,8 @@ data class VpnState(
     val httpsNetworkRules: Int = 0,
     val httpsCosmeticRules: Int = 0,
     val httpsProceduralRules: Int = 0,
+    val httpsScriptletRules: Int = 0,
+    val httpsHtmlScriptRules: Int = 0,
     /** Domeny automatycznie wykluczone przez Circuit Breaker po wykryciu Certificate Pinning. */
     val httpsBypassedHosts: Set<String> = emptySet(),
     /** Ostatni błąd diagnostyczny lokalnego filtra HTTPS (null = brak błędów). */
