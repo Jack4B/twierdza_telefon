@@ -1,0 +1,4 @@
+Nowy, spokojniejszy ekran Start i ochrona poczty w Tarczy HTTPS:
+- Start „Spokojny”: jeden kafelek stanu z jednym przyciskiem (wstrzymaj / napraw / włącz) i profilem, sekcja „Wymaga uwagi” z akcjami (Odblokuj, To nie oszustwo, Sprawdź link — z Cofnij), dzień z wykresem i 4 szybkie akcje; SOS w nagłówku.
+- Tarcza HTTPS nigdy nie odszyfrowuje poczty ani logowania (poczta.*, konto.*, login.*, Gmail, Outlook, Microsoft) — także w certyfikacie.
+- Naprawione „%%” w tekstach.

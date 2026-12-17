@@ -1,0 +1,4 @@
+A calmer Start screen and mail protection in HTTPS Shield:
+- "Calm" Start: one status tile with a single main button (pause / fix / enable) and profile, a "Needs attention" section with actions (Unblock, Not a scam, Check link — with Undo), today's chart and 4 quick actions; SOS in the header.
+- HTTPS Shield never decrypts mail or sign-in pages (mail.*, account.*, login.*, Gmail, Outlook, Microsoft) — enforced in the certificate too.
+- Fixed "%%" shown in texts.

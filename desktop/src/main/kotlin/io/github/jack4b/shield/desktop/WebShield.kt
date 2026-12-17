@@ -205,6 +205,8 @@ class WebShield(
     fun isFiltered(host: String): Boolean {
         val h = host.lowercase().trimEnd('.')
         if (isProtectedBankingDomain(h)) return false
+        // Poczta, logowanie i konta (poczta.wp.pl, konto.onet.pl, mail.google.com…) — nigdy nie odszyfrowujemy.
+        if (io.github.jack4b.shield.engine.web.SensitiveHosts.isAccountOrMail(h)) return false
         if (bypassSites().any { h == it || h.endsWith(".$it") }) return false
         return sites().any { h == it || h.endsWith(".$it") } && ca.covers(h)
     }

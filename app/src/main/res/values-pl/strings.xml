@@ -1979,7 +1979,7 @@
     <string name="qr_cfg_import_row_sub">Zeskanuj kod QR konfiguracji Tarczy z innego telefonu</string>
     <string name="qr_cfg_export_title">Kod QR konfiguracji Tarczy</string>
     <string name="qr_cfg_export_summary">Profil: %1$s · %2$d list filtrów · %3$d własnych reguł.</string>
-    <string name="qr_cfg_no_secrets">100%% offline — klucze API, hasła i historia nie są przekazywane.</string>
+    <string name="qr_cfg_no_secrets">100% offline — klucze API, hasła i historia nie są przekazywane.</string>
     <string name="qr_cfg_found_title">Wykryto kod konfiguracji Tarczy</string>
     <string name="qr_cfg_apply_btn">Zastosuj ustawienia</string>
     <string name="qr_cfg_imported">Zastosowano konfigurację Tarczy</string>
@@ -2058,12 +2058,12 @@
     <string name="panic_tile_admin_sub">Admin urządzenia</string>
     <string name="panic_tile_apps">Aplikacje</string>
     <string name="panic_tile_apps_sub">Odinstaluj groźne</string>
-    <string name="panic_emergency_header">numery alarmowe (100%% offline)</string>
+    <string name="panic_emergency_header">numery alarmowe (100% offline)</string>
     <string name="panic_all_banks">Wszystkie infolinie banków (PL / UK)</string>
     <string name="panic_all_banks_sub">Zweryfikuj numer dzwoniącego albo zadzwoń bezpiecznie</string>
     <string name="hardening_title">Audyt systemu</string>
     <string name="hardening_tile_short">Audyt systemu</string>
-    <string name="hardening_tile_sub">Ocena 0–100%% offline</string>
+    <string name="hardening_tile_sub">Ocena 0–100% offline</string>
     <string name="hardening_scanning">Sprawdzam konfigurację systemu…</string>
     <string name="hardening_score_label">ocena systemu</string>
     <string name="hardening_grade_strong">Twierdza dobrze zabezpieczona</string>
@@ -2113,7 +2113,7 @@
     <string name="att_auth_fail">Błąd weryfikacji nadawcy (SPF/DKIM/DMARC)</string>
     <string name="att_ussd">Ukryty kod USSD / przekierowanie</string>
     <string name="tools_helplines_header">Oficjalne infolinie banków (PL / UK)</string>
-    <string name="tools_helplines_desc">Wpisz numer dzwoniącego, aby sprawdzić czy to prawdziwy bank (100%% offline), lub wyszukaj bank i zadzwoń bezpiecznie.</string>
+    <string name="tools_helplines_desc">Wpisz numer dzwoniącego, aby sprawdzić czy to prawdziwy bank (100% offline), lub wyszukaj bank i zadzwoń bezpiecznie.</string>
     <string name="tools_helplines_label">Numer telefonu lub nazwa banku (np. TSB, PKO)</string>
     <string name="tools_helpline_verified">Oficjalna infolinia: %1$s</string>
     <string name="tools_helpline_dial">Zadzwoń na oficjalny numer</string>
@@ -2532,4 +2532,44 @@
     <string name="https_user_rules_invalid_toast">Wpisz poprawną regułę (nie może zaczynać się od !)</string>
     <string name="https_bypass_domain_invalid_toast">Wpisz poprawną domenę (np. strona.pl)</string>
     <string name="filter_https">HTTPS</string>
+
+    <!-- Start „Spokojny” (3.9) -->
+    <string name="calm_title_full">Jesteś chroniony</string>
+    <string name="calm_title_partial">Ochrona niepełna</string>
+    <string name="calm_title_off">Ochrona wyłączona</string>
+    <string name="calm_title_paused">Bloker wstrzymany</string>
+    <string name="calm_sub_full">Linki, połączenia, wiadomości i skaner działają.</string>
+    <string name="calm_sub_full_vpn">Linki, połączenia, wiadomości i skaner działają. Bloker reklam aktywny.</string>
+    <string name="calm_sub_paused">Moduły działają, ale reklamy i trackery przechodzą — wznów bloker.</string>
+    <string name="calm_sub_off">Żaden moduł nie działa. Włącz przynajmniej sprawdzanie linków.</string>
+    <string name="calm_fix">Napraw: %1$s</string>
+    <string name="calm_enable">Włącz ochronę</string>
+    <string name="calm_profile">Profil: %1$s</string>
+    <string name="calm_profile_edit">Dostosuj profile…</string>
+    <string name="calm_line_on">● chroniony · %1$d/%2$d</string>
+    <string name="calm_line_partial">▲ niepełna · %1$d/%2$d</string>
+    <string name="calm_line_paused">▲ bloker wstrzymany · %1$d/%2$d</string>
+    <string name="calm_line_off">○ ochrona wyłączona</string>
+    <string name="calm_attention">wymaga uwagi · %1$d</string>
+    <string name="calm_attention_none">wymaga uwagi</string>
+    <string name="calm_events">Zdarzenia</string>
+    <string name="calm_quiet">Spokojnie — w ostatniej dobie nic nie wymagało Twojej reakcji.</string>
+    <string name="calm_unblock">Odblokuj</string>
+    <string name="calm_not_scam">To nie oszustwo</string>
+    <string name="calm_details">Szczegóły</string>
+    <string name="calm_check_link">Sprawdź link</string>
+    <string name="calm_unblocked">Odblokowano %1$s</string>
+    <string name="calm_trusted">Zaufany nadawca: %1$s</string>
+    <string name="calm_today">dziś zatrzymane</string>
+    <string name="calm_cell_calls">połączenia</string>
+    <string name="calm_cell_messages">wiadomości</string>
+    <string name="calm_cell_links">linki</string>
+    <string name="calm_cell_ads">reklamy</string>
+    <string name="calm_quick">szybko</string>
+    <string name="calm_q_bank">Bank 5 min</string>
+    <string name="calm_q_bank_active">Bank do %1$s</string>
+    <string name="calm_q_block">Zablokuj numer</string>
+    <string name="calm_q_scan">Skanuj aplikacje</string>
+    <string name="calm_sos">SOS</string>
+    <string name="calm_sos_desc">Tryb paniki</string>
 </resources>

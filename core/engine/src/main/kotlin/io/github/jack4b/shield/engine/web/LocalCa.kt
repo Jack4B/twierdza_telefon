@@ -192,10 +192,12 @@ class LocalCa(private val dir: File) {
         val constraints = when (mode) {
             CaMode.PORTALS -> {
                 val permitted = cleanSites.sorted().map { GeneralSubtree(GeneralName(GeneralName.dNSName, it)) }.toTypedArray()
-                NameConstraints(permitted, ipExclusions.toTypedArray())
+                // Poczta i konta portali (poczta.wp.pl, konto.onet.pl…) wykluczone kryptograficznie mimo „wp.pl” na liście.
+                val mail = SensitiveHosts.constraintExclusions(cleanSites).map { GeneralSubtree(GeneralName(GeneralName.dNSName, it)) }
+                NameConstraints(permitted, (ipExclusions + mail).toTypedArray())
             }
             CaMode.BROAD -> {
-                val excluded = ipExclusions + EXCLUDED_SENSITIVE_DOMAINS.sorted().map {
+                val excluded = ipExclusions + (EXCLUDED_SENSITIVE_DOMAINS + SensitiveHosts.constraintExclusions(DEFAULT_PORTAL_SITES)).sorted().distinct().map {
                     GeneralSubtree(GeneralName(GeneralName.dNSName, it))
                 }
                 NameConstraints(null, excluded.toTypedArray())
@@ -290,6 +292,8 @@ class LocalCa(private val dir: File) {
         if (h.isEmpty() || '.' !in h || isIpLiteral(h)) return false
         if (h == "localhost" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".internal")) return false
         if (isSensitiveDomain(h)) return false
+        // Poczta, logowanie i konta — nigdy (także poczta.wp.pl pod filtrowanym portalem).
+        if (SensitiveHosts.isAccountOrMail(h)) return false
         return when (currentMode) {
             CaMode.PORTALS -> currentSites.any { h == it || h.endsWith(".$it") }
             CaMode.BROAD -> true

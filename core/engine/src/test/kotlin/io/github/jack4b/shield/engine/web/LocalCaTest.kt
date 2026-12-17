@@ -88,6 +88,14 @@ class LocalCaTest {
         assertFalse(handshakeAccepted(ca, "ipko.pl"), "ipko.pl MUSI zostać odrzucony przez Name Constraints")
         assertFalse(handshakeAccepted(ca, "example.com"), "domena spoza listy MUSI zostać odrzucona w trybie PORTALS")
 
+        // Poczta i konta portali: ani w kodzie, ani kryptograficznie (Name Constraints excludedSubtrees).
+        assertFalse(ca.covers("poczta.wp.pl"), "poczta pod filtrowanym portalem nie może być odszyfrowywana")
+        assertFalse(ca.covers("konto.onet.pl"))
+        assertFalse(ca.covers("profil.wp.pl"))
+        assertTrue(ca.covers("www.wp.pl"))
+        assertFalse(handshakeAccepted(ca, "poczta.wp.pl"), "poczta.wp.pl MUSI zostać odrzucona przez Name Constraints")
+        assertFalse(handshakeAccepted(ca, "login.onet.pl"), "login.onet.pl MUSI zostać odrzucony przez Name Constraints")
+
         // Odciski SHA-256 i ponowne wczytanie z dysku
         val shaShort = assertNotNull(ca.sha256Short())
         val shaFull = assertNotNull(ca.sha256Full())
@@ -127,6 +135,13 @@ class LocalCaTest {
         assertFalse(ca.covers("www.mbank.pl"))
         assertFalse(ca.covers("login.gov.pl"))
         assertTrue(ca.covers("example.org"))
+        // Poczta i logowanie dużych dostawców — w kodzie i w certyfikacie.
+        assertFalse(ca.covers("mail.google.com"))
+        assertFalse(ca.covers("outlook.live.com"))
+        assertFalse(ca.covers("login.microsoftonline.com"))
+        assertFalse(ca.covers("poczta.interia.pl"))
+        assertFalse(handshakeAccepted(ca, "mail.google.com"), "mail.google.com MUSI być odrzucony w trybie BROAD")
+        assertFalse(handshakeAccepted(ca, "poczta.onet.pl"), "poczta.onet.pl MUSI być odrzucona w trybie BROAD")
     }
 
     @Test
@@ -156,11 +171,28 @@ class LocalCaTest {
         val innerOctets = (org.bouncycastle.asn1.ASN1Primitive.fromByteArray(ncExtValue) as org.bouncycastle.asn1.ASN1OctetString).octets
         val nc = org.bouncycastle.asn1.x509.NameConstraints.getInstance(org.bouncycastle.asn1.ASN1Primitive.fromByteArray(innerOctets))
         assertEquals(1, nc.permittedSubtrees.size)
-        assertEquals(2, nc.excludedSubtrees.size)
-        val ipLengths = nc.excludedSubtrees.map {
-            assertEquals(org.bouncycastle.asn1.x509.GeneralName.iPAddress, it.base.tagNo)
-            (it.base.name as org.bouncycastle.asn1.ASN1OctetString).octets.size
-        }.toSet()
+        val (ips, names) = nc.excludedSubtrees.partition { it.base.tagNo == org.bouncycastle.asn1.x509.GeneralName.iPAddress }
+        assertEquals(2, ips.size)
+        val ipLengths = ips.map { (it.base.name as org.bouncycastle.asn1.ASN1OctetString).octets.size }.toSet()
         assertEquals(setOf(8, 32), ipLengths, "Wykluczenia IP muszą mieć dokładnie 8 bajtów (IPv4/0) i 32 bajty (IPv6/0)")
+        // Pozostałe wykluczenia to nazwy DNS poczty i kont filtrowanych stron (poczta.<strona>, konto.<strona>…).
+        val dns = names.map {
+            assertEquals(org.bouncycastle.asn1.x509.GeneralName.dNSName, it.base.tagNo)
+            it.base.name.toString()
+        }.toSet()
+        assertTrue(dns.any { it.startsWith("poczta.") }, "brak wykluczenia poczty: $dns")
+    }
+}
+
+class SensitiveHostsTest {
+    @Test
+    fun `poczta i logowanie rozpoznane, zwykle strony nie`() {
+        listOf("poczta.wp.pl", "poczta.o2.pl", "konto.onet.pl", "profil.wp.pl", "login.interia.pl", "1login.wp.pl",
+            "mail.google.com", "outlook.live.com", "login.live.com", "accounts.example.com", "m.poczta.onet.pl")
+            .forEach { assertTrue(SensitiveHosts.isAccountOrMail(it), it) }
+        listOf("www.wp.pl", "wiadomosci.onet.pl", "sport.interia.pl", "www.gazeta.pl", "v.wpimg.pl", "kontakt.wp.pl", "profilaktyka.pl")
+            .forEach { assertFalse(SensitiveHosts.isAccountOrMail(it), it) }
+        val ex = SensitiveHosts.constraintExclusions(listOf("wp.pl"))
+        assertTrue("poczta.wp.pl" in ex && "mail.google.com" in ex)
     }
 }

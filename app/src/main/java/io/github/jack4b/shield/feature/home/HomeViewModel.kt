@@ -110,8 +110,8 @@ data class HomeUiState(
 
 class HomeViewModel(
     private val settings: SettingsRepository,
-    calls: CallShieldRepository,
-    messages: MessageShieldRepository,
+    private val calls: CallShieldRepository,
+    private val messages: MessageShieldRepository,
     feeds: FeedRepository,
     private val linkShieldToggle: LinkShieldToggle,
     private val adblock: io.github.jack4b.shield.data.adblock.AdblockRuntime? = null,
@@ -119,6 +119,14 @@ class HomeViewModel(
     links: io.github.jack4b.shield.data.links.LinkHistoryRepository? = null,
     private val profileManager: io.github.jack4b.shield.data.profiles.ProfileManager? = null,
 ) : ViewModel() {
+
+    /** „Odblokuj” z sekcji Wymaga uwagi — jak w Historii (zawsze z „Cofnij”). */
+    suspend fun unblock(number: String) = calls.unblock(number)
+    suspend fun undoUnblock(result: io.github.jack4b.shield.data.calls.UnblockResult) = calls.undoUnblock(result)
+
+    /** „To nie oszustwo” — nadawca do zaufanych (zawsze z „Cofnij”). */
+    suspend fun trustSender(sender: String) = messages.addRule(io.github.jack4b.shield.data.messages.MessageRuleType.TRUSTED_SENDER, sender)
+    suspend fun undoTrust(rule: io.github.jack4b.shield.data.messages.MessageRule) = messages.deleteRule(rule)
 
     private val recent = combine(
         calls.history,

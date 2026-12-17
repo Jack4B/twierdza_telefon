@@ -117,7 +117,8 @@ class LocalCa(private val dir: File) {
         val excluded = arrayOf(
             GeneralSubtree(GeneralName(GeneralName.iPAddress, DEROctetString(ByteArray(8)))),
             GeneralSubtree(GeneralName(GeneralName.iPAddress, DEROctetString(ByteArray(32)))),
-        )
+        ) + io.github.jack4b.shield.engine.web.SensitiveHosts.constraintExclusions(sites)
+            .map { GeneralSubtree(GeneralName(GeneralName.dNSName, it)) }
         ib.addExtension(Extension.nameConstraints, true, NameConstraints(permitted, excluded))
         val inter = JcaX509CertificateConverter().getCertificate(ib.build(JcaContentSignerBuilder("SHA256withECDSA").build(rootKp.private)))
 

@@ -133,6 +133,9 @@ fun HomeScreen(
     val statsVm: HomeStatsViewModel = viewModel(factory = HomeStatsViewModel.Factory)
     val stats by statsVm.stats.collectAsStateWithLifecycle()
     val access = rememberCallShieldAccess(onRoleGranted = { viewModel.setCallShieldEnabled(true) })
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val undoLabel = stringResource(R.string.action_undo)
     val messageAccess = rememberMessageAccess()
     HomeContent(
         state = state.copy(callRoleHeld = access.roleHeld, messageAccessGranted = messageAccess.granted),
@@ -176,6 +179,21 @@ fun HomeScreen(
             android.widget.Toast.makeText(context, context.getString(R.string.prof_applied, label), android.widget.Toast.LENGTH_SHORT).show()
         },
         stats = stats,
+        snackbarHostState = snackbar,
+        onUnblock = { number ->
+            scope.launch {
+                val result = viewModel.unblock(number)
+                val r = snackbar.showSnackbar(context.getString(R.string.calm_unblocked, number), undoLabel, withDismissAction = true)
+                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.undoUnblock(result)
+            }
+        },
+        onNotScam = { sender ->
+            scope.launch {
+                val rule = viewModel.trustSender(sender)
+                val r = snackbar.showSnackbar(context.getString(R.string.calm_trusted, sender), undoLabel, withDismissAction = true)
+                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed && rule != null) viewModel.undoTrust(rule)
+            }
+        },
     )
 }
 
@@ -215,6 +233,9 @@ fun HomeContent(
     onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit = {},
     stats: HomeStats = HomeStats(),
     animate: Boolean = true,
+    onUnblock: (String) -> Unit = {},
+    onNotScam: (String) -> Unit = {},
+    snackbarHostState: androidx.compose.material3.SnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() },
 ) {
     val easy = state.isEasy
     val scheme = MaterialTheme.colorScheme
@@ -241,21 +262,24 @@ fun HomeContent(
             null -> Unit
         }
     }
+    var editProfiles by remember { mutableStateOf(false) }
+    val (statusLine, statusColor) = calmStatusLine(state)
+    val attention = remember(state.recent) {
+        val since = System.currentTimeMillis() - 24L * 3600 * 1000
+        state.recent.filter { it.timestamp >= since }
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         topBar = {
             StartHeader(
-                subtitle = if (easy) {
-                    stringResource(R.string.mode_easy_badge)
-                } else if (state.feedEntries > 0) {
-                    stringResource(R.string.start_sub_db, compact(state.feedEntries))
-                } else {
-                    stringResource(R.string.start_sub_heur)
-                },
+                subtitle = if (easy) stringResource(R.string.mode_easy_badge) else statusLine,
+                subtitleColor = if (easy) null else statusColor,
                 easy = easy,
                 heroAccent = heroColors.primary,
                 onSelfTest = onOpenDiagnostics,
                 onOpenHelp = onOpenHelp,
+                onSos = if (easy) null else onOpenPanic,
             )
         },
     ) { padding ->
@@ -265,17 +289,25 @@ fun HomeContent(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                StatusTile(
+                CalmStatusCard(
                     state = state,
                     heroColors = heroColors,
-                    animate = animate,
-                    onClick = if (easy) onOpenHelp else if (state.activeCount > 0) onOpenDiagnostics else ({ onLinkShieldToggle(true) }),
-                    onBlockerAction = blockerClick,
+                    onPrimary = { p ->
+                        when (p) {
+                            CalmPrimary.ENABLE -> onLinkShieldToggle(true)
+                            CalmPrimary.FIX -> when {
+                                !state.linkShieldEnabled -> onLinkShieldToggle(true)
+                                state.callShield != ModuleStatus.ACTIVE -> onOpenCalls()
+                                state.messageShield != ModuleStatus.ACTIVE -> onOpenMessages()
+                                state.scanner != ModuleStatus.ACTIVE -> onOpenScanner()
+                                else -> onOpenDiagnostics()
+                            }
+                            else -> blockerClick()
+                        }
+                    },
+                    onOpenDetails = if (easy) onOpenHelp else onOpenDiagnostics,
                     onSelectProfile = onSelectProfile,
-                    onOpenLinks = onOpenLinks,
-                    onOpenCalls = onOpenCalls,
-                    onOpenMessages = onOpenMessages,
-                    onOpenScanner = onOpenScanner,
+                    onEditProfiles = { editProfiles = true },
                 )
             }
             if (state.lockdownMode) {
@@ -309,17 +341,19 @@ fun HomeContent(
                 }
             }
             item { UniversalCheck(onCheck = check, onScanQr = onScanQr) }
-            item {
-                CommandTiles(
-                    state = state,
-                    onBankingMode = onBankingMode,
-                    onOpenPanic = onOpenPanic,
-                    onOpenHardening = onOpenHardening,
-                    onOpenTools = onOpenTools,
-                )
-            }
             if (state.feedEntries == 0 && !easy) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    AttentionSection(
+                        items = attention,
+                        onOpenHistory = onOpenHistory,
+                        onUnblock = onUnblock,
+                        onNotScam = onNotScam,
+                        onCheckLink = onCheckLink,
+                    )
+                }
             }
             item {
                 val savedBytes = if (state.savedBytesToday > 0L) {
@@ -327,87 +361,35 @@ fun HomeContent(
                 } else {
                     io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(stats.today.ads.toLong())
                 }
-                ActivityTile(stats, savedBytes, heroColors = heroColors, onClick = onOpenHistory)
+                TodayCard(
+                    stats = stats,
+                    savedBytes = savedBytes,
+                    heroColors = heroColors,
+                    onOpen = onOpenHistory,
+                    onOpenCalls = onOpenCallManager,
+                    onOpenHistory = onOpenHistory,
+                    onOpenNetwork = onOpenNetwork,
+                )
             }
-            item { Counters(state, stats.today, onOpenCallManager, onOpenHistory, onOpenNetwork) }
-            if (state.recent.isNotEmpty()) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionHeader(stringResource(R.string.recent_title), Modifier.weight(1f))
-                        TextButton(onClick = onOpenHistory) { Text(stringResource(R.string.recent_all)) }
-                    }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    CalmQuickRow(
+                        state = state,
+                        onBankingMode = onBankingMode,
+                        onBlockNumber = onOpenCallManager,
+                        onScanApps = onOpenScanner,
+                        onOpenTools = onOpenTools,
+                    )
                 }
-                item { RecentCard(state.recent, onOpenHistory) }
-            } else {
+            }
+            if (state.recent.isEmpty()) {
                 item { HowToTip() }
             }
         }
     }
-}
-
-/** Efektowna siatka centrum dowodzenia: w trybie Łatwym Tryb Bankowy + Narzędzia; w Ekspercie dodatkowo Panika i Audyt. */
-@Composable
-private fun CommandTiles(
-    state: HomeUiState,
-    onBankingMode: () -> Unit,
-    onOpenPanic: () -> Unit,
-    onOpenHardening: () -> Unit,
-    onOpenTools: () -> Unit,
-) {
-    val a = io.github.jack4b.shield.ui.components.TileAccents
-    val bankingSubtitle = when {
-        state.isBankingMode -> {
-            val untilStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(state.bankingModeUntil))
-            stringResource(R.string.cmd_bank_active, untilStr)
-        }
-        state.adblockOn -> stringResource(R.string.cmd_bank_5m)
-        else -> stringResource(R.string.cmd_bank_off)
+    if (editProfiles) {
+        ProfileEditorSheet(initialProfile = state.activeProfile, onDismiss = { editProfiles = false })
     }
-    val tiles: List<@Composable (Modifier) -> Unit> = buildList {
-        add { m ->
-            io.github.jack4b.shield.ui.components.ActionTile(
-                icon = androidx.compose.material.icons.Icons.Rounded.AccountBalance,
-                title = stringResource(R.string.cmd_bank_title),
-                subtitle = bankingSubtitle,
-                accent = if (state.isBankingMode) a.warn else a.safe,
-                onClick = onBankingMode,
-                modifier = m,
-            )
-        }
-        if (!state.isEasy) {
-            add { m ->
-                io.github.jack4b.shield.ui.components.ActionTile(
-                    icon = androidx.compose.material.icons.Icons.Rounded.GppBad,
-                    title = stringResource(R.string.panic_title),
-                    subtitle = stringResource(if (state.lockdownMode) R.string.cmd_panic_on else R.string.cmd_panic_sub),
-                    accent = a.danger,
-                    onClick = onOpenPanic,
-                    modifier = m,
-                )
-            }
-            add { m ->
-                io.github.jack4b.shield.ui.components.ActionTile(
-                    icon = Icons.Rounded.VerifiedUser,
-                    title = stringResource(R.string.hardening_tile_short),
-                    subtitle = stringResource(R.string.hardening_tile_sub),
-                    accent = a.primary,
-                    onClick = onOpenHardening,
-                    modifier = m,
-                )
-            }
-        }
-        add { m ->
-            io.github.jack4b.shield.ui.components.ActionTile(
-                icon = androidx.compose.material.icons.Icons.Rounded.Security,
-                title = stringResource(R.string.tools_chip_label),
-                subtitle = stringResource(R.string.cmd_tools_sub),
-                accent = a.tertiary,
-                onClick = onOpenTools,
-                modifier = m,
-            )
-        }
-    }
-    TileGrid(tiles, columns = 2, wideColumns = if (state.isEasy) 2 else 4, wideColumnsFrom = 600.dp)
 }
 
 /** Nagłówek: znak Tarczy z akcentem Hero, nazwa, podpis oraz skrót do Pomocy (Łatwy) lub Testu działania (Ekspert). */
@@ -418,6 +400,8 @@ private fun StartHeader(
     heroAccent: Color,
     onSelfTest: () -> Unit,
     onOpenHelp: () -> Unit,
+    subtitleColor: Color? = null,
+    onSos: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -444,7 +428,7 @@ private fun StartHeader(
                 stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
             )
-            TechLabel(subtitle)
+            if (subtitleColor != null) TechLabel(subtitle, color = subtitleColor) else TechLabel(subtitle)
         }
         Surface(
             onClick = if (easy) onOpenHelp else onSelfTest,
@@ -461,345 +445,21 @@ private fun StartHeader(
                 }
             }
         }
-    }
-}
-
-/**
- * Karta Główna Hero (3.6.2, Taste Design):
- * - Smukła, zwięzła sylwetka bez pudełek w pudełkach, z kierunkową poświatą i spekularną krawędzią.
- * - Żywy puls sonarowy przy etykiecie stanu i na pierścieniu tarczy + spokojny orbitujący punkt.
- * - Informacyjny wiersz telemetrii na żywo (stan VPN i blokady dziś).
- * - Niezależne własne kolory każdego elementu (Napis, Paski, Pierścień) konfigurowane w Ochrona → Wygląd.
- */
-@Composable
-private fun StatusTile(
-    state: HomeUiState,
-    heroColors: ResolvedHeroColors,
-    animate: Boolean,
-    onClick: () -> Unit,
-    onBlockerAction: () -> Unit,
-    onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit,
-    onOpenLinks: () -> Unit,
-    onOpenCalls: () -> Unit,
-    onOpenMessages: () -> Unit,
-    onOpenScanner: () -> Unit,
-) {
-    val s = ShieldTheme.status
-    val scheme = MaterialTheme.colorScheme
-    val total = state.availableCount
-    val active = state.activeCount
-    val full = active == total && total > 0
-    val paused = state.adblockOn && state.adblockPaused
-
-    val ringStart = when {
-        full -> heroColors.ringStart
-        active > 0 -> s.suspicious.content
-        else -> s.danger.content
-    }
-    val ringEnd = when {
-        full -> heroColors.ringEnd
-        active > 0 -> s.suspicious.content
-        else -> s.danger.content
-    }
-    val barStart = when {
-        full -> heroColors.barStart
-        active > 0 -> s.suspicious.content
-        else -> s.danger.content
-    }
-    val barEnd = when {
-        full -> heroColors.barEnd
-        active > 0 -> s.suspicious.content
-        else -> s.danger.content
-    }
-    val titleColor = if (full) heroColors.titleColor else scheme.onSurface
-    val moduleStatuses = listOf(state.linkShield, state.callShield, state.messageShield, state.scanner)
-    val surface = scheme.surfaceContainer
-    val outerShape = RoundedCornerShape(22.dp)
-
-    val informativeSubtitle = when {
-        !full -> stringResource(R.string.cc_missing, state.missingModules.map { stringResource(it) }.joinToString(", "))
-        state.adblockOn && paused -> stringResource(R.string.hero_sub_vpn_paused)
-        state.adblockOn && state.adblockBlockedToday > 0 -> stringResource(R.string.hero_sub_vpn_blocked, fmt(state.adblockBlockedToday))
-        state.adblockOn -> stringResource(R.string.hero_sub_vpn_on)
-        else -> stringResource(R.string.cc_all_on)
-    }
-
-    Surface(
-        shape = outerShape,
-        color = surface,
-        border = BorderStroke(
-            width = if (full) 1.2.dp else 1.dp,
-            brush = Brush.linearGradient(
-                0f to ringStart.copy(alpha = if (full) 0.56f else 0.34f),
-                0.5f to scheme.outlineVariant.copy(alpha = 0.72f),
-                1f to barEnd.copy(alpha = if (full) 0.36f else 0.18f),
-            ),
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    // Subtelna punktowa poświata za pierścieniem tarczy + delikatny blask górnej krawędzi
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            0f to ringStart.copy(alpha = if (full) 0.20f else 0.12f),
-                            0.55f to ringEnd.copy(alpha = if (full) 0.06f else 0.03f),
-                            1f to Color.Transparent,
-                            center = Offset(size.width * 0.85f, size.height * 0.34f),
-                            radius = size.width * 0.68f,
-                        ),
-                    )
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to ringStart.copy(alpha = if (full) 0.07f else 0.04f),
-                            0.42f to Color.Transparent,
-                        ),
-                    )
-                },
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(horizontal = Spacing.l, vertical = 16.dp),
-            ) {
-                // Górna belka: żywy puls sonarowy + etykieta stanu + szybki przycisk blokera
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    val rawState = stringResource(
-                        when {
-                            full -> R.string.start_state_on
-                            active > 0 -> R.string.start_state_partial
-                            else -> R.string.start_state_off
-                        },
-                    )
-                    if (full) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            LivePulseBeacon(color = ringStart, animate = animate)
-                            TechLabel(
-                                rawState.removePrefix("● ").removePrefix("●").trim(),
-                                color = ringStart,
-                            )
-                        }
-                    } else {
-                        TechLabel(rawState, color = ringStart, modifier = Modifier.weight(1f))
-                    }
-                    val blockerLabel = stringResource(
-                        when {
-                            paused -> R.string.qa_short_resume
-                            state.adblockOn -> R.string.qa_short_pause
-                            state.adblockStandby -> R.string.vpn_standby_short
-                            else -> R.string.qa_short_blocker
-                        },
-                    )
-                    Surface(
-                        onClick = onBlockerAction,
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (paused || state.adblockStandby) s.suspicious.container else scheme.surfaceContainerHighest.copy(alpha = 0.85f),
-                        contentColor = if (paused || state.adblockStandby) s.suspicious.onContainer else scheme.onSurface,
-                        border = BorderStroke(1.dp, scheme.outlineVariant),
-                    ) {
-                        Text(
-                            blockerLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-
-                // Centrum Hero: wyrazisty nagłówek + żywa telemetria + 76 dp animowany pierścień z pulsem
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onClick),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            stringResource(
-                                when {
-                                    full -> R.string.start_title_full
-                                    active == total - 1 -> R.string.start_title_almost
-                                    active > 0 -> R.string.start_title_partial
-                                    else -> R.string.start_title_off
-                                },
-                            ),
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.5).sp,
-                            ),
-                            color = titleColor,
-                        )
-                        Text(
-                            informativeSubtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurfaceVariant,
-                        )
-                        if (!full) {
-                            Text(
-                                stringResource(if (active > 0) R.string.cc_fix else R.string.cc_enable_links),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ringStart,
-                            )
-                        }
-                    }
-                    LivePulseRing(
-                        active = active,
-                        total = total,
-                        accent = ringStart,
-                        secondaryAccent = ringEnd,
-                        animate = animate && full,
-                    )
-                }
-
-                // Smukły, nowoczesny 4-segmentowy pasek modułów + kompaktowe klikalne etykiety bez pudełek
-                HeroSegmentBar(
-                    statuses = moduleStatuses,
-                    startColor = barStart,
-                    endColor = barEnd,
-                    onOpenLinks = onOpenLinks,
-                    onOpenCalls = onOpenCalls,
-                    onOpenMessages = onOpenMessages,
-                    onOpenScanner = onOpenScanner,
-                )
-            }
-            if (!state.isEasy) {
-                androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.55f))
-                ProfileSegmentedDock(
-                    active = state.activeProfile,
-                    heroAccent = heroColors.ringStart,
-                    heroSecondary = heroColors.ringEnd,
-                    onSelect = onSelectProfile,
-                )
-            }
-        }
-    }
-}
-
-/** Wbudowany pasek segmentowy 3 profili ochrony (Codzienny / Prywatność / Podróż) wewnątrz karty Hero. */
-@Composable
-private fun ProfileSegmentedDock(
-    active: io.github.jack4b.shield.engine.backup.ProtectionProfile,
-    heroAccent: Color,
-    heroSecondary: Color,
-    onSelect: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(scheme.surfaceContainerLow.copy(alpha = 0.72f))
-            .padding(horizontal = Spacing.m, vertical = 12.dp),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val equal = fits(maxWidth, 320.dp)
+        if (onSos != null) {
+            val danger = ShieldTheme.status.danger.content
+            val sosDesc = stringResource(R.string.calm_sos_desc)
             Surface(
+                onClick = onSos,
                 shape = RoundedCornerShape(14.dp),
-                color = scheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, scheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+                color = scheme.surfaceContainer,
+                contentColor = danger,
+                border = BorderStroke(1.dp, danger.copy(alpha = 0.5f)),
+                modifier = Modifier.height(44.dp).semantics { contentDescription = sosDesc },
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .padding(4.dp)
-                        .then(
-                            if (equal) Modifier.fillMaxWidth()
-                            else Modifier.horizontalScroll(rememberScrollState()),
-                        ),
-                ) {
-                    io.github.jack4b.shield.engine.backup.ProtectionProfile.entries.forEach { profile ->
-                        val selected = active == profile
-                        val label = stringResource(
-                            when (profile) {
-                                io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY -> R.string.prof_daily
-                                io.github.jack4b.shield.engine.backup.ProtectionProfile.MAX_PRIVACY -> R.string.prof_max_privacy_short
-                                io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL -> R.string.prof_travel
-                            },
-                        )
-                        Surface(
-                            selected = selected,
-                            onClick = { onSelect(profile) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (selected) heroAccent.copy(alpha = 0.16f) else Color.Transparent,
-                            contentColor = if (selected) heroAccent else scheme.onSurfaceVariant,
-                            border = if (selected) BorderStroke(1.dp, heroAccent.copy(alpha = 0.55f)) else null,
-                            modifier = (if (equal) Modifier.weight(1f) else Modifier).heightIn(min = 38.dp),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .then(
-                                        if (selected) {
-                                            Modifier.background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        heroAccent.copy(alpha = 0.22f),
-                                                        heroSecondary.copy(alpha = 0.16f),
-                                                    ),
-                                                ),
-                                            )
-                                        } else Modifier,
-                                    )
-                                    .padding(horizontal = if (equal) 6.dp else 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) heroAccent else scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text(stringResource(R.string.calm_sos), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp))
                 }
             }
-        }
-        val descRes = when (active) {
-            io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY -> R.string.prof_desc_daily
-            io.github.jack4b.shield.engine.backup.ProtectionProfile.MAX_PRIVACY -> R.string.prof_desc_privacy
-            io.github.jack4b.shield.engine.backup.ProtectionProfile.TRAVEL -> R.string.prof_desc_travel
-        }
-        var editingProfile by remember { mutableStateOf<io.github.jack4b.shield.engine.backup.ProtectionProfile?>(null) }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
-        ) {
-            Text(
-                stringResource(descRes),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            androidx.compose.material3.IconButton(
-                onClick = { editingProfile = active },
-                modifier = Modifier.size(34.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.Tune,
-                    contentDescription = stringResource(R.string.prof_edit_cd),
-                    tint = heroAccent,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        editingProfile?.let { initial ->
-            ProfileEditorSheet(
-                initialProfile = initial,
-                onDismiss = { editingProfile = null },
-            )
         }
     }
 }
@@ -943,58 +603,11 @@ private fun ProfileEditorSheet(
 }
 
 /**
- * Spokojny żywy znacznik sonarowy przy etykiecie „OCHRONA AKTYWNA”.
- * Przy `animate = false` (testy zrzutów) rysuje statyczną delikatną poświatę.
- */
-@Composable
-private fun LivePulseBeacon(color: Color, animate: Boolean) {
-    val wave = if (animate) {
-        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "beacon")
-        val t by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(
-                    durationMillis = 2_200,
-                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                ),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-            ),
-            label = "sonar",
-        )
-        t
-    } else {
-        -1f
-    }
-    Canvas(Modifier.size(14.dp)) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val coreR = 3.dp.toPx()
-        if (wave >= 0f) {
-            val sonarR = coreR + wave * (size.minDimension / 2f - coreR)
-            val alpha = (1f - wave) * 0.55f
-            drawCircle(
-                color = color.copy(alpha = alpha),
-                radius = sonarR,
-                center = center,
-                style = Stroke(width = 1.4.dp.toPx()),
-            )
-        } else {
-            drawCircle(
-                color = color.copy(alpha = 0.24f),
-                radius = 5.5.dp.toPx(),
-                center = center,
-            )
-        }
-        drawCircle(color = color, radius = coreR, center = center)
-    }
-}
-
-/**
  * 76 dp nowoczesny pierścień tarczy z subtelnym pulsem sonarowym i wolno orbitującym punktem świetlnym.
  * Przy `animate = false` (zrzuty ekranu) utrzymuje stabilny, ostry kadr z punktem na godz. 12.
  */
 @Composable
-private fun LivePulseRing(
+internal fun LivePulseRing(
     active: Int,
     total: Int,
     accent: Color,
@@ -1176,118 +789,6 @@ private data class HeroSegmentSpec(
 )
 
 /**
- * Smukły 4-segmentowy pasek modułów + lekkie klikalne etykiety bez ramek i pudełek w środku.
- * Każdy pasek i każda etykieta prowadzą 1 dotknięciem bezpośrednio do odpowiedniego modułu.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun HeroSegmentBar(
-    statuses: List<ModuleStatus>,
-    startColor: Color,
-    endColor: Color,
-    onOpenLinks: () -> Unit,
-    onOpenCalls: () -> Unit,
-    onOpenMessages: () -> Unit,
-    onOpenScanner: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val warn = ShieldTheme.status.suspicious.content
-    val track = scheme.surfaceContainerHighest
-    val items = listOf(
-        HeroSegmentSpec(R.string.module_links, statuses.getOrElse(0) { ModuleStatus.OFF }, onOpenLinks),
-        HeroSegmentSpec(R.string.stats_cell_calls, statuses.getOrElse(1) { ModuleStatus.OFF }, onOpenCalls),
-        HeroSegmentSpec(R.string.module_messages, statuses.getOrElse(2) { ModuleStatus.OFF }, onOpenMessages),
-        HeroSegmentSpec(R.string.module_scanner, statuses.getOrElse(3) { ModuleStatus.OFF }, onOpenScanner),
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items.forEach { spec ->
-                val isActive = spec.status == ModuleStatus.ACTIVE
-                val isSetup = spec.status == ModuleStatus.NEEDS_SETUP
-                val label = stringResource(spec.labelRes)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(6.dp)
-                        .drawBehind {
-                            if (isActive) {
-                                drawRoundRect(
-                                    color = startColor.copy(alpha = 0.24f),
-                                    topLeft = Offset(0f, -1.dp.toPx()),
-                                    size = androidx.compose.ui.geometry.Size(size.width, size.height + 3.dp.toPx()),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
-                                )
-                            }
-                        }
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(track)
-                        .semantics { contentDescription = label }
-                        .clickable(onClick = spec.onClick),
-                ) {
-                    when {
-                        isActive -> Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(Brush.horizontalGradient(listOf(startColor, endColor))),
-                        )
-                        isSetup -> Box(
-                            Modifier
-                                .fillMaxWidth(0.34f)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(warn.copy(alpha = 0.80f)),
-                        )
-                    }
-                }
-            }
-        }
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items.forEach { spec ->
-                val isActive = spec.status == ModuleStatus.ACTIVE
-                val isSetup = spec.status == ModuleStatus.NEEDS_SETUP
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = spec.onClick)
-                        .padding(vertical = 2.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isActive -> startColor
-                                    isSetup -> warn
-                                    else -> ShieldTheme.muted
-                                },
-                            ),
-                    )
-                    Text(
-                        stringResource(spec.labelRes),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isActive) scheme.onSurface.copy(alpha = 0.86f) else scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * Jedno pole do wszystkiego: numer → Połączenia (ocena numeru), link → Link Shield, tekst → tester wiadomości.
  * Ikony: schowek (gdy coś w nim jest) i kod QR; po wpisaniu — strzałka „Sprawdź”.
  */
@@ -1358,64 +859,9 @@ private fun FieldButton(icon: ImageVector, description: String, accent: Boolean,
     }
 }
 
-/** „Zatrzymane · dziś”: suma, trend, szacowany oszczędzony transfer i płynny wykres Béziera 7 dni. */
-@Composable
-private fun ActivityTile(
-    stats: HomeStats,
-    savedBytesToday: Long,
-    heroColors: ResolvedHeroColors,
-    onClick: () -> Unit,
-) {
-    val total = stats.today.total
-    val trend = stats.trendPercent()
-    val trendText = when {
-        trend == null && total == 0 -> stringResource(R.string.start_trend_quiet)
-        trend == null -> stringResource(R.string.start_trend_new)
-        trend > 0 -> stringResource(R.string.start_trend_up, trend)
-        trend < 0 -> stringResource(R.string.start_trend_down, -trend)
-        else -> stringResource(R.string.start_trend_same)
-    }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = Spacing.m)) {
-            val numbers: @Composable (Modifier) -> Unit = { m ->
-                Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    TechLabel(stringResource(R.string.start_stopped_today))
-                    Text(fmt(total), style = TechType.number.copy(fontSize = 34.sp, lineHeight = 40.sp), maxLines = 1, softWrap = false)
-                    Text(trendText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (savedBytesToday > 0L) {
-                        val formatted = io.github.jack4b.shield.engine.dns.DataSaved.formatBytes(savedBytesToday)
-                        Text(
-                            stringResource(R.string.start_saved_today, formatted),
-                            style = TechType.value,
-                            color = heroColors.primary,
-                        )
-                    }
-                }
-            }
-            if (fits(maxWidth, 300.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    numbers(Modifier.weight(1f))
-                    Sparkline(stats.days, heroColors.primary, heroColors.secondary, Modifier.width(142.dp).height(62.dp))
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    numbers(Modifier)
-                    Sparkline(stats.days, heroColors.primary, heroColors.secondary, Modifier.fillMaxWidth().height(56.dp))
-                }
-            }
-        }
-    }
-}
-
 /** Płynna krzywa Béziera z pionowym gradientem i poświatą końcowego punktu (7 dni). */
 @Composable
-private fun Sparkline(values: List<Int>, primary: Color, tertiary: Color, modifier: Modifier) {
+internal fun Sparkline(values: List<Int>, primary: Color, tertiary: Color, modifier: Modifier) {
     val track = MaterialTheme.colorScheme.outlineVariant
     val description = stringResource(R.string.start_spark_desc, values.joinToString(", "))
     Canvas(modifier.semantics { contentDescription = description }) {
@@ -1467,63 +913,6 @@ private fun Sparkline(values: List<Int>, primary: Color, tertiary: Color, modifi
         drawCircle(tertiary.copy(alpha = 0.25f), radius = stroke * 3.4f, center = end)
         drawCircle(tertiary, radius = stroke * 1.5f, center = end)
     }
-}
-
-/** 4 liczniki dnia: połączenia, wiadomości, linki, reklamy — każdy prowadzi do szczegółów. */
-@Composable
-private fun Counters(
-    state: HomeUiState,
-    today: StatSet,
-    onOpenCalls: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenNetwork: () -> Unit,
-) {
-    val s = ShieldTheme.status
-    val muted = ShieldTheme.muted
-    val savedBytes = if (state.savedBytesToday > 0L) {
-        state.savedBytesToday
-    } else {
-        io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(today.ads.toLong())
-    }
-    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-        { m ->
-            CounterTile(
-                stringResource(R.string.stats_cell_calls), fmt(today.calls), stringResource(R.string.start_cap_calls),
-                if (today.calls > 0) s.danger.content else muted, onOpenCalls, m,
-            )
-        },
-        { m ->
-            CounterTile(
-                stringResource(R.string.module_messages), fmt(today.messages), stringResource(R.string.start_cap_messages),
-                if (today.messages > 0) s.suspicious.content else muted, onOpenHistory, m,
-            )
-        },
-        { m ->
-            CounterTile(
-                stringResource(R.string.module_links), fmt(today.links), stringResource(R.string.start_cap_links),
-                if (today.links > 0) s.danger.content else muted, onOpenHistory, m,
-            )
-        },
-        { m ->
-            CounterTile(
-                stringResource(R.string.stats_cell_ads), compact(today.ads),
-                when {
-                    state.adblockStandby -> stringResource(R.string.vpn_standby_short)
-                    state.adblockOn && state.adblockPaused -> stringResource(R.string.start_cap_ads_paused)
-                    state.adblockOn && savedBytes > 0L -> stringResource(R.string.start_cap_ads_saved, io.github.jack4b.shield.engine.dns.DataSaved.formatBytes(savedBytes))
-                    state.adblockOn -> stringResource(R.string.start_cap_ads)
-                    else -> stringResource(R.string.start_cap_ads_off)
-                },
-                when {
-                    state.adblockStandby -> s.suspicious.content
-                    state.adblockOn && !state.adblockPaused -> MaterialTheme.colorScheme.primary
-                    else -> muted
-                },
-                onOpenNetwork, m,
-            )
-        },
-    )
-    TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
 }
 
 /** Zachęta do pobrania polskiej listy ostrzeżeń — największy zysk ochrony jednym dotknięciem. */

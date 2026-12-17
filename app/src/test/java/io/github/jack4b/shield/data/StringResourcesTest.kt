@@ -34,6 +34,20 @@ class StringResourcesTest {
         en.forEach { (k, v) -> assertEquals("wstawki w $k", placeholders(v), placeholders(pl.getValue(k))) }
     }
 
+    /**
+     * Tekst bez wstawek jest pobierany zwykłym `getString(id)` / `stringResource(id)` — bez formatowania, więc „%%”
+     * pokazałoby się dosłownie (zgłoszenie z przeglądu: „Ocena 0–100%% offline” na Starcie). „%%” tylko przy wstawkach.
+     */
+    @Test
+    fun `podwojny procent tylko w tekstach z wstawkami`() {
+        for (path in listOf("src/main/res/values/strings.xml", "src/main/res/values-pl/strings.xml")) {
+            val bad = parse(path).filter { (k, v) -> !k.startsWith("plurals:") && "%%" in v && placeholders(v).isEmpty() && !Regex("""%[sd]""").containsMatchIn(v.replace("%%", "")) }
+            assertTrue("„%%” pokaże się dosłownie w $path: ${bad.keys}", bad.isEmpty())
+        }
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        assertEquals("Ocena 0–100% offline", ctx.getString(R.string.hardening_tile_sub))
+    }
+
     @Test
     fun `spacje na brzegach tekstow sa zachowane`() {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
