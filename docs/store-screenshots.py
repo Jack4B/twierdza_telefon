@@ -28,6 +28,7 @@ SHOTS = [
     ("58_domain_info", False),
     ("06_settings", True),
     ("17_message_shield_tester", False),
+    ("86_scam_guide", False),
 ]
 LOCALES = {"pl-PL": "", "en-US": "en_narrow_large_"}
 

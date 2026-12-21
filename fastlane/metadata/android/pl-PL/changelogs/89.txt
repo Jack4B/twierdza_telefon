@@ -1,0 +1,6 @@
+• Ochrona: moduły z przełącznikami i wyszukiwarka ustawień
+• Bloker reklam: krótszy ekran, poziomy Podstawowy, Zalecany i Maksymalny, osobno Moje domeny i Serwer DNS
+• Sieć: dzień i najczęściej zatrzymywane domeny od razu na górze
+• „Coś nie działa?” znajduje przyczynę i podaje przycisk naprawy
+• „Podejrzewam oszustwo”: co zrobić po kolei, z numerami i linkami
+• Zgłaszanie SMS-ów i stron do CERT Polska lub NCSC — wysyłasz Ty

@@ -81,7 +81,7 @@ class FortressEngineTest {
 
     @Test
     fun `OfficialHelplines weryfikuje oficjalne infolinie PL i UK`() {
-        assertEquals("Zastrzegam.pl (Wszystkie banki PL)", OfficialHelplines.verify("828 828 828")?.institution)
+        assertEquals("Zastrzegam.pl (zastrzeganie kart)", OfficialHelplines.verify("828 828 828")?.institution)
         assertEquals("Stop Scams UK (159)", OfficialHelplines.verify("159")?.institution)
         assertEquals("TSB Bank UK (Personal)", OfficialHelplines.verify("0345 975 8758")?.institution)
         assertEquals("PKO Bank Polski", OfficialHelplines.verify("+48 81 535 60 60")?.institution)

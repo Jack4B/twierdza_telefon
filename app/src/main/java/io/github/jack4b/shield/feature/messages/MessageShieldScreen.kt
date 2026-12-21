@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -84,10 +85,12 @@ data class MessageShieldActions(
     val onRunTest: () -> Unit = {},
     val onOpenRules: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
+    /** Zgłoszenie treści z testera do 8080 / 7726. */
+    val onReportScam: () -> Unit = {},
 )
 
 @Composable
-fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, testText: String? = null) {
+fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, testText: String? = null, onOpenScamGuide: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
     val viewModel: MessageShieldViewModel = viewModel(factory = MessageShieldViewModel.Factory)
@@ -100,6 +103,10 @@ fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHisto
         }
     }
     val access = rememberMessageAccess()
+    var reporting by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (reporting) {
+        io.github.jack4b.shield.feature.security.ReportScamDialog(io.github.jack4b.shield.feature.security.ScamReport(text = state.testInput, url = null, sms = true), onDismiss = { reporting = false }, onOpenGuide = onOpenScamGuide)
+    }
     MessageShieldContent(
         state = state,
         accessGranted = access.granted,
@@ -116,6 +123,7 @@ fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHisto
             onRunTest = viewModel::runTest,
             onOpenRules = onOpenRules,
             onOpenHistory = onOpenHistory,
+            onReportScam = { reporting = true },
         ),
     )
 }
@@ -317,7 +325,14 @@ private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldAction
                 Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
                 Text(stringResource(R.string.msg_29))
             }
-            state.testReport?.let { MessageReportView(it) }
+            state.testReport?.let { r ->
+                MessageReportView(r)
+                if (r.verdict != Verdict.SAFE) {
+                    androidx.compose.material3.OutlinedButton(onClick = actions.onReportScam, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.srep_menu))
+                    }
+                }
+            }
         }
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AddLink
@@ -112,6 +113,8 @@ data class LinkActions(
     val onDomainRule: ((String, Boolean) -> Unit)? = null,
     /** „Zamknij — nie otwieraj” przy niebezpiecznym linku (ekran: wstecz, arkusz: zamknij). null = bez przycisku. */
     val onClose: (() -> Unit)? = null,
+    /** Zgłoszenie strony do CERT Polska / NCSC — z pełnym adresem. null = bez pozycji w menu. */
+    val onReport: ((String) -> Unit)? = null,
 )
 
 /**
@@ -523,6 +526,16 @@ private fun MoreMenuItems(report: LinkReport, actions: LinkActions, onOpenAnyway
                     actions.onShare(report.cleanedUrl)
                 },
             )
+            actions.onReport?.let { onReport ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.srep_menu)) },
+                    leadingIcon = { Icon(Icons.Rounded.Campaign, null) },
+                    onClick = {
+                        onDismiss()
+                        onReport(report.originalUrl)
+                    },
+                )
+            }
             if (report.originalUrl != report.cleanedUrl && !dangerous) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.lr_10)) },

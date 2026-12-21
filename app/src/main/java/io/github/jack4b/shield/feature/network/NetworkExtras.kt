@@ -9,16 +9,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -27,21 +22,18 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShieldMoon
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -274,83 +266,12 @@ internal fun pickInitialRecentWindow(
     return RecentBlockWindow.SEC_30
 }
 
-/** Zwięzła karta „Coś nie działa?” uruchamiająca asystenta ostatnich blokad według aplikacji. */
-@Composable
-internal fun QuickFixTriggerButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = scheme.surfaceContainer,
-        border = BorderStroke(1.dp, scheme.outlineVariant),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
-        ) {
-            IconBubble(
-                Icons.Rounded.Build,
-                container = scheme.primaryContainer,
-                content = scheme.primary,
-                size = 38,
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.fix_btn), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    stringResource(R.string.fix_title_v2),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
 /**
- * Wysuwany arkusz „Ostatnie blokady” pogrupowany po aplikacjach.
+ * „Ostatnie blokady” pogrupowane po aplikacjach (część asystenta „Coś nie działa?”).
  *
- * Ważne dla stabilności UX i animacji:
- * - Arkusz ma stałą wysokość (84% ekranu) i wewnętrzny [LazyColumn] ze stabilnymi kluczami —
- *   rozwijanie kart aplikacji ani zmiana okna czasu nie zmienia wysokości [ModalBottomSheet], więc
- *   nie uruchamia ponownie sprężynowych kotwic M3 (zero „trzęsienia jak galaretka”).
- * - Lista jest zamrażana jako zrzut w chwili otwarcia (z ręcznym przyciskiem Odśwież +N),
- *   dzięki czemu domeny nie znikają ani nie przeskakują spod palca podczas czytania.
+ * Lista jest zamrażana jako zrzut w chwili otwarcia (z ręcznym przyciskiem Odśwież +N), dzięki czemu domeny
+ * nie znikają ani nie przeskakują spod palca podczas czytania.
  */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun QuickTroubleshooterSheet(
-    log: List<QueryLogEntry>,
-    userAllowed: Set<String>,
-    appAllowed: Map<String, Set<String>> = emptyMap(),
-    onAllowDomain: (String) -> Unit,
-    onAllowInApp: (String, String) -> Unit = { _, d -> onAllowDomain(d) },
-    onStartBankingMode: () -> Unit,
-    onPause5m: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        QuickTroubleshooterContent(
-            log = log,
-            userAllowed = userAllowed,
-            appAllowed = appAllowed,
-            onAllowDomain = onAllowDomain,
-            onAllowInApp = onAllowInApp,
-            onStartBankingMode = {
-                onStartBankingMode()
-                onDismiss()
-            },
-            onPause5m = {
-                onPause5m()
-                onDismiss()
-            },
-            inModalSheet = true,
-        )
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickTroubleshooterContent(
@@ -362,7 +283,6 @@ internal fun QuickTroubleshooterContent(
     onStartBankingMode: () -> Unit,
     onPause5m: () -> Unit,
     nowMs: Long? = null,
-    inModalSheet: Boolean = false,
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -463,21 +383,9 @@ internal fun QuickTroubleshooterContent(
         ).show()
     }
 
-    val rootModifier = if (inModalSheet) {
-        Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.84f)
-            .navigationBarsPadding()
-            .padding(horizontal = Spacing.screen)
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = Spacing.l)
-    }
-
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
-        modifier = rootModifier,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.Top,
@@ -522,37 +430,6 @@ internal fun QuickTroubleshooterContent(
             }
         }
 
-        if (inModalSheet) {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(Spacing.s),
-                contentPadding = PaddingValues(vertical = Spacing.xs),
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            ) {
-                if (groups.isEmpty()) {
-                    item(key = "empty") {
-                        QuickTroubleshooterEmptyCard(
-                            hasAnyInSession = hasAnyInSession,
-                            window = window,
-                            onShowAll = { selectWindow(RecentBlockWindow.ALL) },
-                        )
-                    }
-                } else {
-                    items(groups, key = { it.key }) { group ->
-                        val isExpanded = group.key in expandedKeys
-                        AppRecentBlockCard(
-                            group = group,
-                            isExpanded = isExpanded,
-                            nowMs = snapshotNowMs,
-                            onToggle = {
-                                expandedKeys = if (isExpanded) expandedKeys - group.key else expandedKeys + group.key
-                            },
-                            onAllowInApp = handleAllowInApp,
-                            onAllowGlobal = handleAllowGlobal,
-                        )
-                    }
-                }
-            }
-        } else {
             Column(
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
                 modifier = Modifier.fillMaxWidth(),
@@ -581,11 +458,10 @@ internal fun QuickTroubleshooterContent(
                     }
                 }
             }
-        }
 
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
-            modifier = Modifier.fillMaxWidth().padding(bottom = if (inModalSheet) Spacing.m else 0.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
             FlowRow(

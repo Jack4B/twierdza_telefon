@@ -50,6 +50,9 @@ data class DomainCheck(
     val running: Boolean = false,
 )
 
+/** Wyniki pomiaru serwerów DNS: brak klucza = nie mierzono, null = nie odpowiedział. */
+data class DnsProbe(val results: Map<DnsUpstream, Long?> = emptyMap(), val running: Boolean = false)
+
 class AdblockViewModel(
     private val repo: AdblockRepository,
     private val runtime: AdblockRuntime,
@@ -197,6 +200,41 @@ class AdblockViewModel(
     fun setFullFirewall(v: Boolean) = launch { repo.setFullFirewall(v) }
     fun setSniBlocking(v: Boolean) = launch { repo.setSniBlocking(v) }
     fun setBlockQuic(v: Boolean) = launch { repo.setBlockQuic(v) }
+    fun setProtections(p: io.github.jack4b.shield.data.adblock.NetworkProtections) = launch {
+        repo.setProtections(p)
+        val fresh = io.github.jack4b.shield.data.adblock.FilterCatalog.byId(io.github.jack4b.shield.data.adblock.NetworkProtections.FRESH_DOMAINS_LIST)
+        if (p.freshDomains && fresh != null && fresh.id !in repo.listStatus.value) downloadInternal(fresh)
+    }
+
+    /** Czas odpowiedzi serwerów DNS (ms; null = nie odpowiedział). Pomiar tylko z ekranu Serwer DNS. */
+    private val _dnsProbe = MutableStateFlow(DnsProbe())
+    val dnsProbe: StateFlow<DnsProbe> = _dnsProbe
+
+    /** Zmierz [servers] — jedno zapytanie o example.com do każdego, wybranym sposobem szyfrowania. */
+    fun probeDns(servers: List<DnsUpstream>) = launch {
+        if (_dnsProbe.value.running) return@launch
+        _dnsProbe.update { it.copy(running = true) }
+        try {
+            val s = repo.current()
+            kotlinx.coroutines.coroutineScope {
+                servers.forEach { u ->
+                    launch(kotlinx.coroutines.Dispatchers.IO) {
+                        val doh = if (u == DnsUpstream.CUSTOM) s.customDoh.trim().takeIf(io.github.jack4b.shield.data.adblock.DohClient::isValidUrl) else u.doh
+                        val dot = u.dotHost?.takeIf { s.dnsTransport == io.github.jack4b.shield.data.adblock.DnsTransport.DOT }
+                        val ms = when {
+                            dot != null -> io.github.jack4b.shield.data.adblock.DotClient.probe(dot)
+                            doh != null -> io.github.jack4b.shield.data.adblock.DohClient.probe(doh)
+                            else -> return@launch
+                        }
+                        _dnsProbe.update { it.copy(results = it.results + (u to ms)) }
+                    }
+                }
+            }
+        } finally {
+            _dnsProbe.update { it.copy(running = false) }
+        }
+    }
+
     fun startBankingMode(context: Context, minutes: Int = 5) {
         ShieldVpnService.startBankingMode(context.applicationContext, minutes)
     }
@@ -209,6 +247,7 @@ class AdblockViewModel(
         message(if (ok) null else io.github.jack4b.shield.data.AppText.get(io.github.jack4b.shield.R.string.ab_not_domain))
     }
     fun removeDomain(domain: String) = launch { repo.removeUserDomain(domain) }
+    fun setDomainAllowedInApp(pkg: String, domain: String, allow: Boolean) = launch { repo.setAppAllowed(pkg, domain, allow) }
     fun consumeMessage() = message(null)
 
     private fun message(m: String?) = local.update { it.copy(second = m) }

@@ -128,14 +128,11 @@ data class NetworkActions(
     val onQuickEnable: (() -> Unit)? = null,
     val onOpenApp: (String) -> Unit = {},
     val onOpenSchedule: () -> Unit = {},
-    val onOpenLists: () -> Unit = {},
-    val onOpenFamily: () -> Unit = {},
     val onOpenTrackerRadar: () -> Unit = {},
+    val onOpenTroubleshoot: () -> Unit = {},
+    val onOpenReport: () -> Unit = {},
     val onPause: () -> Unit = {},
-    val onPause5m: () -> Unit = {},
     val onResume: () -> Unit = {},
-    val onAllowDomain: (String) -> Unit = {},
-    val onAllowDomainInApp: (String, String) -> Unit = { _, _ -> },
     /** „Dlaczego zablokowana?” dla domeny (opcjonalnie w kontekście aplikacji). */
     val onExplain: (DomainTarget) -> Unit = {},
     /** Ulubione aplikacje: dodaj / usuń. */
@@ -149,9 +146,7 @@ data class NetworkActions(
     val onTrustWifi: (String) -> Unit = {},
     val onApplyTravelProfile: () -> Unit = {},
     val onCleanOrphanedRules: () -> Unit = {},
-    val onShareSummary: (String) -> Unit = {},
     val onShizukuSleepCategory: (Collection<String>) -> Unit = {},
-    val onStats: (Boolean) -> Unit = {},
     val onClearStats: () -> Unit = {},
     /** Ręczne odświeżenie katalogu zainstalowanych aplikacji (przycisk + Pull-to-Refresh). */
     val onRefreshApps: () -> Unit = {},
@@ -169,9 +164,9 @@ fun NetworkScreen(
     onOpenBlocker: () -> Unit,
     onOpenApp: (String) -> Unit,
     onOpenSchedule: () -> Unit = {},
-    onOpenLists: () -> Unit = {},
-    onOpenFamily: () -> Unit = {},
     onOpenTrackerRadar: () -> Unit = {},
+    onOpenTroubleshoot: () -> Unit = {},
+    onOpenReport: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -267,23 +262,17 @@ fun NetworkScreen(
             },
             onOpenApp = onOpenApp,
             onOpenSchedule = onOpenSchedule,
-            onOpenLists = onOpenLists,
-            onOpenFamily = onOpenFamily,
             onOpenTrackerRadar = onOpenTrackerRadar,
+            onOpenTroubleshoot = onOpenTroubleshoot,
+            onOpenReport = onOpenReport,
             onPause = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                 vm.pause(60)
-            },
-            onPause5m = {
-                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                gate.guard { vm.pause(5) }
             },
             onResume = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 vm.resume()
             },
-            onAllowDomain = { d -> gate.guard { vm.addDomain(d, false) } },
-            onAllowDomainInApp = { pkg, d -> gate.guard { vm.allowDomainInApp(pkg, d) } },
             onExplain = explain,
             onFavorite = { pkg, on -> scope.launch { c.adblockRepository.setFavorite(pkg, on) } },
             onExcludeBankingApps = { on -> if (on) gate.guard { vm.setExcludeBankingApps(true) } else vm.setExcludeBankingApps(false) },
@@ -323,15 +312,6 @@ fun NetworkScreen(
                     }
                 }
             },
-            onShareSummary = { text ->
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(android.content.Intent.EXTRA_TEXT, text)
-                }
-                runCatching {
-                    context.startActivity(android.content.Intent.createChooser(send, context.getString(R.string.priv_sum_share)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            },
             onRefreshApps = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                 refreshApps(userInitiated = true)
@@ -348,7 +328,6 @@ fun NetworkScreen(
                     }
                 }
             },
-            onStats = { v -> scope.launch { c.adblockRepository.setStatsEnabled(v) } },
             onClearStats = {
                 scope.launch {
                     withContext(Dispatchers.IO) { c.adblockStats.clear() }
@@ -520,7 +499,7 @@ fun NetworkContent(
     val on = st.vpn.status == VpnStatus.ON
     val standby = st.vpn.status == VpnStatus.STANDBY
     val paused = on && st.settings.isPaused()
-    val upstream = stringResource(st.settings.upstream.label)
+    val upstream = st.settings.customDohHost ?: stringResource(st.settings.upstream.label)
     TopLevelScaffold(
         title = stringResource(R.string.nav_network),
         subtitle = when {
@@ -531,6 +510,7 @@ fun NetworkContent(
             on && st.settings.isDnsEncryptedEffective && st.vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.PLAIN_FALLBACK ->
                 stringResource(R.string.net_state_dns_plain)
             easyMode && on -> stringResource(R.string.net_state_easy_on)
+            on && st.settings.dotHost != null -> stringResource(R.string.net_state_on_dot, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""
             on && st.settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""
             on -> stringResource(R.string.net_state_on, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""
             else -> stringResource(R.string.net_state_off)
@@ -626,28 +606,13 @@ private fun TechTabs(tab: NetworkTab, onTab: (NetworkTab) -> Unit, tabs: List<Ne
 /** Przegląd: krótki — szczegóły są w zakładkach Domeny / Aplikacje / Dziennik. */
 @Composable
 private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (NetworkTab) -> Unit, easyMode: Boolean = false) {
-    var allInsights by rememberSaveable { mutableStateOf(false) }
-    var quickFixOpen by rememberSaveable { mutableStateOf(false) }
     val state = data.state
-    val today = listOfNotNull(data.week.lastOrNull())
-    val domains = NetworkInsights.topDomains(today, 5)
+    val day = data.week.lastOrNull()
+    val domains = NetworkInsights.topDomains(listOfNotNull(day), 5)
     val installedPkgs = remember(data.apps) { data.apps?.mapTo(HashSet()) { it.packageName } }
     val apps = NetworkInsights.apps(data.week)
         .filter { it.today > 0 && (installedPkgs == null || !isRealPackage(it.packageName) || it.packageName in installedPkgs) }
         .sortedByDescending { it.today }
-    val insights = remember(data.week, state.today) { NetworkInsights.build(data.week, state.today) }
-    if (quickFixOpen) {
-        QuickTroubleshooterSheet(
-            log = state.recentBlocks.ifEmpty { state.log },
-            userAllowed = state.settings.userAllowed,
-            appAllowed = state.settings.appAllowed,
-            onAllowDomain = actions.onAllowDomain,
-            onAllowInApp = actions.onAllowDomainInApp,
-            onStartBankingMode = actions.onStartBankingMode,
-            onPause5m = actions.onPause5m,
-            onDismiss = { quickFixOpen = false },
-        )
-    }
     LazyColumn(
         contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -731,55 +696,10 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
                 }
             }
         }
-        item { QuickFixTriggerButton(onClick = { quickFixOpen = true }) }
-        val favorites = favoriteEntries(data.apps, state.settings)
-        if (!easyMode && favorites.isNotEmpty()) {
-            item { SectionHeader(stringResource(R.string.fav_title)) }
-            item { FavoritesCard(favorites, state.settings, actions.apps, actions.onOpenApp) }
-        }
-        item { TodayCard(state.today, lifetimeText(state.lifetime)) }
-        item { DataSavedCard(state, data.week) }
-        if (data.week.isNotEmpty() || data.month.isNotEmpty()) {
-            item {
-                PrivacySummaryCard(
-                    week = data.week,
-                    month = data.month,
-                    installedPkgs = installedPkgs,
-                    onOpenApp = actions.onOpenApp,
-                    onShare = actions.onShareSummary,
-                )
-            }
-        }
-        item { BankingProfileCard(data, actions) }
-        if (!easyMode) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionHeader(stringResource(R.string.net_9), Modifier.weight(1f))
-                    TextButton(onClick = { onTab(NetworkTab.DOMAINS) }) { Text(stringResource(R.string.recent_all)) }
-                }
-            }
-            if (domains.isEmpty()) {
-                item { Hint(stringResource(R.string.net_10)) }
-            } else {
-                item {
-                    DomainsCard(
-                        domains,
-                        allowedLabel = { d -> if (d in state.settings.userAllowed) stringResource(R.string.hist_24) else null },
-                        onOpen = { actions.onExplain(DomainTarget(it)) },
-                    )
-                }
-            }
-            item { Bento(data, apps, actions, onTab) }
-            item { QuietHoursCard(state.settings.schedules, actions.onOpenSchedule) }
-            item { TrackerRadarBanner(scannedCount = data.trackers.size, onOpen = actions.onOpenTrackerRadar) }
-            item { SectionHeader(stringResource(R.string.net_8)) }
-            item { InsightsCard(if (allInsights) insights else insights.take(3)) }
-            if (!allInsights && insights.size > 3) {
-                item { TextButton(onClick = { allInsights = true }) { Text(stringResource(R.string.net_all_insights, insights.size)) } }
-            }
-        }
-        if (data.week.isNotEmpty()) item { WeekCard(data.week) }
+        item { NetworkDayCard(state.today, data.week) }
         if (easyMode) {
+            item { BankingProfileCard(data, actions) }
+            item { OverviewLinks(actions.onOpenTroubleshoot, actions.onOpenReport) }
             item {
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
@@ -795,31 +715,27 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
                     }
                 }
             }
-        } else {
-            item { SectionHeader(stringResource(R.string.net_12)) }
-            if (!state.settings.statsEnabled) {
-                item { Hint(stringResource(R.string.net_13)) }
-            } else if (apps.isEmpty()) {
-                item { Hint(stringResource(R.string.net_14)) }
-            } else {
-                val max = apps.first().today.coerceAtLeast(1)
-                items(apps.take(5), key = { it.packageName }) { a ->
-                    AppRow(a, false, max, modeOf(state.settings, a.packageName)) { actions.onOpenApp(a.packageName) }
-                }
-            }
-            item { TextButton(onClick = { onTab(NetworkTab.APPS) }) { Text(stringResource(R.string.net_15)) } }
-            item { SectionHeader(stringResource(R.string.net_16)) }
-            item {
-                GroupCard {
-                    SwitchRow(
-                        title = stringResource(R.string.net_17),
-                        subtitle = stringResource(R.string.net_18),
-                        checked = state.settings.statsEnabled,
-                        onCheckedChange = actions.onStats,
-                    )
-                }
+            return@LazyColumn
+        }
+        item { SectionLink(stringResource(R.string.nov_domains), stringResource(R.string.nov_all_domains)) { onTab(NetworkTab.DOMAINS) } }
+        item {
+            if (domains.isEmpty()) Hint(stringResource(R.string.net_10))
+            else TopDomainsCard(domains, day, state.settings::isUserAllowed) { actions.onExplain(DomainTarget(it)) }
+        }
+        item { SectionLink(stringResource(R.string.nov_apps), stringResource(R.string.nov_all_apps)) { onTab(NetworkTab.APPS) } }
+        item {
+            when {
+                !state.settings.statsEnabled -> Hint(stringResource(R.string.nov_stats_off))
+                apps.isEmpty() -> Hint(stringResource(R.string.net_14))
+                else -> TopAppsCard(apps.take(3), { modeOf(state.settings, it) }, actions.onOpenApp)
             }
         }
+        val favorites = favoriteEntries(data.apps, state.settings)
+        if (favorites.isNotEmpty()) {
+            item { SectionHeader(stringResource(R.string.fav_title)) }
+            item { FavoritesCard(favorites, state.settings, actions.apps, actions.onOpenApp) }
+        }
+        item { OverviewLinks(actions.onOpenTroubleshoot, actions.onOpenReport) }
     }
 }
 
@@ -828,7 +744,7 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
  * oszczędzony dziś, w 7 dni, od początku oraz zaoszczędzony czas ładowania.
  */
 @Composable
-private fun DataSavedCard(state: AdblockUiState, week: List<DayReport>) {
+internal fun DataSavedCard(state: AdblockUiState, week: List<DayReport>) {
     val scheme = MaterialTheme.colorScheme
     val todayDomains = week.lastOrNull()?.domains.orEmpty()
     val todayBytes = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForDomains(todayDomains, state.today.blockedSum.toLong())
@@ -950,59 +866,6 @@ private fun SavedMetric(label: String, value: String, color: Color, modifier: Mo
     }
 }
 
-/** Kafelki „bento”: aplikacje z trackerami, listy filtrów, harmonogram, tryb rodzinny — każdy prowadzi dalej. */
-@Composable
-private fun Bento(data: NetworkData, apps: List<AppWeek>, actions: NetworkActions, onTab: (NetworkTab) -> Unit) {
-    val st = data.state
-    val s = st.settings
-    val enabledLists = s.allLists.filter { it.id in s.lists }
-    val domains = enabledLists.sumOf { st.lists[it.id]?.entries ?: 0 }
-    val mb = enabledLists.sumOf { st.lists[it.id]?.bytes ?: 0L } / 1_048_576.0
-    val firstRule = s.schedules.firstOrNull { it.enabled }
-    fun hm(m: Int) = "%d:%02d".format(m / 60, m % 60)
-    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-        { m ->
-            io.github.jack4b.shield.ui.components.CounterTile(
-                stringResource(R.string.net_tab_apps), NetworkInsights.fmt(apps.size),
-                apps.firstOrNull()?.let { stringResource(R.string.net_b_apps_top, it.label, NetworkInsights.fmt(it.today)) } ?: stringResource(R.string.net_b_apps_none),
-                null, { onTab(NetworkTab.APPS) }, m,
-            )
-        },
-        { m ->
-            io.github.jack4b.shield.ui.components.CounterTile(
-                stringResource(R.string.net_b_lists), compactCount(domains),
-                stringResource(R.string.net_b_lists_sub, enabledLists.size, "%.1f".format(mb)),
-                null, actions.onOpenLists, m,
-            )
-        },
-        { m ->
-            io.github.jack4b.shield.ui.components.CounterTile(
-                stringResource(R.string.sch_1),
-                firstRule?.let { "${hm(it.startMinute)}–${hm(it.endMinute)}" } ?: stringResource(R.string.tile_off),
-                firstRule?.name ?: stringResource(R.string.net_b_schedule_none),
-                null, actions.onOpenSchedule, m, textValue = true,
-            )
-        },
-        { m ->
-            io.github.jack4b.shield.ui.components.CounterTile(
-                stringResource(R.string.net_b_family),
-                stringResource(if (s.family.enabled) R.string.status_active else R.string.tile_off),
-                s.family.categories.map { stringResource(it.label) }.joinToString(", "),
-                if (s.family.enabled) MaterialTheme.colorScheme.primary else null,
-                actions.onOpenFamily, m, textValue = true,
-            )
-        },
-    )
-    io.github.jack4b.shield.ui.components.TileGrid(tiles, columns = 2, wideColumns = 4, wideColumnsFrom = 600.dp)
-}
-
-@Composable
-private fun compactCount(n: Int): String = when {
-    n >= 1_000_000 -> stringResource(R.string.num_millions, "%.1f".format(n / 1_000_000.0))
-    n >= 10_000 -> stringResource(R.string.num_thousands, (n + 500) / 1000)
-    else -> NetworkInsights.fmt(n)
-}
-
 @Composable
 private fun BlockerStatus(state: AdblockUiState, onEnable: () -> Unit, onOpenBlocker: () -> Unit) {
     val s = ShieldTheme.status
@@ -1042,7 +905,7 @@ internal fun lifetimeText(l: io.github.jack4b.shield.data.adblock.AdblockLifetim
 }
 
 @Composable
-private fun InsightsCard(insights: List<Insight>) {
+internal fun InsightsCard(insights: List<Insight>) {
     val s = ShieldTheme.status
     GroupCard {
         GroupItem(Modifier.padding(Spacing.l)) {
@@ -1095,31 +958,6 @@ internal fun DomainsCard(domains: List<Pair<String, Int>>, allowedLabel: @Compos
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppRow(a: AppWeek, week: Boolean, max: Int, mode: AppMode, onClick: () -> Unit) {
-    val s = ShieldTheme.status
-    val value = if (week) a.total else a.today
-    GroupCard {
-        GroupItem(Modifier.clickable(onClickLabel = stringResource(R.string.hist_17), onClick = onClick).padding(Spacing.l)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Column(Modifier.weight(1f)) {
-                    Text(a.label, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "${NetworkInsights.servers(a.servers)}" + if (mode != AppMode.FILTERED) " · " + stringResource(mode.label).lowercase() else "",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(NetworkInsights.fmt(value), style = MaterialTheme.typography.titleMedium, color = s.danger.content)
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                Box(Modifier.weight(1f)) { Bar(value / max.toFloat(), s.danger.content) }
-                Sparkline(a.perDay, s.danger.content, Modifier.size(width = 56.dp, height = 18.dp))
             }
         }
     }

@@ -388,6 +388,20 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         return removedCount
     }
 
+    /** Cały zestaw zabezpieczeń naraz (poziom ochrony) — jedna transakcja, więc tunel zestawia się ponownie najwyżej raz. */
+    suspend fun setProtections(p: NetworkProtections) = store.edit {
+        it[SECURITY] = p.securityFeeds
+        val lists = it[LISTS] ?: FilterCatalog.defaults
+        it[LISTS] = if (p.freshDomains) lists + NetworkProtections.FRESH_DOMAINS_LIST else lists - NetworkProtections.FRESH_DOMAINS_LIST
+        it[ANOMALY_GUARD] = p.anomalyGuard
+        it[CNAME_UNCLOAKING] = p.hiddenTrackers
+        it[DOH] = p.browserDoh
+        it[FULL_FIREWALL] = p.fullFirewall
+        it[PUBLIC_WIFI_GUARD] = p.openWifi
+        it[DNS_REBINDING] = p.localNetwork
+        it[BLOCK_NEW_APPS] = p.blockNewApps
+    }
+
     suspend fun setLockdownMode(v: Boolean) = store.edit { it[LOCKDOWN_MODE] = v }
     suspend fun setAnomalyGuard(v: Boolean) = store.edit { it[ANOMALY_GUARD] = v }
     suspend fun setFullFirewall(v: Boolean) = store.edit { it[FULL_FIREWALL] = v }

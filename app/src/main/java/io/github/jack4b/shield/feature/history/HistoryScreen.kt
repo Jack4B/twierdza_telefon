@@ -116,7 +116,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Unit = {}, onOpenAdblock: () -> Unit = {}) {
+fun HistoryScreen(
+    onCheckLink: (String) -> Unit = {},
+    onOpenPhoneBlock: () -> Unit = {},
+    onOpenAdblock: () -> Unit = {},
+    onOpenScamGuide: () -> Unit = {},
+) {
     val viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -167,6 +172,8 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Un
             }
         }
     }
+    var scamReport by remember { mutableStateOf<io.github.jack4b.shield.feature.security.ScamReport?>(null) }
+    scamReport?.let { r -> io.github.jack4b.shield.feature.security.ReportScamDialog(r, onDismiss = { scamReport = null }, onOpenGuide = onOpenScamGuide) }
     HistoryContent(
         state = state,
         snackbar = snackbar,
@@ -183,6 +190,7 @@ fun HistoryScreen(onCheckLink: (String) -> Unit = {}, onOpenPhoneBlock: () -> Un
             onDeleteLink = viewModel::delete,
             onDeleteScanAlert = viewModel::deleteScanAlert,
             onCheckLink = onCheckLink,
+            onReportScam = { scamReport = it },
             onClearAll = viewModel::clearAll,
         ),
     )
@@ -201,6 +209,8 @@ data class HistoryActions(
     val onDeleteLink: (LinkItem) -> Unit = {},
     val onDeleteScanAlert: (Long) -> Unit = {},
     val onCheckLink: (String) -> Unit = {},
+    /** Zgłoszenie do CERT Polska / NCSC (SMS albo formularz — wysyła użytkownik). */
+    val onReportScam: (io.github.jack4b.shield.feature.security.ScamReport) -> Unit = {},
     val onClearAll: () -> Unit = {},
 )
 
@@ -491,7 +501,21 @@ private fun MessageRow(item: MessageItem, actions: HistoryActions) {
             item.senderTrusted -> StatusBadge(StatusVisual(stringResource(R.string.cm_tag_trusted), Icons.Rounded.VerifiedUser, s.safe))
             m.sender != null -> MiniButton(stringResource(R.string.ev_not_scam), accent = false) { actions.onTrustSender(item) }
         }
-        MoreButton(listOf(Triple(Icons.Rounded.DeleteOutline, stringResource(R.string.hist_12)) { actions.onDeleteMessage(item) }))
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val sms = remember(m.appPackage) { io.github.jack4b.shield.feature.messages.MessageApps.isSms(context, m.appPackage) }
+        MoreButton(
+            buildList {
+                // Bez SMS-a i bez linku nie ma czego zgłosić: 8080 przyjmuje SMS-y, formularz — adresy stron.
+                if (sms || m.links.isNotEmpty()) {
+                    add(
+                        Triple(Icons.Rounded.Campaign, stringResource(R.string.srep_menu)) {
+                            actions.onReportScam(io.github.jack4b.shield.feature.security.ScamReport(text = m.excerpt, url = m.links.firstOrNull(), sms = sms))
+                        },
+                    )
+                }
+                add(Triple(Icons.Rounded.DeleteOutline, stringResource(R.string.hist_12)) { actions.onDeleteMessage(item) })
+            },
+        )
     }
 }
 
@@ -521,7 +545,14 @@ private fun LinkRow(item: LinkItem, actions: HistoryActions) {
         },
     ) {
         MiniButton(stringResource(R.string.hist_17)) { actions.onCheckLink(l.url) }
-        MoreButton(listOf(Triple(Icons.Rounded.DeleteOutline, stringResource(R.string.hist_12)) { actions.onDeleteLink(item) }))
+        MoreButton(
+            listOf(
+                Triple(Icons.Rounded.Campaign, stringResource(R.string.srep_menu)) {
+                    actions.onReportScam(io.github.jack4b.shield.feature.security.ScamReport(text = null, url = l.url, sms = false))
+                },
+                Triple(Icons.Rounded.DeleteOutline, stringResource(R.string.hist_12)) { actions.onDeleteLink(item) },
+            ),
+        )
     }
 }
 

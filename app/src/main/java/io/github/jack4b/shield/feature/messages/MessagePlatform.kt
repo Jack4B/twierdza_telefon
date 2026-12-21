@@ -37,13 +37,14 @@ object NotificationAccess {
 /** Które aplikacje sprawdzamy. */
 object MessageApps {
 
-    /** SMS i komunikatory, w których najczęściej trafiają się oszustwa. */
-    val MESSAGING = setOf(
-        // SMS
+    private val SMS = setOf(
         "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms",
         "com.android.messaging", "com.oneplus.mms", "com.motorola.messaging", "com.sonyericsson.conversations",
         "org.fossify.messages", "com.simplemobiletools.smsmessenger", "com.moez.QKSMS", "org.smssecure.smssecure",
-        // Komunikatory
+    )
+
+    /** SMS i komunikatory, w których najczęściej trafiają się oszustwa. */
+    val MESSAGING = SMS + setOf(
         "org.thoughtcrime.securesms", "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger",
         "org.telegram.messenger.web", "org.thunderdog.challegram", "com.facebook.orca", "com.viber.voip",
         "ch.threema.app", "im.vector.app", "com.instagram.android", "com.discord", "com.skype.raider",
@@ -56,6 +57,9 @@ object MessageApps {
             MessageScope.MESSAGING -> packageName in MESSAGING || packageName == defaultSmsPackage(context)
         }
     }
+
+    /** Wiadomość z aplikacji SMS — tylko takie przyjmują numery 8080 i 7726. */
+    fun isSms(context: Context, packageName: String): Boolean = packageName in SMS || packageName == defaultSmsPackage(context)
 
     fun defaultSmsPackage(context: Context): String? = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
 

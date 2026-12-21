@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.feature.network
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.feature.adblock.toEntry
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -61,19 +64,19 @@ private data class DetectedBankingApp(
 )
 
 /**
- * Karta „Banki, mObywatel i eID” na ekranie Sieć → Przegląd:
+ * Karta „Banki, mObywatel i eID” (ekran Bloker → Banki, w trybie Łatwym też Sieć → Przegląd):
  * widoczny 1-tap przełącznik wbudowanego profilu zgodności (PL/UK/DE/DK/BE/EU),
  * lista wykrytych aplikacji na urządzeniu z przełącznikiem per aplikacja oraz jasna informacja
  * o aktywnej ochronie antyphishingowej (Link Shield, Message Shield, skaner APK).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BankingProfileCard(data: NetworkData, actions: NetworkActions) {
+internal fun BankingProfileCard(data: NetworkData, actions: NetworkActions, initiallyExpanded: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val status = ShieldTheme.status
     val settings = data.state.settings
     val enabled = settings.excludeBankingApps
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
 
     val detected = remember(data.apps) {
         data.apps.orEmpty()
@@ -269,5 +272,38 @@ internal fun BankingProfileCard(data: NetworkData, actions: NetworkActions) {
                 )
             }
         }
+    }
+}
+
+/** Bloker → Banki, mObywatel i eID: wykryte aplikacje i wyjątki dla każdej z nich. */
+@Composable
+fun BankingAppsScreen(onBack: () -> Unit, onOpenApp: (String) -> Unit) {
+    val c = androidx.compose.ui.platform.LocalContext.current.appContainer
+    val vm: io.github.jack4b.shield.feature.adblock.AdblockViewModel =
+        androidx.lifecycle.viewmodel.compose.viewModel(factory = io.github.jack4b.shield.feature.adblock.AdblockViewModel.Factory)
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val catalog by c.appCatalog.apps.collectAsStateWithLifecycle()
+    val base = io.github.jack4b.shield.feature.adblock.rememberAdblockActions(vm, state)
+    val (gate, pinDialog) = io.github.jack4b.shield.feature.adblock.rememberPinGate(state.settings.family)
+    pinDialog()
+    BankingAppsContent(
+        data = NetworkData(state = state, apps = remember(catalog) { catalog?.map { it.toEntry() } }),
+        actions = NetworkActions(
+            onOpenApp = onOpenApp,
+            onExcludeBankingApps = base.onExcludeBankingApps,
+            onToggleBankingApp = { pkg, bypass ->
+                if (bypass) gate.guard { vm.setBankingForceFiltered(pkg, false) } else vm.setBankingForceFiltered(pkg, true)
+            },
+            onStartBankingMode = base.onBankingMode,
+            onResumeBankingMode = base.onResumeBankingMode,
+        ),
+        onBack = onBack,
+    )
+}
+
+@Composable
+internal fun BankingAppsContent(data: NetworkData, actions: NetworkActions, onBack: () -> Unit) {
+    io.github.jack4b.shield.feature.adblock.AdblockSubpage(stringResource(R.string.blk_banks), onBack) {
+        item { BankingProfileCard(data, actions, initiallyExpanded = true) }
     }
 }

@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 88
-        versionName = "3.9.1"
+        versionCode = 89
+        versionName = "4.0.0"
     }
 
     signingConfigs {
@@ -91,6 +91,8 @@ android {
                 it.environment("LIVE_FEEDS", System.getenv("LIVE_FEEDS") ?: "")
                 it.environment("URLHAUS_KEY", System.getenv("URLHAUS_KEY") ?: "")
                 it.testLogging.showStandardStreams = true
+                // Szybszy przebieg lokalnie: `-PtestForks=3` (klasy testów równolegle). Bez parametru jak dotąd: jeden proces.
+                it.maxParallelForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(1)
             }
         }
     }

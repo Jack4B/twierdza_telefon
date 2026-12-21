@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -58,6 +59,7 @@ fun LinkCheckScreen(
     initialUrl: String?,
     onBack: () -> Unit,
     onConfigureServices: () -> Unit,
+    onOpenScamGuide: () -> Unit = {},
 ) {
     val viewModel: LinkCheckViewModel = viewModel(factory = LinkCheckViewModel.factory(initialUrl, LinkOrigin.APP))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,6 +71,10 @@ fun LinkCheckScreen(
 
     val (opener, openerDialog) = rememberUrlOpener()
     openerDialog()
+    var reportUrl by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    reportUrl?.let { url ->
+        io.github.jack4b.shield.feature.security.ReportScamDialog(io.github.jack4b.shield.feature.security.ScamReport(text = null, url = url, sms = false), onDismiss = { reportUrl = null }, onOpenGuide = onOpenScamGuide)
+    }
     val actions = LinkActions(
         onOpen = { opener.open(it) },
         onOpenClean = { url ->
@@ -83,6 +89,7 @@ fun LinkCheckScreen(
         onDomainRule = viewModel::setDomainRule,
         onConfigureServices = onConfigureServices,
         onClose = onBack,
+        onReport = { reportUrl = it },
     )
     val submit = {
         keyboard?.hide()

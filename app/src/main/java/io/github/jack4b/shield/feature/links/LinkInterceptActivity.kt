@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,6 +72,7 @@ class LinkInterceptActivity : ComponentActivity() {
                 }
             }
 
+            var reportUrl by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
             val actions = LinkActions(
                 onOpen = { url -> opener.open(url) },
                 onOpenClean = { url ->
@@ -85,6 +87,7 @@ class LinkInterceptActivity : ComponentActivity() {
                 onUnshorten = viewModel::unshorten,
                 onDomainRule = viewModel::setDomainRule,
                 onClose = { finish() },
+                onReport = { reportUrl = it },
                 onConfigureServices = {
                     startActivity(
                         Intent(this, MainActivity::class.java)
@@ -103,6 +106,9 @@ class LinkInterceptActivity : ComponentActivity() {
                 amoledBlack = settings.amoledBlack,
             ) {
                 openerDialog()
+                reportUrl?.let { url ->
+                    io.github.jack4b.shield.feature.security.ReportScamDialog(io.github.jack4b.shield.feature.security.ScamReport(text = null, url = url, sms = false), onDismiss = { reportUrl = null })
+                }
                 ModalBottomSheet(
                     onDismissRequest = { finish() },
                     sheetState = sheetState,

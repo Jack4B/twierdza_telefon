@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnKey
@@ -98,6 +99,13 @@ private val HELP_TOPICS = listOf(
         title = R.string.help_t_fix,
         summary = R.string.help_t_fix_sub,
         body = R.string.help_t_fix_body,
+    ),
+    HelpTopic(
+        id = "scam",
+        icon = Icons.Rounded.ReportProblem,
+        title = R.string.help_t_scam,
+        summary = R.string.help_t_scam_sub,
+        body = R.string.help_t_scam_body,
     ),
     HelpTopic(
         id = "banking",

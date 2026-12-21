@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Sos
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -101,6 +102,7 @@ fun PanicScreen(
     onOpenAudit: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
     onOpenTools: () -> Unit = {},
+    onOpenScamGuide: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
@@ -142,11 +144,7 @@ fun PanicScreen(
         }
     }
 
-    fun dial(number: String) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
+    fun dial(number: String) = contactHelpline(context, number)
 
     fun wipeClipboard() {
         runCatching {
@@ -196,6 +194,7 @@ fun PanicScreen(
         onOpenAudit = onOpenAudit,
         onOpenHardening = onOpenHardening,
         onOpenTools = onOpenTools,
+        onOpenScamGuide = onOpenScamGuide,
         onDial = ::dial,
     )
 }
@@ -217,6 +216,7 @@ fun PanicContent(
     onOpenHardening: () -> Unit = {},
     onOpenTools: () -> Unit = {},
     onDial: (String) -> Unit = {},
+    onOpenScamGuide: () -> Unit = {},
 ) {
     val s = ShieldTheme.status
     val a = TileAccents
@@ -367,6 +367,12 @@ fun PanicContent(
             item {
                 val emergency = OfficialHelplines.ALL.filter { it.emergency }
                 GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.sg_title),
+                        subtitle = stringResource(R.string.sg_row_sub),
+                        leading = { IconBubble(Icons.Rounded.Sos, container = s.danger.container, content = s.danger.onContainer, size = 36) },
+                        modifier = Modifier.clickable(onClick = onOpenScamGuide),
+                    )
                     emergency.forEach { h ->
                         ListRow(
                             title = h.institution,

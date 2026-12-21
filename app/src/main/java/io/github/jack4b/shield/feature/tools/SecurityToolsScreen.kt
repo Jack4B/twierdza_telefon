@@ -117,14 +117,7 @@ fun SecurityToolsScreen(
         }
     }
 
-    fun dial(number: String) {
-        runCatching {
-            context.startActivity(
-                android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$number"))
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-    }
+    fun dial(number: String) = io.github.jack4b.shield.feature.security.contactHelpline(context, number)
 
     SecurityToolsContent(
         onBack = onBack,

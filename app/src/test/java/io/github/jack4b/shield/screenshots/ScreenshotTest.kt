@@ -193,33 +193,25 @@ open class ScreenshotTest {
         }
     }
 
+    private fun protectionUi(easy: Boolean) = io.github.jack4b.shield.feature.settings.ProtectionUi(
+        settings = SettingsUiState(
+            settings = AppSettings(uiMode = if (easy) io.github.jack4b.shield.data.settings.UiExperienceMode.EASY else io.github.jack4b.shield.data.settings.UiExperienceMode.EXPERT),
+            savedKeys = setOf(ExternalService.VIRUSTOTAL),
+        ),
+        modules = HomeUiState(
+            callRoleHeld = true, blockedToday = 2, messageAccessGranted = false,
+            feedEntries = 324_311, signatures = 2_757, adblockOn = true, adblockBlockedToday = 1_284,
+        ),
+        toggles = io.github.jack4b.shield.feature.settings.SettingToggle.entries.associateWith { it.ordinal < 5 },
+        pageCleaning = io.github.jack4b.shield.feature.settings.PageCleaning.NEEDS_SETUP,
+    )
+
     @Test
-    @Config(qualifiers = "+h1200dp")
+    @Config(qualifiers = "+h1900dp")
     fun settings() = capture("06_settings") {
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.SETTINGS) {
-                SettingsContent(
-                    modules = io.github.jack4b.shield.feature.home.HomeUiState(
-                        callRoleHeld = true, blockedToday = 2, messageAccessGranted = false,
-                        feedEntries = 324_311, signatures = 2_757, adblockOn = true, adblockBlockedToday = 1_284,
-                    ),
-                    state = SettingsUiState(
-                        settings = AppSettings(serviceConsent = setOf(ExternalService.VIRUSTOTAL, ExternalService.OPENPHISH)),
-                        savedKeys = setOf(ExternalService.VIRUSTOTAL),
-                        feedEntries = mapOf(ExternalService.OPENPHISH to 300),
-                    ),
-                    autoRefresh = {
-                        io.github.jack4b.shield.feature.settings.AutoRefreshCard(
-                            settings = AppSettings(),
-                            last = io.github.jack4b.shield.data.refresh.RefreshResult(System.currentTimeMillis(), 6, listOf("ThreatFox"), 412_380),
-                            running = false, onEnabled = {}, onDays = {}, onWifiOnly = {}, onRefreshNow = {},
-                        )
-                    },
-                    onOpenService = {},
-                    onThemeMode = {},
-                    onDynamicColor = {},
-                    onLinkShield = {},
-                )
+                io.github.jack4b.shield.feature.settings.ProtectionContent(protectionUi(easy = false), io.github.jack4b.shield.feature.settings.ProtectionActions())
             }
         }
     }
@@ -468,7 +460,6 @@ open class ScreenshotTest {
                     onOpenService = {},
                     onThemeMode = {},
                     onDynamicColor = {},
-                    onLinkShield = {},
                 )
             }
         }
@@ -671,7 +662,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h5200dp")
+    @Config(qualifiers = "+h2000dp")
     fun adblock_on() = capture("33_adblock_on") {
         val now = System.currentTimeMillis()
         ShieldTheme(ThemeMode.DARK) {
@@ -823,7 +814,7 @@ open class ScreenshotTest {
             SettingsContent(
                 state = SettingsUiState(),
                 section = io.github.jack4b.shield.feature.settings.SettingsSection.APPEARANCE,
-                onOpenService = {}, onThemeMode = {}, onDynamicColor = {}, onLinkShield = {},
+                onOpenService = {}, onThemeMode = {}, onDynamicColor = {},
             )
         }
     }
@@ -1260,7 +1251,7 @@ open class ScreenshotTest {
     fun https_shield_setup() = capture("73_https_shield_setup") { httpsScreen(bypassed = false)() }
 
     @Test
-    @Config(qualifiers = "+h5200dp")
+    @Config(qualifiers = "+h2000dp")
     fun adblock_dns_fallback() = capture("74_adblock_dns_fallback") {
         ShieldTheme(ThemeMode.DARK) {
             io.github.jack4b.shield.feature.adblock.AdblockContent(
@@ -1552,36 +1543,11 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h1400dp")
+    @Config(qualifiers = "+h1700dp")
     fun settings_easy() = capture("65_settings_easy") {
         ShieldTheme(ThemeMode.DARK) {
             WithBottomBar(TopLevelDestination.SETTINGS) {
-                SettingsContent(
-                    modules = HomeUiState(
-                        uiMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY,
-                        callRoleHeld = true,
-                        blockedToday = 2,
-                        messageAccessGranted = false,
-                        feedEntries = 324_311,
-                        signatures = 2_757,
-                        adblockOn = true,
-                        adblockBlockedToday = 1_284,
-                    ),
-                    state = SettingsUiState(
-                        settings = AppSettings(uiMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY),
-                    ),
-                    autoRefresh = {
-                        io.github.jack4b.shield.feature.settings.AutoRefreshCard(
-                            settings = AppSettings(uiMode = io.github.jack4b.shield.data.settings.UiExperienceMode.EASY),
-                            last = io.github.jack4b.shield.data.refresh.RefreshResult(System.currentTimeMillis(), 6, emptyList(), 412_380),
-                            running = false, onEnabled = {}, onDays = {}, onWifiOnly = {}, onRefreshNow = {},
-                        )
-                    },
-                    onOpenService = {},
-                    onThemeMode = {},
-                    onDynamicColor = {},
-                    onLinkShield = {},
-                )
+                io.github.jack4b.shield.feature.settings.ProtectionContent(protectionUi(easy = true), io.github.jack4b.shield.feature.settings.ProtectionActions())
             }
         }
     }
@@ -1639,7 +1605,6 @@ open class ScreenshotTest {
                 onOpenService = {},
                 onThemeMode = {},
                 onDynamicColor = {},
-                onLinkShield = {},
             )
         }
     }
@@ -1692,6 +1657,186 @@ open class ScreenshotTest {
             }
         }
     }
+
+    private fun blocker(vararg allowed: String = arrayOf("pagead2.googlesyndication.com")) = io.github.jack4b.shield.feature.adblock.AdblockUiState(
+        settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+            enabled = true, logEnabled = true, userAllowed = allowed.toSet(), userBlocked = setOf("tiktok.com"),
+            appAllowed = mapOf("com.twitter.android" to setOf("twimg.com")),
+        ),
+        vpn = io.github.jack4b.shield.data.adblock.VpnState(status = io.github.jack4b.shield.data.adblock.VpnStatus.ON, blocked = 1_284, total = 9_731, blockedDomains = 412_380),
+        recentBlocks = listOf(
+            io.github.jack4b.shield.data.adblock.QueryLogEntry(NOW - 4_000, "consumer.huawei.com", true, "HaGeZi", "Chrome", "com.android.chrome"),
+            io.github.jack4b.shield.data.adblock.QueryLogEntry(NOW - 9_000, "metrics.huawei.com", true, "OEM Telemetry", "Chrome", "com.android.chrome"),
+        ),
+    )
+
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun blocker_domains() = capture("75_blocker_domains") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockDomainsContent(
+                ui = io.github.jack4b.shield.feature.adblock.DomainsUi(
+                    settings = blocker("pagead2.googlesyndication.com", "statystyki-sklepu-internetowego.example.com").settings,
+                    input = "gemius.pl",
+                    query = io.github.jack4b.shield.feature.adblock.DomainQuery.Result(
+                        io.github.jack4b.shield.data.adblock.BlockExplanation(
+                            "gemius.pl",
+                            listOf(io.github.jack4b.shield.data.adblock.BlockSource.List(io.github.jack4b.shield.data.adblock.FilterCatalog.builtin.first(), "gemius.pl")),
+                        ),
+                    ),
+                    hitsToday = mapOf("pagead2.googlesyndication.com" to 34, "tiktok.com" to 7),
+                    appLabels = mapOf("com.twitter.android" to "X"),
+                    tab = 1,
+                ),
+                actions = io.github.jack4b.shield.feature.adblock.DomainsActions(),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2000dp")
+    fun blocker_protection() = capture("76_blocker_protection") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.NetworkProtectionContent(blocker(), io.github.jack4b.shield.feature.adblock.AdblockActions(), onBack = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2200dp")
+    fun blocker_dns() = capture("77_blocker_dns") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.DnsServerContent(
+                blocker(),
+                io.github.jack4b.shield.feature.adblock.DnsProbe(mapOf(io.github.jack4b.shield.data.adblock.DnsUpstream.QUAD9 to 24L, io.github.jack4b.shield.data.adblock.DnsUpstream.CLOUDFLARE to 18L, io.github.jack4b.shield.data.adblock.DnsUpstream.GOOGLE to null)),
+                io.github.jack4b.shield.feature.adblock.AdblockActions(), onProbe = {}, onBack = {}, advancedOpen = true,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1200dp")
+    fun blocker_background() = capture("78_blocker_background") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockBackgroundContent(blocker(), io.github.jack4b.shield.feature.adblock.AdblockActions(), onBack = {})
+        }
+    }
+
+    @Test
+    fun banking_apps() = capture("79_banking_apps") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.network.BankingAppsContent(
+                sampleNetwork().copy(apps = listOf(io.github.jack4b.shield.feature.adblock.AppEntry("pl.mbank", "mBank", false, null), io.github.jack4b.shield.feature.adblock.AppEntry("pl.pkobp.iko", "IKO", false, null))),
+                io.github.jack4b.shield.feature.network.NetworkActions(), onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun troubleshoot_question() = capture("80_troubleshoot") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.troubleshoot.TroubleshootContent(blocker(), null, io.github.jack4b.shield.feature.troubleshoot.TroubleshootActions(), onBack = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1800dp")
+    fun troubleshoot_app() = capture("81_troubleshoot_app") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.troubleshoot.TroubleshootContent(blocker(), io.github.jack4b.shield.feature.troubleshoot.Problem.APP, io.github.jack4b.shield.feature.troubleshoot.TroubleshootActions(), onBack = {}, nowMs = NOW)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1700dp")
+    fun troubleshoot_ads() = capture("82_troubleshoot_ads") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.troubleshoot.TroubleshootContent(blocker(), io.github.jack4b.shield.feature.troubleshoot.Problem.ADS, io.github.jack4b.shield.feature.troubleshoot.TroubleshootActions(), onBack = {}, nowMs = NOW)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2600dp")
+    fun privacy_report() = capture("83_privacy_report") {
+        val data = sampleNetwork()
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.network.PrivacyReportContent(data.state, data.week, installed = null, actions = io.github.jack4b.shield.feature.network.ReportActions(), onBack = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun settings_search_empty() = capture("84_search") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.settings.SettingsSearchContent("", easy = false, values = emptyMap(), actions = io.github.jack4b.shield.feature.settings.SearchActions(), onBack = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1300dp")
+    fun settings_search_results() = capture("85_search_results") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.settings.SettingsSearchContent(
+                "bank", easy = false, values = io.github.jack4b.shield.feature.settings.SettingToggle.entries.associateWith { true }, actions = io.github.jack4b.shield.feature.settings.SearchActions(), onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun scam_guide() = capture("86_scam_guide") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.security.ScamGuideContent(null, io.github.jack4b.shield.engine.security.HelplineRegion.PL, io.github.jack4b.shield.feature.security.ScamGuideActions(), onBack = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2000dp")
+    fun scam_guide_steps() = capture("87_scam_guide_id") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.security.ScamGuideContent(io.github.jack4b.shield.feature.security.ScamCase.ID, io.github.jack4b.shield.engine.security.HelplineRegion.PL, io.github.jack4b.shield.feature.security.ScamGuideActions(), onBack = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2000dp")
+    fun scam_guide_uk() = capture("88_scam_guide_uk") {
+        ShieldTheme(ThemeMode.LIGHT) {
+            io.github.jack4b.shield.feature.security.ScamGuideContent(io.github.jack4b.shield.feature.security.ScamCase.MONEY, io.github.jack4b.shield.engine.security.HelplineRegion.UK, io.github.jack4b.shield.feature.security.ScamGuideActions(), onBack = {})
+        }
+    }
+
+    @Test
+    fun report_scam() = capture("89_report_scam") {
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                io.github.jack4b.shield.feature.security.ReportScamContent(
+                    io.github.jack4b.shield.feature.security.ScamReport("Doplac 1,20 zl do paczki: https://inpost-doplata.top/x", null, sms = true),
+                    io.github.jack4b.shield.engine.security.HelplineRegion.PL, onOpenGuide = {}, inline = true,
+                )
+                io.github.jack4b.shield.feature.security.ReportScamContent(
+                    io.github.jack4b.shield.feature.security.ScamReport(null, "https://inpost-doplata.top/x", sms = false),
+                    io.github.jack4b.shield.engine.security.HelplineRegion.UK, inline = true,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun settings_privacy() = capture("90_settings_privacy") {
+        ShieldTheme(ThemeMode.DARK) {
+            SettingsContent(state = SettingsUiState(), section = io.github.jack4b.shield.feature.settings.SettingsSection.PRIVACY)
+        }
+    }
+
+    @Test
+    fun settings_mode() = capture("91_settings_mode") {
+        ShieldTheme(ThemeMode.DARK) {
+            SettingsContent(state = SettingsUiState(), section = io.github.jack4b.shield.feature.settings.SettingsSection.MODE)
+        }
+    }
+
+    private val NOW = System.currentTimeMillis()
 
     /** Imitacja arkusza "Otwórz za pomocą" nad inną aplikacją. */
     @Composable

@@ -317,6 +317,11 @@ data class AdblockSettings(
         get() = if (!encryptedDns || dnsTransport == DnsTransport.UDP || dnsTransport == DnsTransport.DOT) null
         else if (upstream == DnsUpstream.CUSTOM) customDoh.trim().takeIf(DohClient::isValidUrl) else upstream.doh
 
+    /** Host własnego serwera DoH do pokazania w stanie blokera (zamiast „Własny serwer”). */
+    val customDohHost: String?
+        get() = if (upstream != DnsUpstream.CUSTOM) null
+        else runCatching { java.net.URI(customDoh.trim()).host }.getOrNull()?.takeIf { it.isNotBlank() }
+
     /** Host DNS-over-TLS (port 853), jeśli wybrano DoT. */
     val dotHost: String?
         get() = if (!encryptedDns || dnsTransport != DnsTransport.DOT) null else upstream.dotHost

@@ -135,6 +135,17 @@ fun ListRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
     supporting: (@Composable () -> Unit)? = null,
+) = ListRow(androidx.compose.ui.text.AnnotatedString(title), modifier, subtitle, leading, trailing, supporting)
+
+/** Jak wyżej, z wyróżnionym fragmentem tytułu (wyniki wyszukiwania). */
+@Composable
+fun ListRow(
+    title: androidx.compose.ui.text.AnnotatedString,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+    supporting: (@Composable () -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,

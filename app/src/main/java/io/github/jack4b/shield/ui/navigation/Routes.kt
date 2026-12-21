@@ -67,6 +67,27 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AdblockScheduleRoute
 
+// Podstrony Blokera (4.0).
+@Serializable data object AdblockDomainsRoute
+
+@Serializable data object NetworkProtectionRoute
+
+@Serializable data object DnsServerRoute
+
+@Serializable data object AdblockBackgroundRoute
+
+@Serializable data object BankingAppsRoute
+
+@Serializable data object PrivacyReportRoute
+
+/** Wyszukiwarka ustawień (pole „Szukaj ustawienia” w Ochronie). */
+@Serializable data object SettingsSearchRoute
+
+/** „Coś nie działa?”; [problem] = nazwa [io.github.jack4b.shield.feature.troubleshoot.Problem], gdy objaw już znamy. */
+@Serializable data class TroubleshootRoute(val problem: String? = null)
+
+@Serializable data object ScamGuideRoute
+
 @Serializable data object TrackerRadarRoute
 
 @Serializable data object SecurityToolsRoute

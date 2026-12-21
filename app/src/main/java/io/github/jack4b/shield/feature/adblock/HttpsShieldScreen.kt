@@ -171,21 +171,7 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                 if (wantOn && !caStatus.installedInSystem) {
                     scope.launch { snackbar.showSnackbar(context.getString(R.string.https_need_install_toast)) }
                 } else {
-                    scope.launch {
-                        if (wantOn) {
-                            ShieldVpnService.clearHttpsAutoBypass(runtime)
-                            runtime.update { it.copy(httpsLastError = null) }
-                            if (!settings.fullFirewall) repo.setFullFirewall(true)
-                        }
-                        repo.setHttpsFiltering(wantOn)
-                        if (wantOn) {
-                            if (vpn.status == VpnStatus.ON && !vpn.httpsActive) {
-                                ShieldVpnService.restartHttpsProxy(context.applicationContext)
-                            } else if (vpn.status != VpnStatus.ON && settings.enabled) {
-                                ShieldVpnService.start(context.applicationContext)
-                            }
-                        }
-                    }
+                    scope.launch { setPageCleaning(context, wantOn, settings, vpn) }
                 }
             },
             onClearBypass = { ShieldVpnService.clearHttpsAutoBypass(runtime) },
@@ -991,5 +977,30 @@ internal fun HttpsShieldContent(
                 }
             }
         }
+    }
+}
+
+/**
+ * Włącza lub wyłącza czyszczenie stron, gdy certyfikat jest już zainstalowany (ekran Tarczy HTTPS i kafelek w Ochronie).
+ * Wymaga pełnej zapory: bez niej ruch przeglądarki nie przechodzi przez Tarczę.
+ */
+internal suspend fun setPageCleaning(
+    context: android.content.Context,
+    on: Boolean,
+    settings: io.github.jack4b.shield.data.adblock.AdblockSettings,
+    vpn: io.github.jack4b.shield.data.adblock.VpnState,
+) {
+    val c = context.appContainer
+    if (on) {
+        ShieldVpnService.clearHttpsAutoBypass(c.adblockRuntime)
+        c.adblockRuntime.update { it.copy(httpsLastError = null) }
+        if (!settings.fullFirewall) c.adblockRepository.setFullFirewall(true)
+    }
+    c.adblockRepository.setHttpsFiltering(on)
+    if (!on) return
+    if (vpn.status == VpnStatus.ON && !vpn.httpsActive) {
+        ShieldVpnService.restartHttpsProxy(context.applicationContext)
+    } else if (vpn.status != VpnStatus.ON && settings.enabled) {
+        ShieldVpnService.start(context.applicationContext)
     }
 }

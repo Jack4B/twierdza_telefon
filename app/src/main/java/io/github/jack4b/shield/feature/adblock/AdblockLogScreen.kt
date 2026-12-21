@@ -254,7 +254,7 @@ internal fun Legend(color: androidx.compose.ui.graphics.Color, label: String, bo
 }
 
 @Composable
-private fun HourChart(today: DayStats) {
+internal fun HourChart(today: DayStats) {
     val totalColor = MaterialTheme.colorScheme.outlineVariant
     val blockedTop = MaterialTheme.colorScheme.primary
     val blockedBottom = MaterialTheme.colorScheme.tertiary

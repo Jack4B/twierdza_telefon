@@ -33,7 +33,10 @@ import io.github.jack4b.shield.feature.messages.MessageShieldScreen
 import io.github.jack4b.shield.feature.scan.ScanScreen
 import io.github.jack4b.shield.feature.rules.RulesScreen
 import io.github.jack4b.shield.feature.settings.ServiceDetailScreen
+import io.github.jack4b.shield.feature.settings.ProtectionScreen
 import io.github.jack4b.shield.feature.settings.SettingsScreen
+import io.github.jack4b.shield.feature.settings.SettingsSearchScreen
+import io.github.jack4b.shield.feature.settings.SettingsSection
 
 @Composable
 fun ShieldNavHost(
@@ -45,6 +48,16 @@ fun ShieldNavHost(
     val destination = backStackEntry?.destination
     val showBottomBar = destination == null ||
         TopLevelDestination.entries.any { top -> destination.hasRoute(top.route::class) }
+
+    // Trasa z Ochrony i wyszukiwarki: zakładki dolnego paska przełączamy, resztę otwieramy na wierzchu.
+    val open: (Any) -> Unit = { route ->
+        when (route) {
+            is NetworkRoute -> navController.navigateToTopLevel(TopLevelDestination.NETWORK, route)
+            is CallManagerRoute -> navController.navigateToTopLevel(TopLevelDestination.CALLS, route)
+            else -> navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+    val openGuide = { navController.navigate(ScamGuideRoute) }
 
     // Wejście z zewnątrz (arkusz linku → "Dodaj VirusTotal", powiadomienie → Historia).
     LaunchedEffect(pendingRoute) {
@@ -118,40 +131,24 @@ fun ShieldNavHost(
                     onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
                     onOpenPhoneBlock = { navController.navigate(ServiceRoute(ExternalService.PHONEBLOCK.id)) },
                     onOpenAdblock = { navController.navigateToTopLevel(TopLevelDestination.NETWORK) },
+                    onOpenScamGuide = openGuide,
                 )
             }
             composable<RulesRoute> { RulesScreen(onBack = { navController.popBackStack() }) }
-            composable<SettingsRoute> {
-                SettingsScreen(
-                    onOpenService = { navController.navigate(ServiceRoute(it.id)) },
-                    onOpenCallShield = { navController.navigate(CallShieldRoute) },
-                    onOpenMessageShield = { navController.navigate(MessageShieldRoute()) },
-                    onOpenScanner = { navController.navigate(ScanRoute) },
-                    onOpenAdblock = { navController.navigate(AdblockRoute) },
-                    onOpenLinks = { navController.navigate(LinkShieldRoute) },
-                    onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
-                    onOpenNotifications = { navController.navigate(NotificationsRoute) },
-                    onOpenRules = { navController.navigate(RulesRoute) },
-                    onOpenTools = { navController.navigate(SecurityToolsRoute) },
-                    onOpenPanic = { navController.navigate(PanicRoute) },
-                    onOpenHardening = { navController.navigate(HardeningRoute) },
-                    onOpenHelp = { navController.navigate(HelpRoute) },
-                    onScanQr = { navController.navigate(QrRoute) },
-                    onOpenSection = { navController.navigate(SettingsSectionRoute(it.name)) },
-                )
-            }
+            composable<SettingsRoute> { ProtectionScreen(onOpen = open) }
+            composable<SettingsSearchRoute> { SettingsSearchScreen(onBack = { navController.popBackStack() }, onOpen = open) }
             composable<SettingsSectionRoute> { entry ->
-                val section = runCatching { io.github.jack4b.shield.feature.settings.SettingsSection.valueOf(entry.toRoute<SettingsSectionRoute>().section) }
-                    .getOrDefault(io.github.jack4b.shield.feature.settings.SettingsSection.SERVICES)
+                val section = SettingsSection.entries.firstOrNull { it.name == entry.toRoute<SettingsSectionRoute>().section } ?: SettingsSection.SERVICES
                 SettingsScreen(
-                    onOpenService = { navController.navigate(ServiceRoute(it.id)) },
-                    onOpenCallShield = { navController.navigate(CallShieldRoute) },
-                    onOpenMessageShield = { navController.navigate(MessageShieldRoute()) },
-                    onOpenHelp = { navController.navigate(HelpRoute) },
-                    onScanQr = { navController.navigate(QrRoute) },
                     section = section,
                     onBack = { navController.popBackStack() },
+                    onOpenService = { navController.navigate(ServiceRoute(it.id)) },
+                    onOpenSection = { navController.navigate(SettingsSectionRoute(it.name)) },
+                    onScanQr = { navController.navigate(QrRoute) },
                 )
+            }
+            composable<ScamGuideRoute> {
+                io.github.jack4b.shield.feature.security.ScamGuideScreen(onBack = { navController.popBackStack() }, onOpen = open)
             }
             composable<HelpRoute> {
                 io.github.jack4b.shield.feature.help.HelpScreen(onBack = { navController.popBackStack() })
@@ -169,11 +166,50 @@ fun ShieldNavHost(
             composable<AdblockRoute> {
                 io.github.jack4b.shield.feature.adblock.AdblockScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenNetwork = { tab -> navController.navigateToTopLevel(TopLevelDestination.NETWORK, NetworkRoute(tab)) },
-                    onOpenLists = { navController.navigate(AdblockListsRoute()) },
-                    onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
-                    onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
-                    onOpenHttpsShield = { navController.navigate(HttpsShieldRoute) },
+                    nav = io.github.jack4b.shield.feature.adblock.AdblockNav(
+                        onOpenNetwork = { tab -> navController.navigateToTopLevel(TopLevelDestination.NETWORK, NetworkRoute(tab)) },
+                        onOpenLists = { navController.navigate(AdblockListsRoute()) },
+                        onOpenDomains = { navController.navigate(AdblockDomainsRoute) },
+                        onOpenHttpsShield = { navController.navigate(HttpsShieldRoute) },
+                        onOpenProtection = { navController.navigate(NetworkProtectionRoute) },
+                        onOpenDns = { navController.navigate(DnsServerRoute) },
+                        onOpenBanking = { navController.navigate(BankingAppsRoute) },
+                        onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
+                        onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
+                        onOpenBackground = { navController.navigate(AdblockBackgroundRoute) },
+                        onOpenTroubleshoot = { navController.navigate(TroubleshootRoute()) },
+                    ),
+                )
+            }
+            composable<AdblockDomainsRoute> { io.github.jack4b.shield.feature.adblock.AdblockDomainsScreen(onBack = { navController.popBackStack() }) }
+            composable<NetworkProtectionRoute> { io.github.jack4b.shield.feature.adblock.NetworkProtectionScreen(onBack = { navController.popBackStack() }) }
+            composable<DnsServerRoute> { io.github.jack4b.shield.feature.adblock.DnsServerScreen(onBack = { navController.popBackStack() }) }
+            composable<AdblockBackgroundRoute> { io.github.jack4b.shield.feature.adblock.AdblockBackgroundScreen(onBack = { navController.popBackStack() }) }
+            composable<BankingAppsRoute> {
+                io.github.jack4b.shield.feature.network.BankingAppsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenApp = { navController.navigate(NetworkAppRoute(it)) },
+                )
+            }
+            composable<PrivacyReportRoute> {
+                io.github.jack4b.shield.feature.network.PrivacyReportScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenApp = { navController.navigate(NetworkAppRoute(it)) },
+                )
+            }
+            composable<TroubleshootRoute> { entry ->
+                val name = entry.toRoute<TroubleshootRoute>().problem
+                io.github.jack4b.shield.feature.troubleshoot.TroubleshootScreen(
+                    initial = io.github.jack4b.shield.feature.troubleshoot.Problem.entries.firstOrNull { it.name == name },
+                    onBack = { navController.popBackStack() },
+                    nav = io.github.jack4b.shield.feature.troubleshoot.TroubleshootNav(
+                        onOpenBanks = { navController.navigate(BankingAppsRoute) },
+                        onOpenDns = { navController.navigate(DnsServerRoute) },
+                        onOpenLists = { navController.navigate(AdblockListsRoute()) },
+                        onOpenHttps = { navController.navigate(HttpsShieldRoute) },
+                        onOpenApps = { navController.navigateToTopLevel(TopLevelDestination.NETWORK, NetworkRoute(io.github.jack4b.shield.feature.network.NetworkTab.APPS.ordinal)) },
+                        onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
+                    ),
                 )
             }
             composable<HttpsShieldRoute> {
@@ -185,9 +221,9 @@ fun ShieldNavHost(
                     onOpenBlocker = { navController.navigate(AdblockRoute) },
                     onOpenApp = { navController.navigate(NetworkAppRoute(it)) },
                     onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
-                    onOpenLists = { navController.navigate(AdblockListsRoute()) },
-                    onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
                     onOpenTrackerRadar = { navController.navigate(TrackerRadarRoute) },
+                    onOpenTroubleshoot = { navController.navigate(TroubleshootRoute()) },
+                    onOpenReport = { navController.navigate(PrivacyReportRoute) },
                 )
             }
             composable<NetworkAppRoute> { entry ->
@@ -230,6 +266,7 @@ fun ShieldNavHost(
                     onOpenAudit = { navController.navigate(PermissionAuditRoute) },
                     onOpenHardening = { navController.navigate(HardeningRoute) },
                     onOpenTools = { navController.navigate(SecurityToolsRoute) },
+                    onOpenScamGuide = openGuide,
                 )
             }
             composable<HardeningRoute> {
@@ -254,6 +291,7 @@ fun ShieldNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenRules = { navController.navigate(RulesRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
+                    onOpenScamGuide = openGuide,
                 )
             }
             composable<CallShieldRoute> {
@@ -268,7 +306,8 @@ fun ShieldNavHost(
                 LinkCheckScreen(
                     initialUrl = entry.toRoute<LinkCheckRoute>().url,
                     onBack = { navController.popBackStack() },
-                    onConfigureServices = { navController.navigateToTopLevel(TopLevelDestination.SETTINGS) },
+                    onConfigureServices = { navController.navigate(SettingsSectionRoute(SettingsSection.SERVICES.name)) },
+                    onOpenScamGuide = openGuide,
                 )
             }
             composable<ServiceRoute> { entry ->

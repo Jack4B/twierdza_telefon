@@ -1,0 +1,6 @@
+• Protection: modules with switches and a settings search
+• Ad blocker: shorter screen, Basic, Recommended and Maximum levels, separate My domains and DNS server pages
+• Network: today and the most blocked domains at the top
+• “Something not working?” finds the cause and offers a fix
+• “I think I've been scammed”: what to do step by step, with numbers and links
+• Report texts and sites to CERT Polska or the NCSC — you send it yourself

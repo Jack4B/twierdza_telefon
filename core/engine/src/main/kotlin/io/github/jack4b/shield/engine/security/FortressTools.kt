@@ -70,9 +70,9 @@ data class OfficialHelpline(
 object OfficialHelplines {
     val ALL: List<OfficialHelpline> = listOf(
         // Numery alarmowe (zastrzeganie kart / Stop Scams)
-        OfficialHelpline("Zastrzegam.pl (Wszystkie banki PL)", "+48 828 828 828", "48828828828", HelplineRegion.PL, emergency = true, note = "Zastrzeganie kart 24/7"),
-        OfficialHelpline("Stop Scams UK (159)", "159", "159", HelplineRegion.UK, emergency = true, note = "Bezpieczne połączenie z bankiem UK"),
-        OfficialHelpline("CERT Polska (SMS oszustwa)", "8080", "8080", HelplineRegion.PL, emergency = true, note = "Przekazywanie podejrzanych SMS"),
+        OfficialHelpline("Zastrzegam.pl (zastrzeganie kart)", "+48 828 828 828", "48828828828", HelplineRegion.PL, emergency = true, note = "24/7, większość banków w Polsce"),
+        OfficialHelpline("Stop Scams UK (159)", "159", "159", HelplineRegion.UK, emergency = true, note = "Większość banków w UK"),
+        OfficialHelpline("CERT Polska (podejrzane SMS-y)", "8080", "8080", HelplineRegion.PL, emergency = true, note = "Przekaż SMS, nie dzwoń"),
 
         // Polskie banki
         OfficialHelpline("PKO Bank Polski", "+48 81 535 60 60", "48815356060", HelplineRegion.PL),

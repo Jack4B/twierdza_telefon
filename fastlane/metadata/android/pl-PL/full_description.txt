@@ -22,4 +22,6 @@
 
 <p><b>Skaner</b> — aplikacje i pliki porównywane z bazą skrótów znanego złośliwego oprogramowania (MalwareBazaar, ThreatFox), pilnowanie folderu Pobrane, audyt ryzykownych uprawnień.</p>
 
+<p><b>W razie oszustwa</b> — przewodnik krok po kroku (bank, karta, hasła, PESEL) dla Polski i Wielkiej Brytanii oraz zgłaszanie podejrzanych SMS-ów i stron do CERT Polska lub NCSC. Tarcza otwiera wiadomość albo formularz, a wysyłasz Ty.</p>
+
 <p><b>Prywatność</b>: wszystko działa na telefonie. Serwisy online (VirusTotal, Google Safe Browsing, AbuseIPDB) są opcjonalne, działają tylko z Twoim kluczem i tylko po tapnięciu. Klucze API są szyfrowane w Android Keystore. Test działania sprawdza każdy moduł na Twoim telefonie.</p>

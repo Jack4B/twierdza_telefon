@@ -22,4 +22,6 @@
 
 <p><b>Scanner</b> — apps and files compared with hashes of known malware (MalwareBazaar, ThreatFox), watching the Downloads folder, risky-permission audit.</p>
 
+<p><b>If you have been scammed</b> — a step-by-step guide (bank, card, passwords, ID details) for Poland and the UK, plus reporting suspicious texts and sites to CERT Polska or the NCSC. Shield opens the message or form and you send it.</p>
+
 <p><b>Privacy</b>: everything runs on the phone. Online services (VirusTotal, Google Safe Browsing, AbuseIPDB) are optional, need your own key and run only when you tap. API keys are encrypted in the Android Keystore. A self-test checks every module on your phone.</p>
