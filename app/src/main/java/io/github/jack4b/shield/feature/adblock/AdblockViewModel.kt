@@ -181,6 +181,7 @@ class AdblockViewModel(
     fun setNotificationStats(v: Boolean) = launch { repo.setNotificationStats(v) }
     fun setCacheSeconds(v: Int) = launch { repo.setCacheSeconds(v) }
     fun setEncryptedDns(v: Boolean) = launch { repo.setEncryptedDns(v) }
+    fun setStrictDns(v: Boolean) = launch { repo.setStrictEncryptedDns(v) }
     fun setDnsTransport(v: io.github.jack4b.shield.data.adblock.DnsTransport) = launch { repo.setDnsTransport(v) }
     fun setAppScreenOffBlocked(pkg: String, block: Boolean) = launch { repo.setAppScreenOffBlocked(pkg, block) }
     fun setAppsScreenOffBlocked(pkgs: Collection<String>, block: Boolean) = launch { repo.setAppsScreenOffBlocked(pkgs, block) }

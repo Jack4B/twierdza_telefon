@@ -1,0 +1,4 @@
+• Tarcza HTTPS nie wyłącza się już po chwilowym zerwaniu połączenia; gdy przeglądarka odrzuca certyfikat, widać to na górze ekranu
+• Bloker pokazuje, że DNS idzie chwilowo bez szyfrowania; nowa opcja „Tylko szyfrowany DNS”
+• Test działania sprawdza Tarczę HTTPS i DNS przez TLS
+• Opisy prywatności zależą od włączonych funkcji i mówią, co Tarcza naprawdę widzi

@@ -16,6 +16,12 @@ object DotClient {
     private const val TIMEOUT_MS = 4_000
     private const val MAX_RESPONSE = 4_096
 
+    /** Czas odpowiedzi serwera (ms) na zapytanie o example.com albo null. */
+    fun probe(host: String): Long? {
+        val start = System.nanoTime()
+        return query(host, DohClient.aQuery("example.com"))?.let { (System.nanoTime() - start) / 1_000_000 }
+    }
+
     fun query(host: String, dnsPayload: ByteArray): ByteArray? = runCatching {
         val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
         val socket = (factory.createSocket() as SSLSocket)

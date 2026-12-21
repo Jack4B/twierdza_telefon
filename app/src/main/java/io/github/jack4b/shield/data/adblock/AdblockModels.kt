@@ -200,6 +200,8 @@ data class AdblockSettings(
     val encryptedDns: Boolean = true,
     /** Wybrany protokół szyfrowanego DNS (DoH 443 / DoT 853 / UDP 53). */
     val dnsTransport: DnsTransport = DnsTransport.DOH,
+    /** Nigdy nie wysyłaj zapytań bez szyfrowania, nawet gdy serwer szyfrowany nie odpowiada. */
+    val strictEncryptedDns: Boolean = false,
     /** Raport aplikacji (które aplikacje łączą się z reklamami/trackerami) — tylko na telefonie, 7 dni. */
     val statsEnabled: Boolean = true,
     val family: FamilySettings = FamilySettings(),

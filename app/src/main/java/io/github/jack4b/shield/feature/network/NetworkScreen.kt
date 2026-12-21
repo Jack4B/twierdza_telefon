@@ -526,6 +526,10 @@ fun NetworkContent(
         subtitle = when {
             standby -> stringResource(R.string.net_state_standby)
             paused -> stringResource(R.string.net_state_paused, java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(st.settings.pausedUntil)))
+            on && st.settings.isDnsEncryptedEffective && st.vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.ENCRYPTED_DOWN ->
+                stringResource(R.string.net_state_dns_down)
+            on && st.settings.isDnsEncryptedEffective && st.vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.PLAIN_FALLBACK ->
+                stringResource(R.string.net_state_dns_plain)
             easyMode && on -> stringResource(R.string.net_state_easy_on)
             on && st.settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""
             on -> stringResource(R.string.net_state_on, upstream) + if (st.vpn.fullFirewallActive) " · SNI" else ""

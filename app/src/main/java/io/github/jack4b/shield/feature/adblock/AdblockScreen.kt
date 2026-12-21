@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.FamilyRestroom
@@ -141,6 +142,7 @@ data class AdblockActions(
     val onFullFirewall: (Boolean) -> Unit = {},
     val onSniBlocking: (Boolean) -> Unit = {},
     val onBlockQuic: (Boolean) -> Unit = {},
+    val onStrictDns: (Boolean) -> Unit = {},
     val onDnsTransport: (io.github.jack4b.shield.data.adblock.DnsTransport) -> Unit = {},
     val onBankingMode: () -> Unit = {},
     val onResumeBankingMode: () -> Unit = {},
@@ -232,6 +234,7 @@ fun AdblockScreen(
             onFullFirewall = vm::setFullFirewall,
             onSniBlocking = vm::setSniBlocking,
             onBlockQuic = vm::setBlockQuic,
+            onStrictDns = vm::setStrictDns,
             onDnsTransport = vm::setDnsTransport,
             onBankingMode = { gate.guard { vm.startBankingMode(context, 5) } },
             onResumeBankingMode = { vm.resumeBankingMode(context) },
@@ -295,6 +298,8 @@ fun AdblockContent(
                 val starting = vpn.status == VpnStatus.STARTING
                 val error = vpn.status == VpnStatus.ERROR
                 val upstream = stringResource(settings.upstream.label)
+                val dnsPlain = settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.PLAIN_FALLBACK
+                val dnsDown = settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.ENCRYPTED_DOWN
                 io.github.jack4b.shield.ui.components.ModuleHero(
                     stateLabel = when {
                         error -> stringResource(R.string.ab_state_error)
@@ -302,6 +307,8 @@ fun AdblockContent(
                         banking -> stringResource(R.string.vpn_title_banking, time.format(Date(vpn.bankingModeUntil)))
                         standby -> stringResource(R.string.net_state_standby)
                         paused -> stringResource(R.string.net_state_paused, time.format(Date(settings.pausedUntil)))
+                        on && dnsDown -> stringResource(R.string.net_state_dns_down)
+                        on && dnsPlain -> stringResource(R.string.net_state_dns_plain)
                         easyMode && on -> stringResource(R.string.net_state_easy_on)
                         on && settings.dotHost != null -> "$upstream · DoT"
                         on && settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
@@ -310,7 +317,7 @@ fun AdblockContent(
                     },
                     color = when {
                         error -> s.danger
-                        paused || standby || banking -> s.suspicious
+                        paused || standby || banking || (on && (dnsDown || dnsPlain)) -> s.suspicious
                         on -> s.safe
                         else -> s.unknown
                     },
@@ -320,6 +327,7 @@ fun AdblockContent(
                         banking -> stringResource(R.string.cmd_bank_title)
                         standby -> stringResource(R.string.vpn_title_standby)
                         paused -> stringResource(R.string.ab_paused_until, time.format(Date(settings.pausedUntil)))
+                        on && dnsDown -> stringResource(R.string.ab_dns_down_title)
                         on -> stringResource(R.string.ab_5)
                         else -> stringResource(R.string.status_off)
                     },
@@ -742,6 +750,15 @@ fun AdblockContent(
                             }
                         }
                     }
+                    if (settings.isDnsEncryptedEffective) {
+                        SwitchRow(
+                            title = stringResource(R.string.ab_strict_dns_title),
+                            subtitle = stringResource(R.string.ab_strict_dns_desc),
+                            checked = settings.strictEncryptedDns,
+                            onCheckedChange = actions.onStrictDns,
+                            icon = Icons.Rounded.Lock,
+                        )
+                    }
                     GroupItem(Modifier.padding(Spacing.l)) {
                         Text(stringResource(R.string.ab_48), style = MaterialTheme.typography.titleMedium)
                         Column(Modifier.selectableGroup()) {
@@ -819,8 +836,14 @@ fun AdblockContent(
             item { BrowserTip(actions.onOpenUrl) }
             item {
                 Text(
-                    stringResource(R.string.ab_54) +
-                        stringResource(R.string.ab_55),
+                    // Co Tarcza widzi, zależy od włączonych funkcji — opis musi to mówić wprost.
+                    stringResource(
+                        when {
+                            settings.fullFirewall && settings.httpsFiltering -> R.string.ab_privacy_https
+                            settings.fullFirewall -> R.string.ab_privacy_firewall
+                            else -> R.string.ab_54
+                        },
+                    ) + stringResource(R.string.ab_55),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.s),

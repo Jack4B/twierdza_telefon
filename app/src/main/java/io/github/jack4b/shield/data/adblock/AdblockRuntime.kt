@@ -62,8 +62,12 @@ data class VpnState(
     val httpsProceduralRules: Int = 0,
     val httpsScriptletRules: Int = 0,
     val httpsHtmlScriptRules: Int = 0,
-    /** Domeny automatycznie wykluczone przez Circuit Breaker po wykryciu Certificate Pinning. */
+    /** Domeny chwilowo pomijane przez Tarczę HTTPS po błędzie TLS. */
     val httpsBypassedHosts: Set<String> = emptySet(),
+    /** Pakiety przeglądarek, które nie ufają certyfikatowi Tarczy — w nich filtr HTTPS nie działa wcale. */
+    val httpsBypassedApps: Set<String> = emptySet(),
+    /** Jak zapytania DNS wychodzą teraz z telefonu (szyfrowane / awaryjnie bez szyfrowania). */
+    val dnsLink: DnsLink = DnsLink.AS_CONFIGURED,
     /** Ostatni błąd diagnostyczny lokalnego filtra HTTPS (null = brak błędów). */
     val httpsLastError: String? = null,
 ) {

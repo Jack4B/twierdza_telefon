@@ -69,6 +69,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
             notificationStats = p[NOTIF_STATS] ?: true,
             cacheSeconds = p[CACHE] ?: 60,
             encryptedDns = p[ENCRYPTED_DNS] ?: true,
+            strictEncryptedDns = p[STRICT_DNS] ?: false,
             statsEnabled = p[STATS] ?: true,
             family = FamilySettings(
                 enabled = p[FAMILY] ?: false,
@@ -189,6 +190,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun setCnameUncloaking(v: Boolean) = store.edit { it[CNAME_UNCLOAKING] = v }
     suspend fun setAutoRefresh(v: Boolean) = store.edit { it[AUTOREFRESH] = v }
     suspend fun setNotificationStats(v: Boolean) = store.edit { it[NOTIF_STATS] = v }
+    suspend fun setStrictEncryptedDns(v: Boolean) = store.edit { it[STRICT_DNS] = v }
     suspend fun setEncryptedDns(v: Boolean) = store.edit { it[ENCRYPTED_DNS] = v }
     suspend fun setCacheSeconds(v: Int) = store.edit { it[CACHE] = v }
 
@@ -918,6 +920,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
         private val NOTIF_STATS = booleanPreferencesKey("notification_stats")
         private val CACHE = androidx.datastore.preferences.core.intPreferencesKey("cache_seconds")
         private val STATS = booleanPreferencesKey("stats_enabled")
+        private val STRICT_DNS = booleanPreferencesKey("strict_encrypted_dns")
         private val ENCRYPTED_DNS = booleanPreferencesKey("encrypted_dns")
         private val FAMILY = booleanPreferencesKey("family_enabled")
         private val FAMILY_CATS = stringSetPreferencesKey("family_categories")

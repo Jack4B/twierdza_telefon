@@ -66,6 +66,7 @@ enum class Fix(@androidx.annotation.StringRes val label: Int) {
     SAVE_TEST_FILE(R.string.fix_save_test_file),
     ENABLE_SCAN_NEW(R.string.fix_enable_scan_new),
     OPEN_ADBLOCK(R.string.fix_open_adblock),
+    OPEN_HTTPS(R.string.fix_open_https),
     NETWORK_SETTINGS(R.string.fix_network_settings),
 }
 
@@ -89,6 +90,7 @@ enum class CheckId(val group: CheckGroup, @androidx.annotation.StringRes val tit
     ADBLOCK_FILTER(CheckGroup.ADBLOCK, R.string.chk_adblock_filter),
     ADBLOCK_DOH(CheckGroup.ADBLOCK, R.string.chk_adblock_doh),
     ADBLOCK_PRIVATE_DNS(CheckGroup.ADBLOCK, R.string.chk_adblock_private_dns),
+    ADBLOCK_HTTPS(CheckGroup.ADBLOCK, R.string.https_title),
 }
 
 data class CheckResult(val state: CheckState, val detail: String, val fix: Fix? = null)
@@ -139,6 +141,41 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
 
     // ---------- Bloker reklam ----------
 
+    /** Certyfikat, działający filtr i próbne połączenie TLS przez Tarczę HTTPS (bez internetu). */
+    private suspend fun checkHttps(settings: io.github.jack4b.shield.data.adblock.AdblockSettings, vpn: io.github.jack4b.shield.data.adblock.VpnState, on: Boolean) {
+        val enabled = settings.httpsFiltering && settings.fullFirewall
+        val ca = if (enabled) {
+            withContext(Dispatchers.IO) { c.httpsShieldManager.refresh(settings.httpsSites, settings.httpsCaMode) }
+        } else {
+            io.github.jack4b.shield.data.adblock.HttpsCaStatus()
+        }
+        val tls = if (enabled && on && vpn.httpsActive && ca.installedInSystem) {
+            withContext(Dispatchers.IO) {
+                io.github.jack4b.shield.feature.adblock.ShieldVpnService.runHttpsSelfTest(c.httpsShieldManager.ca.sites().firstOrNull() ?: "wp.pl")
+            }
+        } else {
+            null
+        }
+        val names = ca.detectedBrowserEntries.toMap()
+        set(
+            CheckId.ADBLOCK_HTTPS,
+            when (httpsCheck(enabled, on, ca, vpn, tls?.isSuccess)) {
+                HttpsCheck.OFF -> CheckResult(CheckState.INFO, app.getString(R.string.dgv_https_off), Fix.OPEN_HTTPS)
+                HttpsCheck.BLOCKER_OFF -> CheckResult(CheckState.INFO, app.getString(R.string.dgv_6))
+                HttpsCheck.NO_CA -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_https_no_ca), Fix.OPEN_HTTPS)
+                HttpsCheck.NOT_INSTALLED -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_https_not_installed), Fix.OPEN_HTTPS)
+                HttpsCheck.NOT_RUNNING -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_https_not_running), Fix.OPEN_HTTPS)
+                HttpsCheck.TLS_ERROR ->
+                    CheckResult(CheckState.FAIL, app.getString(R.string.dgv_https_tls_error, tls?.exceptionOrNull()?.message ?: "?"), Fix.OPEN_HTTPS)
+                HttpsCheck.BROWSER_BYPASSED ->
+                    CheckResult(CheckState.WARN, app.getString(R.string.dgv_https_bypassed, vpn.httpsBypassedApps.map { names[it] ?: it }.sorted().joinToString()), Fix.OPEN_HTTPS)
+                HttpsCheck.REGENERATE -> CheckResult(CheckState.WARN, app.getString(R.string.https_step1_regen), Fix.OPEN_HTTPS)
+                HttpsCheck.EXPIRING -> CheckResult(CheckState.WARN, app.getString(R.string.dgv_https_expiring), Fix.OPEN_HTTPS)
+                HttpsCheck.OK -> CheckResult(CheckState.OK, app.getString(R.string.dgv_https_ok))
+            },
+        )
+    }
+
     private suspend fun checkAdblock() {
         val vpn = c.adblockRuntime.state.value
         val settings = c.adblockRepository.current()
@@ -154,6 +191,7 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
                 else -> CheckResult(CheckState.INFO, app.getString(R.string.dgv_4), Fix.OPEN_ADBLOCK)
             },
         )
+        checkHttps(settings, vpn, on)
         if (!on) {
             set(CheckId.ADBLOCK_FILTER, CheckResult(CheckState.INFO, app.getString(R.string.dgv_5)))
             set(CheckId.ADBLOCK_PRIVATE_DNS, CheckResult(CheckState.INFO, app.getString(R.string.dgv_6)))
@@ -172,17 +210,20 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
             },
         )
         val doh = settings.dohUrl
+        val dot = settings.dotHost
         set(
             CheckId.ADBLOCK_DOH,
-            if (doh == null) {
+            if (doh == null && dot == null) {
                 CheckResult(CheckState.WARN, app.getString(R.string.dgv_doh_off), Fix.OPEN_ADBLOCK)
             } else {
-                val host = runCatching { java.net.URL(doh).host }.getOrDefault(doh)
-                val ms = withContext(Dispatchers.IO) { io.github.jack4b.shield.data.adblock.DohClient.probe(doh) }
-                if (ms != null) {
-                    CheckResult(CheckState.OK, app.getString(R.string.dgv_doh_ok, host, ms))
-                } else {
-                    CheckResult(CheckState.FAIL, app.getString(R.string.dgv_doh_fail, host), Fix.OPEN_ADBLOCK)
+                val host = dot ?: runCatching { java.net.URL(doh).host }.getOrDefault(doh.orEmpty())
+                val ms = withContext(Dispatchers.IO) {
+                    if (dot != null) io.github.jack4b.shield.data.adblock.DotClient.probe(dot) else io.github.jack4b.shield.data.adblock.DohClient.probe(doh.orEmpty())
+                }
+                when {
+                    ms != null -> CheckResult(CheckState.OK, app.getString(R.string.dgv_doh_ok, host, ms))
+                    settings.strictEncryptedDns -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_doh_fail_strict, host), Fix.OPEN_ADBLOCK)
+                    else -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_doh_fail, host), Fix.OPEN_ADBLOCK)
                 }
             },
         )

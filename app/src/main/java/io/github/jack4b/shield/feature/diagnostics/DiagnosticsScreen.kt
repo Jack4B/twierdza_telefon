@@ -66,6 +66,7 @@ fun DiagnosticsScreen(
     onOpenLinks: () -> Unit,
     onOpenCallShield: () -> Unit,
     onOpenAdblock: () -> Unit = {},
+    onOpenHttps: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = androidx.compose.ui.platform.LocalResources.current
@@ -119,6 +120,7 @@ fun DiagnosticsScreen(
             Fix.SAVE_TEST_FILE -> saveTestFile.launch("tarcza-test.txt")
             Fix.ENABLE_SCAN_NEW -> viewModel.enableScanNewApps()
             Fix.OPEN_ADBLOCK -> onOpenAdblock()
+            Fix.OPEN_HTTPS -> onOpenHttps()
             Fix.NETWORK_SETTINGS -> launchFirst(listOf(Intent(Settings.ACTION_WIRELESS_SETTINGS)))
         }
     }

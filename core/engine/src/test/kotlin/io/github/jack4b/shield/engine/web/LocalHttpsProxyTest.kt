@@ -351,23 +351,34 @@ class LocalHttpsProxyTest {
         }
     }
 
+    /**
+     * Klient bez zaufania do lokalnego CA łączy się tak długo, aż zadziała obejście (maks. 6 rund), jak przeglądarka ponawiająca połączenia.
+     * Na JVM ok. 20% odrzuceń widać po stronie serwera jako „Broken pipe” zamiast alertu: klient zamyka gniazdo,
+     * zanim serwer skończy wysyłać swoją część handshake'u.
+     */
+    private fun rejectUntil(proxy: LocalHttpsProxy, pkg: String, hosts: List<String>, done: () -> Boolean) {
+        repeat(6) {
+            for (host in hosts) {
+                Socket("127.0.0.1", proxy.port).use { raw ->
+                    raw.soTimeout = 5_000
+                    raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, host, "127.0.0.1", 443, pkg))
+                    raw.getOutputStream().flush()
+                    val ssl = SSLContext.getDefault().socketFactory.createSocket(raw, host, 443, true) as SSLSocket
+                    assertTrue(runCatching { ssl.startHandshake() }.isFailure, "Klient bez zaufania do lokalnego CA musi odrzucić handshake")
+                }
+            }
+            // Wątek proxy zapisuje wynik chwilę po zamknięciu gniazda
+            val deadline = System.currentTimeMillis() + 500
+            while (!done() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+            if (done()) return
+        }
+    }
+
     @Test
     fun `wyłącznik awaryjny (Circuit Breaker) wykrywa odrzucenie certyfikatu przez aplikacje z Certificate Pinning`() {
         val (_, proxy) = startProxy()
         // Symulujemy aplikację, która nie ufa naszemu lokalnemu CA (używa domyślnego TrustManagera systemu!)
-        Socket("127.0.0.1", proxy.port).use { raw ->
-            raw.soTimeout = 5_000
-            raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, "www.wp.pl", "127.0.0.1", 443, "com.pinned.app"))
-            raw.getOutputStream().flush()
-            val ssl = SSLContext.getDefault().socketFactory.createSocket(raw, "www.wp.pl", 443, true) as SSLSocket
-            val failed = runCatching { ssl.startHandshake() }.isFailure
-            assertTrue(failed, "Klient bez zaufania do lokalnego CA musi odrzucić handshake")
-        }
-        // Dajmy wątkowi proxy krótką chwilę na zapis do mapy autoBypass
-        val deadline = System.currentTimeMillis() + 2_000
-        while (!proxy.isAutoBypassed("com.pinned.app", "www.wp.pl") && System.currentTimeMillis() < deadline) {
-            Thread.sleep(20)
-        }
+        rejectUntil(proxy, "com.pinned.app", listOf("www.wp.pl")) { proxy.isAutoBypassed("com.pinned.app", "www.wp.pl") }
         assertTrue(proxy.isAutoBypassed("com.pinned.app", "www.wp.pl"), "Host musi trafić do auto-bypass po błędzie TLS")
         assertTrue("www.wp.pl" in proxy.autoBypassedHosts())
     }
@@ -659,23 +670,39 @@ class LocalHttpsProxyTest {
         proxies += proxy
 
         // Przeglądarka bez zaufania do lokalnego CA próbuje 2 różnych domen (wp.pl i onet.pl)
+        rejectUntil(proxy, "org.no.userca.browser", listOf("www.wp.pl", "www.onet.pl")) { proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl") }
+        // 3. nieodwiedzana wcześniej domena (interia.pl) w tej samej przeglądarce jest JUŻ automatycznie omijana!
+        assertTrue(proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl"))
+        assertEquals(setOf("org.no.userca.browser"), proxy.autoBypassedApps())
+        // Inna przeglądarka (Chrome) nadal jest filtrowana normalnie!
+        assertFalse(proxy.isAutoBypassed("com.android.chrome", "www.interia.pl"))
+    }
+
+    @Test
+    fun `zerwane polaczenia na dwoch domenach nie wylaczaja filtrowania w przegladarce`() {
+        val ca = LocalCa(File(dir, "ca-app-rst")).apply { generate(setOf("wp.pl", "onet.pl", "interia.pl"), CaMode.PORTALS) }
+        val errors = Collections.synchronizedList(mutableListOf<String>())
+        val proxy = LocalHttpsProxy(ca = ca, onDiagnosticError = { stage, _, _ -> errors += stage })
+        assertTrue(proxy.start() > 0)
+        proxies += proxy
+
+        // Zmiana sieci / anulowane wczytywanie: gniazdo znika w trakcie handshake'u (RST przez SO_LINGER 0)
         for (host in listOf("www.wp.pl", "www.onet.pl")) {
             Socket("127.0.0.1", proxy.port).use { raw ->
-                raw.soTimeout = 5_000
-                raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, host, "127.0.0.1", 443, "org.no.userca.browser"))
+                raw.setSoLinger(true, 0)
+                raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, host, "127.0.0.1", 443, "com.android.chrome"))
+                raw.getOutputStream().write(byteArrayOf(0x16, 0x03, 0x01))
                 raw.getOutputStream().flush()
-                val ssl = SSLContext.getDefault().socketFactory.createSocket(raw, host, 443, true) as SSLSocket
-                runCatching { ssl.startHandshake() }
+                Thread.sleep(100)
             }
         }
         val deadline = System.currentTimeMillis() + 2_000
-        while (!proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl") && System.currentTimeMillis() < deadline) {
-            Thread.sleep(20)
-        }
-        // 3. nieodwiedzana wcześniej domena (interia.pl) w tej samej przeglądarce jest JUŻ automatycznie omijana!
-        assertTrue(proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl"))
-        // Inna przeglądarka (Chrome) nadal jest filtrowana normalnie!
+        while (errors.count { it == "client_tls" } < 2 && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertEquals(2, errors.count { it == "client_tls" })
+        Thread.sleep(50)
+        assertFalse(proxy.isAutoBypassed("com.android.chrome", "www.wp.pl"))
         assertFalse(proxy.isAutoBypassed("com.android.chrome", "www.interia.pl"))
+        assertEquals(emptySet(), proxy.autoBypassedApps())
     }
 
     @Test

@@ -553,7 +553,7 @@ open class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "+h2000dp")
+    @Config(qualifiers = "+h2600dp")
     fun diagnostics() = capture("29_diagnostics") {
         ShieldTheme(ThemeMode.DARK) {
             DiagnosticsContent(state = sampleDiagnostics(), onBack = {}, onRunAll = {}, onFix = {})
@@ -1219,6 +1219,66 @@ open class ScreenshotTest {
         }
     }
 
+    private fun httpsScreen(bypassed: Boolean): @Composable () -> Unit = {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.HttpsShieldContent(
+                settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                    enabled = true, fullFirewall = true, httpsFiltering = bypassed,
+                    httpsBypassDomains = setOf("sklep-przyklad.pl"), httpsUserRules = setOf("wykop.pl##.pub-slot-wrapper"),
+                ),
+                vpn = if (bypassed) {
+                    io.github.jack4b.shield.data.adblock.VpnState(
+                        status = io.github.jack4b.shield.data.adblock.VpnStatus.ON, httpsActive = true,
+                        httpsBlocked = 1_284, httpsPagesCleaned = 96, httpsParamsCleaned = 41, httpsRulesCount = 142_000,
+                        httpsNetworkRules = 109_000, httpsCosmeticRules = 33_000, httpsProceduralRules = 412, httpsScriptletRules = 230,
+                        httpsBypassedApps = setOf("org.mozilla.firefox"), httpsBypassedHosts = setOf("www.przypiety-certyfikat.pl"),
+                    )
+                } else {
+                    io.github.jack4b.shield.data.adblock.VpnState()
+                },
+                caStatus = if (bypassed) {
+                    io.github.jack4b.shield.data.adblock.HttpsCaStatus(
+                        generated = true, installedInSystem = true, sitesCount = 24, sha256Short = "16:75:67:D2:6F:B8",
+                        detectedBrowserEntries = listOf("com.android.chrome" to "Chrome", "org.mozilla.firefox" to "Firefox"),
+                    )
+                } else {
+                    io.github.jack4b.shield.data.adblock.HttpsCaStatus()
+                },
+                listStatus = emptyMap(),
+                onBack = {},
+                actions = io.github.jack4b.shield.feature.adblock.HttpsShieldActions(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h4600dp")
+    fun https_shield_bypassed() = capture("72_https_shield") { httpsScreen(bypassed = true)() }
+
+    @Test
+    @Config(qualifiers = "+h4600dp")
+    fun https_shield_setup() = capture("73_https_shield_setup") { httpsScreen(bypassed = false)() }
+
+    @Test
+    @Config(qualifiers = "+h5200dp")
+    fun adblock_dns_fallback() = capture("74_adblock_dns_fallback") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.adblock.AdblockContent(
+                state = io.github.jack4b.shield.feature.adblock.AdblockUiState(
+                    settings = io.github.jack4b.shield.data.adblock.AdblockSettings(
+                        enabled = true, fullFirewall = true, httpsFiltering = true, strictEncryptedDns = true,
+                    ),
+                    vpn = io.github.jack4b.shield.data.adblock.VpnState(
+                        status = io.github.jack4b.shield.data.adblock.VpnStatus.ON, blocked = 1_284, total = 9_731, blockedDomains = 412_380,
+                        dnsLink = io.github.jack4b.shield.data.adblock.DnsLink.ENCRYPTED_DOWN, httpsActive = true, fullFirewallActive = true,
+                    ),
+                ),
+                actions = io.github.jack4b.shield.feature.adblock.AdblockActions(),
+                onBack = {},
+            )
+        }
+    }
+
     private fun sampleDiagnostics(): DiagnosticsUiState {
         fun r(state: CheckState, text: String, fix: Fix? = null) = CheckResult(state, text, fix)
         return DiagnosticsUiState(
@@ -1238,6 +1298,11 @@ open class ScreenshotTest {
                 CheckId.SCAN_SIGNATURES to r(CheckState.OK, "2 757 sygnatur złośliwych plików (MalwareBazaar, ThreatFox)."),
                 CheckId.SCAN_DETECTION to r(CheckState.OK, "Skaner wykrył niegroźny plik testowy (jak EICAR).", Fix.SAVE_TEST_FILE),
                 CheckId.SCAN_NEW_APPS to r(CheckState.OK, "Każda instalacja i aktualizacja jest sprawdzana od razu (offline)."),
+                CheckId.ADBLOCK_VPN to r(CheckState.OK, "Działa · dziś zatrzymane 1 284 z 9 731 zapytań."),
+                CheckId.ADBLOCK_FILTER to r(CheckState.OK, "412 380 domen na listach, próbna reklama zablokowana."),
+                CheckId.ADBLOCK_DOH to r(CheckState.FAIL, "dns.quad9.net nie odpowiada, a włączony jest „Tylko szyfrowany DNS” — strony się nie otworzą.", Fix.OPEN_ADBLOCK),
+                CheckId.ADBLOCK_PRIVATE_DNS to r(CheckState.OK, "Prywatny DNS nie omija filtra."),
+                CheckId.ADBLOCK_HTTPS to r(CheckState.WARN, "Nie działa w: Firefox — ta przeglądarka nie ufa certyfikatowi Tarczy.", Fix.OPEN_HTTPS),
             ),
         )
     }

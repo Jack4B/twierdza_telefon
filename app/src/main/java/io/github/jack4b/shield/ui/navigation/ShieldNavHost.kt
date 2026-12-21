@@ -163,6 +163,7 @@ fun ShieldNavHost(
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenAdblock = { navController.navigate(AdblockRoute) },
+                    onOpenHttps = { navController.navigate(HttpsShieldRoute) },
                 )
             }
             composable<AdblockRoute> {

@@ -1,0 +1,4 @@
+• HTTPS Shield no longer turns off after a brief dropped connection; if a browser rejects the certificate, the top of the screen says so
+• The blocker shows when DNS temporarily goes unencrypted; new “Encrypted DNS only” option
+• The self-test now covers HTTPS Shield and DNS over TLS
+• Privacy descriptions match the features you have on and say what Shield really sees

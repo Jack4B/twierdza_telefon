@@ -230,7 +230,7 @@ internal fun TodayCard(today: DayStats, footer: String? = null) {
             HourChart(today)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                 Legend(MaterialTheme.colorScheme.outlineVariant, stringResource(R.string.legend_queries))
-                Legend(MaterialTheme.colorScheme.primary, stringResource(R.string.entry_blocked))
+                Legend(MaterialTheme.colorScheme.primary, stringResource(R.string.entry_blocked), MaterialTheme.colorScheme.tertiary)
             }
             footer?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -246,9 +246,9 @@ private fun BigNumber(value: String, label: String, color: androidx.compose.ui.g
 }
 
 @Composable
-internal fun Legend(color: androidx.compose.ui.graphics.Color, label: String) {
+internal fun Legend(color: androidx.compose.ui.graphics.Color, label: String, bottom: androidx.compose.ui.graphics.Color = color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color, bottom))))
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

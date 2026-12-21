@@ -318,8 +318,7 @@ class ShieldVpnService : VpnService() {
         val netKey = "${snap.isCellular}|${snap.wifiId.orEmpty()}|${snap.hasGlobalIpv6}"
         if (lastNetworkKey != null && lastNetworkKey != netKey) {
             // Zmiana sieci (np. 5G ↔ Wi-Fi): czyścimy cache DNS (inne IP/NAT64) oraz backoff DoH/DoT!
-            dohBackoffUntil = 0L
-            dotBackoffUntil = 0L
+            dnsTransport.reset()
             cache.clear()
         }
         lastNetworkKey = netKey
@@ -408,7 +407,8 @@ class ShieldVpnService : VpnService() {
                         next.dotHost != settings.dotHost ||
                         next.trustedWifiNetworks != settings.trustedWifiNetworks
                     val lockdownChanged = next.lockdownMode != settings.lockdownMode
-                    val transportChanged = next.dnsTransport != settings.dnsTransport || next.upstream != settings.upstream
+                    val transportChanged = next.dnsTransport != settings.dnsTransport || next.upstream != settings.upstream ||
+                        next.dohUrl != settings.dohUrl || next.strictEncryptedDns != settings.strictEncryptedDns
                     val rulesChanged = next.appAllowed != settings.appAllowed ||
                         next.userAllowed != settings.userAllowed ||
                         next.userBlocked != settings.userBlocked ||
@@ -418,8 +418,7 @@ class ShieldVpnService : VpnService() {
                         cache.clear()
                     }
                     if (transportChanged) {
-                        dohBackoffUntil = 0L
-                        dotBackoffUntil = 0L
+                        dnsTransport.reset()
                     }
                     if (wifiGuardChanged) refreshUnderlyingNetwork()
                     if (lockdownChanged) {
@@ -553,7 +552,7 @@ class ShieldVpnService : VpnService() {
                     },
                     onAutoBypassAdded = { _, _ ->
                         httpsProxy?.let { p ->
-                            container.adblockRuntime.update { it.copy(httpsBypassedHosts = p.autoBypassedHosts()) }
+                            container.adblockRuntime.update { it.copy(httpsBypassedHosts = p.autoBypassedHosts(), httpsBypassedApps = p.autoBypassedApps()) }
                         }
                     },
                     onDiagnosticError = { stage, host, detail ->
@@ -566,7 +565,10 @@ class ShieldVpnService : VpnService() {
                     httpsProxy = p
                     activeHttpsProxy = p
                     container.adblockRuntime.update {
-                        it.copy(httpsActive = true, httpsBypassedHosts = p.autoBypassedHosts(), httpsLastError = null)
+                        it.copy(
+                            httpsActive = true, httpsBypassedHosts = p.autoBypassedHosts(),
+                            httpsBypassedApps = p.autoBypassedApps(), httpsLastError = null,
+                        )
                     }
                     scope.launch(Dispatchers.Default) {
                         val initialWf = container.adblockRepository.buildWebFilter()
@@ -813,7 +815,11 @@ class ShieldVpnService : VpnService() {
         pool.execute {
             val ttl = settings.cacheSeconds
             val answer = coalescedForward(query)
-            if (answer == null) return@execute
+            if (answer == null) {
+                // W trybie „tylko szyfrowany” odpowiadamy od razu błędem, żeby aplikacje nie czekały na limit czasu.
+                if (settings.strictEncryptedDns && settings.isDnsEncryptedEffective) write(output, packet.reply(query.failureResponse()))
+                return@execute
+            }
 
             // Ochrona przed DNS Rebinding: publiczna domena wskazująca na lokalne IP (192.168.x.x, 10.x.x.x, 127.0.0.1, ::1) → blokada!
             val checkRebind = s.dnsRebindingGuard && !s.isPaused() && decision?.userAllowed != true && !appSpecificAllow
@@ -949,25 +955,18 @@ class ShieldVpnService : VpnService() {
         )
     }
 
-    private fun forward(payload: ByteArray): ByteArray? {
-        // Szyfrowany DNS: DoT (port 853) lub DoH (HTTPS RFC 8484); przy chwilowym błędzie (np. przełączenie Wi-Fi) — awaryjnie UDP przez 30 s.
-        val s = settings
-        val now = System.currentTimeMillis()
-        val dot = s.dotHost
-        if (dot != null && now > dotBackoffUntil) {
-            io.github.jack4b.shield.data.adblock.DotClient.query(dot, payload)?.let { return it }
-            dotBackoffUntil = now + 30_000L
-        }
-        val doh = s.dohUrl
-        if (doh != null && now > dohBackoffUntil) {
-            DohClient.query(doh, payload)?.let { return it }
-            dohBackoffUntil = now + 30_000L
-        }
-        return udpForward(payload)
-    }
+    /** Szyfrowany DNS (DoT / DoH) z zapasem UDP albo — w trybie „tylko szyfrowany” — bez niego. */
+    private val dnsTransport = io.github.jack4b.shield.data.adblock.DnsTransportSelector(
+        dot = io.github.jack4b.shield.data.adblock.DotClient::query,
+        doh = DohClient::query,
+        plain = ::udpForward,
+        onLink = { link -> container.adblockRuntime.update { it.copy(dnsLink = link) } },
+    )
 
-    @Volatile private var dohBackoffUntil = 0L
-    @Volatile private var dotBackoffUntil = 0L
+    private fun forward(payload: ByteArray): ByteArray? {
+        val s = settings
+        return dnsTransport.forward(payload, s.dotHost, s.dohUrl, s.strictEncryptedDns)
+    }
 
     private fun udpForward(payload: ByteArray): ByteArray? {
         for (server in upstreams.ifEmpty { FALLBACK }) {
@@ -1484,7 +1483,7 @@ class ShieldVpnService : VpnService() {
 
         fun clearHttpsAutoBypass(runtime: io.github.jack4b.shield.data.adblock.AdblockRuntime) {
             activeHttpsProxy?.clearAutoBypass()
-            runtime.update { it.copy(httpsBypassedHosts = emptySet()) }
+            runtime.update { it.copy(httpsBypassedHosts = emptySet(), httpsBypassedApps = emptySet()) }
         }
 
         fun restartHttpsProxy(context: Context) {

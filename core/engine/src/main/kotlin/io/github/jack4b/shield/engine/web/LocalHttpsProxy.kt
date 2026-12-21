@@ -41,7 +41,7 @@ import javax.net.ssl.TrustManagerFactory
  * 4. Filtruje reklamy first-party ([WebFilter]), wstrzykuje arkusz CSS kosmetyczny (`/__tarcza__/c.css`),
  *    czyści parametry śledzące w locie ([UrlCleaner] / ClearURLs) i blokuje pułapki HTML ([HtmlPhishingGuard]).
  * 5. **Wyłącznik awaryjny (Circuit Breaker):** jeśli dowolny klient odrzuci certyfikat (np. Certificate Pinning),
- *    host trafia automatycznie do [autoBypassed] i kolejne połączenia idą czystym Passthrough!
+ *    host trafia automatycznie do [TlsBypassGuard] i kolejne połączenia idą czystym Passthrough!
  */
 class LocalHttpsProxy(
     private val ca: LocalCa,
@@ -88,9 +88,7 @@ class LocalHttpsProxy(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedAsset>?): Boolean = size > 16
         },
     )
-    private val autoBypassed = ConcurrentHashMap<String, Long>() // "pkg|host" -> timestamp
-    private val autoBypassedApps = ConcurrentHashMap<String, Long>() // "pkg" -> timestamp (gdy przeglądarka odrzuca CA na >=2 hostach)
-    private val unknownCaHostsByPkg = ConcurrentHashMap<String, MutableSet<String>>()
+    private val bypass = TlsBypassGuard()
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var pool: java.util.concurrent.ThreadPoolExecutor = newWorkerPool()
@@ -123,33 +121,14 @@ class LocalHttpsProxy(
     }
 
     /** Czy dany `(pkg, host)` lub cała aplikacja `pkg` zostały automatycznie wykluczone po błędzie TLS / odrzuceniu CA. */
-    fun isAutoBypassed(pkg: String?, host: String): Boolean {
-        val now = System.currentTimeMillis()
-        if (!pkg.isNullOrBlank()) {
-            val appTs = autoBypassedApps[pkg]
-            if (appTs != null) {
-                if (now - appTs <= AUTO_BYPASS_TTL_MS) return true
-                autoBypassedApps.remove(pkg, appTs)
-            }
-        }
-        val h = host.trim().lowercase().trimEnd('.')
-        val key = "${pkg.orEmpty()}|$h"
-        val ts = autoBypassed[key] ?: return false
-        if (now - ts > AUTO_BYPASS_TTL_MS) {
-            autoBypassed.remove(key, ts)
-            return false
-        }
-        return true
-    }
+    fun isAutoBypassed(pkg: String?, host: String): Boolean = bypass.isBypassed(pkg, host)
 
-    fun autoBypassedHosts(): Set<String> =
-        autoBypassed.keys.map { it.substringAfter('|') }.toSet() + autoBypassedApps.keys
+    fun autoBypassedHosts(): Set<String> = bypass.hosts()
 
-    fun clearAutoBypass() {
-        autoBypassed.clear()
-        autoBypassedApps.clear()
-        unknownCaHostsByPkg.clear()
-    }
+    /** Aplikacje, które nie ufają certyfikatowi Tarczy — cały ich ruch idzie z pominięciem filtra HTTPS. */
+    fun autoBypassedApps(): Set<String> = bypass.apps()
+
+    fun clearAutoBypass() = bypass.clear()
 
     @Synchronized
     fun start(): Int {
@@ -257,19 +236,10 @@ class LocalHttpsProxy(
             s.startHandshake()
             s
         } catch (e: SSLException) {
-            val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
-            val detail = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
-            onDiagnosticError("client_tls", hostTag, detail)
-            // Klient odrzucił nasz certyfikat (np. Certificate Pinning / przeglądarka bez user CA) → automatyczne obejście!
-            recordAutoBypass(pre.pkg, pre.host, isCaRejection = isUnknownCaMessage(detail))
+            recordTlsFailure(pre, e)
             return
         } catch (e: IOException) {
-            val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
-            val detail = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
-            onDiagnosticError("client_tls", hostTag, detail)
-            if (e is java.net.SocketException || e is java.io.EOFException) {
-                recordAutoBypass(pre.pkg, pre.host, isCaRejection = true)
-            }
+            recordTlsFailure(pre, e)
             return
         } catch (e: Exception) {
             val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
@@ -289,23 +259,15 @@ class LocalHttpsProxy(
                 val req = try {
                     HttpCodec.readHead(bIn)
                 } catch (e: SSLException) {
-                    if (!handledAnyRequest) {
-                        val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
-                        val detail = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
-                        onDiagnosticError("client_tls", hostTag, detail)
-                        recordAutoBypass(pre.pkg, pre.host, isCaRejection = isUnknownCaMessage(detail))
-                    }
+                    if (!handledAnyRequest) recordTlsFailure(pre, e)
                     break
                 } catch (e: java.net.SocketException) {
-                    if (!handledAnyRequest) {
-                        val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
-                        onDiagnosticError("client_tls", hostTag, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
-                        recordAutoBypass(pre.pkg, pre.host, isCaRejection = true)
-                    }
+                    if (!handledAnyRequest) recordTlsFailure(pre, e)
                     break
                 } catch (_: java.net.SocketTimeoutException) {
                     break
                 } ?: break
+                if (!handledAnyRequest) bypass.onSuccess(pre.pkg, pre.host)
                 handledAnyRequest = true
                 var path = req.target.ifEmpty { "/" }
 
@@ -603,43 +565,13 @@ class LocalHttpsProxy(
         }
     }
 
-    private fun isUnknownCaMessage(detail: String): Boolean {
-        val d = detail.lowercase()
-        return "unknown_ca" in d ||
-            "certificate_unknown" in d ||
-            "bad_certificate" in d ||
-            "unrecognized_name" in d ||
-            "handshake_failure" in d ||
-            "terminated the handshake" in d ||
-            "connection reset" in d ||
-            "broken pipe" in d ||
-            "eof" in d
-    }
-
-    private fun recordAutoBypass(pkg: String?, host: String, isCaRejection: Boolean = false) {
-        val h = host.trim().lowercase().trimEnd('.')
-        val now = System.currentTimeMillis()
-        if (autoBypassed.size >= 512) {
-            autoBypassed.entries.removeIf { now - it.value > AUTO_BYPASS_TTL_MS }
-            if (autoBypassed.size >= 1024) autoBypassed.clear()
-        }
-        val key = "${pkg.orEmpty()}|$h"
-        var added = autoBypassed.putIfAbsent(key, now) == null
-        // Jeśli przeglądarka (np. Firefox bez user-CA) odrzuca nasz certyfikat CA na 2 różnych domenach,
-        // automatycznie wykluczamy CAŁĄ przeglądarkę na 6 h, żeby nie psuć kolejnych otwieranych stron!
-        if (isCaRejection && !pkg.isNullOrBlank()) {
-            if (unknownCaHostsByPkg.size >= 256 && !unknownCaHostsByPkg.containsKey(pkg)) {
-                unknownCaHostsByPkg.clear()
-            }
-            val hosts = unknownCaHostsByPkg.computeIfAbsent(pkg) { ConcurrentHashMap.newKeySet() }
-            if (hosts.size < 32) hosts += h
-            if (hosts.size >= 2 && autoBypassedApps.putIfAbsent(pkg, now) == null) {
-                added = true
-            }
-        }
-        if (added) {
-            onAutoBypassAdded(host, pkg)
-        }
+    /** Błąd TLS po stronie aplikacji: odrzucony certyfikat → obejście, zwykłe zerwanie połączenia → dopiero po powtórzeniu. */
+    private fun recordTlsFailure(pre: Preamble, e: IOException) {
+        val hostTag = if (pre.pkg != null) "${pre.host} (${pre.pkg})" else pre.host
+        val detail = "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+        onDiagnosticError("client_tls", hostTag, detail)
+        if (e is java.net.SocketTimeoutException) return
+        if (bypass.onFailure(pre.pkg, pre.host, TlsBypassGuard.classify(detail))) onAutoBypassAdded(pre.host, pre.pkg)
     }
 
     private fun writeBlockedResponse(type: WebFilter.Type, redirect: String?, out: OutputStream) {
@@ -852,7 +784,6 @@ class LocalHttpsProxy(
     }
 
     companion object {
-        private const val AUTO_BYPASS_TTL_MS = 6L * 3600 * 1000L
         private val EMPTY_IFRAME_HTML: ByteArray =
             "<!doctype html><meta charset=utf-8><meta name=\"tarcza-blocked\" content=\"1\"><style>html,body{margin:0;padding:0;display:none}</style>".toByteArray(Charsets.UTF_8)
         // Minimalny 43-bajtowy przezroczysty GIF 1x1 (eliminuje ikony uszkodzonych obrazków po zablokowaniu banera).

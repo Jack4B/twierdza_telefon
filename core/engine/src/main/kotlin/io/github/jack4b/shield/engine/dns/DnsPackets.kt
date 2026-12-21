@@ -148,6 +148,18 @@ class DnsQuery private constructor(val raw: ByteArray, val id: Int, val name: St
         return out
     }
 
+    /** SERVFAIL — „nie udało się teraz ustalić”; aplikacja dostaje odpowiedź od razu zamiast czekać na limit czasu. */
+    fun failureResponse(): ByteArray {
+        val question = raw.copyOfRange(12, questionEnd)
+        val out = ByteArray(12 + question.size)
+        IpUdpPacket.put16(out, 0, id)
+        out[2] = (0x80 or (raw[2].toInt() and 0x01)).toByte()
+        out[3] = (0x80 or 2).toByte()
+        IpUdpPacket.put16(out, 4, 1)
+        question.copyInto(out, 12)
+        return out
+    }
+
     /** Odpowiedź z podanym adresem (np. SafeSearch): A → [v4], AAAA → [v6], inne typy → NODATA. */
     fun addressResponse(v4: ByteArray?, v6: ByteArray?, ttl: Int = 300): ByteArray {
         val question = raw.copyOfRange(12, questionEnd)
