@@ -174,6 +174,14 @@ class Shield400Test {
     }
 
     @Test
+    fun `przelacznik WireGuarda dopiero po dodaniu serwera`() {
+        fun wg(q: io.github.jack4b.shield.feature.wireguard.WgQuick) = toggleValues(AppSettings(), AdblockSettings(), true, q)[SettingToggle.WIREGUARD]
+        assertEquals(null, wg(io.github.jack4b.shield.feature.wireguard.WgQuick.NO_SERVER))
+        assertEquals(false, wg(io.github.jack4b.shield.feature.wireguard.WgQuick.OFF))
+        assertEquals(true, wg(io.github.jack4b.shield.feature.wireguard.WgQuick.CONNECTING))
+    }
+
+    @Test
     fun `stan czyszczenia stron na kafelku`() {
         val on = VpnState(status = VpnStatus.ON, httpsActive = true)
         assertEquals(PageCleaning.NEEDS_SETUP, pageCleaning(enabled = false, certInstalled = false, vpn = on))

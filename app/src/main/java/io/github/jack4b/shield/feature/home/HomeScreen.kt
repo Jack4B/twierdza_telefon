@@ -85,6 +85,7 @@ import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.engine.input.QuickInput
 import io.github.jack4b.shield.feature.calls.rememberCallShieldAccess
 import io.github.jack4b.shield.feature.messages.rememberMessageAccess
+import io.github.jack4b.shield.feature.wireguard.WireGuardControl
 import io.github.jack4b.shield.ui.components.GlassCard
 import io.github.jack4b.shield.ui.components.LocalBarSpace
 import io.github.jack4b.shield.ui.components.TechLabel
@@ -165,6 +166,8 @@ fun HomeScreen(
         onOpenTools = onOpenTools,
         onOpenTroubleshoot = onOpenTroubleshoot,
         onOpenWireGuard = onOpenWireGuard,
+        onWireGuard = { on -> if (on) WireGuardControl.connect(context) else WireGuardControl.disconnect(context) },
+        onConnectServer = { id -> WireGuardControl.connect(context, id) },
         onOpenPanic = onOpenPanic,
         onOpenHardening = onOpenHardening,
         onOpenHelp = onOpenHelp,
@@ -224,6 +227,8 @@ fun HomeContent(
     onOpenTools: () -> Unit = {},
     onOpenTroubleshoot: () -> Unit = {},
     onOpenWireGuard: () -> Unit = {},
+    onWireGuard: (Boolean) -> Unit = {},
+    onConnectServer: (String) -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
@@ -327,6 +332,9 @@ fun HomeContent(
                     onSelectProfile = onSelectProfile,
                     onEditProfiles = { editProfiles = true },
                 )
+            }
+            state.wireGuard?.let { wg ->
+                item { WireGuardRow(wg, onToggle = onWireGuard, onConnect = onConnectServer, onOpen = onOpenWireGuard) }
             }
             if (state.lockdownMode) {
                 item {

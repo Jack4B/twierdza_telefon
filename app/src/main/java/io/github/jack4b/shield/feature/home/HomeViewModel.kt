@@ -12,9 +12,11 @@ import io.github.jack4b.shield.data.messages.MessageShieldRepository
 import io.github.jack4b.shield.data.settings.SettingsRepository
 import io.github.jack4b.shield.feature.calls.startOfToday
 import io.github.jack4b.shield.feature.links.LinkShieldToggle
+import io.github.jack4b.shield.feature.wireguard.WgQuick
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
@@ -50,6 +52,8 @@ data class HomeUiState(
     val adblockPaused: Boolean = false,
     /** Serwer WireGuard nie odpowiada, więc internet stoi. */
     val serverDown: Boolean = false,
+    /** Szybkie włączanie WireGuarda; null = nie dodano żadnego serwera. */
+    val wireGuard: WgHome? = null,
     /** Tryb rodzinny z PIN-em — wstrzymanie blokera tylko przez jego ekran. */
     val adblockLocked: Boolean = false,
     val adblockBlockedToday: Int = 0,
@@ -127,6 +131,7 @@ class HomeViewModel(
     private val adblockRepo: io.github.jack4b.shield.data.adblock.AdblockRepository? = null,
     links: io.github.jack4b.shield.data.links.LinkHistoryRepository? = null,
     private val profileManager: io.github.jack4b.shield.data.profiles.ProfileManager? = null,
+    wireGuard: io.github.jack4b.shield.data.wireguard.WireGuardStore? = null,
 ) : ViewModel() {
 
     /** „Odblokuj” z sekcji Wymaga uwagi — jak w Historii (zawsze z „Cofnij”). */
@@ -195,7 +200,13 @@ class HomeViewModel(
         base
     }
 
-    val uiState: StateFlow<HomeUiState> = combine(withAdblock, recent) { s, r -> s.copy(recent = r) }
+    private val wgHome = if (wireGuard != null && adblock != null) {
+        combine(wireGuard.settings, adblock.state) { s, vpn -> WgHome(s, WgQuick.of(s, vpn)).takeIf { s.servers.isNotEmpty() } }.distinctUntilChanged()
+    } else {
+        kotlinx.coroutines.flow.flowOf(null)
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(withAdblock, recent, wgHome) { s, r, wg -> s.copy(recent = r, wireGuard = wg) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     /** Ostatnie blokady dla żywej tarczy i paska na żywo — próbkowane, żeby lawina zapytań nie męczyła ekranu. */
@@ -242,7 +253,7 @@ class HomeViewModel(
                 val c = (this[APPLICATION_KEY] as ShieldApp).container
                 HomeViewModel(
                     c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.feedRepository, c.linkShieldToggle,
-                    c.adblockRuntime, c.adblockRepository, c.linkHistoryRepository, c.profileManager,
+                    c.adblockRuntime, c.adblockRepository, c.linkHistoryRepository, c.profileManager, c.wireGuardStore,
                 )
             }
         }

@@ -3081,4 +3081,16 @@
     <string name="och_https_paused">Wstrzymane przez WireGuard</string>
     <string name="wg_down_some">Adresy z konfiguracji są teraz niedostępne. Reszta internetu działa zwykłym łączem.</string>
     <string name="wg_row_down_some">%1$s nie odpowiada</string>
+    <string name="wg_tile_add">Dodaj serwer</string>
+    <string name="wg_tile_off">Wyłączony</string>
+    <string name="wg_tile_connecting">Łączenie…</string>
+    <string name="wg_tile_down">Nie odpowiada</string>
+    <string name="wg_tile_row">Dodaj kafelek WireGuard</string>
+    <string name="wg_tile_row_sub">Włączysz VPN z panelu szybkich ustawień. Przytrzymanie kafelka otwiera listę serwerów</string>
+    <string name="wg_tile_added">Kafelek dodany.</string>
+    <string name="wg_tile_already">Kafelek już jest w panelu szybkich ustawień.</string>
+    <string name="wg_tile_manual">Rozwiń panel szybkich ustawień, dotknij edycji i przeciągnij kafelek WireGuard.</string>
+    <string name="wg_home_state">%1$s · WireGuard</string>
+    <string name="wg_home_manage">Serwery i ustawienia</string>
+    <string name="wg_selected_cd">Wybrany</string>
 </resources>

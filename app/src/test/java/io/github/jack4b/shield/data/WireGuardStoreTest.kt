@@ -89,6 +89,28 @@ class WireGuardStoreTest {
     }
 
     @Test
+    fun `szybkie laczenie wybiera serwer i wlacza jednym zapisem`() = runBlocking<Unit> {
+        val store = store(FakeCipher())
+        store.connect(null)
+        assertFalse(store.settings.first().enabled)
+        val vpn = store.add("VPN", conf())
+        val home = store.add("Dom", conf("192.168.1.0/24"))
+        store.connect(null)
+        assertEquals("VPN", (store.active() as WireGuardStore.Active.On).name)
+        store.setEnabled(false)
+        store.connect(home.id)
+        assertEquals("Dom", (store.active() as WireGuardStore.Active.On).name)
+        // Serwer usunięty chwilę wcześniej nie psuje wyboru.
+        store.connect("brak")
+        assertEquals(home.id, store.settings.first().activeId)
+        store.remove(home.id)
+        store.connect(null)
+        assertFalse(store.settings.first().enabled)
+        store.connect(vpn.id)
+        assertTrue(store.settings.first().on)
+    }
+
+    @Test
     fun `klucz nie lezy jawnie, a utracony Keystore nie konczy sie cichym wylaczeniem`() = runBlocking<Unit> {
         val cipher = FakeCipher()
         val store = store(cipher)

@@ -68,7 +68,7 @@ object SettingsSearch {
         SettingEntry(R.string.blk_domains, listOf(BLOCKER), R.string.srch_k_domains, AdblockDomainsRoute),
         SettingEntry(R.string.blk_https, listOf(BLOCKER), R.string.srch_k_https, HttpsShieldRoute, expert = true),
         SettingEntry(R.string.blk_dns, listOf(BLOCKER), R.string.srch_k_dns, DnsServerRoute, expert = true),
-        SettingEntry(R.string.wg_title, listOf(BLOCKER), R.string.srch_k_wireguard, WireGuardRoute, expert = true),
+        SettingEntry(R.string.wg_title, listOf(BLOCKER), R.string.srch_k_wireguard, WireGuardRoute, SettingToggle.WIREGUARD, expert = true),
         SettingEntry(R.string.ab_strict_dns_title, listOf(BLOCKER, R.string.blk_dns), R.string.srch_k_strict, DnsServerRoute, SettingToggle.STRICT_DNS, expert = true),
         SettingEntry(R.string.blk_protect, listOf(BLOCKER), R.string.srch_k_level, NetworkProtectionRoute, expert = true),
         SettingEntry(R.string.prot_feeds, listOf(BLOCKER, PROTECT), R.string.srch_k_feeds, NetworkProtectionRoute, SettingToggle.FEEDS, expert = true),

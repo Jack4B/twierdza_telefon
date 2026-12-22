@@ -2026,9 +2026,36 @@ open class ScreenshotTest {
 
     @Test
     fun wireguard_home() = capture("106_wireguard_home") {
-        val state = HomeUiState(callRoleHeld = true, messageAccessGranted = true, feedEntries = 1, signatures = 2_757, adblockOn = true, serverDown = true)
+        val state = HomeUiState(callRoleHeld = true, messageAccessGranted = true, feedEntries = 1, signatures = 2_757, adblockOn = true, serverDown = true, wireGuard = wgHome(io.github.jack4b.shield.feature.wireguard.WgQuick.DOWN))
         ShieldTheme(ThemeMode.DARK) {
             HomeContent(state, {}, {}, animate = false, stats = io.github.jack4b.shield.feature.home.HomeStats(today = io.github.jack4b.shield.feature.home.StatSet(1_284, 0, 1, 3)))
+        }
+    }
+
+    private fun wgHome(quick: io.github.jack4b.shield.feature.wireguard.WgQuick) =
+        io.github.jack4b.shield.feature.home.WgHome(io.github.jack4b.shield.data.wireguard.WireGuardSettings(true, "a", wgServers), quick)
+
+    /** Start z połączonym serwerem. */
+    @Test
+    fun wireguard_home_on() = capture("107_wireguard_home_on") {
+        val state = HomeUiState(callRoleHeld = true, messageAccessGranted = true, feedEntries = 1, signatures = 2_757, adblockOn = true, wireGuard = wgHome(io.github.jack4b.shield.feature.wireguard.WgQuick.ON))
+        ShieldTheme(ThemeMode.DARK) {
+            HomeContent(state, {}, {}, animate = false, stats = io.github.jack4b.shield.feature.home.HomeStats(today = io.github.jack4b.shield.feature.home.StatSet(1_284, 0, 1, 3)))
+        }
+    }
+
+    /** Wiersz WireGuarda na Starcie w każdym stanie i jego rozwijana lista. */
+    @Test
+    @Config(qualifiers = "+h1200dp")
+    fun wireguard_quick() = capture("108_wireguard_quick") {
+        ShieldTheme(ThemeMode.LIGHT) {
+            Sheet {
+                io.github.jack4b.shield.feature.wireguard.WgQuick.entries.forEach { q ->
+                    val wg = wgHome(q).let { if (q == io.github.jack4b.shield.feature.wireguard.WgQuick.NO_SERVER) it.copy(settings = it.settings.copy(activeId = null)) else it }
+                    io.github.jack4b.shield.feature.home.WireGuardRow(wg, {}, {}, {})
+                }
+                Column { io.github.jack4b.shield.feature.home.WireGuardMenuItems(wgHome(io.github.jack4b.shield.feature.wireguard.WgQuick.ON), {}, {}) }
+            }
         }
     }
 

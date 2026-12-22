@@ -15,20 +15,23 @@ import io.github.jack4b.shield.data.adblock.AdblockSettings
 import io.github.jack4b.shield.data.adblock.NetworkProtections
 import io.github.jack4b.shield.data.adblock.VpnStatus
 import io.github.jack4b.shield.data.settings.AppSettings
+import io.github.jack4b.shield.data.wireguard.WireGuardSettings
 import io.github.jack4b.shield.feature.adblock.AdblockUiState
 import io.github.jack4b.shield.feature.adblock.AdblockViewModel
 import io.github.jack4b.shield.feature.adblock.rememberAdblockActions
+import io.github.jack4b.shield.feature.wireguard.WgQuick
+import io.github.jack4b.shield.feature.wireguard.WireGuardControl
 import kotlinx.coroutines.launch
 
 /** Przełączniki dostępne poza swoim ekranem: na kafelkach Ochrony i w wynikach wyszukiwania. */
 enum class SettingToggle {
     ADBLOCK, LINKS, CALLS, MESSAGES, SCAN_NEW,
     FEEDS, FRESH_DOMAINS, ANOMALY, HIDDEN_TRACKERS, BROWSER_DOH, FULL_FIREWALL, OPEN_WIFI, LOCAL_NETWORK, NEW_APPS,
-    STRICT_DNS, BANKS, AUTOSTART, AMOLED, HIDE_RECENTS, APP_LOCK, CALL_GUARD,
+    STRICT_DNS, BANKS, AUTOSTART, AMOLED, HIDE_RECENTS, APP_LOCK, CALL_GUARD, WIREGUARD,
 }
 
 /** Bieżące wartości. Brak klucza = przełącznika nie da się teraz użyć (np. zapora wymagana przez czyszczenie stron). */
-internal fun toggleValues(app: AppSettings, ad: AdblockSettings, blockerOn: Boolean): Map<SettingToggle, Boolean> = buildMap {
+internal fun toggleValues(app: AppSettings, ad: AdblockSettings, blockerOn: Boolean, wireGuard: WgQuick = WgQuick.NO_SERVER): Map<SettingToggle, Boolean> = buildMap {
     val p = NetworkProtections.of(ad)
     put(SettingToggle.ADBLOCK, blockerOn)
     put(SettingToggle.LINKS, app.linkShieldEnabled)
@@ -50,6 +53,8 @@ internal fun toggleValues(app: AppSettings, ad: AdblockSettings, blockerOn: Bool
     put(SettingToggle.AMOLED, app.amoledBlack)
     put(SettingToggle.HIDE_RECENTS, app.hideRecents)
     put(SettingToggle.APP_LOCK, app.appLockEnabled)
+    // Bez wybranego serwera nie ma czego włączać — wynik prowadzi do listy serwerów.
+    if (wireGuard != WgQuick.NO_SERVER) put(SettingToggle.WIREGUARD, wireGuard.running)
     // Bez dostępu do użycia przełącznik nic by nie dał — wtedy wynik prowadzi do ekranu ze zgodami.
     if (app.callGuard) put(SettingToggle.CALL_GUARD, true)
 }
@@ -70,11 +75,12 @@ internal fun rememberToggles(): ToggleState {
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val ad by vm.uiState.collectAsStateWithLifecycle()
     val app by c.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val wg by c.wireGuardStore.settings.collectAsStateWithLifecycle(initialValue = WireGuardSettings())
     val actions = rememberAdblockActions(vm, ad)
     val repo = c.settingsRepository
     // Czuwanie i tryb bankowy to wciąż „włączony” bloker: sam wróci, więc przełącznik nie udaje, że jest wyłączony.
     val blockerOn = ad.vpn.status == VpnStatus.ON || ad.vpn.status == VpnStatus.STANDBY || ad.vpn.isBankingMode()
-    return ToggleState(app, ad, toggleValues(app, ad.settings, blockerOn)) { t, on ->
+    return ToggleState(app, ad, toggleValues(app, ad.settings, blockerOn, WgQuick.of(wg, ad.vpn))) { t, on ->
         when (t) {
             SettingToggle.ADBLOCK -> if (on) actions.onEnable() else actions.onDisable()
             SettingToggle.LINKS -> scope.launch { c.linkShieldToggle.setEnabled(on) }
@@ -95,6 +101,7 @@ internal fun rememberToggles(): ToggleState {
             SettingToggle.AUTOSTART -> actions.onAutostart(on)
             SettingToggle.AMOLED -> scope.launch { repo.setAmoledBlack(on) }
             SettingToggle.CALL_GUARD -> scope.launch { repo.setCallGuard(on) }
+            SettingToggle.WIREGUARD -> if (on) WireGuardControl.connect(context) else WireGuardControl.disconnect(context)
             SettingToggle.HIDE_RECENTS -> scope.launch { repo.setHideRecents(on) }
             SettingToggle.APP_LOCK -> if (canLockApp(context, on)) scope.launch { repo.setAppLockEnabled(on) }
         }

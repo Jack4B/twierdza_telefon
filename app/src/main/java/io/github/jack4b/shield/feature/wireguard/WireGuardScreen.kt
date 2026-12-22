@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -107,6 +108,7 @@ data class WireGuardActions(
     val onLan: (Boolean) -> Unit = {},
     val onBanks: () -> Unit = {},
     val onSystemVpn: () -> Unit = {},
+    val onAddTile: () -> Unit = {},
 )
 
 /** WireGuard w tym samym tunelu co bloker: Android pozwala na jeden VPN naraz, więc Tarcza łączy oba. */
@@ -207,6 +209,13 @@ fun WireGuardScreen(onBack: () -> Unit, onOpenBanks: () -> Unit) {
             },
             onLan = { on -> scope.launch { store.setLanDirect(on) } },
             onBanks = onOpenBanks,
+            onAddTile = {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    WireGuardTileService.requestAdd(context) { text -> if (text != null) scope.launch { snackbar.showSnackbar(context.getString(text)) } }
+                } else {
+                    scope.launch { snackbar.showSnackbar(context.getString(R.string.wg_tile_manual)) }
+                }
+            },
             onSystemVpn = { runCatching { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) } },
         ),
     )
@@ -281,6 +290,18 @@ fun WireGuardContent(
             item {
                 GroupCard(Modifier.selectableGroup()) {
                     settings.servers.forEach { ServerRow(it, it.id == settings.activeId, actions) }
+                }
+            }
+        }
+        if (settings.servers.isNotEmpty()) {
+            item {
+                GroupCard {
+                    ListRow(
+                        title = stringResource(R.string.wg_tile_row),
+                        subtitle = stringResource(R.string.wg_tile_row_sub),
+                        leading = { IconBubble(Icons.Rounded.VpnKey, size = 40) },
+                        modifier = Modifier.clickable(onClick = actions.onAddTile),
+                    )
                 }
             }
         }

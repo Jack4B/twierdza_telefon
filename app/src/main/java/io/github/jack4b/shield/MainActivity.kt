@@ -210,6 +210,16 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_PANIC, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.PanicRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_GUIDE, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.ScamGuideRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_TOOLS, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.SecurityToolsRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_WIREGUARD, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.WireGuardRoute
+        // Przytrzymanie kafelka w panelu szybkich ustawień: WireGuard → serwery, pozostałe → Bloker.
+        if (intent?.action == android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES) {
+            val tile = androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName::class.java)
+            pendingRoute = if (tile?.className == io.github.jack4b.shield.feature.wireguard.WireGuardTileService::class.java.name) {
+                io.github.jack4b.shield.ui.navigation.WireGuardRoute
+            } else {
+                AdblockRoute
+            }
+        }
         if (intent?.getBooleanExtra(EXTRA_START_BANKING, false) == true) {
             io.github.jack4b.shield.feature.adblock.ShieldVpnService.startBankingMode(applicationContext, 5)
             Toast.makeText(this, getString(R.string.sc_banking_started_toast), Toast.LENGTH_SHORT).show()
@@ -268,8 +278,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_PANIC = "io.github.jack4b.shield.OPEN_PANIC"
         const val EXTRA_OPEN_GUIDE = "io.github.jack4b.shield.OPEN_GUIDE"
         const val EXTRA_OPEN_TOOLS = "io.github.jack4b.shield.OPEN_TOOLS"
+        const val EXTRA_OPEN_WIREGUARD = "io.github.jack4b.shield.OPEN_WIREGUARD"
         const val EXTRA_START_BANKING = "io.github.jack4b.shield.START_BANKING"
         const val EXTRA_WIPE_CLIPBOARD = "io.github.jack4b.shield.WIPE_CLIPBOARD"
+
+        fun wireGuardIntent(context: android.content.Context): Intent = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_OPEN_WIREGUARD, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 }
 

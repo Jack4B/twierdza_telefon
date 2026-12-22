@@ -3041,4 +3041,16 @@
     <string name="och_https_paused">Paused by WireGuard</string>
     <string name="wg_down_some">The addresses in the config are unreachable now. The rest of the internet works over your regular connection.</string>
     <string name="wg_row_down_some">%1$s is not answering</string>
+    <string name="wg_tile_add">Add a server</string>
+    <string name="wg_tile_off">Off</string>
+    <string name="wg_tile_connecting">Connecting…</string>
+    <string name="wg_tile_down">Not responding</string>
+    <string name="wg_tile_row">Add a WireGuard tile</string>
+    <string name="wg_tile_row_sub">Turn the VPN on from Quick Settings. Hold the tile to open the server list</string>
+    <string name="wg_tile_added">Tile added.</string>
+    <string name="wg_tile_already">The tile is already in Quick Settings.</string>
+    <string name="wg_tile_manual">Open Quick Settings, tap edit and drag in the WireGuard tile.</string>
+    <string name="wg_home_state">%1$s · WireGuard</string>
+    <string name="wg_home_manage">Servers and settings</string>
+    <string name="wg_selected_cd">Selected</string>
 </resources>

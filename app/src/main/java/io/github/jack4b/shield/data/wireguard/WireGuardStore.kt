@@ -76,6 +76,12 @@ class WireGuardStore(private val store: DataStore<Preferences>, private val ciph
 
     suspend fun select(id: String) = store.edit { it[ACTIVE] = id }
 
+    /** Włącza serwer [id] (null = już wybrany) jednym zapisem, żeby tunel nie wstał najpierw z poprzednim. */
+    suspend fun connect(id: String?) = store.edit { p ->
+        if (id != null && rows(p).any { it[0] == id }) p[ACTIVE] = id
+        if (rows(p).any { it[0] == p[ACTIVE] }) p[ENABLED] = true
+    }
+
     suspend fun rename(id: String, name: String) = store.edit { p ->
         p[SERVERS] = rows(p).joinToString("\n") { r ->
             (if (r[0] == id) r.toMutableList().also { it[1] = clean(name).ifBlank { it[1] } } else r).joinToString("\t")

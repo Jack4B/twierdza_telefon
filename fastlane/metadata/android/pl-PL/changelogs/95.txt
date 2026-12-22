@@ -1,0 +1,4 @@
+• WireGuard na Starcie: przełącznik włącza VPN, a dotknięcie nazwy rozwija listę serwerów. Wybrany serwer łączy się od razu
+• Nowy kafelek WireGuard w panelu szybkich ustawień telefonu; przytrzymanie otwiera listę serwerów
+• Kafelek dodasz przyciskiem w Bloker → WireGuard
+• Włączenie WireGuarda uruchamia też bloker, jeśli był wyłączony

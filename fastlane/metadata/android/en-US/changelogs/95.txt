@@ -1,0 +1,4 @@
+• WireGuard on the Home screen: a switch turns the VPN on, tapping the name lists your servers. Picking one connects right away
+• New WireGuard tile in Quick Settings; hold it to open the server list
+• Add the tile with the button in Blocker → WireGuard
+• Turning WireGuard on also starts the blocker if it was off
