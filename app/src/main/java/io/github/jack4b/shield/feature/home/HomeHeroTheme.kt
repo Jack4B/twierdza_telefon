@@ -278,14 +278,22 @@ internal fun HeroAppearanceContent(
             }
         }
 
-        // Podgląd na żywo: napis i ikony modułów, jak na Starcie.
+        // Podgląd na żywo: tarcza, napis i ikony modułów, jak na Starcie.
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = scheme.surface,
             border = BorderStroke(1.dp, scheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(Spacing.m)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().padding(Spacing.m),
+            ) {
+                val dark = io.github.jack4b.shield.ui.components.isDarkSurface()
+                androidx.compose.foundation.Canvas(Modifier.size(72.dp, 78.dp)) {
+                    glassShield(size.width / 120f, resolved.primary, resolved.secondary, dark, ShieldMark.CHECK, 0L)
+                }
                 Text(
                     stringResource(R.string.calm_title_full),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),

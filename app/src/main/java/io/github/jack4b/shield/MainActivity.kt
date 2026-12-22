@@ -207,6 +207,8 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.getBooleanExtra(EXTRA_OPEN_QR, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.QrRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_AUDIT, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.PermissionAuditRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_PANIC, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.PanicRoute
+        if (intent?.getBooleanExtra(EXTRA_OPEN_GUIDE, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.ScamGuideRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_TOOLS, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.SecurityToolsRoute
         if (intent?.getBooleanExtra(EXTRA_START_BANKING, false) == true) {
             io.github.jack4b.shield.feature.adblock.ShieldVpnService.startBankingMode(applicationContext, 5)
@@ -263,6 +265,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_CALL_NUMBER = "io.github.jack4b.shield.CALL_NUMBER"
         const val EXTRA_OPEN_QR = "io.github.jack4b.shield.OPEN_QR"
         const val EXTRA_OPEN_AUDIT = "io.github.jack4b.shield.OPEN_AUDIT"
+        const val EXTRA_OPEN_PANIC = "io.github.jack4b.shield.OPEN_PANIC"
+        const val EXTRA_OPEN_GUIDE = "io.github.jack4b.shield.OPEN_GUIDE"
         const val EXTRA_OPEN_TOOLS = "io.github.jack4b.shield.OPEN_TOOLS"
         const val EXTRA_START_BANKING = "io.github.jack4b.shield.START_BANKING"
         const val EXTRA_WIPE_CLIPBOARD = "io.github.jack4b.shield.WIPE_CLIPBOARD"

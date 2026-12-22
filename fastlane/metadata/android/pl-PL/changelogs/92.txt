@@ -1,0 +1,5 @@
+• Nowy Start: szklana, pulsująca tarcza. Każdy błysk na niej to prawdziwa blokada
+• Dotknij tarczy, żeby wstrzymać ochronę na godzinę
+• Pasek na żywo pokazuje, co właśnie zatrzymano i w której aplikacji
+• Pływające szklane menu, ostrzeżenia przesuwane w bok
+• Strażnik rozmowy: gdy w rozmowie z obcym numerem otworzysz bank lub zdalny pulpit, Tarcza ostrzeże na całym ekranie i pozwoli się rozłączyć (włącz w Ochronie)

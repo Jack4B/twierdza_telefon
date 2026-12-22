@@ -88,6 +88,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object ScamGuideRoute
 
+/** Strażnik rozmowy: zgody, przełącznik i przykład ostrzeżenia. */
+@Serializable data object CallGuardRoute
+
 @Serializable data object TrackerRadarRoute
 
 @Serializable data object SecurityToolsRoute

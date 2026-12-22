@@ -67,6 +67,7 @@ fun DiagnosticsScreen(
     onOpenCallShield: () -> Unit,
     onOpenAdblock: () -> Unit = {},
     onOpenHttps: () -> Unit = {},
+    onOpenGuard: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = androidx.compose.ui.platform.LocalResources.current
@@ -105,6 +106,7 @@ fun DiagnosticsScreen(
             Fix.DEFAULT_BROWSER -> launchFirst(SystemChecks.browserRoleIntents(context))
             Fix.CALL_ROLE -> launchFirst(listOf(CallScreeningRole.requestIntent(context)))
             Fix.OPEN_CALLS -> onOpenCallShield()
+            Fix.OPEN_GUARD -> onOpenGuard()
             Fix.NOTIFICATIONS ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

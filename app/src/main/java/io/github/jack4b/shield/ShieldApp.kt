@@ -104,6 +104,7 @@ class AppContainer(context: Context) {
     }
     val countryCodeProvider = CountryCodeProvider(context.applicationContext)
     val callNotifier = CallNotifier(context.applicationContext)
+    val callGuard = io.github.jack4b.shield.feature.guard.CallGuard(context.applicationContext, applicationScope)
 
     // Message Shield
     val messageShieldRepository: MessageShieldRepository by lazy {

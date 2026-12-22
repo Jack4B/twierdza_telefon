@@ -232,7 +232,7 @@ fun HistoryContent(
             },
         ) { padding ->
             LazyColumn(
-                contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, bottom = Spacing.xxl),
+                contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, bottom = Spacing.l + io.github.jack4b.shield.ui.components.LocalBarSpace.current),
                 verticalArrangement = Arrangement.spacedBy(Spacing.tileGap),
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
@@ -266,7 +266,7 @@ fun HistoryContent(
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.l))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = io.github.jack4b.shield.ui.components.LocalBarSpace.current))
     }
 
     if (confirmClear) {

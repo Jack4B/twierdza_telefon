@@ -43,11 +43,21 @@ class ShieldCallScreeningService : CallScreeningService() {
                 ScreenResult(null, CallDecision(Decision.ALLOW, DecisionReason.NO_MATCH), null)
             }
             respondToCall(details, result.decision.toResponse())
+            guard(result.number, result.decision)
             if (result.decision.isBlocked) {
                 record(result.number, result.decision)
             } else if (result.number != null) {
                 identify(result.number, result.decision, result.live)
             }
+        }
+    }
+
+    /** Strażnik rozmowy: każde połączenie, które może zostać odebrane (także wyciszone), oprócz kontaktów i zaufanych. */
+    private fun guard(number: String?, decision: CallDecision) {
+        if (decision.decision == Decision.REJECT || decision.reason == DecisionReason.CONTACT || decision.reason == DecisionReason.ALLOW_RULE) return
+        val container = applicationContext.appContainer
+        container.applicationScope.launch {
+            if (container.settingsRepository.settings.first().callGuard) container.callGuard.start(number)
         }
     }
 

@@ -93,6 +93,10 @@ data class AppSettings(
     val weeklySummary: Boolean = true,
     /** Tarcza Anti-Vishing: ostrzegaj przy połączeniu z nieznanego numeru, jeśli wykryto AnyDesk/TeamViewer/RustDesk/AirDroid. */
     val antiVishingAlert: Boolean = true,
+    /** Strażnik rozmowy: ostrzeżenie, gdy w rozmowie z nieznanym numerem otwiera się bank lub zdalny pulpit. */
+    val callGuard: Boolean = false,
+    /** Podpowiedź o strażniku na Starcie schowana przez użytkownika. */
+    val guardTipHidden: Boolean = false,
     /** Clean View 2.0: domyślnie otwieraj podejrzane strony bez JavaScriptu. */
     val cleanViewNoJs: Boolean = false,
     /** Aktywny profil ochrony 1-tap (Codzienny / Maksymalna prywatność / Podróż). */
@@ -143,6 +147,8 @@ class SettingsRepository(context: Context) {
             onboardingDone = p[ONBOARDING_DONE] ?: false,
             weeklySummary = p[WEEKLY_SUMMARY] ?: true,
             antiVishingAlert = p[ANTI_VISHING] ?: true,
+            callGuard = p[CALL_GUARD] ?: false,
+            guardTipHidden = p[GUARD_TIP_HIDDEN] ?: false,
             cleanViewNoJs = p[CLEAN_VIEW_NO_JS] ?: false,
             activeProfile = p[ACTIVE_PROFILE]?.let { runCatching { io.github.jack4b.shield.engine.backup.ProtectionProfile.valueOf(it) }.getOrNull() }
                 ?: io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
@@ -198,6 +204,10 @@ class SettingsRepository(context: Context) {
     suspend fun setWeeklySummary(v: Boolean) = store.edit { it[WEEKLY_SUMMARY] = v }
 
     suspend fun setAntiVishingAlert(v: Boolean) = store.edit { it[ANTI_VISHING] = v }
+
+    suspend fun setCallGuard(v: Boolean) = store.edit { it[CALL_GUARD] = v }
+
+    suspend fun hideGuardTip() = store.edit { it[GUARD_TIP_HIDDEN] = true }
 
     suspend fun setCleanViewNoJs(v: Boolean) = store.edit { it[CLEAN_VIEW_NO_JS] = v }
 
@@ -323,6 +333,8 @@ class SettingsRepository(context: Context) {
         val AUTO_REFRESH_DAYS = androidx.datastore.preferences.core.intPreferencesKey("auto_refresh_days")
         val AUTO_REFRESH_WIFI = booleanPreferencesKey("auto_refresh_wifi")
         val ANTI_VISHING = booleanPreferencesKey("anti_vishing_alert")
+        val CALL_GUARD = booleanPreferencesKey("call_guard")
+        val GUARD_TIP_HIDDEN = booleanPreferencesKey("guard_tip_hidden")
         val CLEAN_VIEW_NO_JS = booleanPreferencesKey("clean_view_no_js")
         val ACTIVE_PROFILE = stringPreferencesKey("active_profile")
     }

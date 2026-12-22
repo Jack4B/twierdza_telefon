@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Sos
@@ -77,6 +78,7 @@ import io.github.jack4b.shield.ui.components.TileAccents
 import io.github.jack4b.shield.ui.components.TileGrid
 import io.github.jack4b.shield.ui.components.TopLevelScaffold
 import io.github.jack4b.shield.ui.navigation.AdblockRoute
+import io.github.jack4b.shield.ui.navigation.CallGuardRoute
 import io.github.jack4b.shield.ui.navigation.CallShieldRoute
 import io.github.jack4b.shield.ui.navigation.DiagnosticsRoute
 import io.github.jack4b.shield.ui.navigation.HardeningRoute
@@ -187,7 +189,7 @@ fun ProtectionContent(ui: ProtectionUi, actions: ProtectionActions) {
         subtitle = stringResource(R.string.och_count, modules.count { it.on && !it.warn }, modules.size),
     ) { padding ->
         LazyColumn(
-            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.xl),
+            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.l + io.github.jack4b.shield.ui.components.LocalBarSpace.current),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
@@ -350,6 +352,10 @@ private fun PhoneGroup(ui: ProtectionUi, actions: ProtectionActions, easy: Boole
         if (!easy) {
             NavRow(Icons.Rounded.VerifiedUser, R.string.och_system, stringResource(R.string.och_system_sub)) { actions.onOpen(HardeningRoute) }
         }
+        NavRow(
+            Icons.Rounded.PhoneInTalk, R.string.cg_title,
+            stringResource(if (ui.settings.settings.callGuard) R.string.cg_row_on else R.string.cg_row_off),
+        ) { actions.onOpen(CallGuardRoute) }
         NavRow(Icons.Rounded.Handyman, R.string.tools_chip_label, stringResource(R.string.och_tools_sub)) { actions.onOpen(SecurityToolsRoute) }
         if (!easy) ShizukuRow(ui.shizuku, actions.onShizuku)
     }

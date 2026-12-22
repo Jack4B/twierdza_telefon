@@ -56,6 +56,7 @@ enum class Fix(@androidx.annotation.StringRes val label: Int) {
     DEFAULT_BROWSER(R.string.fix_default_browser),
     CALL_ROLE(R.string.fix_call_role),
     OPEN_CALLS(R.string.fix_open_calls),
+    OPEN_GUARD(R.string.fix_open_guard),
     NOTIFICATIONS(R.string.fix_notifications),
     NOTIFICATION_ACCESS(R.string.fix_notification_access),
     NOTIFICATION_SETTINGS(R.string.fix_notification_settings),
@@ -79,6 +80,7 @@ enum class CheckId(val group: CheckGroup, @androidx.annotation.StringRes val tit
     CALL_ENGINE(CheckGroup.CALLS, R.string.chk_call_engine),
     CALL_REPUTATION(CheckGroup.CALLS, R.string.chk_call_reputation),
     NOTIFICATIONS(CheckGroup.CALLS, R.string.chk_notifications),
+    CALL_GUARD(CheckGroup.CALLS, R.string.cg_title),
     MESSAGE_ACCESS(CheckGroup.MESSAGES, R.string.chk_message_access),
     MESSAGE_SERVICE(CheckGroup.MESSAGES, R.string.chk_message_service),
     MESSAGE_E2E(CheckGroup.MESSAGES, R.string.chk_message_e2e),
@@ -354,6 +356,22 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
                 CheckResult(CheckState.OK, app.getString(R.string.dgv_23))
             } else {
                 CheckResult(CheckState.FAIL, app.getString(R.string.dgv_24), Fix.NOTIFICATIONS)
+            },
+        )
+
+        val background = c.adblockRuntime.state.value.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON ||
+            NotificationAccess.isGranted(app) || SystemChecks.ignoringBatteryOptimizations(app)
+        set(
+            CheckId.CALL_GUARD,
+            when {
+                !settings.callGuard -> CheckResult(CheckState.INFO, app.getString(R.string.dgv_guard_off), Fix.OPEN_GUARD)
+                !roleHeld -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_19), Fix.CALL_ROLE)
+                !io.github.jack4b.shield.feature.guard.GuardAccess.usage(app) ->
+                    CheckResult(CheckState.FAIL, app.getString(R.string.dgv_guard_usage), Fix.OPEN_GUARD)
+                !background -> CheckResult(CheckState.WARN, app.getString(R.string.dgv_guard_bg), Fix.OPEN_GUARD)
+                !io.github.jack4b.shield.feature.guard.GuardAccess.overlay(app) ->
+                    CheckResult(CheckState.WARN, app.getString(R.string.dgv_guard_overlay), Fix.OPEN_GUARD)
+                else -> CheckResult(CheckState.OK, app.getString(R.string.dgv_guard_ok))
             },
         )
     }

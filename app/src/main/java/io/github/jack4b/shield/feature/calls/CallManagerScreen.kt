@@ -318,10 +318,10 @@ fun CallManagerContent(
             )
         },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = io.github.jack4b.shield.ui.components.LocalBarSpace.current)) },
     ) { padding ->
         LazyColumn(
-            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.xxl),
+            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.l + io.github.jack4b.shield.ui.components.LocalBarSpace.current),
             verticalArrangement = Arrangement.spacedBy(Spacing.tileGap),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {

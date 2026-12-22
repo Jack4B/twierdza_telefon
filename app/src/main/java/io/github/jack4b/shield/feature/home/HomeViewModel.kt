@@ -15,6 +15,8 @@ import io.github.jack4b.shield.feature.links.LinkShieldToggle
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -61,6 +63,8 @@ data class HomeUiState(
     val blockNewApps: Boolean = false,
     /** Ostatnio zatrzymane (połączenia, wiadomości, linki) — najnowsze na górze. */
     val recent: List<RecentItem> = emptyList(),
+    /** Strażnik rozmowy jeszcze niewłączony, a podpowiedź nie została schowana. */
+    val guardTip: Boolean = false,
     /** Aktywny profil ochrony 1-tap. */
     val activeProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile = io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
     /** Poziom złożoności interfejsu (Łatwy / Ekspert). */
@@ -76,6 +80,9 @@ data class HomeUiState(
     /** Niezależny kolor pierścienia tarczy i impulsu (0 = domyślny). */
     val heroRingColor: Int = 0,
 ) {
+    /** Podpowiedź ma sens dopiero, gdy filtr połączeń działa — bez niego strażnik nie wie, kto dzwoni. */
+    val showGuardTip: Boolean get() = guardTip && callShieldEnabled && callRoleHeld
+
     val isEasy: Boolean get() = uiMode == io.github.jack4b.shield.data.settings.UiExperienceMode.EASY
     val isBankingMode: Boolean get() = bankingModeUntil > System.currentTimeMillis()
     val linkShield: ModuleStatus get() = if (linkShieldEnabled) ModuleStatus.ACTIVE else ModuleStatus.OFF
@@ -152,6 +159,7 @@ class HomeViewModel(
             linkShieldEnabled = s.linkShieldEnabled,
             callShieldEnabled = s.callPolicy.enabled,
             blockedToday = blocked,
+            guardTip = !s.callGuard && !s.guardTipHidden,
             messageShieldEnabled = s.messageShieldEnabled,
             flaggedToday = flagged,
             activeProfile = s.activeProfile,
@@ -187,6 +195,14 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = combine(withAdblock, recent) { s, r -> s.copy(recent = r) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
+    /** Ostatnie blokady dla żywej tarczy i paska na żywo — próbkowane, żeby lawina zapytań nie męczyła ekranu. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    val live: StateFlow<List<LiveBlock>> = (adblock?.recentBlocks ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .sample(300)
+        .map { entries -> entries.take(8).map { LiveBlock(it.id, it.name.substringBefore('/'), it.app) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun hideGuardTip() = viewModelScope.launch { settings.hideGuardTip() }
     fun pauseAdblock() = viewModelScope.launch { adblockRepo?.pauseFor(60) }
     fun resumeAdblock() = viewModelScope.launch { adblockRepo?.resume() }
     fun setDnsRebindingGuard(v: Boolean) = viewModelScope.launch { adblockRepo?.setDnsRebindingGuard(v) }

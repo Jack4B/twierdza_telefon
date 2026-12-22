@@ -13,6 +13,7 @@
 <li>Call filter: block numbers and prefixes, trusted numbers, contacts exception, contacts-only mode.</li>
 <li>Prefix packs (wangiri, VoIP), silencing foreign numbers, STIR/SHAKEN verification.</li>
 <li>Caller ID: number type, city or country and PhoneBlock reports — without sending the number.</li>
+<li>Call guard: a full-screen warning when you open your bank or a remote desktop app on a call with an unknown number.</li>
 <li>Call manager: recent calls with ratings and one-tap blocking.</li>
 </ul>
 

@@ -108,7 +108,7 @@ internal fun DomainsTab(data: NetworkData, actions: NetworkActions) {
     }
     val max = all.firstOrNull()?.second?.coerceAtLeast(1) ?: 1
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.m, bottom = Spacing.m + io.github.jack4b.shield.ui.components.LocalBarSpace.current),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -352,7 +352,7 @@ internal fun AppsTab(data: NetworkData, actions: NetworkActions) {
         modifier = Modifier.fillMaxSize(),
     ) {
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.m + io.github.jack4b.shield.ui.components.LocalBarSpace.current),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {

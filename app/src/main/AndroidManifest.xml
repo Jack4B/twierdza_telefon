@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Strażnik rozmowy (opcjonalny): jaka aplikacja otwiera się w trakcie rozmowy z nieznanym numerem. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- Strażnik rozmowy: pełnoekranowe ostrzeżenie nad aplikacją banku i przycisk „Rozłącz”. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <!-- Tylko do opcjonalnych serwisów zewnętrznych (np. VirusTotal) i pobierania feedów — zawsze na żądanie. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Bloker reklam: odczyt serwerów DNS sieci pod VPN-em (uprawnienie zwykłe, bez okna). -->
@@ -199,6 +204,17 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@style/Theme.Shield.Translucent" />
+
+        <!-- Strażnik rozmowy: pełnoekranowe ostrzeżenie w trakcie rozmowy z nieznanym numerem. -->
+        <activity
+            android:name=".feature.guard.CallGuardActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity="io.github.jack4b.shield.guard"
+            android:theme="@style/Theme.Shield"
+            android:turnScreenOn="true" />
 
         <!-- Czysty podgląd strony z wycinaniem reklam i ramek (WebFilter + DnsFilter, bez ciasteczek po wyjściu). -->
         <activity

@@ -1,15 +1,15 @@
 package io.github.jack4b.shield.ui.navigation
 
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import io.github.jack4b.shield.ui.components.LocalBarSpace
+import io.github.jack4b.shield.ui.components.backdropSource
+import io.github.jack4b.shield.ui.components.rememberBackdrop
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -77,21 +77,13 @@ fun ShieldNavHost(
         onPendingRouteHandled()
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (showBottomBar) {
-                ShieldBottomBar(
-                    isSelected = { top -> destination?.hierarchy?.any { it.hasRoute(top.route::class) } == true },
-                    onSelect = { navController.navigateToTopLevel(it) },
-                )
-            }
-        },
-    ) { padding ->
+    val backdrop = rememberBackdrop()
+    CompositionLocalProvider(LocalBarSpace provides floatingBarSpace()) {
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) { Box {
         NavHost(
             navController = navController,
             startDestination = HomeRoute,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().then(if (showBottomBar) Modifier.backdropSource(backdrop) else Modifier),
         ) {
             composable<HomeRoute> {
                 HomeScreen(
@@ -102,6 +94,8 @@ fun ShieldNavHost(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenScanner = { navController.navigate(ScanRoute) },
                     onOpenAdblock = { navController.navigate(AdblockRoute) },
+                    onOpenGuard = { navController.navigate(CallGuardRoute) },
+                    onOpenLog = { navController.navigateToTopLevel(TopLevelDestination.NETWORK, NetworkRoute(io.github.jack4b.shield.feature.network.NetworkTab.LOG.ordinal)) },
                     onScanQr = { navController.navigate(QrRoute) },
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
@@ -162,8 +156,10 @@ fun ShieldNavHost(
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenAdblock = { navController.navigate(AdblockRoute) },
                     onOpenHttps = { navController.navigate(HttpsShieldRoute) },
+                    onOpenGuard = { navController.navigate(CallGuardRoute) },
                 )
             }
+            composable<CallGuardRoute> { io.github.jack4b.shield.feature.guard.CallGuardScreen(onBack = { navController.popBackStack() }) }
             composable<AdblockRoute> {
                 io.github.jack4b.shield.feature.adblock.AdblockScreen(
                     onBack = { navController.popBackStack() },
@@ -301,6 +297,7 @@ fun ShieldNavHost(
                     onOpenManager = { navController.navigateToTopLevel(TopLevelDestination.CALLS) },
                     onOpenRules = { navController.navigate(RulesRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
+                    onOpenGuard = { navController.navigate(CallGuardRoute) },
                 )
             }
             composable<LinkCheckRoute> { entry ->
@@ -320,6 +317,15 @@ fun ShieldNavHost(
                 }
             }
         }
+        if (showBottomBar) {
+            ShieldBottomBar(
+                isSelected = { top -> destination?.hierarchy?.any { it.hasRoute(top.route::class) } == true },
+                onSelect = { navController.navigateToTopLevel(it) },
+                backdrop = backdrop,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    } }
     }
 }
 

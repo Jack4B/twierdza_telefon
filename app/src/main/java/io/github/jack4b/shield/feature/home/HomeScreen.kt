@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PhoneInTalk
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -47,6 +50,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +85,10 @@ import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.engine.input.QuickInput
 import io.github.jack4b.shield.feature.calls.rememberCallShieldAccess
 import io.github.jack4b.shield.feature.messages.rememberMessageAccess
+import io.github.jack4b.shield.ui.components.GlassCard
+import io.github.jack4b.shield.ui.components.LocalBarSpace
 import io.github.jack4b.shield.ui.components.TechLabel
+import io.github.jack4b.shield.ui.components.glass
 import io.github.jack4b.shield.ui.components.rememberClipboard
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
@@ -108,12 +115,15 @@ fun HomeScreen(
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
+    onOpenLog: () -> Unit = {},
+    onOpenGuard: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val statsVm: HomeStatsViewModel = viewModel(factory = HomeStatsViewModel.Factory)
     val stats by statsVm.stats.collectAsStateWithLifecycle()
+    val liveBlocks = viewModel.live.collectAsStateWithLifecycle()
     val access = rememberCallShieldAccess(onRoleGranted = { viewModel.setCallShieldEnabled(true) })
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
@@ -161,7 +171,11 @@ fun HomeScreen(
             val label = context.getString(io.github.jack4b.shield.feature.adblock.ProfileTileService.profileLabelRes(profile))
             android.widget.Toast.makeText(context, context.getString(R.string.prof_applied, label), android.widget.Toast.LENGTH_SHORT).show()
         },
+        onOpenLog = onOpenLog,
+        onOpenGuard = onOpenGuard,
+        onHideGuardTip = viewModel::hideGuardTip,
         stats = stats,
+        live = { liveBlocks.value },
         snackbarHostState = snackbar,
         onUnblock = { number ->
             scope.launch {
@@ -180,7 +194,7 @@ fun HomeScreen(
     )
 }
 
-/** Start: góra „Moduły” ([CalmHero]), pole „Sprawdź”, „Wymaga uwagi”, 7 dni i „Szybko”. */
+/** Start: „Żywa tarcza” ([CalmHero]), pasek na żywo, pole „Sprawdź”, „Wymaga uwagi”, skróty i 7 dni. */
 @Composable
 fun HomeContent(
     state: HomeUiState,
@@ -211,7 +225,11 @@ fun HomeContent(
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onSelectProfile: (io.github.jack4b.shield.engine.backup.ProtectionProfile) -> Unit = {},
+    onOpenLog: () -> Unit = {},
+    onOpenGuard: () -> Unit = {},
+    onHideGuardTip: () -> Unit = {},
     stats: HomeStats = HomeStats(),
+    live: () -> List<LiveBlock> = { emptyList() },
     animate: Boolean = true,
     onUnblock: (String) -> Unit = {},
     onNotScam: (String) -> Unit = {},
@@ -247,30 +265,43 @@ fun HomeContent(
         val since = System.currentTimeMillis() - 24L * 3600 * 1000
         state.recent.filter { it.timestamp >= since }
     }
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
-        topBar = {
-            StartHeader(
-                subtitle = if (easy) stringResource(R.string.mode_easy_badge) else null,
-                easy = easy,
-                heroAccent = heroColors.primary,
-                onSelfTest = onOpenDiagnostics,
-                onOpenHelp = onOpenHelp,
-                onSos = if (easy) null else onOpenPanic,
-            )
-        },
-    ) { padding ->
+    val motion = rememberMotionAllowed(animate)
+    val clock = rememberLiveClock(motion)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val barSpace = LocalBarSpace.current
+    val (auroraA, auroraB) = liveColors(state, heroColors)
+    val hasLive by remember { derivedStateOf { live().isNotEmpty() } }
+    Surface(color = scheme.surface, contentColor = scheme.onSurface, modifier = Modifier.fillMaxSize()) { Box {
+        LiveAurora(
+            a = auroraA,
+            b = auroraB,
+            clock = clock,
+            scroll = {
+                // Poświata odjeżdża wolniej niż treść; gdy góra zniknie z ekranu, nie ma już czego rysować.
+                if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 4_000f
+            },
+        )
         LazyColumn(
-            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.tileGap),
-            modifier = Modifier.fillMaxSize().padding(padding),
+            state = listState,
+            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, bottom = Spacing.xl + barSpace),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            modifier = Modifier.fillMaxSize(),
         ) {
             item {
+                StartHeader(
+                    subtitle = if (easy) stringResource(R.string.mode_easy_badge) else null,
+                    easy = easy,
+                    onSelfTest = onOpenDiagnostics,
+                    onOpenHelp = onOpenHelp,
+                    onSos = if (easy) null else onOpenPanic,
+                )
                 CalmHero(
                     state = state,
                     stats = stats,
                     heroColors = heroColors,
+                    clock = clock,
+                    moving = motion,
+                    live = live,
                     onPrimary = { p ->
                         when (p) {
                             CalmPrimary.ENABLE -> onLinkShieldToggle(true)
@@ -323,9 +354,15 @@ fun HomeContent(
                     }
                 }
             }
+            if (!easy && state.adblockOn && !paused && hasLive) {
+                item { LiveTicker(live = live, moving = motion, clock = clock, onOpen = onOpenLog) }
+            }
             item { UniversalCheck(onCheck = check, onScanQr = onScanQr) }
             if (state.feedEntries == 0 && !easy) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
+            }
+            if (state.showGuardTip) {
+                item { GuardTip(onOpen = onOpenGuard, onHide = onHideGuardTip) }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -335,6 +372,17 @@ fun HomeContent(
                         onUnblock = onUnblock,
                         onNotScam = onNotScam,
                         onCheckLink = onCheckLink,
+                    )
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    CalmQuickRow(
+                        state = state,
+                        onBankingMode = onBankingMode,
+                        onBlockNumber = onOpenCallManager,
+                        onScanApps = onOpenScanner,
+                        onTroubleshoot = onOpenTroubleshoot,
                     )
                 }
             }
@@ -348,58 +396,42 @@ fun HomeContent(
                     WeekCard(stats = stats, savedBytes = savedBytes, heroColors = heroColors, onOpen = onOpenNetwork)
                 }
             }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    CalmQuickRow(
-                        state = state,
-                        onBankingMode = onBankingMode,
-                        onBlockNumber = onOpenCallManager,
-                        onScanApps = onOpenScanner,
-                        onOpenTools = onOpenTools,
-                        onTroubleshoot = onOpenTroubleshoot,
-                    )
-                }
-            }
             if (state.recent.isEmpty()) {
                 item { HowToTip() }
             }
         }
-    }
+        // Treść przewija się pod paskiem stanu — przyciemnienie zostawia zegar i ikony czytelne.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(Brush.verticalGradient(listOf(scheme.surface.copy(alpha = 0.85f), scheme.surface.copy(alpha = 0.35f)))),
+        )
+        androidx.compose.material3.SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = barSpace))
+    } }
     if (editProfiles) {
         ProfileEditorSheet(initialProfile = state.activeProfile, onDismiss = { editProfiles = false })
     }
 }
 
-/** Nagłówek: znak Tarczy z akcentem Hero, nazwa, podpis oraz skrót do Pomocy (Łatwy) lub Testu działania (Ekspert). */
+/** Nagłówek (przewija się z treścią): nazwa, podpis trybu Łatwego, Test działania albo Pomoc i SOS — szklane przyciski. */
 @Composable
 private fun StartHeader(
     subtitle: String?,
     easy: Boolean,
-    heroAccent: Color,
     onSelfTest: () -> Unit,
     onOpenHelp: () -> Unit,
     onSos: (() -> Unit)? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val round = androidx.compose.foundation.shape.CircleShape
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .background(scheme.surface)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = Spacing.screen, end = Spacing.m, top = 14.dp, bottom = Spacing.s),
+            .padding(top = 14.dp, start = 4.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = heroAccent.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, heroAccent.copy(alpha = 0.38f)),
-            modifier = Modifier.size(38.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.VerifiedUser, null, tint = heroAccent, modifier = Modifier.size(20.dp))
-            }
-        }
         Column(Modifier.weight(1f)) {
             Text(
                 stringResource(R.string.app_name),
@@ -409,10 +441,9 @@ private fun StartHeader(
         }
         Surface(
             onClick = if (easy) onOpenHelp else onSelfTest,
-            shape = RoundedCornerShape(14.dp),
-            color = scheme.surfaceContainer,
-            border = BorderStroke(1.dp, scheme.outlineVariant),
-            modifier = Modifier.size(44.dp),
+            shape = round,
+            color = Color.Transparent,
+            modifier = Modifier.size(44.dp).glass(round),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (easy) {
@@ -423,17 +454,16 @@ private fun StartHeader(
             }
         }
         if (onSos != null) {
-            val danger = ShieldTheme.status.danger.content
             val sosDesc = stringResource(R.string.calm_sos_desc)
+            val pill = RoundedCornerShape(22.dp)
             Surface(
                 onClick = onSos,
-                shape = RoundedCornerShape(14.dp),
-                color = scheme.surfaceContainer,
-                contentColor = danger,
-                border = BorderStroke(1.dp, danger.copy(alpha = 0.5f)),
-                modifier = Modifier.height(44.dp).semantics { contentDescription = sosDesc },
+                shape = pill,
+                color = Color.Transparent,
+                contentColor = ShieldTheme.status.danger.content,
+                modifier = Modifier.height(44.dp).glass(pill).semantics { contentDescription = sosDesc },
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
                     Text(stringResource(R.string.calm_sos), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp))
                 }
             }
@@ -605,9 +635,8 @@ private fun UniversalCheck(onCheck: (String) -> Unit, onScanQr: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .background(scheme.surfaceContainer, MaterialTheme.shapes.large)
-                    .border(1.dp, scheme.outlineVariant, MaterialTheme.shapes.large)
-                    .padding(start = 14.dp, end = 6.dp),
+                    .glass(RoundedCornerShape(28.dp))
+                    .padding(start = 16.dp, end = 6.dp),
             ) {
                 Icon(Icons.Rounded.Search, null, tint = ShieldTheme.muted, modifier = Modifier.size(20.dp))
                 Box(Modifier.weight(1f).padding(vertical = Spacing.s)) {
@@ -641,8 +670,8 @@ private fun UniversalCheck(onCheck: (String) -> Unit, onScanQr: () -> Unit) {
 private fun FieldButton(icon: ImageVector, description: String, accent: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f),
         contentColor = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.size(44.dp),
     ) {
@@ -706,6 +735,27 @@ internal fun Sparkline(values: List<Int>, primary: Color, tertiary: Color, modif
     }
 }
 
+/** Zachęta do włączenia strażnika rozmowy; „Nie teraz” chowa ją na zawsze (ustawienie zostaje w Ochronie). */
+@Composable
+private fun GuardTip(onOpen: () -> Unit, onHide: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    GlassCard(RoundedCornerShape(24.dp), onClick = onOpen) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Icon(Icons.Rounded.PhoneInTalk, null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.cg_tip_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.cg_tip_text), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
+            }
+            Row(Modifier.align(Alignment.End)) {
+                TextButton(onClick = onHide) { Text(stringResource(R.string.cg_tip_later), color = scheme.onSurfaceVariant) }
+                TextButton(onClick = onOpen) { Text(stringResource(R.string.cg_tip_on)) }
+            }
+        }
+    }
+}
+
 /** Zachęta do pobrania polskiej listy ostrzeżeń — największy zysk ochrony jednym dotknięciem. */
 @Composable
 private fun BoostTip(onClick: () -> Unit) {
@@ -731,12 +781,7 @@ private fun BoostTip(onClick: () -> Unit) {
 
 @Composable
 private fun HowToTip() {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    GlassCard(RoundedCornerShape(24.dp)) {
         Row(Modifier.padding(Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Icon(Icons.Rounded.TipsAndUpdates, null, tint = MaterialTheme.colorScheme.tertiary)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

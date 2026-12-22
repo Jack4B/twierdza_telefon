@@ -1,0 +1,5 @@
+• New Start: a pulsing glass shield. Every flash on it is a real block
+• Tap the shield to pause protection for an hour
+• A live strip shows what was just stopped and in which app
+• Floating glass menu, warnings you can swipe
+• Call guard: when you open your bank or a remote desktop app on a call with an unknown number, Shield warns you full screen and lets you hang up (turn it on in Protection)

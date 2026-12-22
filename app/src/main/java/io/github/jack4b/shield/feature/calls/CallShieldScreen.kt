@@ -96,10 +96,11 @@ data class CallShieldActions(
     val onOpenRules: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
     val onOpenManager: () -> Unit = {},
+    val onOpenGuard: () -> Unit = {},
 )
 
 @Composable
-fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, onOpenManager: () -> Unit = {}) {
+fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, onOpenManager: () -> Unit = {}, onOpenGuard: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
     val viewModel: CallShieldViewModel = viewModel(factory = CallShieldViewModel.Factory)
@@ -154,6 +155,7 @@ fun CallShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory:
             onOpenRules = onOpenRules,
             onOpenHistory = onOpenHistory,
             onOpenManager = onOpenManager,
+            onOpenGuard = onOpenGuard,
         ),
     )
 }
@@ -189,6 +191,12 @@ fun CallShieldContent(
                         subtitle = stringResource(R.string.cs_manager_text),
                         leading = { io.github.jack4b.shield.ui.components.IconBubble(Icons.Rounded.History, size = 44) },
                         modifier = Modifier.clickable(onClick = actions.onOpenManager),
+                    )
+                    io.github.jack4b.shield.ui.components.ListRow(
+                        title = stringResource(R.string.cg_title),
+                        subtitle = stringResource(if (state.callGuard) R.string.cg_row_on else R.string.cg_row_off),
+                        leading = { io.github.jack4b.shield.ui.components.IconBubble(Icons.Rounded.PhoneInTalk, size = 44) },
+                        modifier = Modifier.clickable(onClick = actions.onOpenGuard),
                     )
                 }
             }

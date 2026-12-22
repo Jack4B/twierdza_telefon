@@ -116,7 +116,7 @@ fun AdblockLogContent(state: AdblockUiState, actions: LogActions, onBack: () -> 
 
     val body: @Composable (PaddingValues) -> Unit = { padding ->
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.s),
+            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.s, bottom = Spacing.s + if (embedded) io.github.jack4b.shield.ui.components.LocalBarSpace.current else 0.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {

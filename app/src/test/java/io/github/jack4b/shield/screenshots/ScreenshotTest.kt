@@ -83,6 +83,7 @@ import io.github.jack4b.shield.feature.settings.ServiceDetailContent
 import io.github.jack4b.shield.feature.settings.ServiceDetailUiState
 import io.github.jack4b.shield.feature.settings.SettingsContent
 import io.github.jack4b.shield.feature.settings.SettingsUiState
+import io.github.jack4b.shield.ui.components.backdropSource
 import io.github.jack4b.shield.ui.navigation.TopLevelDestination
 import io.github.jack4b.shield.ui.navigation.NavLabel
 import io.github.jack4b.shield.ui.theme.ShieldTheme
@@ -652,6 +653,7 @@ open class ScreenshotTest {
                     blockedToday = 2, flaggedToday = 1, feedEntries = 324_311, signatures = 2_757,
                 ),
                 {}, {}, animate = false,
+                live = { listOf(io.github.jack4b.shield.feature.home.LiveBlock(1, "app-measurement.com", "Gra Puzzle")) },
                 stats = io.github.jack4b.shield.feature.home.HomeStats(
                             today = io.github.jack4b.shield.feature.home.StatSet(1_284, 2, 1, 3),
                             week = io.github.jack4b.shield.feature.home.StatSet(8_912, 9, 4, 11),
@@ -939,6 +941,7 @@ open class ScreenshotTest {
             WithBottomBar(TopLevelDestination.HOME) {
                 HomeContent(
                     state, {}, {}, animate = false,
+                    live = { listOf(io.github.jack4b.shield.feature.home.LiveBlock(1, "app-measurement.com", "Gra Puzzle")) },
                     stats = io.github.jack4b.shield.feature.home.HomeStats(
                                 today = io.github.jack4b.shield.feature.home.StatSet(1_284, 2, 1, 3),
                                 week = io.github.jack4b.shield.feature.home.StatSet(8_912, 9, 4, 11),
@@ -947,6 +950,37 @@ open class ScreenshotTest {
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1300dp")
+    fun call_guard() = capture("92_call_guard") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.guard.CallGuardSettings(
+                io.github.jack4b.shield.feature.guard.GuardUi(enabled = true, role = true, usage = false, notifications = true, background = true),
+                io.github.jack4b.shield.feature.guard.GuardActions(),
+            )
+        }
+    }
+
+    @Composable
+    private fun GuardWarningScreen(ended: Boolean, target: io.github.jack4b.shield.engine.call.GuardTarget) {
+        io.github.jack4b.shield.feature.guard.CallGuardContent(
+            number = "+48221234567", app = "IKO (PKO BP)", target = target, ended = ended, demo = false,
+            onHangUp = {}, onContinue = {}, onHelplines = {}, onGuide = {}, onBlock = {}, animate = false,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun call_guard_warning() = capture("93_call_guard_warning") {
+        ShieldTheme(ThemeMode.DARK) { GuardWarningScreen(false, io.github.jack4b.shield.engine.call.GuardTarget.BANK) }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun call_guard_ended() = capture("94_call_guard_ended") {
+        ShieldTheme(ThemeMode.LIGHT) { GuardWarningScreen(true, io.github.jack4b.shield.engine.call.GuardTarget.REMOTE) }
     }
 
     /** Góra Startu, gdy coś nie działa: brak roli filtra połączeń, wstrzymany bloker, wszystko wyłączone. */
@@ -962,6 +996,7 @@ open class ScreenshotTest {
             androidx.compose.foundation.layout.Column {
                 listOf(
                     ok.copy(callRoleHeld = false),
+                    ok.copy(guardTip = true),
                     ok.copy(adblockPaused = true),
                     ok.copy(linkShieldEnabled = false, callRoleHeld = false, messageAccessGranted = false, signatures = 0, adblockOn = false),
                 ).forEach { state ->
@@ -1345,10 +1380,20 @@ open class ScreenshotTest {
 
     @Composable
     private fun WithBottomBar(selected: TopLevelDestination, content: @Composable () -> Unit) {
-        Scaffold(
-            contentWindowInsets = WindowInsets(0),
-            bottomBar = { io.github.jack4b.shield.ui.navigation.ShieldBottomBar(isSelected = { it == selected }, onSelect = {}) },
-        ) { padding -> Column(Modifier.padding(padding)) { content() } }
+        val backdrop = io.github.jack4b.shield.ui.components.rememberBackdrop()
+        CompositionLocalProvider(
+            io.github.jack4b.shield.ui.components.LocalBarSpace provides io.github.jack4b.shield.ui.navigation.floatingBarSpace(),
+        ) {
+            androidx.compose.foundation.layout.Box {
+                androidx.compose.foundation.layout.Box(Modifier.backdropSource(backdrop)) { content() }
+                io.github.jack4b.shield.ui.navigation.ShieldBottomBar(
+                    isSelected = { it == selected },
+                    onSelect = {},
+                    backdrop = backdrop,
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                )
+            }
+        }
     }
 
     private fun managerCallers(): List<io.github.jack4b.shield.feature.calls.Caller> {

@@ -614,7 +614,7 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
         .filter { it.today > 0 && (installedPkgs == null || !isRealPackage(it.packageName) || it.packageName in installedPkgs) }
         .sortedByDescending { it.today }
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.m),
+        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.m, bottom = Spacing.m + io.github.jack4b.shield.ui.components.LocalBarSpace.current),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
         modifier = Modifier.fillMaxSize(),
     ) {

@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 enum class SettingToggle {
     ADBLOCK, LINKS, CALLS, MESSAGES, SCAN_NEW,
     FEEDS, FRESH_DOMAINS, ANOMALY, HIDDEN_TRACKERS, BROWSER_DOH, FULL_FIREWALL, OPEN_WIFI, LOCAL_NETWORK, NEW_APPS,
-    STRICT_DNS, BANKS, AUTOSTART, AMOLED, HIDE_RECENTS, APP_LOCK,
+    STRICT_DNS, BANKS, AUTOSTART, AMOLED, HIDE_RECENTS, APP_LOCK, CALL_GUARD,
 }
 
 /** Bieżące wartości. Brak klucza = przełącznika nie da się teraz użyć (np. zapora wymagana przez czyszczenie stron). */
@@ -50,6 +50,8 @@ internal fun toggleValues(app: AppSettings, ad: AdblockSettings, blockerOn: Bool
     put(SettingToggle.AMOLED, app.amoledBlack)
     put(SettingToggle.HIDE_RECENTS, app.hideRecents)
     put(SettingToggle.APP_LOCK, app.appLockEnabled)
+    // Bez dostępu do użycia przełącznik nic by nie dał — wtedy wynik prowadzi do ekranu ze zgodami.
+    if (app.callGuard) put(SettingToggle.CALL_GUARD, true)
 }
 
 internal data class ToggleState(
@@ -92,6 +94,7 @@ internal fun rememberToggles(): ToggleState {
             SettingToggle.BANKS -> actions.onExcludeBankingApps(on)
             SettingToggle.AUTOSTART -> actions.onAutostart(on)
             SettingToggle.AMOLED -> scope.launch { repo.setAmoledBlack(on) }
+            SettingToggle.CALL_GUARD -> scope.launch { repo.setCallGuard(on) }
             SettingToggle.HIDE_RECENTS -> scope.launch { repo.setHideRecents(on) }
             SettingToggle.APP_LOCK -> if (canLockApp(context, on)) scope.launch { repo.setAppLockEnabled(on) }
         }
