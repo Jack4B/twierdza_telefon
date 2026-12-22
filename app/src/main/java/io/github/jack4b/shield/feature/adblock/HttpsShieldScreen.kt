@@ -144,7 +144,7 @@ fun HttpsShieldScreen(onBack: () -> Unit) {
                         ShieldVpnService.start(context.applicationContext)
                     }
                     snackbar.showSnackbar(context.getString(R.string.https_ca_resumed_toast))
-                } else if (settings.httpsFiltering && !vpn.httpsActive && vpn.status == VpnStatus.ON) {
+                } else if (settings.httpsFiltering && !vpn.httpsActive && !vpn.httpsPausedByServer && vpn.status == VpnStatus.ON) {
                     repo.setFullFirewall(true)
                     ShieldVpnService.restartHttpsProxy(context.applicationContext)
                 }
@@ -413,6 +413,7 @@ internal fun HttpsShieldContent(
                 val ready = caStatus.generated && caStatus.installedInSystem
                 ModuleHero(
                     stateLabel = when {
+                        settings.httpsFiltering && vpn.httpsPausedByServer -> stringResource(R.string.wg_https_state)
                         active && vpn.httpsBypassedApps.isNotEmpty() -> stringResource(R.string.https_state_partial)
                         active -> stringResource(R.string.https_state_on, modeLabel)
                         ready -> stringResource(R.string.https_state_ready)
@@ -440,7 +441,13 @@ internal fun HttpsShieldContent(
                     },
                 ) {
                     Text(
-                        stringResource(if (active) R.string.https_hero_desc_on else R.string.https_hero_desc_off),
+                        stringResource(
+                            when {
+                                settings.httpsFiltering && vpn.httpsPausedByServer -> R.string.wg_https_paused
+                                active -> R.string.https_hero_desc_on
+                                else -> R.string.https_hero_desc_off
+                            },
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -998,6 +1005,7 @@ internal suspend fun setPageCleaning(
     }
     c.adblockRepository.setHttpsFiltering(on)
     if (!on) return
+    if (vpn.httpsPausedByServer) return
     if (vpn.status == VpnStatus.ON && !vpn.httpsActive) {
         ShieldVpnService.restartHttpsProxy(context.applicationContext)
     } else if (vpn.status != VpnStatus.ON && settings.enabled) {

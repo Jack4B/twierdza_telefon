@@ -38,6 +38,8 @@ class AppContainer(context: Context) {
     val apiKeyStore: ApiKeyStore = io.github.jack4b.shield.data.secrets.KeystoreApiKeyStore(context)
     /** Bliska osoba i hasło rodzinne — osobno od ustawień, poza kopią zapasową. */
     val familyStore = io.github.jack4b.shield.data.family.FamilyStore(context)
+    /** Serwery WireGuard — zaszyfrowane, poza kopią zapasową. */
+    val wireGuardStore = io.github.jack4b.shield.data.wireguard.WireGuardStore(context)
     val virusTotalClient = VirusTotalClient()
     val linkShieldToggle = LinkShieldToggle(context, settingsRepository)
 

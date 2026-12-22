@@ -18,6 +18,24 @@ data class WifiSecurityAlert(
     val networkId: String = "",
 )
 
+enum class WgLink { CONNECTING, CONNECTED, NO_ANSWER, NO_ADDRESS, KEY_LOST }
+
+data class WgStatus(
+    val name: String,
+    val link: WgLink = WgLink.CONNECTING,
+    val received: Long = 0,
+    val sent: Long = 0,
+    /** Cały internet idzie przez serwer; wtedy Tarcza HTTPS nie działa. */
+    val everything: Boolean = true,
+    /** Zapytania DNS idą przez serwer, a nie do serwera wybranego w Blokerze. */
+    val dns: Boolean = true,
+) {
+    val down: Boolean get() = link == WgLink.NO_ANSWER || link == WgLink.NO_ADDRESS || link == WgLink.KEY_LOST
+
+    /** Internet stoi, bo ruch (albo same zapytania DNS) celowo nie wraca na zwykłe łącze. Tunel do domowej sieci bez DNS niczego nie zatrzymuje. */
+    val stopsInternet: Boolean get() = down && (everything || dns)
+}
+
 data class VpnState(
     val status: VpnStatus = VpnStatus.OFF,
     val startedAt: Long = 0,
@@ -70,7 +88,15 @@ data class VpnState(
     val dnsLink: DnsLink = DnsLink.AS_CONFIGURED,
     /** Ostatni błąd diagnostyczny lokalnego filtra HTTPS (null = brak błędów). */
     val httpsLastError: String? = null,
+    /** Połączenie WireGuard działające w tym samym tunelu co bloker; null = wyłączone. */
+    val wireGuard: WgStatus? = null,
 ) {
+    /** DNS idzie przez serwer WireGuard, a nie do serwera wybranego w Blokerze. */
+    val dnsViaServer: Boolean get() = wireGuard?.dns == true
+    /** Tarcza HTTPS łączy się ze stronami sama, zwykłym łączem, więc przy pełnym tunelu musi stać. */
+    val httpsPausedByServer: Boolean get() = wireGuard?.everything == true
+    val serverDown: Boolean get() = wireGuard?.stopsInternet == true
+
     fun isBankingMode(now: Long = System.currentTimeMillis()): Boolean = bankingModeUntil > now
 }
 

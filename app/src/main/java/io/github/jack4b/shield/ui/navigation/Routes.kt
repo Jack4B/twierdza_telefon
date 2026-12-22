@@ -74,6 +74,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object DnsServerRoute
 
+@Serializable data object WireGuardRoute
+
 @Serializable data object AdblockBackgroundRoute
 
 @Serializable data object BankingAppsRoute

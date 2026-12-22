@@ -1,0 +1,6 @@
+• WireGuard together with the blocker: your own VPN server and ad blocking at once (Blocker → WireGuard)
+• Add it from a .conf file, a QR code or by pasting the config
+• If the server stops answering, the internet is paused and nothing leaves outside the VPN
+• Banks and "No filter" apps bypass the server
+• Page cleaning (HTTPS) is paused while all traffic uses the server
+• New feature: if something breaks, turn it off with one button

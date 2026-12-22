@@ -112,6 +112,7 @@ fun HomeScreen(
     onOpenNetwork: () -> Unit = {},
     onOpenTools: () -> Unit = {},
     onOpenTroubleshoot: () -> Unit = {},
+    onOpenWireGuard: () -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
@@ -163,6 +164,7 @@ fun HomeScreen(
         onOpenNetwork = onOpenNetwork,
         onOpenTools = onOpenTools,
         onOpenTroubleshoot = onOpenTroubleshoot,
+        onOpenWireGuard = onOpenWireGuard,
         onOpenPanic = onOpenPanic,
         onOpenHardening = onOpenHardening,
         onOpenHelp = onOpenHelp,
@@ -221,6 +223,7 @@ fun HomeContent(
     onOpenNetwork: () -> Unit = {},
     onOpenTools: () -> Unit = {},
     onOpenTroubleshoot: () -> Unit = {},
+    onOpenWireGuard: () -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
@@ -312,6 +315,7 @@ fun HomeContent(
                                 state.scanner != ModuleStatus.ACTIVE -> onOpenScanner()
                                 else -> onOpenDiagnostics()
                             }
+                            CalmPrimary.SERVER -> onOpenWireGuard()
                             else -> blockerClick()
                         }
                     },

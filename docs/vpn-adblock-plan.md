@@ -77,7 +77,7 @@ aplikacja ──zapytanie DNS──▶ wirtualny serwer 10.111.222.1 (tun)
 
 | Problem | Rozwiązanie |
 |---|---|
-| Android pozwala na **jeden VPN naraz** (konflikt z firmowym VPN, WireGuard, Proton) | Jasny komunikat. W przyszłości DNS przez Tarczę w trybie „tylko DNS” nie zastąpi innego VPN — nie obiecujemy tego. |
+| Android pozwala na **jeden VPN naraz** (konflikt z firmowym VPN, WireGuard, Proton) | Jasny komunikat. Od 6.0 własny serwer WireGuard działa w tym samym tunelu co bloker; inne aplikacje VPN nadal go wyłączają. |
 | **Prywatny DNS** (DoT, Ustawienia → Sieć) omija lokalny DNS | Wykrywanie + przycisk do ustawień („Automatycznie” lub „Wyłączony”); wynik w Teście działania. |
 | Chrome „Bezpieczny DNS”, Firefox DoH | Instrukcja wyłączenia. Opcjonalnie lista znanych serwerów DoH zwracanych jako zablokowane (`dns.google`, `cloudflare-dns.com`, `mozilla.cloudflare-dns.com` → przeglądarka wraca do zwykłego DNS). |
 | Aplikacje z wpisanym na sztywno 8.8.8.8 / 1.1.1.1 | Trasy dla tych IP do tunelu i obsługa UDP/53 (TCP/53 i DoH — nie). |

@@ -109,6 +109,24 @@ class Shield400Test {
     private fun top(query: String, n: Int = 4) = SettingsSearch.search(query, entries()).take(n).map { it.entry.title }
 
     @Test
+    fun `milczacy serwer WireGuard jest pierwsza przyczyna braku internetu`() {
+        val wg = io.github.jack4b.shield.data.adblock.WgStatus("Dom", io.github.jack4b.shield.data.adblock.WgLink.NO_ANSWER)
+        val base = state(on = true)
+        val down = base.copy(vpn = base.vpn.copy(wireGuard = wg), settings = base.settings.copy(httpsFiltering = true, fullFirewall = true))
+        assertEquals(TroubleFix.WIREGUARD_OFF, fixes(Problem.NO_INTERNET, down).first())
+        assertEquals(TroubleFix.WIREGUARD_OFF, fixes(Problem.APP, down).first())
+        // Czyszczenie stron stoi przez WireGuarda, a nie przez zły certyfikat.
+        assertTrue(TroubleFix.OPEN_WIREGUARD in fixes(Problem.ADS, down))
+        assertFalse(TroubleFix.CHECK_HTTPS in fixes(Problem.ADS, down))
+        assertEquals(io.github.jack4b.shield.feature.settings.PageCleaning.PAUSED, io.github.jack4b.shield.feature.settings.pageCleaning(true, true, down.vpn))
+        // Tunel tylko do domowej sieci: milczący serwer nie zatrzymuje reszty internetu.
+        val home = down.copy(vpn = base.vpn.copy(wireGuard = wg.copy(everything = false, dns = false)))
+        assertFalse(TroubleFix.WIREGUARD_OFF in fixes(Problem.NO_INTERNET, home))
+        val ok = down.copy(vpn = base.vpn.copy(wireGuard = wg.copy(link = io.github.jack4b.shield.data.adblock.WgLink.CONNECTED)))
+        assertFalse(TroubleFix.WIREGUARD_OFF in fixes(Problem.NO_INTERNET, ok))
+    }
+
+    @Test
     fun `potoczne pytania trafiaja we wlasciwe miejsce`() {
         assertTrue(R.string.module_adblock in top("reklamy"))
         assertTrue(R.string.module_adblock in top("reklama"))

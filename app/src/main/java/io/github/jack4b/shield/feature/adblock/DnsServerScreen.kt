@@ -85,6 +85,9 @@ fun DnsServerContent(
     var advanced by rememberSaveable { mutableStateOf(advancedOpen) }
 
     AdblockSubpage(stringResource(R.string.blk_dns), onBack, snackbar) {
+        if (on && state.vpn.dnsViaServer) {
+            item { StatusCard(Icons.Rounded.Lock, s.safe, stringResource(R.string.wg_dns_title), stringResource(R.string.wg_dns_sub)) }
+        }
         item {
             val down = on && encrypted && state.vpn.dnsLink == DnsLink.ENCRYPTED_DOWN
             val fallback = on && encrypted && state.vpn.dnsLink == DnsLink.PLAIN_FALLBACK

@@ -48,6 +48,8 @@ data class HomeUiState(
     val adblockOn: Boolean = false,
     val adblockStandby: Boolean = false,
     val adblockPaused: Boolean = false,
+    /** Serwer WireGuard nie odpowiada, więc internet stoi. */
+    val serverDown: Boolean = false,
     /** Tryb rodzinny z PIN-em — wstrzymanie blokera tylko przez jego ekran. */
     val adblockLocked: Boolean = false,
     val adblockBlockedToday: Int = 0,
@@ -178,6 +180,7 @@ class HomeViewModel(
                 adblockOn = v.status == io.github.jack4b.shield.data.adblock.VpnStatus.ON,
                 adblockStandby = v.status == io.github.jack4b.shield.data.adblock.VpnStatus.STANDBY,
                 adblockPaused = s.isPaused(),
+                serverDown = v.serverDown,
                 adblockLocked = s.family.locked,
                 adblockBlockedToday = today.blockedSum,
                 savedBytesToday = io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForDomains(domains, today.blockedSum.toLong()),

@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.feature.adblock.AdblockMessages
 import io.github.jack4b.shield.feature.adblock.AdblockSubpage
 import io.github.jack4b.shield.feature.adblock.AdblockUiState
@@ -58,10 +60,12 @@ import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
+import kotlinx.coroutines.launch
 
 data class TroubleshootNav(
     val onOpenBanks: () -> Unit = {},
     val onOpenDns: () -> Unit = {},
+    val onOpenWireGuard: () -> Unit = {},
     val onOpenLists: () -> Unit = {},
     val onOpenHttps: () -> Unit = {},
     val onOpenApps: () -> Unit = {},
@@ -98,6 +102,7 @@ fun TroubleshootScreen(initial: Problem? = null, onBack: () -> Unit, nav: Troubl
     val context = LocalContext.current
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     AdblockMessages(vm, state.message, snackbar)
     val actions = rememberAdblockActions(vm, state)
@@ -123,6 +128,8 @@ fun TroubleshootScreen(initial: Problem? = null, onBack: () -> Unit, nav: Troubl
                     TroubleFix.BANKS_BYPASS -> actions.onExcludeBankingApps(true)
                     TroubleFix.OPEN_BANKS -> nav.onOpenBanks()
                     TroubleFix.OPEN_DNS -> nav.onOpenDns()
+                    TroubleFix.OPEN_WIREGUARD -> nav.onOpenWireGuard()
+                    TroubleFix.WIREGUARD_OFF -> scope.launch { context.appContainer.wireGuardStore.setEnabled(false) }
                     TroubleFix.OPEN_LISTS -> nav.onOpenLists()
                     TroubleFix.OPEN_HTTPS, TroubleFix.CHECK_HTTPS -> nav.onOpenHttps()
                     TroubleFix.OPEN_APPS -> nav.onOpenApps()

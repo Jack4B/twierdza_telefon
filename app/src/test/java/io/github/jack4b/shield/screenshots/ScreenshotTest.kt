@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.screenshots
 
+import io.github.jack4b.shield.R
 import io.github.jack4b.shield.feature.diagnostics.CheckId
 import io.github.jack4b.shield.feature.diagnostics.CheckResult
 import io.github.jack4b.shield.feature.diagnostics.CheckState
@@ -1941,6 +1942,93 @@ open class ScreenshotTest {
     fun settings_mode() = capture("91_settings_mode") {
         ShieldTheme(ThemeMode.DARK) {
             SettingsContent(state = SettingsUiState(), section = io.github.jack4b.shield.feature.settings.SettingsSection.MODE)
+        }
+    }
+
+    // ---------- WireGuard ----------
+
+    private val wgServers = listOf(
+        io.github.jack4b.shield.data.wireguard.WgServer("a", "Mullvad Warszawa", "waw-wg-101.relays.mullvad.net:51820", everything = true),
+        io.github.jack4b.shield.data.wireguard.WgServer("b", "Dom", "203.0.113.20:51820", everything = false),
+    )
+
+    private fun wgVpn(link: io.github.jack4b.shield.data.adblock.WgLink) = blocker().vpn.copy(
+        wireGuard = io.github.jack4b.shield.data.adblock.WgStatus("Mullvad Warszawa", link, received = 1_288_490_188, sent = 96_468_992),
+    )
+
+    @Composable
+    private fun WireGuard(wg: io.github.jack4b.shield.data.wireguard.WireGuardSettings, vpn: io.github.jack4b.shield.data.adblock.VpnState, error: io.github.jack4b.shield.feature.wireguard.WgAddError? = null) =
+        io.github.jack4b.shield.feature.wireguard.WireGuardContent(
+            wg, vpn, io.github.jack4b.shield.feature.wireguard.WireGuardActions(), httpsFiltering = true, error = error, lanSupported = true,
+        )
+
+    @Test
+    @Config(qualifiers = "+h1200dp")
+    fun wireguard_empty() = capture("100_wireguard_empty") {
+        ShieldTheme(ThemeMode.DARK) {
+            WireGuard(
+                io.github.jack4b.shield.data.wireguard.WireGuardSettings(), blocker().vpn,
+                io.github.jack4b.shield.feature.wireguard.WgAddError(R.string.wg_err_endpoint, "serwer.example.com"),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2200dp")
+    fun wireguard_on() = capture("101_wireguard_on") {
+        ShieldTheme(ThemeMode.DARK) {
+            WireGuard(io.github.jack4b.shield.data.wireguard.WireGuardSettings(true, "a", wgServers), wgVpn(io.github.jack4b.shield.data.adblock.WgLink.CONNECTED))
+        }
+    }
+
+    /** Górny kafelek w pozostałych stanach: serwer milczy, bloker wyłączony, serwer wyłączony, nic nie wybrano. */
+    @Test
+    @Config(qualifiers = "+h2400dp")
+    fun wireguard_states() = capture("102_wireguard_states") {
+        val on = io.github.jack4b.shield.data.wireguard.WireGuardSettings(true, "a", wgServers)
+        ShieldTheme(ThemeMode.LIGHT) {
+            Column {
+                listOf(
+                    on to wgVpn(io.github.jack4b.shield.data.adblock.WgLink.NO_ANSWER),
+                    on.copy(activeId = "b") to blocker().vpn.copy(
+                        wireGuard = io.github.jack4b.shield.data.adblock.WgStatus("Dom", io.github.jack4b.shield.data.adblock.WgLink.NO_ANSWER, everything = false, dns = false),
+                    ),
+                    on to io.github.jack4b.shield.data.adblock.VpnState(),
+                    on.copy(enabled = false, activeId = "b") to blocker().vpn,
+                    on.copy(enabled = false, activeId = null) to blocker().vpn,
+                ).forEach { (wg, vpn) -> androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { WireGuard(wg, vpn) } }
+            }
+        }
+    }
+
+    @Test
+    fun wireguard_paste() = capture("103_wireguard_paste") {
+        ShieldTheme(ThemeMode.DARK) { Sheet { io.github.jack4b.shield.feature.wireguard.PasteDialog(inline = true, onDismiss = {}) { _, _ -> } } }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2200dp")
+    fun wireguard_blocker() = capture("104_wireguard_blocker") {
+        val st = blocker().let { it.copy(vpn = wgVpn(io.github.jack4b.shield.data.adblock.WgLink.NO_ANSWER), settings = it.settings.copy(httpsFiltering = true, fullFirewall = true)) }
+        ShieldTheme(ThemeMode.DARK) { io.github.jack4b.shield.feature.adblock.AdblockContent(st, io.github.jack4b.shield.feature.adblock.AdblockActions(), onBack = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1400dp")
+    fun wireguard_trouble() = capture("105_wireguard_trouble") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.troubleshoot.TroubleshootContent(
+                blocker().copy(vpn = wgVpn(io.github.jack4b.shield.data.adblock.WgLink.NO_ANSWER)),
+                io.github.jack4b.shield.feature.troubleshoot.Problem.NO_INTERNET, io.github.jack4b.shield.feature.troubleshoot.TroubleshootActions(), onBack = {}, nowMs = NOW,
+            )
+        }
+    }
+
+    @Test
+    fun wireguard_home() = capture("106_wireguard_home") {
+        val state = HomeUiState(callRoleHeld = true, messageAccessGranted = true, feedEntries = 1, signatures = 2_757, adblockOn = true, serverDown = true)
+        ShieldTheme(ThemeMode.DARK) {
+            HomeContent(state, {}, {}, animate = false, stats = io.github.jack4b.shield.feature.home.HomeStats(today = io.github.jack4b.shield.feature.home.StatSet(1_284, 0, 1, 3)))
         }
     }
 

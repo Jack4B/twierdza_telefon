@@ -105,6 +105,7 @@ fun ShieldNavHost(
                     onOpenCallManager = { navController.navigateToTopLevel(TopLevelDestination.CALLS) },
                     onOpenNetwork = { navController.navigateToTopLevel(TopLevelDestination.NETWORK) },
                     onOpenTools = { navController.navigate(SecurityToolsRoute) },
+                    onOpenWireGuard = { navController.navigate(WireGuardRoute) },
                     onOpenTroubleshoot = { navController.navigate(TroubleshootRoute()) },
                     onOpenPanic = { navController.navigate(PanicRoute) },
                     onOpenHardening = { navController.navigate(HardeningRoute) },
@@ -155,6 +156,7 @@ fun ShieldNavHost(
                     onOpenLinks = { navController.navigate(LinkShieldRoute) },
                     onOpenCallShield = { navController.navigate(CallShieldRoute) },
                     onOpenAdblock = { navController.navigate(AdblockRoute) },
+                    onOpenWireGuard = { navController.navigate(WireGuardRoute) },
                     onOpenHttps = { navController.navigate(HttpsShieldRoute) },
                     onOpenGuard = { navController.navigate(CallGuardRoute) },
                 )
@@ -171,6 +173,7 @@ fun ShieldNavHost(
                         onOpenHttpsShield = { navController.navigate(HttpsShieldRoute) },
                         onOpenProtection = { navController.navigate(NetworkProtectionRoute) },
                         onOpenDns = { navController.navigate(DnsServerRoute) },
+                        onOpenWireGuard = { navController.navigate(WireGuardRoute) },
                         onOpenBanking = { navController.navigate(BankingAppsRoute) },
                         onOpenFamily = { navController.navigate(AdblockFamilyRoute) },
                         onOpenSchedule = { navController.navigate(AdblockScheduleRoute) },
@@ -182,6 +185,9 @@ fun ShieldNavHost(
             composable<AdblockDomainsRoute> { io.github.jack4b.shield.feature.adblock.AdblockDomainsScreen(onBack = { navController.popBackStack() }) }
             composable<NetworkProtectionRoute> { io.github.jack4b.shield.feature.adblock.NetworkProtectionScreen(onBack = { navController.popBackStack() }) }
             composable<DnsServerRoute> { io.github.jack4b.shield.feature.adblock.DnsServerScreen(onBack = { navController.popBackStack() }) }
+            composable<WireGuardRoute> {
+                io.github.jack4b.shield.feature.wireguard.WireGuardScreen(onBack = { navController.popBackStack() }, onOpenBanks = { navController.navigate(BankingAppsRoute) })
+            }
             composable<AdblockBackgroundRoute> { io.github.jack4b.shield.feature.adblock.AdblockBackgroundScreen(onBack = { navController.popBackStack() }) }
             composable<BankingAppsRoute> {
                 io.github.jack4b.shield.feature.network.BankingAppsScreen(
@@ -203,6 +209,7 @@ fun ShieldNavHost(
                     nav = io.github.jack4b.shield.feature.troubleshoot.TroubleshootNav(
                         onOpenBanks = { navController.navigate(BankingAppsRoute) },
                         onOpenDns = { navController.navigate(DnsServerRoute) },
+                        onOpenWireGuard = { navController.navigate(WireGuardRoute) },
                         onOpenLists = { navController.navigate(AdblockListsRoute()) },
                         onOpenHttps = { navController.navigate(HttpsShieldRoute) },
                         onOpenApps = { navController.navigateToTopLevel(TopLevelDestination.NETWORK, NetworkRoute(io.github.jack4b.shield.feature.network.NetworkTab.APPS.ordinal)) },

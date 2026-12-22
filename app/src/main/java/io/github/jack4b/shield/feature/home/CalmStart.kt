@@ -109,7 +109,7 @@ import io.github.jack4b.shield.ui.theme.TechType
  */
 
 /** Co robi główny przycisk karty stanu. */
-internal enum class CalmPrimary { FIX, ENABLE, PAUSE, RESUME, BLOCKER_ON, STANDBY }
+internal enum class CalmPrimary { FIX, ENABLE, PAUSE, RESUME, BLOCKER_ON, STANDBY, SERVER }
 
 internal fun profileLabelRes(p: ProtectionProfile): Int = when (p) {
     ProtectionProfile.DAILY -> R.string.prof_daily
@@ -201,6 +201,7 @@ internal fun CalmHero(
     val paused = state.adblockOn && state.adblockPaused
     val problem = firstProblem(state)
     val title = when {
+        state.serverDown -> stringResource(R.string.wg_home_title)
         active == 0 -> stringResource(R.string.calm_title_off)
         missing.size == 1 && problem != null -> stringResource(problem.title)
         !full -> stringResource(R.string.calm_title_partial)
@@ -209,11 +210,13 @@ internal fun CalmHero(
         else -> stringResource(R.string.calm_title_protected)
     }
     val titleColor = when {
+        state.serverDown -> s.suspicious.content
         active == 0 -> s.danger.content
         !full || paused -> s.suspicious.content
         else -> heroColors.titleColor
     }
     val sub = when {
+        state.serverDown -> stringResource(R.string.wg_home_sub)
         active == 0 -> stringResource(R.string.calm_sub_off)
         missing.size == 1 && problem != null -> stringResource(problem.why)
         !full -> stringResource(R.string.cc_missing, missing.map { stringResource(it) }.joinToString(", "))
@@ -221,6 +224,7 @@ internal fun CalmHero(
         else -> dayLine(stats)
     }
     val primary = when {
+        state.serverDown -> CalmPrimary.SERVER
         active == 0 -> CalmPrimary.ENABLE
         !full -> CalmPrimary.FIX
         paused -> CalmPrimary.RESUME
@@ -235,8 +239,9 @@ internal fun CalmHero(
         CalmPrimary.RESUME -> stringResource(R.string.qa_short_resume)
         CalmPrimary.BLOCKER_ON -> stringResource(R.string.qa_short_blocker)
         CalmPrimary.STANDBY -> stringResource(R.string.vpn_standby_short)
+        CalmPrimary.SERVER -> stringResource(R.string.wg_open)
     }
-    val strong = primary == CalmPrimary.FIX || primary == CalmPrimary.ENABLE || primary == CalmPrimary.RESUME
+    val strong = primary == CalmPrimary.FIX || primary == CalmPrimary.ENABLE || primary == CalmPrimary.RESUME || primary == CalmPrimary.SERVER
 
     val off = stringResource(R.string.calm_v_off)
     val t = stats.today
@@ -272,14 +277,14 @@ internal fun CalmHero(
     )
 
     val (shieldA, shieldB) = liveColors(state, heroColors)
-    val showDay = full && stats.today.total > 0
+    val showDay = !state.serverDown && full && stats.today.total > 0
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth(),
     ) {
         LiveShield(
             mark = when {
-                !full -> ShieldMark.ALERT
+                !full || state.serverDown -> ShieldMark.ALERT
                 paused -> ShieldMark.PAUSE
                 else -> ShieldMark.CHECK
             },
@@ -317,7 +322,7 @@ internal fun CalmHero(
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                if (full && !paused) stringResource(R.string.calm_day_none) else sub,
+                if (full && !paused && !state.serverDown) stringResource(R.string.calm_day_none) else sub,
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

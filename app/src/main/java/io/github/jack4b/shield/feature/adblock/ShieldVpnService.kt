@@ -18,6 +18,14 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import io.github.jack4b.shield.data.adblock.WgLink
+import io.github.jack4b.shield.data.adblock.WgStatus
+import io.github.jack4b.shield.data.wireguard.WireGuardStore
+import io.github.jack4b.shield.engine.wg.IpRange
+import io.github.jack4b.shield.engine.wg.TunnelDns
+import io.github.jack4b.shield.engine.wg.TunnelFilter
+import io.github.jack4b.shield.engine.wg.WgConfig
+import io.github.jack4b.shield.engine.wg.WgTunnel
 import io.github.jack4b.shield.MainActivity
 import io.github.jack4b.shield.R
 import io.github.jack4b.shield.appContainer
@@ -93,6 +101,12 @@ class ShieldVpnService : VpnService() {
     @Volatile private var tunnelIpv6Routed: Boolean = false
     @Volatile private var screenOff: Boolean = false
     @Volatile private var packetFirewall: PacketFirewall? = null
+    /** Połączenie WireGuard zestawione razem z bieżącym tunelem; null = ruch idzie zwykłym łączem. */
+    @Volatile private var wireGuard: WgLinkUp? = null
+    /** Cały ruch idzie przez serwer WireGuard (albo stoi, gdy klucza nie da się odczytać). */
+    @Volatile private var serverTakesAll = false
+    /** DNS wolno wysyłać wyłącznie przez serwer WireGuard. */
+    @Volatile private var dnsOnlyViaServer = false
     @Volatile private var httpsProxy: io.github.jack4b.shield.engine.web.LocalHttpsProxy? = null
     private val anomalyDetector = io.github.jack4b.shield.engine.dns.DnsAnomalyDetector()
     private var watchers: Job? = null
@@ -192,6 +206,7 @@ class ShieldVpnService : VpnService() {
                         val cut = settings.screenOffBlockedApps
                         if (cut.isNotEmpty()) {
                             packetFirewall?.killSessions { o -> o != null && o.pkg in cut }
+                            wireGuard?.filter?.killFlows { o -> o != null && o.pkg in cut }
                         }
                     }
                     Intent.ACTION_SCREEN_ON -> screenOff = false
@@ -221,7 +236,7 @@ class ShieldVpnService : VpnService() {
         container.adblockRepository.setEnabled(true)
         val filter = container.adblockRepository.rebuild(settings)
         runtime.update { it.copy(blockedDomains = filter.blockedCount) }
-        if (!establish()) return
+        if (!establish(container.wireGuardStore.active())) return
         runtime.reset()
         flushedBlocked = 0
         container.adblockLifetime.seedIfNeeded()
@@ -240,19 +255,27 @@ class ShieldVpnService : VpnService() {
         watchSettings()
     }
 
-    private fun establish(): Boolean {
+    private fun establish(active: WireGuardStore.Active): Boolean {
         val runtime = container.adblockRuntime
+        val wg = active as? WireGuardStore.Active.On
+        // Klucza nie da się odczytać: nie udajemy ochrony i nie puszczamy ruchu zwykłym łączem — jak przy milczącym serwerze.
+        val keyLost = active as? WireGuardStore.Active.Unreadable
+        serverTakesAll = keyLost != null || wg?.config?.routesEverything == true
+        dnsOnlyViaServer = keyLost != null || wg != null && serverDns(wg.config).isNotEmpty()
         refreshUnderlyingNetwork()
         val full = settings.fullFirewall
         val builder = Builder()
             .setSession(getString(R.string.vpn_session))
-            .setMtu(1400)
-            .addAddress(V4_CLIENT, 32)
+            .setMtu(wg?.let { it.config.mtu ?: WG_MTU } ?: 1400)
             .addDnsServer(V4_DNS)
             .setBlocking(true)
             .setConfigureIntent(openAppIntent(log = false))
-        if (full) {
-            builder.addRoute("0.0.0.0", 0)
+        if (wg != null) {
+            routeWireGuard(builder, wg, full)
+        } else if (keyLost != null) {
+            builder.addAddress(V4_CLIENT, 32).addRoute("0.0.0.0", 0).addAddress(V6_CLIENT, 128).addRoute("::", 0)
+        } else if (full) {
+            builder.addAddress(V4_CLIENT, 32).addRoute("0.0.0.0", 0)
             // Na Androidzie 13+ wykluczamy domową sieć LAN (router, Chromecast, Home Assistant, drukarki).
             if (Build.VERSION.SDK_INT >= 33) {
                 runCatching {
@@ -272,7 +295,7 @@ class ShieldVpnService : VpnService() {
             }
         } else {
             tunnelIpv6Routed = false
-            builder.addRoute(V4_DNS, 32)
+            builder.addAddress(V4_CLIENT, 32).addRoute(V4_DNS, 32)
             if (settings.ipv6) {
                 runCatching { builder.addAddress(V6_CLIENT, 128).addRoute(V6_DNS, 128).addDnsServer(V6_DNS) }
             }
@@ -291,11 +314,55 @@ class ShieldVpnService : VpnService() {
             stopSelf()
             return false
         }
+        // Nowy tunel przejął ruch; stary zamykamy dopiero teraz, żeby nic nie wyszło w przerwie zwykłym łączem.
         tun = fd
         running.set(true)
-        runtime.update { it.copy(fullFirewallActive = full) }
-        reader = Thread({ loop(fd, full) }, if (full) "tarcza-fw" else "tarcza-dns").also { it.start() }
+        runtime.update {
+            it.copy(
+                fullFirewallActive = full && wg?.config?.routesEverything != true,
+                wireGuard = wg?.let { w -> WgStatus(w.name, everything = w.config.routesEverything, dns = dnsOnlyViaServer) }
+                    ?: keyLost?.let { k -> WgStatus(k.name, WgLink.KEY_LOST) },
+                // Stan drogi do serwera DNS z Blokera nie ma znaczenia, gdy pyta za nas serwer WireGuard.
+                dnsLink = if (dnsOnlyViaServer) io.github.jack4b.shield.data.adblock.DnsLink.AS_CONFIGURED else it.dnsLink,
+            )
+        }
+        reader = Thread({ if (keyLost != null) drain(fd) else loop(fd, full, wg?.config) }, if (full) "tarcza-fw" else "tarcza-dns").also { it.start() }
         return true
+    }
+
+    /**
+     * Trasy dla WireGuarda. Interfejs dostaje wyłącznie adresy z konfiguracji: serwer odrzuca pakiety z innych,
+     * a system sam wybiera, którym się przedstawi.
+     */
+    private fun routeWireGuard(builder: Builder, wg: WireGuardStore.Active.On, full: Boolean) {
+        val config = wg.config
+        var ipv6 = false
+        fun add(r: IpRange) = runCatching { builder.addRoute(InetAddress.getByAddress(r.address), r.prefix) }
+        config.addresses.forEach { a -> runCatching { builder.addAddress(InetAddress.getByAddress(a.address), a.prefix) } }
+        // Serwer tylko z IPv6: Tarcza i tak potrzebuje IPv4 dla swojego wirtualnego DNS.
+        if (config.addresses.all { it.ipv6 }) builder.addAddress(V4_CLIENT, 32)
+        builder.addRoute(V4_DNS, 32)
+        config.allowedIps.forEach(::add)
+        if (config.routesEverything) {
+            // Pełny tunel bez IPv6: przyjmujemy ten ruch i odrzucamy, żeby nie wyciekł obok serwera.
+            if (config.addresses.any { it.ipv6 }) runCatching { builder.addRoute("::", 0) }
+        } else {
+            if (!full) {
+                runCatching { builder.allowFamily(OsConstants.AF_INET6) }
+            } else {
+                // Resztę ruchu dalej pilnuje pełna zapora, więc IPv6 też musi iść przez nią albo wcale.
+                builder.addRoute("0.0.0.0", 0)
+                if (settings.ipv6 && hasGlobalIpv6) {
+                    if (config.addresses.none { it.ipv6 }) runCatching { builder.addAddress(V6_CLIENT, 128) }
+                    runCatching { builder.addRoute("::", 0) }
+                    ipv6 = true
+                }
+            }
+        }
+        tunnelIpv6Routed = ipv6
+        if (wg.lanDirect && Build.VERSION.SDK_INT >= 33) {
+            LAN.forEach { (ip, prefix) -> runCatching { builder.excludeRoute(android.net.IpPrefix(InetAddress.getByName(ip), prefix)) } }
+        }
     }
 
     /** Pakiety bankowe, płatnicze i eID (mObywatel, mojeIKP, banki PL/UK/DE/DK/BE/EU) obecne na urządzeniu. */
@@ -320,6 +387,7 @@ class ShieldVpnService : VpnService() {
             // Zmiana sieci (np. 5G ↔ Wi-Fi): czyścimy cache DNS (inne IP/NAT64) oraz backoff DoH/DoT!
             dnsTransport.reset()
             cache.clear()
+            wireGuard?.tunnel?.networkChanged()
         }
         lastNetworkKey = netKey
         val alert = if (settings.publicWifiGuard) snap.alert else null
@@ -333,7 +401,7 @@ class ShieldVpnService : VpnService() {
         }
         io.github.jack4b.shield.data.security.WifiGuard.maybeNotify(this, alert, settings.publicWifiGuard)
         // Przy przełączeniu sieci Wi-Fi (IPv4) ↔ LTE/5G (IPv6) dostosuj trasowanie ::/0 w Pełnej Zaporze.
-        if (allowTunnelRestart && running.get() && settings.fullFirewall && settings.ipv6 && snap.hasGlobalIpv6 != tunnelIpv6Routed) {
+        if (allowTunnelRestart && running.get() && !serverTakesAll && settings.fullFirewall && settings.ipv6 && snap.hasGlobalIpv6 != tunnelIpv6Routed) {
             scope.launch { restartTunnel() }
         }
     }
@@ -424,6 +492,7 @@ class ShieldVpnService : VpnService() {
                     if (lockdownChanged) {
                         if (next.lockdownMode) {
                             packetFirewall?.killSessions { o -> o != null && !o.system && o.pkg != packageName }
+                            wireGuard?.filter?.killFlows { o -> o != null && !o.system && o.pkg != packageName }
                         }
                         showNotification()
                     }
@@ -440,6 +509,7 @@ class ShieldVpnService : VpnService() {
                     val banking = catalogBanking ?: installedBankingPackages()
                     listOf(s.effectiveExcluded(installedBanking = banking), s.upstream, s.ipv6, s.fullFirewall, s.httpsFiltering)
                 }
+                    .let { flow -> kotlinx.coroutines.flow.combine(flow, container.wireGuardStore.settings) { keys, wg -> keys + listOf(wg.on, wg.activeId.takeIf { wg.on }, wg.lanDirect && wg.on) } }
                     .distinctUntilChanged().drop(1)
                     .collect { restartTunnel() }
             }
@@ -458,6 +528,7 @@ class ShieldVpnService : VpnService() {
                 while (isActive) {
                     container.adblockRuntime.publishCounters()
                     container.adblockRuntime.publishDay()
+                    publishWireGuard()
                     if (tick % 15 == 0) refreshSchedules()
                     if (tick % 5 == 0) container.adblockRuntime.publishApps()
                     if (tick % 10 == 0) showNotification()
@@ -475,14 +546,129 @@ class ShieldVpnService : VpnService() {
         // Zawsze wczytujemy najświeższe ustawienia z DataStore przed zestawieniem tunelu,
         // żeby zmiana trybu aplikacji (np. „Omiń filtr” dla Proton Mail) nigdy nie przegrała wyścigu z innym kolektorem.
         settings = container.adblockRepository.current()
-        closeTunnel()
+        val active = container.wireGuardStore.active()
+        val old = tun.takeIf { running.get() }
+        if (old == null || active is WireGuardStore.Active.Off && wireGuard == null) {
+            closeTunnel()
+        } else {
+            // Z WireGuardem przerwa między tunelami odsłoniłaby prawdziwy adres IP: najpierw nowy tunel, potem zamknięcie starego.
+            closeEngines()
+        }
         cache.clear()
         ownerCache.clear()
         uidPackagesCache.clear()
-        if (establish()) container.adblockRuntime.update { it.copy(status = VpnStatus.ON) }
+        val ok = establish(active)
+        if (old != null && old !== tun) runCatching { old.close() }
+        if (!ok) running.set(false)
+        if (ok) container.adblockRuntime.update { it.copy(status = VpnStatus.ON) }
     }
 
-    private fun loop(fd: ParcelFileDescriptor, fullFirewall: Boolean) {
+    /** Zapisanego klucza nie da się odczytać: ruch trafia donikąd, dopóki użytkownik nie doda konfiguracji albo nie wyłączy WireGuarda. */
+    private fun drain(fd: ParcelFileDescriptor) {
+        val input = FileInputStream(fd.fileDescriptor)
+        val buf = ByteArray(32_767)
+        while (running.get() && tun === fd) {
+            try { input.read(buf) } catch (_: Exception) { break }
+        }
+    }
+
+    /** Zapytania DNS zawsze trafiają do silnika Tarczy, także gdy ich adres jest poza zakresem serwera. */
+    private fun isDnsPacket(b: ByteArray, n: Int): Boolean {
+        if (n < 28) return false
+        val v6 = b[0].toInt() and 0xF0 == 0x60
+        if (v6 && n < 48 || b[if (v6) 6 else 9].toInt() != 17) return false
+        val o = if (v6) 40 else (b[0].toInt() and 0x0F) * 4
+        return n >= o + 4 && b[o + 2].toInt() == 0 && b[o + 3].toInt() == 53
+    }
+
+    private class WgLinkUp(
+        val config: WgConfig,
+        val tunnel: WgTunnel,
+        val filter: TunnelFilter,
+        /** Null, gdy serwer nie obsługuje DNS (tunel tylko do wybranych adresów) — wtedy zwykły serwer Tarczy. */
+        val dns: TunnelDns?,
+    )
+
+    /** Serwery DNS dostępne przez tunel. Pusto = tunel do wybranych adresów bez własnego DNS. */
+    private fun serverDns(config: WgConfig): List<ByteArray> =
+        config.dns.ifEmpty { if (config.routesEverything) WG_DNS else emptyList() }
+            .filter { config.covers(it) && config.sourceFor(it.size == 16) != null }
+
+    private fun startWireGuard(config: WgConfig, output: FileOutputStream): WgLinkUp {
+        lateinit var tunnel: WgTunnel
+        val dns = serverDns(config).takeIf { it.isNotEmpty() }?.let { TunnelDns(config, it) { p -> tunnel.send(p) } }
+        tunnel = WgTunnel(
+            config = config,
+            clock = android.os.SystemClock::elapsedRealtime,
+            protect = { protect(it) },
+            // Tarcza jest poza własnym VPN-em, więc to pytanie idzie zwykłym łączem (inaczej nie znałaby adresu serwera).
+            resolve = { host -> InetAddress.getAllByName(host).let { all -> all.firstOrNull { it is Inet4Address } ?: all.firstOrNull() } },
+            onPacket = { raw -> if (dns?.onTunnelPacket(raw) != true) write(output, raw) },
+        )
+        val filter = TunnelFilter(
+            virtualDns = listOf(V4_DNS, V6_DNS).map { InetAddress.getByName(it).address },
+            writeTun = { write(output, it) },
+            toServer = tunnel::send,
+            resolveOwner = ::firewallOwner,
+            cutReasonFor = ::firewallCutReason,
+            shouldBlockSni = ::sniBlockReason,
+            isSniBlockingEnabled = { settings.sniBlocking && !settings.isPaused() },
+            shouldBlockQuic = { o -> settings.blockQuic && !settings.isPaused() && !AdblockSettings.isProtonApp(o?.allPkgs.orEmpty()) },
+            shouldBlockDohBypass = ::blocksDohBypass,
+            onDnsPacket = { p -> DnsQuery.parse(p.payload)?.let { q -> handle(p, q, output) } },
+            onBlockedEvent = ::onFirewallBlock,
+        )
+        tunnel.start()
+        return WgLinkUp(config, tunnel, filter, dns)
+    }
+
+    /** Stan połączenia do ekranu i powiadomienia (raz na sekundę, razem z licznikami). */
+    private fun publishWireGuard() {
+        val up = wireGuard ?: return
+        val s = up.tunnel.stats()
+        container.adblockRuntime.update { state ->
+            state.copy(
+                wireGuard = state.wireGuard?.copy(link = WgLink.valueOf(s.state.name), received = s.received, sent = s.sent),
+            )
+        }
+    }
+
+    private fun firewallOwner(proto: Int, src: ByteArray, srcPort: Int, dst: ByteArray, dstPort: Int): PacketFirewall.FirewallOwner? =
+        ownerAppFor(proto, src, srcPort, dst, dstPort)?.let { PacketFirewall.FirewallOwner(it.pkg, it.label, it.system, it.allPkgs) }
+
+    private fun firewallCutReason(o: PacketFirewall.FirewallOwner?): String? =
+        if (o == null) null else cutReasonFor(Owner(o.pkg, o.label, o.system, o.allPkgs), settings)
+
+    private fun sniBlockReason(host: String, o: PacketFirewall.FirewallOwner?): String? {
+        val d = decide(host, settings, o?.allPkgs.orEmpty())
+        return if (d?.verdict == DnsVerdict.BLOCK) d.reason.ifBlank { host } else null
+    }
+
+    private fun blocksDohBypass(o: PacketFirewall.FirewallOwner?): Boolean {
+        val s = settings
+        val pkgs = o?.allPkgs.orEmpty()
+        return s.blockBrowserDoh && !s.isPaused() && !AdblockSettings.isProtonApp(pkgs) && !s.hasAllowedDohInApp(pkgs)
+    }
+
+    private fun onFirewallBlock(target: String, reason: String, o: PacketFirewall.FirewallOwner?, isSni: Boolean, isQuic: Boolean) {
+        val runtime = container.adblockRuntime
+        val s = settings
+        if (isSni) runtime.update { it.copy(sniBlocked = it.sniBlocked + 1) }
+        if (isQuic) {
+            runtime.update { it.copy(quicBlocked = it.quicBlocked + 1) }
+            return
+        }
+        runtime.count(true)
+        runtime.blocked.incrementAndGet()
+        runtime.domainCounter.record(target)
+        runtime.recordBlock(QueryLogEntry(System.currentTimeMillis(), target, true, reason, o?.label, o?.pkg), fullLog = s.logEnabled)
+        if (s.statsEnabled && o != null) runtime.appStats.record(o.pkg, o.label, target)
+    }
+
+    private fun loop(fd: ParcelFileDescriptor, full: Boolean, wgConfig: WgConfig?) {
+        // Pełny tunel WireGuard: połączenia kończy serwer, więc zapora tylko ogląda pakiety, a Tarcza HTTPS
+        // (która sama łączy się ze stronami zwykłym łączem) musi być wyłączona.
+        val fullFirewall = full && wgConfig?.routesEverything != true
         val input = FileInputStream(fd.fileDescriptor)
         val output = FileOutputStream(fd.fileDescriptor)
         val buf = ByteArray(32_767)
@@ -617,18 +803,9 @@ class ShieldVpnService : VpnService() {
                 protectTcp = { protect(it) },
                 protectUdp = { protect(it) },
                 writeTun = { bytes -> write(output, bytes) },
-                resolveOwner = { proto, src, srcPort, dst, dstPort ->
-                    ownerAppFor(proto, src, srcPort, dst, dstPort)?.let {
-                        PacketFirewall.FirewallOwner(it.pkg, it.label, it.system, it.allPkgs)
-                    }
-                },
-                cutReasonFor = { o ->
-                    if (o == null) null else cutReasonFor(Owner(o.pkg, o.label, o.system, o.allPkgs), settings)
-                },
-                shouldBlockSni = { host, o ->
-                    val d = decide(host, settings, o?.allPkgs.orEmpty())
-                    if (d?.verdict == DnsVerdict.BLOCK) d.reason.ifBlank { host } else null
-                },
+                resolveOwner = ::firewallOwner,
+                cutReasonFor = ::firewallCutReason,
+                shouldBlockSni = ::sniBlockReason,
                 isSniBlockingEnabled = { settings.sniBlocking && !settings.isPaused() },
                 // Gdy działa Lokalna Tarcza HTTPS, blokujemy QUIC (UDP:443) przeglądarkom, żeby nie omijały filtra HTTP/1.1 po HTTP/3.
                 // Dla aplikacji Proton (Mail/Drive/Pass) i gdy blockQuic=false dla zwykłych apek, nie wymuszamy blokady QUIC.
@@ -648,14 +825,7 @@ class ShieldVpnService : VpnService() {
                         }
                     }
                 },
-                shouldBlockDohBypass = { o ->
-                    val s = settings
-                    val pkgs = o?.allPkgs.orEmpty()
-                    s.blockBrowserDoh &&
-                        !s.isPaused() &&
-                        !AdblockSettings.isProtonApp(pkgs) &&
-                        !s.hasAllowedDohInApp(pkgs)
-                },
+                shouldBlockDohBypass = ::blocksDohBypass,
                 hasGlobalIpv6 = { hasGlobalIpv6 },
                 httpsInterceptor = if (proxy != null) {
                     { sniHost, _, dstPort, owner ->
@@ -679,39 +849,30 @@ class ShieldVpnService : VpnService() {
                 onDnsPacket = { udpPkt ->
                     DnsQuery.parse(udpPkt.payload)?.let { q -> handle(udpPkt, q, output) }
                 },
-                onBlockedEvent = { target, reason, o, isSni, isQuic ->
-                    val runtime = container.adblockRuntime
-                    val s = settings
-                    if (isSni) runtime.update { it.copy(sniBlocked = it.sniBlocked + 1) }
-                    if (isQuic) runtime.update { it.copy(quicBlocked = it.quicBlocked + 1) }
-                    if (!isQuic) {
-                        runtime.count(true)
-                        runtime.blocked.incrementAndGet()
-                        runtime.domainCounter.record(target)
-                        runtime.recordBlock(
-                            QueryLogEntry(System.currentTimeMillis(), target, true, reason, o?.label, o?.pkg),
-                            fullLog = s.logEnabled,
-                        )
-                        if (s.statsEnabled && o != null) {
-                            runtime.appStats.record(o.pkg, o.label, target)
-                        }
-                    }
-                },
+                onBlockedEvent = ::onFirewallBlock,
             ).also {
                 packetFirewall = it
                 it.start()
             }
         } else null
 
+        // Tunel mógł zostać już zastąpiony następnym — wtedy nie wolno nadpisać jego połączenia.
+        val wg = wgConfig?.let { startWireGuard(it, output) }?.also { if (tun === fd) wireGuard = it }
+
         try {
-            while (running.get()) {
+            while (running.get() && tun === fd) {
                 val n = try {
                     input.read(buf)
                 } catch (_: Exception) {
                     break
                 }
                 if (n <= 0) continue
-                if (fw != null) {
+                if (wg != null && (wg.config.coversDestination(buf, n) || isDnsPacket(buf, n))) {
+                    wg.filter.onTunPacket(buf, n)
+                } else if (wg != null && fw == null) {
+                    // Adres spoza zakresu serwera (np. IPv6 przy serwerze tylko z IPv4): od razu odmowa, bez czekania aplikacji.
+                    io.github.jack4b.shield.engine.dns.IpTcpPacket.parse(buf, n)?.takeIf { it.isSyn }?.let { write(output, it.rstReply()) }
+                } else if (fw != null) {
                     fw.onTunPacket(buf, n)
                 } else {
                     val packet = IpUdpPacket.parse(buf, n) ?: continue
@@ -721,6 +882,8 @@ class ShieldVpnService : VpnService() {
                 }
             }
         } finally {
+            wg?.tunnel?.stop()
+            if (wg != null && wireGuard === wg) wireGuard = null
             fw?.stop()
             if (packetFirewall === fw) packetFirewall = null
             proxy?.stop()
@@ -817,14 +980,17 @@ class ShieldVpnService : VpnService() {
             val answer = coalescedForward(query)
             if (answer == null) {
                 // W trybie „tylko szyfrowany” odpowiadamy od razu błędem, żeby aplikacje nie czekały na limit czasu.
-                if (settings.strictEncryptedDns && settings.isDnsEncryptedEffective) write(output, packet.reply(query.failureResponse()))
+                if (dnsOnlyViaServer || settings.strictEncryptedDns && settings.isDnsEncryptedEffective) write(output, packet.reply(query.failureResponse()))
                 return@execute
             }
 
             // Ochrona przed DNS Rebinding: publiczna domena wskazująca na lokalne IP (192.168.x.x, 10.x.x.x, 127.0.0.1, ::1) → blokada!
             val checkRebind = s.dnsRebindingGuard && !s.isPaused() && decision?.userAllowed != true && !appSpecificAllow
             val reboundIp = if (checkRebind) {
+                // Tunel do domowej sieci: nazwa wskazująca na jej adres (np. nas.moja-domena.pl) jest zamierzona.
+                val home = wireGuard?.config?.takeIf { !it.routesEverything }
                 io.github.jack4b.shield.engine.dns.DnsRebindingGuard.findReboundAddress(query.name, answer)
+                    ?.takeUnless { ip -> home != null && IpRange.parseIp(ip)?.let(home::covers) == true }
             } else {
                 null
             }
@@ -964,6 +1130,8 @@ class ShieldVpnService : VpnService() {
     )
 
     private fun forward(payload: ByteArray): ByteArray? {
+        // Przy WireGuardzie pytamy przez serwer i nigdy nie wracamy na zwykłe łącze: to zdradziłoby odwiedzane strony.
+        if (dnsOnlyViaServer) return wireGuard?.dns?.query(payload)
         val s = settings
         return dnsTransport.forward(payload, s.dotHost, s.dohUrl, s.strictEncryptedDns)
     }
@@ -1134,6 +1302,7 @@ class ShieldVpnService : VpnService() {
             isStandby -> getString(R.string.vpn_title_standby)
             s.lockdownMode -> getString(R.string.vpn_title_lockdown)
             paused -> getString(R.string.vpn_title_paused, time.format(java.util.Date(s.pausedUntil)))
+            vpnState.serverDown -> getString(R.string.wg_notif_down)
             schedules.isNotEmpty() -> getString(R.string.vpn_title_on) + " · " + schedules.joinToString()
             s.family.enabled -> getString(R.string.vpn_title_on) + " · " + getString(R.string.vpn_title_family)
             else -> getString(R.string.vpn_title_on)
@@ -1146,12 +1315,14 @@ class ShieldVpnService : VpnService() {
             isBanking -> getString(R.string.vpn_text_banking)
             isStandby -> getString(R.string.vpn_text_standby)
             s.lockdownMode -> getString(R.string.vpn_text_lockdown)
+            vpnState.serverDown -> getString(R.string.wg_notif_down_text, vpnState.wireGuard?.name.orEmpty())
             else -> {
                 (if (s.notificationStats) {
                     getString(R.string.vpn_text_stats_saved, fmt(today.blockedSum), savedToday, fmt(today.totalSum))
                 } else {
                     getString(R.string.vpn_text_plain)
                 }) +
+                    (vpnState.wireGuard?.let { " · WireGuard" } ?: "") +
                     (if (s.notificationStats && lifetime > 0) " · " + getString(R.string.vpn_text_lifetime, fmtLong(lifetime)) else "") +
                     (s.tempExcluded.count { it.value > System.currentTimeMillis() }.takeIf { it > 0 }?.let { " · " + getString(R.string.vpn_text_temp, it) } ?: "")
             }
@@ -1282,6 +1453,17 @@ class ShieldVpnService : VpnService() {
 
     private fun closeTunnel() {
         running.set(false)
+        closeEngines()
+        runCatching { tun?.close() }
+        tun = null
+        reader?.interrupt()
+        reader = null
+        container.adblockRuntime.update { it.copy(wireGuard = null) }
+    }
+
+    private fun closeEngines() {
+        wireGuard?.tunnel?.stop()
+        wireGuard = null
         packetFirewall?.stop()
         packetFirewall = null
         httpsProxy?.let { p ->
@@ -1289,10 +1471,6 @@ class ShieldVpnService : VpnService() {
             if (activeHttpsProxy === p) activeHttpsProxy = null
         }
         httpsProxy = null
-        runCatching { tun?.close() }
-        tun = null
-        reader?.interrupt()
-        reader = null
     }
 
     private fun shutdown() {
@@ -1430,6 +1608,11 @@ class ShieldVpnService : VpnService() {
         )
 
         private const val TAG = "ShieldVpn"
+        /** Domyślne MTU WireGuarda na Androidzie: mieści się w każdej sieci komórkowej. */
+        private const val WG_MTU = 1280
+        /** Quad9 przez tunel, gdy konfiguracja nie podaje własnego DNS. */
+        private val WG_DNS = listOf(byteArrayOf(9, 9, 9, 9), byteArrayOf(149.toByte(), 112, 112, 112))
+        private val LAN = listOf("192.168.0.0" to 16, "172.16.0.0" to 12, "10.0.0.0" to 8, "169.254.0.0" to 16, "224.0.0.0" to 4)
         const val V4_CLIENT = "10.111.222.2"
         const val V4_DNS = "10.111.222.1"
         const val V6_CLIENT = "fd00:7a72::2"

@@ -32,6 +32,8 @@ enum class TroubleFix(@StringRes val label: Int) {
     CHECK_HTTPS(R.string.tr_f_https_bad_fix),
     OPEN_APPS(R.string.tr_f_apps_fix),
     PHONE_NETWORK(R.string.tr_f_net_fix),
+    WIREGUARD_OFF(R.string.wg_turn_off),
+    OPEN_WIREGUARD(R.string.wg_open),
     SELF_TEST(R.string.tr_f_test_fix),
 }
 
@@ -60,6 +62,9 @@ object Troubleshooter {
         if (s.lockdownMode && on && problem in setOf(Problem.APP, Problem.BANK, Problem.NO_INTERNET)) {
             cause(R.string.tr_f_lockdown, R.string.tr_f_lockdown_sub, TroubleFix.PANIC_OFF)
         }
+        if (on && vpn.serverDown && problem in setOf(Problem.APP, Problem.NO_INTERNET)) {
+            cause(R.string.tr_f_wg_down, R.string.tr_f_wg_down_sub, TroubleFix.WIREGUARD_OFF)
+        }
         val dnsDown = on && !paused && s.isDnsEncryptedEffective && vpn.dnsLink == DnsLink.ENCRYPTED_DOWN
 
         when (problem) {
@@ -70,6 +75,7 @@ object Troubleshooter {
                     paused -> info(R.string.tr_f_paused, R.string.tr_f_paused_sub, TroubleFix.RESUME)
                 }
                 if (dnsDown) cause(R.string.tr_f_dns_down, R.string.tr_f_dns_down_sub, TroubleFix.OPEN_DNS)
+                if (on && vpn.httpsPausedByServer && !vpn.serverDown) tryIt(R.string.tr_f_wg_on, R.string.tr_f_wg_on_sub, TroubleFix.OPEN_WIREGUARD)
                 if (on && s.blockNewApps) tryIt(R.string.tr_f_newapps, R.string.tr_f_newapps_sub, TroubleFix.OPEN_APPS)
             }
             Problem.BANK -> {
@@ -104,6 +110,7 @@ object Troubleshooter {
                 if (on && vpn.privateDnsBypass) cause(R.string.tr_f_privdns, R.string.tr_f_privdns_sub, TroubleFix.PHONE_NETWORK)
                 when {
                     !s.httpsFiltering -> tryIt(R.string.tr_f_https_off, R.string.tr_f_https_off_sub, TroubleFix.OPEN_HTTPS)
+                    on && vpn.httpsPausedByServer -> info(R.string.tr_f_wg_https, R.string.wg_https_paused, TroubleFix.OPEN_WIREGUARD)
                     on && (!vpn.httpsActive || vpn.httpsBypassedApps.isNotEmpty()) -> cause(R.string.tr_f_https_bad, R.string.tr_f_https_bad_sub, TroubleFix.CHECK_HTTPS)
                 }
                 info(R.string.tr_f_app_ads, R.string.tr_f_app_ads_sub)

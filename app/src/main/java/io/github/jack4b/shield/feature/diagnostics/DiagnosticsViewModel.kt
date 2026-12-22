@@ -68,6 +68,7 @@ enum class Fix(@androidx.annotation.StringRes val label: Int) {
     ENABLE_SCAN_NEW(R.string.fix_enable_scan_new),
     OPEN_ADBLOCK(R.string.fix_open_adblock),
     OPEN_HTTPS(R.string.fix_open_https),
+    OPEN_WIREGUARD(R.string.fix_open_wireguard),
     NETWORK_SETTINGS(R.string.fix_network_settings),
 }
 
@@ -94,6 +95,7 @@ enum class CheckId(val group: CheckGroup, @androidx.annotation.StringRes val tit
     ADBLOCK_DOH(CheckGroup.ADBLOCK, R.string.chk_adblock_doh),
     ADBLOCK_PRIVATE_DNS(CheckGroup.ADBLOCK, R.string.chk_adblock_private_dns),
     ADBLOCK_HTTPS(CheckGroup.ADBLOCK, R.string.https_title),
+    WIREGUARD(CheckGroup.ADBLOCK, R.string.chk_wireguard),
 }
 
 data class CheckResult(val state: CheckState, val detail: String, val fix: Fix? = null)
@@ -165,6 +167,7 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
             when (httpsCheck(enabled, on, ca, vpn, tls?.isSuccess)) {
                 HttpsCheck.OFF -> CheckResult(CheckState.INFO, app.getString(R.string.dgv_https_off), Fix.OPEN_HTTPS)
                 HttpsCheck.BLOCKER_OFF -> CheckResult(CheckState.INFO, app.getString(R.string.dgv_6))
+                HttpsCheck.PAUSED -> CheckResult(CheckState.INFO, app.getString(R.string.wg_https_paused), Fix.OPEN_WIREGUARD)
                 HttpsCheck.NO_CA -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_https_no_ca), Fix.OPEN_HTTPS)
                 HttpsCheck.NOT_INSTALLED -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_https_not_installed), Fix.OPEN_HTTPS)
                 HttpsCheck.NOT_RUNNING -> CheckResult(CheckState.FAIL, app.getString(R.string.dgv_https_not_running), Fix.OPEN_HTTPS)
@@ -195,6 +198,18 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
             },
         )
         checkHttps(settings, vpn, on)
+        val wgOn = c.wireGuardStore.settings.first().on
+        val wg = vpn.wireGuard
+        set(
+            CheckId.WIREGUARD,
+            when {
+                !wgOn -> CheckResult(CheckState.INFO, app.getString(R.string.dgv_wg_off))
+                wg == null -> CheckResult(CheckState.WARN, app.getString(R.string.dgv_wg_stopped), Fix.OPEN_WIREGUARD)
+                wg.down -> CheckResult(CheckState.FAIL, app.getString(if (wg.stopsInternet) R.string.dgv_wg_down else R.string.wg_row_down_some, wg.name), Fix.OPEN_WIREGUARD)
+                wg.link == io.github.jack4b.shield.data.adblock.WgLink.CONNECTED -> CheckResult(CheckState.OK, app.getString(R.string.dgv_wg_ok, wg.name))
+                else -> CheckResult(CheckState.WARN, app.getString(R.string.dgv_wg_wait, wg.name), Fix.OPEN_WIREGUARD)
+            },
+        )
         if (!on) {
             set(CheckId.ADBLOCK_FILTER, CheckResult(CheckState.INFO, app.getString(R.string.dgv_5)))
             set(CheckId.ADBLOCK_PRIVATE_DNS, CheckResult(CheckState.INFO, app.getString(R.string.dgv_6)))
@@ -216,7 +231,10 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
         val dot = settings.dotHost
         set(
             CheckId.ADBLOCK_DOH,
-            if (doh == null && dot == null) {
+            if (vpn.dnsViaServer) {
+                // Tarcza sama jest poza tunelem, więc próbne zapytanie poszłoby zwykłym łączem i nic by nie mówiło.
+                CheckResult(if (vpn.serverDown) CheckState.INFO else CheckState.OK, app.getString(R.string.dgv_wg_dns_ok))
+            } else if (doh == null && dot == null) {
                 CheckResult(CheckState.WARN, app.getString(R.string.dgv_doh_off), Fix.OPEN_ADBLOCK)
             } else {
                 val host = dot ?: runCatching { java.net.URL(doh).host }.getOrDefault(doh.orEmpty())

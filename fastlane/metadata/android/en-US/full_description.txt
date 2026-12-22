@@ -21,7 +21,7 @@
 
 <p><b>Messages</b> — warnings about scam texts and messenger messages (parcel fees, code requests, "Hi Mum, new number"). English and Polish. No SMS permissions — it works through notification access.</p>
 
-<p><b>Ad and tracker blocker</b> — a local VPN, DNS-only by default; optional HTTPS filtering cleans chosen sites on the phone, Polish and global lists, encrypted DNS (DoH), per-app reports, cutting off an app's internet, favourite apps with quick toggles, quiet hours, family mode with a PIN. "Why blocked?" shows which list blocks a domain and lets you allow it in a single app.</p>
+<p><b>Ad and tracker blocker</b> — a local VPN, DNS-only by default; optional HTTPS filtering cleans chosen sites on the phone, Polish and global lists, encrypted DNS (DoH), per-app reports, cutting off an app's internet, favourite apps with quick toggles, quiet hours, family mode with a PIN. "Why blocked?" shows which list blocks a domain and lets you allow it in a single app. Your own WireGuard server runs together with the blocker in one VPN connection.</p>
 
 <p><b>Scanner</b> — apps and files compared with hashes of known malware (MalwareBazaar, ThreatFox), watching the Downloads folder, risky-permission audit.</p>
 

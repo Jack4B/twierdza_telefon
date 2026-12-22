@@ -102,7 +102,7 @@ import io.github.jack4b.shield.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 /** Stan czyszczenia stron (HTTPS) na kafelku — bez certyfikatu przełącznik prowadzi do ekranu z instrukcją. */
-enum class PageCleaning { ON, OFF, NEEDS_SETUP, BROKEN }
+enum class PageCleaning { ON, OFF, NEEDS_SETUP, BROKEN, PAUSED }
 
 data class ProtectionUi(
     val settings: SettingsUiState = SettingsUiState(),
@@ -123,6 +123,7 @@ data class ProtectionActions(
 
 internal fun pageCleaning(enabled: Boolean, certInstalled: Boolean, vpn: VpnState): PageCleaning = when {
     enabled && !certInstalled -> PageCleaning.BROKEN
+    enabled && vpn.httpsPausedByServer -> PageCleaning.PAUSED
     enabled && vpn.status == VpnStatus.ON && !vpn.httpsActive -> PageCleaning.BROKEN
     enabled -> PageCleaning.ON
     certInstalled -> PageCleaning.OFF
@@ -278,10 +279,11 @@ private fun moduleSpecs(ui: ProtectionUi, actions: ProtectionActions, easy: Bool
                         when (cleaning) {
                             PageCleaning.NEEDS_SETUP -> R.string.och_https_setup
                             PageCleaning.BROKEN -> R.string.och_https_bad
+                            PageCleaning.PAUSED -> R.string.och_https_paused
                             else -> R.string.och_https_on
                         },
                     ),
-                    cleaning == PageCleaning.ON || cleaning == PageCleaning.BROKEN, cleaning == PageCleaning.BROKEN, HttpsShieldRoute, actions.onPageCleaning,
+                    cleaning == PageCleaning.ON || cleaning == PageCleaning.BROKEN || cleaning == PageCleaning.PAUSED, cleaning == PageCleaning.BROKEN, HttpsShieldRoute, actions.onPageCleaning,
                 ),
             )
         }

@@ -1,0 +1,6 @@
+• WireGuard razem z blokerem: własny serwer VPN i blokowanie reklam naraz (Bloker → WireGuard)
+• Dodasz go z pliku .conf, kodu QR albo wklejając konfigurację
+• Gdy serwer nie odpowiada, internet jest wstrzymany i nic nie wychodzi poza VPN
+• Banki i aplikacje „Bez filtra” omijają serwer
+• Czyszczenie stron (HTTPS) jest wstrzymane, gdy cały internet idzie przez serwer
+• To nowa funkcja: jeśli coś nie działa, wyłączysz ją jednym przyciskiem

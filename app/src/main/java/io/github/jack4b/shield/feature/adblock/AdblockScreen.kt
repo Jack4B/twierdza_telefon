@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -106,6 +107,7 @@ data class AdblockActions(
     val onOpenDomains: () -> Unit = {},
     val onOpenProtection: () -> Unit = {},
     val onOpenDns: () -> Unit = {},
+    val onOpenWireGuard: () -> Unit = {},
     val onOpenBackground: () -> Unit = {},
     val onOpenBanking: () -> Unit = {},
     /** Asystent „Coś nie działa?”. */
@@ -234,6 +236,7 @@ data class AdblockNav(
     val onOpenHttpsShield: () -> Unit = {},
     val onOpenProtection: () -> Unit = {},
     val onOpenDns: () -> Unit = {},
+    val onOpenWireGuard: () -> Unit = {},
     val onOpenBanking: () -> Unit = {},
     val onOpenFamily: () -> Unit = {},
     val onOpenSchedule: () -> Unit = {},
@@ -265,6 +268,7 @@ fun AdblockScreen(onBack: () -> Unit, nav: AdblockNav = AdblockNav()) {
             onOpenHttpsShield = nav.onOpenHttpsShield,
             onOpenProtection = nav.onOpenProtection,
             onOpenDns = nav.onOpenDns,
+            onOpenWireGuard = nav.onOpenWireGuard,
             onOpenBanking = nav.onOpenBanking,
             onOpenFamily = nav.onOpenFamily,
             onOpenSchedule = nav.onOpenSchedule,
@@ -321,9 +325,11 @@ fun AdblockContent(
                         banking -> stringResource(R.string.vpn_title_banking, time.format(Date(vpn.bankingModeUntil)))
                         standby -> stringResource(R.string.net_state_standby)
                         paused -> stringResource(R.string.net_state_paused, time.format(Date(settings.pausedUntil)))
+                        on && vpn.serverDown -> stringResource(R.string.wg_net_down)
                         on && dnsDown -> stringResource(R.string.net_state_dns_down)
                         on && dnsPlain -> stringResource(R.string.net_state_dns_plain)
                         easyMode && on -> stringResource(R.string.net_state_easy_on)
+                        on && vpn.dnsViaServer -> stringResource(R.string.wg_net_on)
                         on && settings.dotHost != null -> stringResource(R.string.net_state_on_dot, upstream)
                         on && settings.dohUrl != null -> stringResource(R.string.net_state_on_doh, upstream)
                         on -> stringResource(R.string.net_state_on, upstream)
@@ -331,7 +337,7 @@ fun AdblockContent(
                     },
                     color = when {
                         error -> s.danger
-                        paused || standby || banking || (on && (dnsDown || dnsPlain)) -> s.suspicious
+                        paused || standby || banking || (on && (dnsDown || dnsPlain || vpn.serverDown)) -> s.suspicious
                         on -> s.safe
                         else -> s.unknown
                     },
@@ -341,6 +347,7 @@ fun AdblockContent(
                         banking -> stringResource(R.string.cmd_bank_title)
                         standby -> stringResource(R.string.vpn_title_standby)
                         paused -> stringResource(R.string.ab_paused_until, time.format(Date(settings.pausedUntil)))
+                        on && vpn.serverDown -> stringResource(R.string.wg_home_title)
                         on && dnsDown -> stringResource(R.string.ab_dns_down_title)
                         on -> stringResource(R.string.ab_5)
                         else -> stringResource(R.string.status_off)
@@ -445,11 +452,12 @@ fun AdblockContent(
                         leading = { IconBubble(Icons.Rounded.Language, size = 40) },
                         modifier = Modifier.clickable(onClick = actions.onOpenDomains),
                     )
-                    val httpsProblem = settings.httpsFiltering && on && (!vpn.httpsActive || vpn.httpsBypassedApps.isNotEmpty())
+                    val httpsProblem = settings.httpsFiltering && on && !vpn.httpsPausedByServer && (!vpn.httpsActive || vpn.httpsBypassedApps.isNotEmpty())
                     ListRow(
                         title = stringResource(R.string.blk_https),
                         subtitle = when {
                             !settings.httpsFiltering -> stringResource(R.string.blk_https_off)
+                            on && vpn.httpsPausedByServer -> stringResource(R.string.wg_https_sub)
                             on && !vpn.httpsActive -> stringResource(R.string.blk_https_cert)
                             on && vpn.httpsBypassedApps.isNotEmpty() -> stringResource(R.string.blk_https_skipped)
                             else -> stringResource(R.string.blk_https_on, io.github.jack4b.shield.feature.home.compact(vpn.httpsBlocked))
@@ -483,7 +491,7 @@ fun AdblockContent(
                     val down = on && settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.ENCRYPTED_DOWN
                     ListRow(
                         title = stringResource(R.string.blk_dns),
-                        subtitle = stringResource(
+                        subtitle = if (on && vpn.dnsViaServer) stringResource(R.string.wg_dns_row) else stringResource(
                             when {
                                 down -> R.string.blk_dns_down
                                 plain -> R.string.blk_dns_fallback
@@ -501,6 +509,27 @@ fun AdblockContent(
                             )
                         },
                         modifier = Modifier.clickable(onClick = actions.onOpenDns),
+                    )
+                    val wg = vpn.wireGuard.takeIf { on }
+                    ListRow(
+                        title = stringResource(R.string.wg_title),
+                        subtitle = when {
+                            wg == null -> stringResource(R.string.wg_row_off)
+                            wg.stopsInternet -> stringResource(R.string.wg_row_down, wg.name)
+                            wg.down -> stringResource(R.string.wg_row_down_some, wg.name)
+                            wg.link == io.github.jack4b.shield.data.adblock.WgLink.CONNECTED -> stringResource(R.string.wg_row_on, wg.name)
+                            else -> stringResource(R.string.wg_row_wait, wg.name)
+                        },
+                        leading = {
+                            val bad = wg?.down == true
+                            IconBubble(
+                                Icons.Rounded.VpnKey,
+                                container = if (bad) s.suspicious.container else MaterialTheme.colorScheme.secondaryContainer,
+                                content = if (bad) s.suspicious.content else MaterialTheme.colorScheme.onSecondaryContainer,
+                                size = 40,
+                            )
+                        },
+                        modifier = Modifier.clickable(onClick = actions.onOpenWireGuard),
                     )
                 }
             }

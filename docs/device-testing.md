@@ -119,6 +119,9 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] Wstrzymaj 5 min → reklamy wracają → po 5 min blokowanie samo wraca. Powiadomienie: „Wstrzymaj 5 min” / „Wyłącz”.
 - [ ] Pomijane aplikacje → włącz np. bank → bank działa bez filtra.
 - [ ] Kafelek w Szybkich ustawieniach („Bloker reklam”) włącza/wyłącza.
+- [ ] Bloker → **WireGuard** (6.0): dodaj serwer z pliku .conf i z kodu QR, włącz → „Połączony”, liczniki rosną, strona sprawdzająca adres IP pokazuje adres serwera, reklamy dalej blokowane.
+- [ ] WireGuard: Wi-Fi ↔ LTE, tryb samolotowy, noc w bezczynności → połączenie wraca samo; wyłącz serwer → po ok. 15–25 s „nie odpowiada”, internet wstrzymany, „Wyłącz WireGuard” przywraca łącze.
+- [ ] WireGuard: bank otwiera się normalnie (omija serwer); tunel tylko do domowej sieci (AllowedIPs = 192.168.x.0/24) → router i NAS dostępne, reszta zwykłym łączem.
 - [ ] Ustawienia → VPN → Tarcza → Zawsze włączony VPN → restart telefonu → blokowanie działa samo.
 - [ ] Jeśli Prywatny DNS ma wpisany serwer — ekran pokazuje ostrzeżenie.
 

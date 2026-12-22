@@ -67,6 +67,7 @@ fun DiagnosticsScreen(
     onOpenCallShield: () -> Unit,
     onOpenAdblock: () -> Unit = {},
     onOpenHttps: () -> Unit = {},
+    onOpenWireGuard: () -> Unit = {},
     onOpenGuard: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -123,6 +124,7 @@ fun DiagnosticsScreen(
             Fix.ENABLE_SCAN_NEW -> viewModel.enableScanNewApps()
             Fix.OPEN_ADBLOCK -> onOpenAdblock()
             Fix.OPEN_HTTPS -> onOpenHttps()
+            Fix.OPEN_WIREGUARD -> onOpenWireGuard()
             Fix.NETWORK_SETTINGS -> launchFirst(listOf(Intent(Settings.ACTION_WIRELESS_SETTINGS)))
         }
     }
