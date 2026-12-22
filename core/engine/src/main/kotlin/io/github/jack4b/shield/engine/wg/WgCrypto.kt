@@ -156,8 +156,14 @@ internal object WgCrypto {
             if (len < TAG) return null
             val iv = nonce(counter)
             val system = ciphers.get() ?: return bcOpen(raw, iv, data, off, len, aad)
-            return try {
+            try {
                 system.init(Cipher.DECRYPT_MODE, spec, IvParameterSpec(iv))
+            } catch (_: GeneralSecurityException) {
+                // Java 17 nie pozwala użyć dwa razy tego samego licznika, nawet przy odczycie, więc podrobiony pakiet
+                // zablokowałby prawdziwy z tym samym numerem. O powtórkach decyduje [ReplayWindow], nie szyfr.
+                return bcOpen(raw, iv, data, off, len, aad)
+            }
+            return try {
                 if (aad.isNotEmpty()) system.updateAAD(aad)
                 system.doFinal(data, off, len)
             } catch (_: GeneralSecurityException) {

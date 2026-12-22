@@ -309,11 +309,13 @@ class WgPeer(
         }
     }
 
-    private fun onCookie(msg: ByteArray) = synchronized(lock) {
-        val hs = pending ?: return
-        if (WgCrypto.le32(msg, 4) != hs.local) return
-        cookie = WgCrypto.openX(cookieKey, msg.copyOfRange(8, 32), msg.copyOfRange(32, 64), hs.mac1) ?: return
-        cookieAt = clock()
+    private fun onCookie(msg: ByteArray) {
+        synchronized(lock) {
+            val hs = pending ?: return
+            if (WgCrypto.le32(msg, 4) != hs.local) return
+            cookie = WgCrypto.openX(cookieKey, msg.copyOfRange(8, 32), msg.copyOfRange(32, 64), hs.mac1) ?: return
+            cookieAt = clock()
+        }
     }
 
     /** TAI64N. Serwer odrzuca czas nie nowszy od poprzedniego, więc po cofnięciu zegara idziemy o krok w przód. */
