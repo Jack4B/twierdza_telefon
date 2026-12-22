@@ -2169,7 +2169,7 @@
     <string name="help_t_vpn_body">Android requires the local VPN interface so Shield can filter ads and phishing domains without root access. Your traffic NEVER leaves your phone to any Shield VPN server — everything is filtered locally on your device.</string>
     <string name="help_t_fix">What if an app or website does not load?</string>
     <string name="help_t_fix_sub">“Something not working?” finds the cause</string>
-    <string name="help_t_fix_body">1. In Ad blocker or Network, tap “Something not working?”. Pick what happened and Shield shows the cause with a button to fix it.\n2. If a banking app refuses to run with a VPN, tap Bank 5 min. Protection stops and comes back on its own.\n3. Can\'t find a setting? Search at the top of Protection, everyday words work too, such as “bank” or “battery”.</string>
+    <string name="help_t_fix_body">1. On Start, in Network or in Ad blocker, tap “Something not working?”. Pick what happened and Shield shows the cause with a button to fix it.\n2. If a banking app refuses to run with a VPN, tap Bank 5 min. Protection stops and comes back on its own.\n3. Can\'t find a setting? Search at the top of Protection, everyday words work too, such as “bank” or “battery”.</string>
     <string name="help_t_bank">Banking apps, mObywatel &amp; eID</string>
     <string name="help_t_bank_sub">Built-in compatibility protection</string>
     <string name="help_t_bank_body">Shield includes a built-in compatibility profile for Polish, UK, German, Danish, Belgian, and EU banking and government apps (including mObywatel and mojeIKP). They bypass the local VPN automatically so secure login works reliably.</string>

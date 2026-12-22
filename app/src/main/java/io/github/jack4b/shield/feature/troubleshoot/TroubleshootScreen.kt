@@ -76,7 +76,7 @@ data class TroubleshootActions(
     val onOpenUrl: (String) -> Unit = {},
 )
 
-/** Wiersz „Coś nie działa?” — ten sam na Blokerze, w Sieci i w Ochronie, zawsze do tego samego asystenta. */
+/** Wiersz „Coś nie działa?” — ten sam na Starcie, w Blokerze i w Sieci, zawsze do tego samego asystenta. */
 @Composable
 internal fun TroubleshootRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
     GroupCard(modifier) {

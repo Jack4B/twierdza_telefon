@@ -1,0 +1,2 @@
+• “Something not working?” is now on Start, in the Quick section, also in Easy mode
+• In Network the same button sits right below today's chart, no scrolling to the bottom

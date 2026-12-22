@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -213,18 +212,11 @@ internal fun TopAppsCard(apps: List<AppWeek>, mode: (String) -> AppMode, onOpen:
     }
 }
 
-/** Dwa wyjścia na końcu Przeglądu: naprawa i raport. */
+/** Wejście do raportu prywatności, na końcu Przeglądu. */
 @Composable
-internal fun OverviewLinks(onTroubleshoot: () -> Unit, onReport: () -> Unit) {
-    val warn = ShieldTheme.status.suspicious
+internal fun ReportRow(onReport: () -> Unit) {
     val accent = TileAccents.tertiary
     GroupCard {
-        ListRow(
-            title = stringResource(R.string.trouble_title),
-            subtitle = stringResource(R.string.tr_row_sub),
-            leading = { IconBubble(Icons.Rounded.Build, container = warn.container, content = warn.content, size = 40) },
-            modifier = Modifier.clickable(onClick = onTroubleshoot),
-        )
         ListRow(
             title = stringResource(R.string.nrep_title),
             subtitle = stringResource(R.string.nrep_sub),

@@ -697,9 +697,11 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
             }
         }
         item { NetworkDayCard(state.today, data.week) }
+        // Wysoko, bo szuka się jej wtedy, gdy coś właśnie nie działa.
+        item { io.github.jack4b.shield.feature.troubleshoot.TroubleshootRow(onClick = actions.onOpenTroubleshoot) }
         if (easyMode) {
             item { BankingProfileCard(data, actions) }
-            item { OverviewLinks(actions.onOpenTroubleshoot, actions.onOpenReport) }
+            item { ReportRow(actions.onOpenReport) }
             item {
                 GroupCard {
                     GroupItem(Modifier.padding(Spacing.l)) {
@@ -735,7 +737,7 @@ private fun Overview(data: NetworkData, actions: NetworkActions, onTab: (Network
             item { SectionHeader(stringResource(R.string.fav_title)) }
             item { FavoritesCard(favorites, state.settings, actions.apps, actions.onOpenApp) }
         }
-        item { OverviewLinks(actions.onOpenTroubleshoot, actions.onOpenReport) }
+        item { ReportRow(actions.onOpenReport) }
     }
 }
 

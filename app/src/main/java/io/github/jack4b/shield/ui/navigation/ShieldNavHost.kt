@@ -111,6 +111,7 @@ fun ShieldNavHost(
                     onOpenCallManager = { navController.navigateToTopLevel(TopLevelDestination.CALLS) },
                     onOpenNetwork = { navController.navigateToTopLevel(TopLevelDestination.NETWORK) },
                     onOpenTools = { navController.navigate(SecurityToolsRoute) },
+                    onOpenTroubleshoot = { navController.navigate(TroubleshootRoute()) },
                     onOpenPanic = { navController.navigate(PanicRoute) },
                     onOpenHardening = { navController.navigate(HardeningRoute) },
                     onOpenHelp = { navController.navigate(HelpRoute) },

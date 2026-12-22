@@ -464,7 +464,7 @@ internal fun TodayCard(
     }
 }
 
-/** Cztery małe skróty: tryb bankowy, zablokuj numer, skanuj aplikacje, narzędzia (Łatwy: dwa pierwsze). */
+/** „Coś nie działa?” na całą szerokość i cztery małe skróty: tryb bankowy, zablokuj numer, skanuj aplikacje, narzędzia (Łatwy: dwa pierwsze). */
 @Composable
 internal fun CalmQuickRow(
     state: HomeUiState,
@@ -472,6 +472,7 @@ internal fun CalmQuickRow(
     onBlockNumber: () -> Unit,
     onScanApps: () -> Unit,
     onOpenTools: () -> Unit,
+    onTroubleshoot: () -> Unit,
 ) {
     val s = ShieldTheme.status
     val scheme = MaterialTheme.colorScheme
@@ -489,6 +490,7 @@ internal fun CalmQuickRow(
         }
     }
     TechLabel(stringResource(R.string.calm_quick), modifier = Modifier.padding(start = 4.dp, top = Spacing.xs))
+    io.github.jack4b.shield.feature.troubleshoot.TroubleshootRow(onClick = onTroubleshoot)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val perRow = if (items.size <= 2 || fits(maxWidth, 340.dp)) items.size else 2
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {

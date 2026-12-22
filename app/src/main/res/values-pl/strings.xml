@@ -2197,7 +2197,7 @@
     <string name="help_t_vpn_body">Android wymaga lokalnego interfejsu VPN, aby Tarcza mogła blokować reklamy i zagrożenia bez roota. Twój ruch NIGDY nie trafia na żaden serwer VPN Tarczy — całe filtrowanie odbywa się wyłącznie na Twoim telefonie.</string>
     <string name="help_t_fix">Co zrobić, gdy aplikacja lub strona nie działa?</string>
     <string name="help_t_fix_sub">Asystent „Coś nie działa?” znajdzie przyczynę</string>
-    <string name="help_t_fix_body">1. W Blokerze reklam albo w Sieci dotknij „Coś nie działa?”. Wybierz, co się stało, a Tarcza pokaże przyczynę i przycisk naprawy.\n2. Gdy aplikacja banku nie wpuszcza przez VPN, dotknij Bank 5 min. Ochrona zatrzyma się i wróci sama.\n3. Nie wiesz, gdzie jest ustawienie? Szukaj go na górze Ochrony, także potocznym słowem, na przykład „bank” albo „bateria”.</string>
+    <string name="help_t_fix_body">1. Na Starcie, w Sieci albo w Blokerze reklam dotknij „Coś nie działa?”. Wybierz, co się stało, a Tarcza pokaże przyczynę i przycisk naprawy.\n2. Gdy aplikacja banku nie wpuszcza przez VPN, dotknij Bank 5 min. Ochrona zatrzyma się i wróci sama.\n3. Nie wiesz, gdzie jest ustawienie? Szukaj go na górze Ochrony, także potocznym słowem, na przykład „bank” albo „bateria”.</string>
     <string name="help_t_bank">Banki, mObywatel i mojeIKP</string>
     <string name="help_t_bank_sub">Wbudowana ochrona kompatybilności</string>
     <string name="help_t_bank_body">Tarcza ma wbudowany profil zgodności dla banków z Polski, UK, Niemiec, Danii, Belgii i UE oraz aplikacji mObywatel i mojeIKP. Są one automatycznie omijane przez lokalny VPN, żeby logowanie i przelewy działały bez zakłóceń.</string>

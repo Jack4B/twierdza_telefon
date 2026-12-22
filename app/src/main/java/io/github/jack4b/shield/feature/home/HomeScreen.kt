@@ -123,6 +123,7 @@ fun HomeScreen(
     onOpenCallManager: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
     onOpenTools: () -> Unit = {},
+    onOpenTroubleshoot: () -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
@@ -170,6 +171,7 @@ fun HomeScreen(
         onOpenCallManager = onOpenCallManager,
         onOpenNetwork = onOpenNetwork,
         onOpenTools = onOpenTools,
+        onOpenTroubleshoot = onOpenTroubleshoot,
         onOpenPanic = onOpenPanic,
         onOpenHardening = onOpenHardening,
         onOpenHelp = onOpenHelp,
@@ -227,6 +229,7 @@ fun HomeContent(
     onOpenCallManager: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
     onOpenTools: () -> Unit = {},
+    onOpenTroubleshoot: () -> Unit = {},
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
@@ -379,6 +382,7 @@ fun HomeContent(
                         onBlockNumber = onOpenCallManager,
                         onScanApps = onOpenScanner,
                         onOpenTools = onOpenTools,
+                        onTroubleshoot = onOpenTroubleshoot,
                     )
                 }
             }
