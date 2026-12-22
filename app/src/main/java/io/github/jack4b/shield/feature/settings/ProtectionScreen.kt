@@ -79,6 +79,9 @@ import io.github.jack4b.shield.ui.components.TileGrid
 import io.github.jack4b.shield.ui.components.TopLevelScaffold
 import io.github.jack4b.shield.ui.navigation.AdblockRoute
 import io.github.jack4b.shield.ui.navigation.CallGuardRoute
+import io.github.jack4b.shield.ui.navigation.FamilyRoute
+import io.github.jack4b.shield.data.family.Family
+import androidx.compose.material.icons.rounded.Diversity1
 import io.github.jack4b.shield.ui.navigation.CallShieldRoute
 import io.github.jack4b.shield.ui.navigation.DiagnosticsRoute
 import io.github.jack4b.shield.ui.navigation.HardeningRoute
@@ -107,6 +110,7 @@ data class ProtectionUi(
     val toggles: Map<SettingToggle, Boolean> = emptyMap(),
     val pageCleaning: PageCleaning = PageCleaning.OFF,
     val shizuku: ShizukuStatus = ShizukuStatus.NotInstalled,
+    val family: Family = Family(),
 )
 
 data class ProtectionActions(
@@ -142,9 +146,11 @@ fun ProtectionScreen(onOpen: (Any) -> Unit) {
     val toggles = rememberToggles()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { shizuku.refresh() }
+    val family by c.familyStore.family.collectAsStateWithLifecycle(initialValue = Family())
     val cleaning = pageCleaning(toggles.adblock.settings.httpsFiltering, ca.installedInSystem, toggles.adblock.vpn)
     ProtectionContent(
         ui = ProtectionUi(
+            family = family,
             settings = settings,
             modules = modules.copy(callRoleHeld = callAccess.roleHeld, messageAccessGranted = messageAccess.granted),
             toggles = toggles.values,
@@ -356,9 +362,18 @@ private fun PhoneGroup(ui: ProtectionUi, actions: ProtectionActions, easy: Boole
             Icons.Rounded.PhoneInTalk, R.string.cg_title,
             stringResource(if (ui.settings.settings.callGuard) R.string.cg_row_on else R.string.cg_row_off),
         ) { actions.onOpen(CallGuardRoute) }
+        NavRow(Icons.Rounded.Diversity1, R.string.fam_title, familySub(ui.family)) { actions.onOpen(FamilyRoute) }
         NavRow(Icons.Rounded.Handyman, R.string.tools_chip_label, stringResource(R.string.och_tools_sub)) { actions.onOpen(SecurityToolsRoute) }
         if (!easy) ShizukuRow(ui.shizuku, actions.onShizuku)
     }
+}
+
+@Composable
+private fun familySub(family: Family): String = when {
+    family.hasPerson && family.hasPassword -> stringResource(R.string.fam_row_full, family.label)
+    family.hasPerson -> stringResource(R.string.fam_row_no_password, family.label)
+    family.hasPassword -> stringResource(R.string.fam_row_password)
+    else -> stringResource(R.string.fam_row_none)
 }
 
 @Composable

@@ -180,4 +180,23 @@ class LinkAnalyzerTest {
         assertEquals(Verdict.DANGEROUS, reports.first().verdict)
         assertEquals("https://inpost.pl/", reports.last().cleanedUrl)
     }
+
+    @Test
+    fun `gole domeny w zdaniu`() {
+        assertEquals(listOf("inp0st-pay.pl"), LinkExtractor.extract("Doplac 3,67 zl : inp0st-pay.pl"))
+        assertEquals(listOf("revolut-id-verify.com"), LinkExtractor.extract("przejdz do revolut-id-verify.com, aby anulowac"))
+        assertEquals(listOf("https://a.pl/x", "b-sklep.pl"), LinkExtractor.extract("https://a.pl/x oraz b-sklep.pl."))
+        // Adres e-mail, skróty, kropka bez spacji i liczby to nie strony
+        listOf("pisz na jan@firma.pl", "np.com i m.in. tak", "Jestem w domu.Do jutra", "o godz.18 w sali 2.10", "Dzieki.To pa").forEach {
+            assertEquals(emptyList(), LinkExtractor.extract(it), it)
+        }
+    }
+
+    @Test
+    fun `krajowe strony znanych firm i urzedy innych panstw nie sa podrobkami`() {
+        listOf("google.de", "google.co.uk", "amazon.co.jp", "olx.com.br", "www.turkiye.gov.tr", "cooking.com", "tracktrace.dpd.com.pl")
+            .forEach { assertEquals(Verdict.SAFE, report("https://$it/").verdict, it) }
+        listOf("google.tk", "gov-pls.icu", "pocztal-polska.help", "ing.software", "dhl24.com.pl.paczka.net", "mbank.gov.tr.pl")
+            .forEach { assertTrue(FindingCode.BRAND_IMPERSONATION in report("https://$it/").codes(), it) }
+    }
 }

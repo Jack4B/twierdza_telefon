@@ -45,6 +45,7 @@ internal object Texts {
         "DANGEROUS_LINK" to "Niebezpieczny link",
         "SUSPICIOUS_LINK" to "Podejrzany link",
         "CREDENTIALS_REQUEST" to "Prośba o kod, PIN lub hasło",
+        "FOREIGN_LINK" to "Link nie należy do tej firmy",
         "ACCOUNT_THREAT" to "Groźba blokady lub odłączenia",
         "FAMILY_NEW_NUMBER" to "„Nowy numer” członka rodziny",
         "APP_INSTALL" to "Namowa do instalacji aplikacji",
@@ -53,6 +54,10 @@ internal object Texts {
         "PRIZE" to "Obietnica nagrody lub zwrotu",
         "INVESTMENT" to "Inwestycje i szybki zysk",
         "BRAND_FROM_PHONE_NUMBER" to "Firma pisząca ze zwykłego numeru",
+        "SPOOFED_SENDER" to "Podrobiona nazwa nadawcy SMS",
+        "JOB_OFFER" to "Praca lub zarobek od nieznajomego",
+        "MOVE_TO_MESSENGER" to "Namowa do przejścia na inny komunikator",
+        "SHORT_LINK" to "Skrócony link",
         "PARCEL" to "Temat: przesyłka",
     )
     val signalText: Map<String, String> = mapOf(
@@ -60,6 +65,7 @@ internal object Texts {
         "DANGEROUS_LINK" to "Link do %s wygląda na oszustwo. Nie otwieraj go.",
         "SUSPICIOUS_LINK" to "Link do %s ma cechy phishingu.",
         "CREDENTIALS_REQUEST" to "Nikt uczciwy nie prosi o kod BLIK, PIN ani hasło w wiadomości.",
+        "FOREIGN_LINK" to "Wiadomość podaje się za firmę lub urząd, a prowadzi pod obcy adres: %s.",
         "ACCOUNT_THREAT" to "Straszenie blokadą to typowy sposób na wywołanie paniki.",
         "FAMILY_NEW_NUMBER" to "Zadzwoń na stary numer tej osoby, zanim cokolwiek wyślesz.",
         "APP_INSTALL" to "Aplikacje instaluj tylko ze sklepu, nigdy z linku w wiadomości.",
@@ -68,6 +74,10 @@ internal object Texts {
         "PRIZE" to "Niespodziewana nagroda to zwykle przynęta.",
         "INVESTMENT" to "Gwarantowany zysk nie istnieje.",
         "BRAND_FROM_PHONE_NUMBER" to "Wiadomość podaje się za %s, ale przyszła z prywatnego numeru.",
+        "SPOOFED_SENDER" to "Nazwa nadawcy podszywa się pod znaną instytucję (podmienione znaki, cyfry zamiast liter lub fałszywy dopisek typu -Alert/-Verify).",
+        "JOB_OFFER" to "Prawdziwy pracodawca nie rekrutuje przypadkowych osób SMS-em.",
+        "MOVE_TO_MESSENGER" to "Oszuści przenoszą rozmowę tam, gdzie trudniej ich zablokować.",
+        "SHORT_LINK" to "%s ukrywa prawdziwy adres. Rozwiń link w Tarczy, zanim go otworzysz.",
         "PARCEL" to "Sam temat jest neutralny, ale wzmacnia inne sygnały.",
     )
 }

@@ -122,18 +122,23 @@ class LinkAnalyzer(
         // Bez końcowego TLD dla sprawdzania literówek (żeby .com/.pl nie dopasowało się do marek).
         val hostNoTldTokens = unicodeHost.substringBeforeLast('.').split('.', '-').filter { it.isNotEmpty() }
         for ((keyword, official) in KnownLists.BRANDS) {
-            val isOfficial = official.any { Domains.isSameOrSubdomain(asciiHost, it) }
+            val isOfficial = KnownLists.isOfficial(asciiHost, official)
             if (isOfficial) continue
             val exactOrPrefix = candidates.any { tok ->
-                if (keyword.length <= 3) tok == keyword else (tok == keyword || tok.startsWith(keyword))
+                // Krótkie nazwy tylko w całości, ewentualnie z cyframi (dhl24)
+                if (keyword.length <= 3) tok.trimEnd { it.isDigit() } == keyword else (tok == keyword || tok.startsWith(keyword))
             }
             if (exactOrPrefix) {
+                return LinkFinding(FindingCode.BRAND_IMPERSONATION, Severity.HIGH, keyword)
+            }
+            // Literówka w nazwie rozbitej myślnikiem (pocztal-polska.help); tylko długie nazwy, krótkie łatwo pomylić.
+            if (keyword.length >= 10 && hostNoTldTokens.windowed(2).any { levenshteinAtMost1(it.joinToString(""), keyword) }) {
                 return LinkFinding(FindingCode.BRAND_IMPERSONATION, Severity.HIGH, keyword)
             }
             // Wykrywanie literówek ASCII (typosquatting, np. lnpost, mbnak, pkobpp, barclavs, rev0lut)
             if (keyword.length >= 5) {
                 val typoHit = hostNoTldTokens.any { tok ->
-                    tok.length >= 5 &&
+                    tok.length >= 5 && tok !in KnownLists.NOT_TYPOS &&
                         tok.all { it in 'a'..'z' || it in '0'..'9' } &&
                         kotlin.math.abs(tok.length - keyword.length) <= 1 &&
                         levenshteinAtMost1(tok, keyword)

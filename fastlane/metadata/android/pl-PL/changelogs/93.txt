@@ -1,0 +1,6 @@
+• Udostępnij Tarczy zrzut ekranu: przeczyta wiadomość na telefonie, bez internetu, i oceni ją
+• Bliska osoba: jeden przycisk, by zadzwonić po radę, i hasło rodzinne na „mamo, mam nowy numer”
+• Wykrywa dużo więcej fałszywych SMS-ów: link spoza strony firmy, adresy bez https, skrócone linki, oferty pracy
+• Mniej fałszywych alarmów: kurier z komórki, google.de, urzędy innych krajów
+• Jawny test skuteczności w repozytorium
+• APK jest większy przez słownik do czytania zrzutów

@@ -85,6 +85,7 @@ enum class CheckId(val group: CheckGroup, @androidx.annotation.StringRes val tit
     MESSAGE_SERVICE(CheckGroup.MESSAGES, R.string.chk_message_service),
     MESSAGE_E2E(CheckGroup.MESSAGES, R.string.chk_message_e2e),
     BATTERY(CheckGroup.MESSAGES, R.string.chk_battery),
+    SCREENSHOT_READ(CheckGroup.MESSAGES, R.string.chk_screenshot),
     SCAN_SIGNATURES(CheckGroup.SCANNER, R.string.chk_scan_signatures),
     SCAN_DETECTION(CheckGroup.SCANNER, R.string.chk_scan_detection),
     SCAN_NEW_APPS(CheckGroup.SCANNER, R.string.chk_scan_new_apps),
@@ -409,6 +410,13 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
                     Fix.BATTERY,
                 )
             },
+        )
+        // Prawdziwy odczyt: Tarcza rysuje wiadomość na obrazku i sprawdza, czy odczyta ją i oceni jako groźną.
+        set(CheckId.SCREENSHOT_READ, CheckResult(CheckState.RUNNING, app.getString(R.string.dgv_36)))
+        val read = withContext(Dispatchers.Default) { ScreenshotSelfTest.run(c.textRecognizer) }
+        set(
+            CheckId.SCREENSHOT_READ,
+            if (read) CheckResult(CheckState.OK, app.getString(R.string.dgv_shot_ok)) else CheckResult(CheckState.FAIL, app.getString(R.string.dgv_shot_fail)),
         )
         if (CheckId.MESSAGE_E2E !in _state.value.results) {
             set(CheckId.MESSAGE_E2E, CheckResult(CheckState.INFO, app.getString(R.string.dgv_33), Fix.RUN_MESSAGE_TEST))

@@ -175,6 +175,8 @@ jobs:
             echo
             cat "fastlane/metadata/android/en-US/changelogs/$CODE.txt" 2>/dev/null || true
             echo
+            echo "Wyniki testu skuteczności / detection results: https://github.com/${{ github.repository }}/blob/${{ github.sha }}/docs/SKUTECZNOSC.md"
+            echo
             echo "SHA-256 certyfikatu / signing certificate: \`$(grep -i 'certificate SHA-256 digest' signing.txt | head -1 | awk '{print $NF}')\`"
           } > dist/notes.md
 

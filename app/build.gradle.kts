@@ -25,8 +25,10 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 92
-        versionName = "5.0.0"
+        versionCode = 93
+        versionName = "5.1.0"
+        // Telefony są na ARM; bez bibliotek x86 APK jest o ok. 6 MB mniejszy.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -103,6 +105,8 @@ android {
     }
 
     packaging {
+        // Biblioteki odczytu tekstu spakowane w APK: pobieranie mniejsze o ok. 7 MB.
+        jniLibs.useLegacyPackaging = true
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         resources.excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     }
@@ -135,6 +139,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
+    implementation(libs.tesseract4android)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
 

@@ -23,7 +23,7 @@ sprawdza połączenia, wiadomości i linki, zanim zrobią szkodę.
 |---|---|
 | **Linki** | Ocena offline z punktami ryzyka: podszywanie się pod marki, homografy, podejrzane domeny, pliki APK, przekierowania. Bazy oszustw na telefonie (CERT Polska, KAD, HaGeZi, OpenPhish, URLhaus, ThreatFox), usuwanie trackerów (ClearURLs), rozwijanie skróconych linków, własne reguły domen. Działa z „Otwórz za pomocą”, „Udostępnij”, zaznaczania tekstu i jako domyślna przeglądarka. |
 | **Filtr połączeń** | Blokady numerów i prefiksów, zaufane, kontakty, tryb „tylko kontakty”, wangiri i VoIP, numery zagraniczne, STIR/SHAKEN. „Kto dzwoni” offline (rodzaj numeru, miasto / kraj, zgłoszenia PhoneBlock — bez wysyłania numeru), menedżer połączeń z oceną. **Strażnik rozmowy** ostrzega, gdy w rozmowie z obcym numerem otwierasz bank albo zdalny pulpit. |
-| **Wiadomości** | Ostrzeżenia o oszustwach w SMS-ach i komunikatorach (dopłata do paczki, BLIK, „mamo, nowy numer”) po polsku i angielsku — przez dostęp do powiadomień, bez uprawnień SMS. |
+| **Wiadomości** | Ostrzeżenia o oszustwach w SMS-ach i komunikatorach (dopłata do paczki, BLIK, „mamo, nowy numer”) po polsku i angielsku — przez dostęp do powiadomień, bez uprawnień SMS. Zrzut ekranu z wiadomością Tarcza czyta sama, bez internetu. [Sprawdź wyniki testu](docs/SKUTECZNOSC.md). |
 | **Bloker reklam** | Lokalny VPN tylko dla DNS (ruch nie jest podsłuchiwany), szyfrowany DNS (DoH), polskie i światowe listy, „Dlaczego zablokowana?” z zezwoleniem w jednej aplikacji, ulubione aplikacje, odcinanie internetu, ciche godziny, tryb rodzinny z PIN-em, licznik od początku. |
 | **Skaner** | Aplikacje i pliki porównywane ze skrótami znanego malware (MalwareBazaar, ThreatFox — baza rośnie z każdym odświeżeniem), opcjonalnie online po skrócie w VirusTotal, Kaspersky OpenTIP, Koodous i CIRCL (także automatycznie dla nowych aplikacji i plików), wysłanie nieznanego pliku do VirusTotal, pilnowanie folderu Pobrane, audyt ryzykownych uprawnień. |
 | **Zdarzenia** | Oś czasu wszystkiego, co Tarcza zatrzymała, z akcjami przy wpisie (odblokuj, zgłoś, to nie oszustwo). |
@@ -65,6 +65,7 @@ numerów, filtr DNS) testowany na JVM. Bez Google Play Services, Firebase i bibl
 
 - `CLAUDE.md` — stan projektu, architektura i wszystkie decyzje
 - `docs/FDROID.md` — wydanie w F-Droid, uprawnienia, klucz wydania
+- `docs/SKUTECZNOSC.md` — wyniki na prawdziwych oszustwach i zwykłych wiadomościach
 - `docs/device-testing.md` — test na telefonie (lista kontrolna)
 - `docs/design-system.md`, `docs/ux-flows.md` — wygląd i przepływy
 - `docs/TRANSLATING.md` — tłumaczenia (Weblate)

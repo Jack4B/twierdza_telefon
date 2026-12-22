@@ -87,7 +87,7 @@ class ShieldNotificationListener : NotificationListenerService(), SelfTestProbe 
 
                 val label = MessageApps.label(this@ShieldNotificationListener, sbn.packageName)
                 val id = container.messageShieldRepository.record(sbn.packageName, label, report, settings.storeMessageText)
-                container.messageNotifier.warn(id, report, label)
+                container.messageNotifier.warn(id, report, label, familyPassword = container.familyStore.family.first().hasPassword)
             } catch (e: Exception) {
                 Log.w(TAG, "Analiza powiadomienia nieudana", e)
             }

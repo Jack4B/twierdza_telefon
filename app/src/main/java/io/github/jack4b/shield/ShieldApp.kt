@@ -36,6 +36,8 @@ class AppContainer(context: Context) {
     val applicationScope = CoroutineScope(SupervisorJob())
     val settingsRepository = SettingsRepository(context)
     val apiKeyStore: ApiKeyStore = io.github.jack4b.shield.data.secrets.KeystoreApiKeyStore(context)
+    /** Bliska osoba i hasło rodzinne — osobno od ustawień, poza kopią zapasową. */
+    val familyStore = io.github.jack4b.shield.data.family.FamilyStore(context)
     val virusTotalClient = VirusTotalClient()
     val linkShieldToggle = LinkShieldToggle(context, settingsRepository)
 
@@ -111,6 +113,9 @@ class AppContainer(context: Context) {
         MessageShieldRepository(database.screenedMessages(), database.messageRules())
     }
     val messageAnalyzer = MessageAnalyzer(linkAnalyzer)
+
+    /** Odczyt tekstu ze zrzutów ekranu, na telefonie. */
+    val textRecognizer: io.github.jack4b.shield.feature.qr.TextRecognizer = io.github.jack4b.shield.feature.qr.TesseractRecognizer(context.applicationContext)
     val messageNotifier = MessageNotifier(context.applicationContext)
 
     // 2.0: Tracker Radar (skaner DEX offline) i Profile 1-tap / QR

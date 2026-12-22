@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Słowa do losowania hasła rodzinnego. -->
+<resources>
+    <string-array name="fam_adjectives">
+        <item>green</item><item>sleepy</item><item>flying</item><item>salty</item><item>silver</item><item>noisy</item>
+        <item>striped</item><item>lazy</item><item>frozen</item><item>cheerful</item><item>wooden</item><item>tiny</item>
+        <item>purple</item><item>brave</item><item>crooked</item><item>golden</item><item>fluffy</item><item>quiet</item>
+    </string-array>
+    <string-array name="fam_nouns">
+        <item>bicycle</item><item>penguin</item><item>teapot</item><item>lighthouse</item><item>walrus</item><item>pancake</item>
+        <item>tractor</item><item>umbrella</item><item>hedgehog</item><item>trumpet</item><item>pumpkin</item><item>balloon</item>
+        <item>snowman</item><item>lobster</item><item>cactus</item><item>suitcase</item><item>pickle</item><item>dragon</item>
+    </string-array>
+</resources>

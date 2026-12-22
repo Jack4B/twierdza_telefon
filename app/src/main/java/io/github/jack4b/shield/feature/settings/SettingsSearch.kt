@@ -12,6 +12,7 @@ import io.github.jack4b.shield.ui.navigation.AdblockRoute
 import io.github.jack4b.shield.ui.navigation.AdblockScheduleRoute
 import io.github.jack4b.shield.ui.navigation.BankingAppsRoute
 import io.github.jack4b.shield.ui.navigation.CallGuardRoute
+import io.github.jack4b.shield.ui.navigation.FamilyRoute
 import io.github.jack4b.shield.ui.navigation.CallManagerRoute
 import io.github.jack4b.shield.ui.navigation.CallShieldRoute
 import io.github.jack4b.shield.ui.navigation.DiagnosticsRoute
@@ -85,6 +86,7 @@ object SettingsSearch {
         SettingEntry(R.string.module_links, listOf(HOME), R.string.srch_k_links, LinkShieldRoute, SettingToggle.LINKS),
         SettingEntry(R.string.module_calls, listOf(HOME), R.string.srch_k_calls, CallShieldRoute, SettingToggle.CALLS),
         SettingEntry(R.string.cg_title, listOf(HOME), R.string.srch_k_guard, CallGuardRoute, SettingToggle.CALL_GUARD),
+        SettingEntry(R.string.fam_title, listOf(HOME), R.string.srch_k_family_person, FamilyRoute),
         SettingEntry(R.string.srch_t_block_number, listOf(R.string.nav_calls), R.string.srch_k_number, CallManagerRoute(focusInput = true)),
         SettingEntry(R.string.module_messages, listOf(HOME), R.string.srch_k_msgs, MessageShieldRoute(), SettingToggle.MESSAGES),
         SettingEntry(R.string.och_rules, listOf(HOME), R.string.srch_k_rules, RulesRoute, expert = true),

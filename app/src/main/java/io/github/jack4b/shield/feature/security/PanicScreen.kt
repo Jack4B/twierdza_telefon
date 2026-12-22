@@ -103,8 +103,10 @@ fun PanicScreen(
     onOpenHardening: () -> Unit = {},
     onOpenTools: () -> Unit = {},
     onOpenScamGuide: () -> Unit = {},
+    onOpenFamily: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val family by context.appContainer.familyStore.family.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.family.Family())
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
     val shizuku = context.appContainer.shizukuManager
@@ -195,6 +197,9 @@ fun PanicScreen(
         onOpenHardening = onOpenHardening,
         onOpenTools = onOpenTools,
         onOpenScamGuide = onOpenScamGuide,
+        family = family,
+        onCallFamily = { io.github.jack4b.shield.feature.family.callFamily(context, family) },
+        onOpenFamily = onOpenFamily,
         onDial = ::dial,
     )
 }
@@ -217,6 +222,9 @@ fun PanicContent(
     onOpenTools: () -> Unit = {},
     onDial: (String) -> Unit = {},
     onOpenScamGuide: () -> Unit = {},
+    family: io.github.jack4b.shield.data.family.Family = io.github.jack4b.shield.data.family.Family(),
+    onCallFamily: () -> Unit = {},
+    onOpenFamily: () -> Unit = {},
 ) {
     val s = ShieldTheme.status
     val a = TileAccents
@@ -367,6 +375,7 @@ fun PanicContent(
             item {
                 val emergency = OfficialHelplines.ALL.filter { it.emergency }
                 GroupCard {
+                    io.github.jack4b.shield.feature.family.FamilyRow(family, onCallFamily, onOpenFamily)
                     ListRow(
                         title = stringResource(R.string.sg_title),
                         subtitle = stringResource(R.string.sg_row_sub),

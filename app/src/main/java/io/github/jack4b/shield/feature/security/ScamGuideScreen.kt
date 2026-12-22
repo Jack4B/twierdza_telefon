@@ -38,9 +38,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.data.family.Family
 import io.github.jack4b.shield.engine.security.HelplineRegion
 import io.github.jack4b.shield.feature.adblock.AdblockSubpage
+import io.github.jack4b.shield.feature.family.FamilyRow
+import io.github.jack4b.shield.feature.family.callFamily
 import io.github.jack4b.shield.feature.links.UrlOpener
 import io.github.jack4b.shield.feature.network.Hint
 import io.github.jack4b.shield.ui.components.GroupCard
@@ -48,6 +53,7 @@ import io.github.jack4b.shield.ui.components.GroupItem
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
+import io.github.jack4b.shield.ui.navigation.FamilyRoute
 import io.github.jack4b.shield.ui.navigation.LinkCheckRoute
 import io.github.jack4b.shield.ui.navigation.PanicRoute
 import io.github.jack4b.shield.ui.navigation.PermissionAuditRoute
@@ -63,12 +69,15 @@ data class ScamGuideActions(
     val onReportSms: () -> Unit = {},
     val onReportSite: () -> Unit = {},
     val onReportEmail: () -> Unit = {},
+    val onCallFamily: () -> Unit = {},
+    val onOpenFamily: () -> Unit = {},
 )
 
 /** „Podejrzewam oszustwo”: jedno pytanie i kroki po kolei, każdy z przyciskiem tam, gdzie da się coś zrobić od razu. */
 @Composable
 fun ScamGuideScreen(onBack: () -> Unit, onOpen: (Any) -> Unit) {
     val context = LocalContext.current
+    val family by context.appContainer.familyStore.family.collectAsStateWithLifecycle(initialValue = Family())
     var case by rememberSaveable { mutableStateOf<ScamCase?>(null) }
     var region by rememberSaveable { mutableStateOf(HelpRegion.get(context)) }
     val uk = region == HelplineRegion.UK
@@ -77,6 +86,7 @@ fun ScamGuideScreen(onBack: () -> Unit, onOpen: (Any) -> Unit) {
     ScamGuideContent(
         case = case,
         region = region,
+        family = family,
         onBack = { if (case != null) case = null else onBack() },
         actions = ScamGuideActions(
             onCase = { case = it },
@@ -96,6 +106,8 @@ fun ScamGuideScreen(onBack: () -> Unit, onOpen: (Any) -> Unit) {
                     GuideAction.REPORT_SITE -> site()
                 }
             },
+            onCallFamily = { callFamily(context, family) },
+            onOpenFamily = { onOpen(FamilyRoute) },
             onReportSms = { composeSms(context, if (uk) ScamGuide.SMS_UK else ScamGuide.SMS_PL, "") },
             onReportSite = site,
             onReportEmail = {
@@ -106,7 +118,7 @@ fun ScamGuideScreen(onBack: () -> Unit, onOpen: (Any) -> Unit) {
 }
 
 @Composable
-fun ScamGuideContent(case: ScamCase?, region: HelplineRegion, actions: ScamGuideActions, onBack: () -> Unit) {
+fun ScamGuideContent(case: ScamCase?, region: HelplineRegion, actions: ScamGuideActions, onBack: () -> Unit, family: Family = Family()) {
     val uk = region == HelplineRegion.UK
     AdblockSubpage(stringResource(case?.title ?: R.string.sg_title), onBack) {
         item(key = "region") { RegionChoice(region, actions.onRegion) }
@@ -117,6 +129,7 @@ fun ScamGuideContent(case: ScamCase?, region: HelplineRegion, actions: ScamGuide
                     ScamCase.entries.forEach { c -> GuideRow(c.icon(), c.title, c.sub) { actions.onCase(c) } }
                 }
             }
+            item(key = "family") { GroupCard { FamilyRow(family, actions.onCallFamily, actions.onOpenFamily) } }
             item(key = "rep_h") { SectionHeader(stringResource(R.string.sg_report)) }
             item(key = "rep") {
                 GroupCard {

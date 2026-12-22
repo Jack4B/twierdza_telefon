@@ -40,6 +40,10 @@ object MessageTexts {
         MessageSignal.INVESTMENT -> R.string.ms_investment
         MessageSignal.BRAND_FROM_PHONE_NUMBER -> R.string.ms_brand_from_phone_number
         MessageSignal.SPOOFED_SENDER -> R.string.ms_spoofed_sender
+        MessageSignal.FOREIGN_LINK -> R.string.ms_foreign_link
+        MessageSignal.JOB_OFFER -> R.string.ms_job_offer
+        MessageSignal.MOVE_TO_MESSENGER -> R.string.ms_move_to_messenger
+        MessageSignal.SHORT_LINK -> R.string.ms_short_link
         MessageSignal.PARCEL -> R.string.ms_parcel
     }
 
@@ -58,6 +62,10 @@ object MessageTexts {
         MessageSignal.INVESTMENT -> R.string.ms_investment_text
         MessageSignal.BRAND_FROM_PHONE_NUMBER -> R.string.ms_brand_from_phone_number_text
         MessageSignal.SPOOFED_SENDER -> R.string.ms_spoofed_sender_text
+        MessageSignal.FOREIGN_LINK -> R.string.ms_foreign_link_text
+        MessageSignal.JOB_OFFER -> R.string.ms_job_offer_text
+        MessageSignal.MOVE_TO_MESSENGER -> R.string.ms_move_to_messenger_text
+        MessageSignal.SHORT_LINK -> R.string.ms_short_link_text
         MessageSignal.PARCEL -> R.string.ms_parcel_text
     }
 }

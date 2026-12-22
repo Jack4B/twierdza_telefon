@@ -87,12 +87,16 @@ data class MessageShieldActions(
     val onOpenHistory: () -> Unit = {},
     /** Zgłoszenie treści z testera do 8080 / 7726. */
     val onReportScam: () -> Unit = {},
+    val onOpenFamily: () -> Unit = {},
+    /** Zrzut rozmowy → odczyt tekstu i ta sama ocena. */
+    val onScreenshot: () -> Unit = {},
 )
 
 @Composable
-fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, testText: String? = null, onOpenScamGuide: () -> Unit = {}) {
+fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHistory: () -> Unit, testText: String? = null, onOpenScamGuide: () -> Unit = {}, onOpenFamily: () -> Unit = {}, onScreenshot: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appSettings by context.appContainer.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.settings.AppSettings())
+    val family by context.appContainer.familyStore.family.collectAsStateWithLifecycle(initialValue = io.github.jack4b.shield.data.family.Family())
     val viewModel: MessageShieldViewModel = viewModel(factory = MessageShieldViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // Tekst ze Startu: wpisz do testera i sprawdź od razu (raz — nie po każdym obrocie ekranu).
@@ -113,6 +117,7 @@ fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHisto
         onBack = onBack,
         scrollToTester = !testText.isNullOrBlank(),
         easyMode = appSettings.isEasy,
+        familyPassword = family.hasPassword,
         actions = MessageShieldActions(
             onGrantAccess = access.openSettings,
             onOpenAppInfo = access.openAppInfo,
@@ -124,6 +129,8 @@ fun MessageShieldScreen(onBack: () -> Unit, onOpenRules: () -> Unit, onOpenHisto
             onOpenRules = onOpenRules,
             onOpenHistory = onOpenHistory,
             onReportScam = { reporting = true },
+            onOpenFamily = onOpenFamily,
+            onScreenshot = onScreenshot,
         ),
     )
 }
@@ -138,6 +145,7 @@ fun MessageShieldContent(
     /** Wejście z pola „Sprawdź” na Starcie — przewiń do testera z wynikiem. */
     scrollToTester: Boolean = false,
     easyMode: Boolean = false,
+    familyPassword: Boolean = false,
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     androidx.compose.runtime.LaunchedEffect(scrollToTester) {
@@ -160,7 +168,7 @@ fun MessageShieldContent(
             item { StatusCard(state, accessGranted, actions) }
 
             item { SectionHeader(stringResource(R.string.msg_1)) }
-            item { TesterCard(state, actions) }
+            item { TesterCard(state, actions, familyPassword) }
 
             if (!easyMode) {
                 item { SectionHeader(stringResource(R.string.msg_what_we_check)) }
@@ -169,7 +177,7 @@ fun MessageShieldContent(
                         GroupItem(Modifier.padding(Spacing.l)) {
                             // Opcje jako wiersze z przełącznikiem radiowym — na wąskim ekranie przyciski segmentowe ucinały etykiety.
                             Column(Modifier.selectableGroup()) {
-                                listOf(MessageScope.MESSAGING to "SMS i komunikatory", MessageScope.ALL to stringResource(R.string.msg_2)).forEach { (scope, label) ->
+                                listOf(MessageScope.MESSAGING to stringResource(R.string.msg_scope_messaging), MessageScope.ALL to stringResource(R.string.msg_2)).forEach { (scope, label) ->
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
@@ -306,7 +314,7 @@ private fun StatusCard(state: MessageShieldUiState, accessGranted: Boolean, acti
 }
 
 @Composable
-private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldActions) {
+private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldActions, familyPassword: Boolean) {
     GroupCard {
         GroupItem(Modifier.padding(Spacing.l)) {
             OutlinedTextField(
@@ -325,8 +333,10 @@ private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldAction
                 Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
                 Text(stringResource(R.string.msg_29))
             }
+            TextButton(onClick = actions.onScreenshot, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.msg_from_shot)) }
             state.testReport?.let { r ->
                 MessageReportView(r)
+                if (r.asksForFamilyPassword) io.github.jack4b.shield.feature.family.FamilyPasswordHint(familyPassword, actions.onOpenFamily)
                 if (r.verdict != Verdict.SAFE) {
                     androidx.compose.material3.OutlinedButton(onClick = actions.onReportScam, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.srep_menu))
@@ -336,6 +346,9 @@ private fun TesterCard(state: MessageShieldUiState, actions: MessageShieldAction
         }
     }
 }
+
+/** „Mamo, to mój nowy numer”: jedyna sytuacja, w której hasło rodzinne coś rozstrzyga. */
+internal val MessageReport.asksForFamilyPassword: Boolean get() = findings.any { it.signal == MessageSignal.FAMILY_NEW_NUMBER }
 
 /** Werdykt wiadomości + powody + linki. */
 @Composable

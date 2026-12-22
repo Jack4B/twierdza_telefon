@@ -20,8 +20,9 @@ object QrDecoder {
         DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.AZTEC),
     )
 
-    suspend fun decode(context: Context, uri: Uri): String? = withContext(Dispatchers.Default) {
-        val bitmap = runCatching {
+    /** Zdjęcie jako bitmapa w pamięci, najdłuższy bok do 2000 px. */
+    suspend fun load(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.Default) {
+        runCatching {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val max = maxOf(info.size.width, info.size.height)
@@ -30,8 +31,7 @@ object QrDecoder {
                     decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
                 }
             }
-        }.getOrNull() ?: return@withContext null
-        decode(bitmap)
+        }.getOrNull()
     }
 
     fun decode(bitmap: Bitmap): String? {

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Słowa do losowania hasła rodzinnego; rzeczowniki w rodzaju męskim, żeby pasowały do przymiotników. -->
+<resources>
+    <string-array name="fam_adjectives">
+        <item>zielony</item><item>śpiący</item><item>latający</item><item>słony</item><item>srebrny</item><item>głośny</item>
+        <item>pasiasty</item><item>leniwy</item><item>mrożony</item><item>wesoły</item><item>drewniany</item><item>malutki</item>
+        <item>fioletowy</item><item>odważny</item><item>krzywy</item><item>złoty</item><item>puszysty</item><item>cichy</item>
+    </string-array>
+    <string-array name="fam_nouns">
+        <item>rower</item><item>pingwin</item><item>czajnik</item><item>parasol</item><item>mors</item><item>naleśnik</item>
+        <item>traktor</item><item>jeż</item><item>puzon</item><item>balon</item><item>bałwan</item><item>homar</item>
+        <item>kaktus</item><item>kufer</item><item>ogórek</item><item>smok</item><item>parowóz</item><item>tramwaj</item>
+    </string-array>
+</resources>

@@ -91,6 +91,9 @@ import kotlinx.serialization.Serializable
 /** Strażnik rozmowy: zgody, przełącznik i przykład ostrzeżenia. */
 @Serializable data object CallGuardRoute
 
+/** Bliska osoba i hasło rodzinne. */
+@Serializable data object FamilyRoute
+
 @Serializable data object TrackerRadarRoute
 
 @Serializable data object SecurityToolsRoute

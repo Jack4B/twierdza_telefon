@@ -13,6 +13,8 @@
 <li>Filtr połączeń: blokady numerów i prefiksów, zaufane numery, wyjątek dla kontaktów, tryb „tylko kontakty”.</li>
 <li>Zestawy prefiksów (wangiri, VoIP), wyciszanie numerów zagranicznych, weryfikacja STIR/SHAKEN.</li>
 <li>„Kto dzwoni”: rodzaj numeru, miasto lub kraj i zgłoszenia PhoneBlock — bez wysyłania numeru.</li>
+<li>Zrzut ekranu z podejrzaną wiadomością: Tarcza odczyta go bez internetu i oceni.</li>
+<li>Bliska osoba i hasło rodzinne, gdy ktoś podaje się za rodzinę.</li>
 <li>Strażnik rozmowy: ostrzeżenie na całym ekranie, gdy w rozmowie z nieznanym numerem otwierasz bank albo zdalny pulpit.</li>
 <li>Menedżer połączeń: ostatnie połączenia z oceną i blokowanie jednym tapnięciem.</li>
 </ul>

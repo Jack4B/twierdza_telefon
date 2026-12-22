@@ -967,7 +967,7 @@ open class ScreenshotTest {
     private fun GuardWarningScreen(ended: Boolean, target: io.github.jack4b.shield.engine.call.GuardTarget) {
         io.github.jack4b.shield.feature.guard.CallGuardContent(
             number = "+48221234567", app = "IKO (PKO BP)", target = target, ended = ended, demo = false,
-            onHangUp = {}, onContinue = {}, onHelplines = {}, onGuide = {}, onBlock = {}, animate = false,
+            onHangUp = {}, onContinue = {}, onHelplines = {}, onGuide = {}, onBlock = {}, animate = false, family = mum,
         )
     }
 
@@ -981,6 +981,20 @@ open class ScreenshotTest {
     @Config(qualifiers = "+h1100dp")
     fun call_guard_ended() = capture("94_call_guard_ended") {
         ShieldTheme(ThemeMode.LIGHT) { GuardWarningScreen(true, io.github.jack4b.shield.engine.call.GuardTarget.REMOTE) }
+    }
+
+    private val mum = io.github.jack4b.shield.data.family.Family(name = "Mama", number = "+48601222333", directCall = true, hasPassword = true)
+
+    @Test
+    @Config(qualifiers = "+h1400dp")
+    fun family_empty() = capture("96_family_empty") {
+        ShieldTheme(ThemeMode.DARK) { io.github.jack4b.shield.feature.family.FamilyContent(io.github.jack4b.shield.data.family.Family(), null, io.github.jack4b.shield.feature.family.FamilyActions()) }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1400dp")
+    fun family_set() = capture("97_family_set") {
+        ShieldTheme(ThemeMode.LIGHT) { io.github.jack4b.shield.feature.family.FamilyContent(mum, null, io.github.jack4b.shield.feature.family.FamilyActions()) }
     }
 
     /** Góra Startu, gdy coś nie działa: brak roli filtra połączeń, wstrzymany bloker, wszystko wyłączone. */
@@ -1280,6 +1294,18 @@ open class ScreenshotTest {
             io.github.jack4b.shield.feature.qr.QrScanContent(
                 result = io.github.jack4b.shield.feature.qr.QrResult.Text("WIFI:S:Kawiarnia;T:WPA;P:kawa2026;;"),
                 onBack = {}, onCamera = {}, onGallery = {}, onCopy = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun screenshot_check() = capture("98_screenshot_check") {
+        val text = "Mamo, telefon mi się zepsuł, to mój nowy numer. Prześlij mi szybko kod BLIK na 500 zł, oddam wieczorem"
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.qr.QrScanContent(
+                result = io.github.jack4b.shield.feature.qr.QrResult.Message(text, io.github.jack4b.shield.engine.message.MessageAnalyzer().analyze(null, text)),
+                onBack = {}, onCamera = {}, onGallery = {}, onCopy = {}, onOpenFamily = {}, familyPassword = true,
             )
         }
     }
@@ -1868,7 +1894,7 @@ open class ScreenshotTest {
     @Config(qualifiers = "+h1500dp")
     fun scam_guide() = capture("86_scam_guide") {
         ShieldTheme(ThemeMode.DARK) {
-            io.github.jack4b.shield.feature.security.ScamGuideContent(null, io.github.jack4b.shield.engine.security.HelplineRegion.PL, io.github.jack4b.shield.feature.security.ScamGuideActions(), onBack = {})
+            io.github.jack4b.shield.feature.security.ScamGuideContent(null, io.github.jack4b.shield.engine.security.HelplineRegion.PL, io.github.jack4b.shield.feature.security.ScamGuideActions(), onBack = {}, family = mum)
         }
     }
 

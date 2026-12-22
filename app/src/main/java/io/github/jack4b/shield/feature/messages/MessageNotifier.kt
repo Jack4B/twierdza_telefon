@@ -31,7 +31,7 @@ class MessageNotifier(private val context: Context) {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    fun warn(entryId: Long, report: MessageReport, appLabel: String?) {
+    fun warn(entryId: Long, report: MessageReport, appLabel: String?, familyPassword: Boolean = false) {
         if (!canNotify()) return
         ensureChannel()
         val id = NOTIFICATION_BASE + (entryId % 10_000).toInt()
@@ -43,7 +43,7 @@ class MessageNotifier(private val context: Context) {
             .setSmallIcon(R.drawable.ic_stat_shield)
             .setContentTitle("${MessageTexts.headline(context.resources, report.verdict)} · $from")
             .setContentText(primary?.let { MessageTexts.title(context.resources, it.signal) } ?: "")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(reasons + "\n\n" + context.getString(R.string.mn_advice)))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reasons + "\n\n" + context.getString(if (familyPassword && report.asksForFamilyPassword) R.string.mn_advice_family else R.string.mn_advice)))
             .setColor(if (report.verdict == Verdict.DANGEROUS) DANGER_COLOR else WARNING_COLOR)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)

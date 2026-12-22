@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- Strażnik rozmowy: pełnoekranowe ostrzeżenie nad aplikacją banku i przycisk „Rozłącz”. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Bliska osoba: dzwonienie jednym dotknięciem; tylko gdy użytkownik włączy „Dzwoń od razu”. -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <!-- Tylko do opcjonalnych serwisów zewnętrznych (np. VirusTotal) i pobierania feedów — zawsze na żądanie. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -132,16 +135,15 @@
             </intent-filter>
         </service>
 
-        <!-- Call Shield: Android przekazuje połączenia przychodzące aplikacji z rolą "Filtrowanie połączeń". -->
-        <!-- Kod QR na zdjęciu / zrzucie ekranu: Udostępnij → Sprawdź kod QR. -->
+        <!-- Kod QR albo tekst wiadomości na zdjęciu / zrzucie ekranu: Udostępnij → Sprawdź w Tarczy. -->
         <activity
             android:name=".feature.qr.QrShareActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="@string/qr_label"
+            android:label="@string/shot_share"
             android:taskAffinity=""
-            android:theme="@style/Theme.Shield.Translucent">
-            <intent-filter android:label="@string/qr_label">
+            android:theme="@style/Theme.Shield">
+            <intent-filter android:label="@string/shot_share">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />

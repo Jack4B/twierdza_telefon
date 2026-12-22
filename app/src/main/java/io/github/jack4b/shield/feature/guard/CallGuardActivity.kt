@@ -54,10 +54,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.MainActivity
 import io.github.jack4b.shield.R
 import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.data.family.Family
 import io.github.jack4b.shield.data.settings.AppSettings
 import io.github.jack4b.shield.engine.call.GuardTarget
 import io.github.jack4b.shield.engine.call.PhoneNumbers
 import io.github.jack4b.shield.feature.calls.CallActionReceiver
+import io.github.jack4b.shield.feature.family.callFamily
 import io.github.jack4b.shield.feature.home.LiveAurora
 import io.github.jack4b.shield.feature.home.LiveShield
 import io.github.jack4b.shield.feature.home.ShieldMark
@@ -90,6 +92,7 @@ class CallGuardActivity : ComponentActivity() {
         val flow = appContainer.settingsRepository.settings
         setContent {
             val s by flow.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val family by appContainer.familyStore.family.collectAsStateWithLifecycle(initialValue = Family())
             ShieldTheme(s.themeMode, s.themePalette, s.dynamicColor, s.customAccentColor, s.amoledBlack) {
                 CallGuardContent(
                     number = number,
@@ -103,6 +106,11 @@ class CallGuardActivity : ComponentActivity() {
                             GuardAccess.hangUp(this) -> hangUp()
                             else -> askHangUp.launch(Manifest.permission.ANSWER_PHONE_CALLS)
                         }
+                    },
+                    family = family,
+                    onCallFamily = {
+                        callFamily(this, family)
+                        finish()
                     },
                     onContinue = ::finish,
                     onHelplines = { openMain(MainActivity.EXTRA_OPEN_PANIC) },
@@ -168,6 +176,8 @@ internal fun CallGuardContent(
     onGuide: () -> Unit,
     onBlock: () -> Unit,
     animate: Boolean = true,
+    family: Family = Family(),
+    onCallFamily: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val s = ShieldTheme.status
@@ -239,6 +249,7 @@ internal fun CallGuardContent(
                     }
                 } else {
                     BigButton(stringResource(R.string.sg_a_helplines), Icons.Rounded.Call, danger = false, onHelplines)
+                    if (family.hasPerson) GlassButton(stringResource(R.string.fam_call, family.label), onCallFamily)
                     if (number != null) GlassButton(stringResource(R.string.cg_block), onBlock)
                     GlassButton(stringResource(R.string.cg_guide), onGuide)
                     TextButton(onClick = onContinue, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_close)) }

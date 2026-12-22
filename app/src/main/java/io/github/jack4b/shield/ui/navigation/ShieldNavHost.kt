@@ -159,6 +159,7 @@ fun ShieldNavHost(
                     onOpenGuard = { navController.navigate(CallGuardRoute) },
                 )
             }
+            composable<FamilyRoute> { io.github.jack4b.shield.feature.family.FamilyScreen(onBack = { navController.popBackStack() }) }
             composable<CallGuardRoute> { io.github.jack4b.shield.feature.guard.CallGuardScreen(onBack = { navController.popBackStack() }) }
             composable<AdblockRoute> {
                 io.github.jack4b.shield.feature.adblock.AdblockScreen(
@@ -239,6 +240,8 @@ fun ShieldNavHost(
                 io.github.jack4b.shield.feature.qr.QrScanScreen(
                     onBack = { navController.popBackStack() },
                     onCheckLink = { navController.navigate(LinkCheckRoute(it)) },
+                    onOpenFamily = { navController.navigate(FamilyRoute) },
+                    onOpenScamGuide = openGuide,
                 )
             }
             composable<NotificationsRoute> { io.github.jack4b.shield.feature.settings.NotificationsScreen(onBack = { navController.popBackStack() }) }
@@ -264,6 +267,7 @@ fun ShieldNavHost(
                     onOpenHardening = { navController.navigate(HardeningRoute) },
                     onOpenTools = { navController.navigate(SecurityToolsRoute) },
                     onOpenScamGuide = openGuide,
+                    onOpenFamily = { navController.navigate(FamilyRoute) },
                 )
             }
             composable<HardeningRoute> {
@@ -289,6 +293,8 @@ fun ShieldNavHost(
                     onOpenRules = { navController.navigate(RulesRoute) },
                     onOpenHistory = { navController.navigateToTopLevel(TopLevelDestination.HISTORY) },
                     onOpenScamGuide = openGuide,
+                    onOpenFamily = { navController.navigate(FamilyRoute) },
+                    onScreenshot = { navController.navigate(QrRoute) },
                 )
             }
             composable<CallShieldRoute> {

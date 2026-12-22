@@ -1,5 +1,6 @@
 package io.github.jack4b.shield.engine.message
 
+import io.github.jack4b.shield.engine.link.FindingCode
 import io.github.jack4b.shield.engine.link.LinkAnalyzer
 import io.github.jack4b.shield.engine.link.LinkReport
 import io.github.jack4b.shield.engine.link.Verdict
@@ -18,6 +19,9 @@ enum class MessageSignal(val points: Int) {
 
     /** Prośba o kod BLIK / PIN / hasło. */
     CREDENTIALS_REQUEST(5),
+
+    /** Firma lub urząd w nadawcy albo na początku treści, a link prowadzi pod obcy adres (5.1). */
+    FOREIGN_LINK(4),
 
     /** Groźba blokady konta / odłączenia usługi. */
     ACCOUNT_THREAT(3),
@@ -45,6 +49,15 @@ enum class MessageSignal(val points: Int) {
 
     /** Podszyty nadawca alfanumeryczny (np. InP0st, mBanlk, PK0BP, TSB-Alert) albo kod USSD przekierowania. */
     SPOOFED_SENDER(5),
+
+    /** Oferta pracy lub zarobku od nieznajomego (5.1). */
+    JOB_OFFER(2),
+
+    /** Prośba o przejście na inny komunikator lub do nieznanej osoby (5.1). */
+    MOVE_TO_MESSENGER(2),
+
+    /** Skrócony link: nie widać, dokąd prowadzi (5.1). */
+    SHORT_LINK(1),
 
     /** Paczka / przesyłka / kurier (samo w sobie neutralne, wzmacnia inne sygnały). */
     PARCEL(1),
@@ -100,12 +113,22 @@ class MessageAnalyzer(private val linkAnalyzer: LinkAnalyzer = LinkAnalyzer()) {
             }
         }
 
+        BrandMentions.foreignLink(sender, normalized, links)?.let { findings += MessageFinding(MessageSignal.FOREIGN_LINK, it) }
+        links.firstOrNull { link -> link.findings.any { it.code == FindingCode.URL_SHORTENER } }
+            ?.let { findings += MessageFinding(MessageSignal.SHORT_LINK, it.url.unicodeHost) }
+
         for ((signal, patterns) in Patterns.ALL) {
             val match = patterns.firstNotNullOfOrNull { it.find(normalized) }
             if (match != null) findings += MessageFinding(signal, match.value.trim())
         }
 
-        if (sender != null && looksLikeMobileNumber(sender) && Patterns.BRAND.find(normalized) != null) {
+        if (BrandMentions.onlyOfficialLinks(sender, normalized, links)) {
+            findings.removeAll { it.signal in EXPECTED_FROM_COMPANY }
+        }
+
+        // Kurier naprawdę pisze z komórki („jestem pod bramą”). Sama nazwa firmy bez linku i innych sygnałów nic nie znaczy.
+        val onlyParcel = links.isEmpty() && findings.all { it.signal == MessageSignal.PARCEL }
+        if (sender != null && looksLikeMobileNumber(sender) && !onlyParcel && Patterns.BRAND.find(normalized) != null) {
             findings += MessageFinding(MessageSignal.BRAND_FROM_PHONE_NUMBER, Patterns.BRAND.find(normalized)?.value)
         } else if (sender != null && !looksLikeMobileNumber(sender)) {
             detectSpoofedAlphanumericSender(sender)?.let { brand ->
@@ -122,7 +145,8 @@ class MessageAnalyzer(private val linkAnalyzer: LinkAnalyzer = LinkAnalyzer()) {
         val score = findings.sumOf { it.signal.points }
         val strong = findings.any {
             it.signal == MessageSignal.DANGEROUS_LINK || it.signal == MessageSignal.USER_KEYWORD ||
-                it.signal == MessageSignal.CREDENTIALS_REQUEST || it.signal == MessageSignal.SPOOFED_SENDER
+                it.signal == MessageSignal.CREDENTIALS_REQUEST || it.signal == MessageSignal.SPOOFED_SENDER ||
+                it.signal == MessageSignal.FOREIGN_LINK
         }
         val verdict = when {
             score >= DANGEROUS_SCORE && strong -> Verdict.DANGEROUS
@@ -192,6 +216,10 @@ class MessageAnalyzer(private val linkAnalyzer: LinkAnalyzer = LinkAnalyzer()) {
         const val DANGEROUS_SCORE = 8
         const val SUSPICIOUS_SCORE = 3
 
+        /** Zwyczajne w wiadomości od firmy, o ile prowadzi na jej własną stronę. */
+        private val EXPECTED_FROM_COMPANY =
+            setOf(MessageSignal.ACCOUNT_THREAT, MessageSignal.PAYMENT_REQUEST, MessageSignal.PRIZE, MessageSignal.URGENCY)
+
         /** Małe litery, bez polskich znaków i nadmiarowych spacji — "Dopłać" i "doplac" pasują tak samo. */
         fun normalizeText(text: String): String {
             val lower = text.lowercase().replace('ł', 'l')
@@ -232,46 +260,63 @@ internal object Patterns {
 
     val ALL: List<Pair<MessageSignal, List<Regex>>> = listOf(
         MessageSignal.CREDENTIALS_REQUEST to listOf(
-            r("$REQUEST_VERB.{0,40}\\b(kod\\w*|blik\\w*|pin\\w*|hasl\\w*|cvv)\\b"),
-            r("\\b(kod\\w*|blik)\\b.{0,25}$REQUEST_VERB"),
+            r("$REQUEST_VERB(?! .{0,6}\\bw (aptece|recepcji|sklepie|kasie|punkcie)\\b).{0,40}\\b(kod\\w*(?! (do|od) (domofonu|bramy|furtki|klatki|drzwi))|blik\\w*|pin\\w*|hasl\\w*|cvv)\\b"),
+            r("\\b(kod\\w*|blik)\\b.{0,25}$REQUEST_VERB(?! (go |ten kod )?(w (aptece|recepcji|sklepie|kasie|punkcie)|przy odbiorze|kurierowi))"),
+            // „Popros o ten kod doradce, z ktorym rozmawiasz” — fałszywa weryfikacja pracownika banku
+            r("\\bweryfikacja pracownika\\b.{0,20}\\bbanku\\b|\\bkod\\w*\\b.{0,30}\\bz ktorym (obecnie |teraz )?rozmawiasz\\b"),
             r("$EN_REQUEST_VERB.{0,40}\\b(code|pin|password|passcode|otp|cvv)\\b"),
         ),
         MessageSignal.ACCOUNT_THREAT to listOf(
             r("\\b(konto|karta|rachunek|profil|usluga|numer)\\b.{0,40}\\b(zostanie|zostal[ao]?|bedzie)\\b.{0,20}\\b(zablokowan\\w*|zawieszon\\w*|usunie\\w*|wylaczon\\w*|dezaktywowan\\w*)"),
-            r("\\b(odlaczenie|odlaczymy|wstrzymanie dostaw)\\w* (pradu|gazu|energii|uslugi)"),
+            r("\\b(zostan\\w*|zostal[ao]?|bedzie|beda)\\b.{0,20}\\b(zablokowan\\w*|zawieszon\\w*|dezaktywowan\\w*)\\b.{0,30}\\b(z powodu|braku|poniewaz|jesli)\\b"),
+            r("\\b(spowoduj\\w*|skutkuj\\w*|grozi|unikn\\w*|zapobie\\w*)\\b.{0,20}\\b(zablok\\w*|blokad\\w*|zawieszeni\\w*|odlaczeni\\w*|egzekucj\\w*|konsekwencj\\w*)"),
+            r("\\b(ograniczyl\\w*|zablokowal\\w*|wstrzymal\\w*) dostep\\b"),
+            r("\\b(odl[ao]czeni\\w*|odlaczymy|wstrzymani\\w* dostaw\\w*) (pradu|gazu|energii|uslugi)"),
             r("\\b(potwierdz|zweryfikuj|zaktualizuj)\\w* (swoje |twoje )?(dane|konto|tozsamosc)"),
             r("\\b(account|card|service|number|profile)\\b.{0,40}\\b(will be|has been|is|was)\\b.{0,20}\\b(suspended|locked|blocked|deactivated|closed|terminated|disabled)\\b"),
             r("\\b(verify|confirm|update)\\w* (your )?(account|identity|details|information|payment)"),
         ),
         MessageSignal.FAMILY_NEW_NUMBER to listOf(
-            r("\\b(mamo|tato|mama|tata|babciu|dziadku|synu|corko)\\b.{0,60}\\b(nowy numer|zgubil\\w*|zepsul\\w* (mi )?(sie )?telefon|stary telefon)"),
-            r("\\bto (moj|jest moj) nowy numer\\b"),
+            r("\\b(mamo|tato|mama|tata|babciu|dziadku|synu|corko)\\b.{0,60}\\b(nowy numer|zgubil\\w*|(zepsul|zespul|popsul)\\w* (mi )?(sie )?telefon|stary telefon|telefon\\b.{0,25}\\b(wpadl|zepsuty|zepsul|utonal|rozbil)\\w*)"),
+            r("\\bto (jest )?moj\\w* now\\w* nume?r\\w*"),
             r("\\b(mum|mom|dad|mummy|mommy|daddy|grandma|grandpa)\\b.{0,60}\\b(new number|lost my phone|broke my phone|phone (is )?broken|old phone)"),
-            r("\\bthis is my new number\\b"),
         ),
         MessageSignal.APP_INSTALL to listOf(
             r("\\b(zainstaluj|pobierz|instaluj)\\w*\\b.{0,30}\\b(aplikacj\\w*|apk|plik)\\b"),
             r("\\.apk\\b"),
-            r("\\b(install|download)\\w*\\b.{0,30}\\b(app|application|apk|file)\\b"),
+            r("(?<!\\bu |\\byou |\\bi )\\b(install|download)\\w*\\b.{0,30}\\b(app|application|apk|file)\\b"),
         ),
         MessageSignal.PAYMENT_REQUEST to listOf(
             r("\\b(doplat\\w*|doplac\\w*|niedoplat\\w*|oplat\\w* (celn\\w*|manipulacyjn\\w*|za dostaw\\w*|drogow\\w*)|zaleg\\w* (platnos\\w*|oplat\\w*|rachun\\w*|mandat\\w*))"),
+            r("\\b(nieuregulowan\\w*|uregulowani\\w*|uregul\\w*|splat\\w*|splac\\w*|wplat\\w*)\\b.{0,20}\\b(naleznos\\w*|zadluzeni\\w*|zaleglosc\\w*)"),
+            r("\\b(zadluzeni\\w*|zaleglosc\\w*)\\b.{0,30}\\b\\d+([,.]\\d{2})? ?(zl|pln)\\b"),
             r("\\b(uregulu\\w*|oplac\\w*)\\b.{0,30}\\b\\d+[,.]\\d{2} ?(zl|pln)\\b"),
             r("\\b(kupujacy oplacil|odbierz srodki|potwierdz odbior (pieniedzy|srodkow|platnosci)|mandat karny|nieoplacon\\w* (mandat|przejazd|e-toll))\\b"),
             r("\\b(customs (fee|charge)|redelivery fee|unpaid (toll|bill|invoice|balance|fine)|outstanding (balance|payment)|settle (your|the) (balance|payment))"),
             r("\\b(pay|settle)\\b.{0,30}([$£€] ?\\d+[.,]\\d{2}|\\d+[.,]\\d{2} ?(usd|eur|gbp))"),
         ),
         MessageSignal.URGENCY to listOf(
-            r("\\b(pilne|pilnie|natychmiast\\w*|ostatnie (ostrzezenie|wezwanie|przypomnienie)|w ciagu (24|48) ?(h|godz\\w*)|dzisiaj do|jeszcze dzis)\\b"),
+            r("\\b(pilne|pilnie|natychmiast\\w*|ostatnie (ostrzezenie|wezwanie|przypomnienie)|w ciagu (24|48) ?(h|godz\\w*)|dzisiaj do|jeszcze dzis|wazny \\d+ ?(h|godz\\w*))\\b"),
+            r("\\b(konto|profil\\w*|dostep|dan(e|ych)|aplikacj\\w*|punkt\\w*)\\b.{0,45}\\bwygas\\w*"),
             r("\\b(urgent|immediately|final (notice|warning|reminder)|within (24|48) ?(h|hours)|act now|expires today)\\b"),
         ),
         MessageSignal.PRIZE to listOf(
-            r("\\b(wygral\\w*|wygrana|nagrod\\w*|gratulacje|zwrot (podatku|srodkow|pieniedzy|z zus|z nfz)|darmow\\w* (bon|kupon|iphone)|zaglosuj na (moja |mojego )?(cork\\w*|wnuczk\\w*|syn\\w*|dzieck\\w*))\\b"),
+            r("\\b(wygral\\w*|wygrana|nagrod\\w*|gratulacje|zwrot (podatku|srodkow|pieniedzy|z zus|z nfz)|graj (ostro|teraz|lub)|(free|darmowe) spin\\w*|kasyn\\w*|(wymien\\w*|wykorzystaj\\w*).{0,20}punkty|kwota .{0,30}wplacona na twoje konto|darmow\\w* (bon|kupon|iphone)|zaglosuj na (moja |mojego )?(cork\\w*|wnuczk\\w*|syn\\w*|dzieck\\w*))\\b"),
             r("\\b(you (have )?won|congratulations|tax refund|refund (is )?(due|pending|available)|free (gift|iphone|voucher)|vote for my (daughter|son|child))\\b"),
         ),
         MessageSignal.INVESTMENT to listOf(
             r("\\b(inwestycj\\w*|kryptowalut\\w*|bitcoin\\w*|gwarantowan\\w* zysk\\w*|zarabiaj\\w*|pasywn\\w* dochod\\w*)\\b"),
             r("\\b(crypto\\w*|guaranteed (profit|returns?)|passive income)\\b"),
+        ),
+        MessageSignal.JOB_OFFER to listOf(
+            r("\\b(rekrutuj\\w*|oferta pracy|oferty pracy|praca (zdalna|online|dorywcza)|szukamy (osob|pracownikow))\\b"),
+            r("\\b\\d+ ?(zl|pln|eur|usd) ?(/|za|na) ?(godz\\w*|h|dzien|dziennie|tydzien|tygodniowo)\\b"),
+        ),
+        MessageSignal.MOVE_TO_MESSENGER to listOf(
+            r("\\b(napisz|napisz\\w*|napisac|napisi|wyslij|wyslac|odezwij sie|skontaktuj\\w*|dodaj|dodac)\\b.{0,40}\\b(whatsapp\\w*|telegram\\w*|tg|signal\\w*)\\b"),
+            r("\\bdodaj mnie\\b.{0,15}\\bdo (znajomych|kontaktow)\\b"),
+            r("\\b(wa\\.me|t\\.me|wa\\.link)/"),
+            r("\\b(text|message|add|contact) me\\b.{0,15}\\b(whatsapp|telegram)\\b"),
         ),
         MessageSignal.PARCEL to listOf(
             r("\\b(paczk\\w*|przesylk\\w*|kurier\\w*|adres dostawy|dostaw\\w* wstrzyman\\w*)\\b"),

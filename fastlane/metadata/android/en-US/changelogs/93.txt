@@ -1,0 +1,6 @@
+• Share a screenshot with Shield: it reads the message on your phone, offline, and rates it
+• Trusted person: one button to call for advice, plus a family password for "Mum, new number"
+• Catches many more fake texts: links outside the company site, bare domains, short links, job offers
+• Fewer false alarms: couriers texting from a mobile, google.de, foreign government sites
+• Public detection test in the repository
+• The APK is larger because of the text reading data
