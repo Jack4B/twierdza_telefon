@@ -352,25 +352,22 @@ class LocalHttpsProxyTest {
     }
 
     /**
-     * Klient bez zaufania do lokalnego CA łączy się tak długo, aż zadziała obejście (maks. 6 rund), jak przeglądarka ponawiająca połączenia.
-     * Na JVM ok. 20% odrzuceń widać po stronie serwera jako „Broken pipe” zamiast alertu: klient zamyka gniazdo,
-     * zanim serwer skończy wysyłać swoją część handshake'u.
+     * Klient bez zaufania do lokalnego CA: wysyła alert TLS i czeka, aż proxy zapisze odrzucenie.
+     * Gniazdo pod TLS zostaje otwarte (autoClose = false) — inaczej na wolnej maszynie klient zamykał je, zanim serwer
+     * skończył wysyłać swoją część handshake'u, i odrzucenie wyglądało jak zerwane połączenie („Broken pipe”).
      */
-    private fun rejectUntil(proxy: LocalHttpsProxy, pkg: String, hosts: List<String>, done: () -> Boolean) {
-        repeat(6) {
-            for (host in hosts) {
-                Socket("127.0.0.1", proxy.port).use { raw ->
-                    raw.soTimeout = 5_000
-                    raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, host, "127.0.0.1", 443, pkg))
-                    raw.getOutputStream().flush()
-                    val ssl = SSLContext.getDefault().socketFactory.createSocket(raw, host, 443, true) as SSLSocket
-                    assertTrue(runCatching { ssl.startHandshake() }.isFailure, "Klient bez zaufania do lokalnego CA musi odrzucić handshake")
-                }
+    private fun reject(proxy: LocalHttpsProxy, pkg: String, vararg hosts: String) {
+        for (host in hosts) {
+            Socket("127.0.0.1", proxy.port).use { raw ->
+                raw.soTimeout = 5_000
+                raw.getOutputStream().write(LocalHttpsProxy.buildPreamble(proxy.authToken, host, "127.0.0.1", 443, pkg))
+                raw.getOutputStream().flush()
+                val ssl = SSLContext.getDefault().socketFactory.createSocket(raw, host, 443, false) as SSLSocket
+                assertTrue(runCatching { ssl.startHandshake() }.isFailure, "Klient bez zaufania do lokalnego CA musi odrzucić handshake")
+                // Proxy zapisuje wynik w swoim wątku — czekamy na niego przed zamknięciem gniazda.
+                val deadline = System.currentTimeMillis() + 5_000
+                while (!proxy.isAutoBypassed(pkg, host) && System.currentTimeMillis() < deadline) Thread.sleep(5)
             }
-            // Wątek proxy zapisuje wynik chwilę po zamknięciu gniazda
-            val deadline = System.currentTimeMillis() + 500
-            while (!done() && System.currentTimeMillis() < deadline) Thread.sleep(10)
-            if (done()) return
         }
     }
 
@@ -378,7 +375,7 @@ class LocalHttpsProxyTest {
     fun `wyłącznik awaryjny (Circuit Breaker) wykrywa odrzucenie certyfikatu przez aplikacje z Certificate Pinning`() {
         val (_, proxy) = startProxy()
         // Symulujemy aplikację, która nie ufa naszemu lokalnemu CA (używa domyślnego TrustManagera systemu!)
-        rejectUntil(proxy, "com.pinned.app", listOf("www.wp.pl")) { proxy.isAutoBypassed("com.pinned.app", "www.wp.pl") }
+        reject(proxy, "com.pinned.app", "www.wp.pl")
         assertTrue(proxy.isAutoBypassed("com.pinned.app", "www.wp.pl"), "Host musi trafić do auto-bypass po błędzie TLS")
         assertTrue("www.wp.pl" in proxy.autoBypassedHosts())
     }
@@ -670,7 +667,7 @@ class LocalHttpsProxyTest {
         proxies += proxy
 
         // Przeglądarka bez zaufania do lokalnego CA próbuje 2 różnych domen (wp.pl i onet.pl)
-        rejectUntil(proxy, "org.no.userca.browser", listOf("www.wp.pl", "www.onet.pl")) { proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl") }
+        reject(proxy, "org.no.userca.browser", "www.wp.pl", "www.onet.pl")
         // 3. nieodwiedzana wcześniej domena (interia.pl) w tej samej przeglądarce jest JUŻ automatycznie omijana!
         assertTrue(proxy.isAutoBypassed("org.no.userca.browser", "www.interia.pl"))
         assertEquals(setOf("org.no.userca.browser"), proxy.autoBypassedApps())
