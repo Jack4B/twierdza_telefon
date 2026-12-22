@@ -2,7 +2,6 @@ package io.github.jack4b.shield.feature.home
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,12 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
@@ -62,22 +62,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.jack4b.shield.R
-import io.github.jack4b.shield.ui.components.TechLabel
 import io.github.jack4b.shield.ui.theme.CUSTOM_ACCENT_PRESETS
 import io.github.jack4b.shield.ui.theme.Spacing
-import io.github.jack4b.shield.ui.theme.TechType
 import io.github.jack4b.shield.ui.theme.formatHexColor
 import io.github.jack4b.shield.ui.theme.hsvToArgb
 import io.github.jack4b.shield.ui.theme.parseHexColor
 import io.github.jack4b.shield.ui.theme.rgbToHsv
 
-/** Edytowalny element karty Hero („Pełna ochrona 4/4”). */
+/** Edytowalny element góry Startu (ICONS zapisywany w `heroRingColor` — ten sam klucz co dawny pierścień). */
 enum class HeroElement(@StringRes val labelRes: Int) {
     TITLE(R.string.hero_el_title),
-    BARS(R.string.hero_el_bars),
-    RING(R.string.hero_el_ring),
+    ICONS(R.string.hero_el_ring),
 }
 
 /** 13 próbek dla własnego koloru elementu Hero (12 żywych + czysta platyna/biel). */
@@ -171,20 +167,16 @@ private fun tuneForSurface(color: Color, isDark: Boolean): Color {
 }
 
 /**
- * Studio kolorów karty Hero (3.6.1):
- * pozwala ustawić niezależny własny kolor (próbki + suwak Barwa + Nasycenie + kod #HEX) osobno dla:
- * 1) Napisu „Pełna ochrona”, 2) Pasków 4/4, 3) Pierścienia i impulsu — z natychmiastowym podglądem na żywo.
+ * Kolory góry Startu: osobno napis i ikony modułów (próbki, Barwa, Nasycenie, kod #HEX) z podglądem na żywo.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HeroAppearanceSheet(
     heroTitleColor: Int,
-    heroBarColor: Int,
     heroRingColor: Int,
     heroAccentColor: Int,
     heroTintTitle: Boolean,
     onTitleColor: (Int) -> Unit,
-    onBarColor: (Int) -> Unit,
     onRingColor: (Int) -> Unit,
     onResetAll: () -> Unit,
     onDismiss: () -> Unit,
@@ -193,12 +185,10 @@ internal fun HeroAppearanceSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         HeroAppearanceContent(
             heroTitleColor = heroTitleColor,
-            heroBarColor = heroBarColor,
             heroRingColor = heroRingColor,
             heroAccentColor = heroAccentColor,
             heroTintTitle = heroTintTitle,
             onTitleColor = onTitleColor,
-            onBarColor = onBarColor,
             onRingColor = onRingColor,
             onResetAll = onResetAll,
             modifier = Modifier
@@ -215,12 +205,10 @@ internal fun HeroAppearanceSheet(
 @Composable
 internal fun HeroAppearanceContent(
     heroTitleColor: Int,
-    heroBarColor: Int,
     heroRingColor: Int,
     heroAccentColor: Int = 0,
     heroTintTitle: Boolean = true,
     onTitleColor: (Int) -> Unit,
-    onBarColor: (Int) -> Unit,
     onRingColor: (Int) -> Unit,
     onResetAll: () -> Unit,
     modifier: Modifier = Modifier,
@@ -229,30 +217,26 @@ internal fun HeroAppearanceContent(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val resolved = resolveHeroColors(
         heroTitleColor = heroTitleColor,
-        heroBarColor = heroBarColor,
         heroRingColor = heroRingColor,
         heroAccentColor = heroAccentColor,
         heroTintTitle = heroTintTitle,
         scheme = scheme,
     )
 
-    var activeElement by rememberSaveable { mutableStateOf(HeroElement.BARS) }
+    var activeElement by rememberSaveable { mutableStateOf(HeroElement.ICONS) }
 
     val activeRawArgb = when (activeElement) {
         HeroElement.TITLE -> heroTitleColor
-        HeroElement.BARS -> heroBarColor
-        HeroElement.RING -> heroRingColor
+        HeroElement.ICONS -> heroRingColor
     }
     val activePreviewColor = when (activeElement) {
         HeroElement.TITLE -> resolved.titleColor
-        HeroElement.BARS -> resolved.barStart
-        HeroElement.RING -> resolved.ringStart
+        HeroElement.ICONS -> resolved.ringStart
     }
     val onApplyActive: (Int) -> Unit = { argb ->
         when (activeElement) {
             HeroElement.TITLE -> onTitleColor(argb)
-            HeroElement.BARS -> onBarColor(argb)
-            HeroElement.RING -> onRingColor(argb)
+            HeroElement.ICONS -> onRingColor(argb)
         }
     }
 
@@ -294,78 +278,33 @@ internal fun HeroAppearanceContent(
             }
         }
 
-        // Podgląd na żywo: dokładnie te 3 konfigurowalne elementy (Napis, Pierścień, Paski 4/4)
+        // Podgląd na żywo: napis i ikony modułów, jak na Starcie.
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = scheme.surfaceContainerHigh,
-            border = BorderStroke(
-                1.dp,
-                Brush.linearGradient(listOf(resolved.ringStart.copy(alpha = 0.6f), resolved.barEnd.copy(alpha = 0.35f))),
-            ),
+            color = scheme.surface,
+            border = BorderStroke(1.dp, scheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(resolved.ringStart.copy(alpha = 0.14f), Color.Transparent, resolved.barEnd.copy(alpha = 0.10f)),
-                        ),
-                    )
-                    .padding(Spacing.m),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        TechLabel(stringResource(R.string.start_state_on), color = resolved.ringStart)
-                        Text(
-                            stringResource(R.string.start_title_full),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = resolved.titleColor,
-                        )
-                    }
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(52.dp)) {
-                        Canvas(Modifier.size(52.dp)) {
-                            val stroke = 4.5.dp.toPx()
-                            val inset = stroke / 2f + 2.dp.toPx()
-                            drawArc(
-                                brush = Brush.sweepGradient(listOf(resolved.ringStart, resolved.ringEnd, resolved.ringStart)),
-                                startAngle = -90f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                topLeft = Offset(inset, inset),
-                                size = Size(size.width - inset * 2, size.height - inset * 2),
-                                style = Stroke(stroke, cap = StrokeCap.Round),
-                            )
-                        }
-                        Text(
-                            "4/4",
-                            style = TechType.number.copy(fontSize = 13.sp, lineHeight = 16.sp),
-                            color = resolved.ringStart,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    repeat(4) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(Spacing.m)) {
+                Text(
+                    stringResource(R.string.calm_title_full),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = resolved.titleColor,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(Icons.Rounded.Link, Icons.Rounded.Call, Icons.Rounded.Sms, Icons.Rounded.BugReport, Icons.Rounded.Block).forEach { icon ->
                         Box(
-                            Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(Brush.horizontalGradient(listOf(resolved.barStart, resolved.barEnd))),
-                        )
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(40.dp).background(resolved.ringStart.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                        ) {
+                            Icon(icon, null, tint = resolved.ringStart, modifier = Modifier.size(19.dp))
+                        }
                     }
                 }
             }
         }
 
-        // Wybór elementu do pokolorowania: Napis | Paski | Pierścień
+        // Wybór elementu do pokolorowania: Napis | Ikony
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -374,8 +313,7 @@ internal fun HeroAppearanceContent(
             HeroElement.entries.forEach { el ->
                 val dot = when (el) {
                     HeroElement.TITLE -> resolved.titleColor
-                    HeroElement.BARS -> resolved.barStart
-                    HeroElement.RING -> resolved.ringStart
+                    HeroElement.ICONS -> resolved.ringStart
                 }
                 FilterChip(
                     selected = activeElement == el,
@@ -519,7 +457,7 @@ internal fun HeroAppearanceContent(
                     Text(stringResource(R.string.hero_el_reset_one), maxLines = 1, softWrap = false)
                 }
             }
-            if (heroTitleColor != 0 || heroBarColor != 0 || heroRingColor != 0 || heroAccentColor != 0) {
+            if (heroTitleColor != 0 || heroRingColor != 0 || heroAccentColor != 0) {
                 OutlinedButton(onClick = onResetAll) {
                     Text(stringResource(R.string.hero_el_reset_all), maxLines = 1, softWrap = false)
                 }

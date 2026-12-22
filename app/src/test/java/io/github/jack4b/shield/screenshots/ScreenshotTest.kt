@@ -949,6 +949,45 @@ open class ScreenshotTest {
         }
     }
 
+    /** Góra Startu, gdy coś nie działa: brak roli filtra połączeń, wstrzymany bloker, wszystko wyłączone. */
+    @Test
+    @Config(qualifiers = "+h2600dp")
+    fun home_problem() = capture("90_home_problem") {
+        val ok = HomeUiState(callRoleHeld = true, messageAccessGranted = true, feedEntries = 1, signatures = 2_757, adblockOn = true)
+        val stats = io.github.jack4b.shield.feature.home.HomeStats(
+                today = io.github.jack4b.shield.feature.home.StatSet(1_284, 0, 1, 3),
+                days = listOf(812, 1_020, 954, 1_310, 1_105, 1_093, 1_288),
+            )
+        ShieldTheme(ThemeMode.DARK) {
+            androidx.compose.foundation.layout.Column {
+                listOf(
+                    ok.copy(callRoleHeld = false),
+                    ok.copy(adblockPaused = true),
+                    ok.copy(linkShieldEnabled = false, callRoleHeld = false, messageAccessGranted = false, signatures = 0, adblockOn = false),
+                ).forEach { state ->
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { HomeContent(state, {}, {}, animate = false, stats = stats) }
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun home_full_light() = capture("91_home_full_light") {
+        val state = HomeUiState(callRoleHeld = true, messageAccessGranted = true, feedEntries = 1, signatures = 2_757, adblockOn = true)
+        ShieldTheme(ThemeMode.LIGHT) {
+            WithBottomBar(TopLevelDestination.HOME) {
+                HomeContent(
+                    state, {}, {}, animate = false,
+                    stats = io.github.jack4b.shield.feature.home.HomeStats(
+                        today = io.github.jack4b.shield.feature.home.StatSet(1_284, 0, 1, 3),
+                        days = listOf(812, 1_020, 954, 1_310, 1_105, 1_093, 1_288),
+                    ),
+                )
+            }
+        }
+    }
+
     @Test
     @Config(qualifiers = "+h2600dp")
     fun adblock_lists() = capture("54_adblock_lists") {
@@ -1647,10 +1686,8 @@ open class ScreenshotTest {
             Sheet {
                 io.github.jack4b.shield.feature.home.HeroAppearanceContent(
                     heroTitleColor = 0xFFF8FAFC.toInt(),
-                    heroBarColor = 0xFFF59E0B.toInt(),
                     heroRingColor = 0xFF10B981.toInt(),
                     onTitleColor = {},
-                    onBarColor = {},
                     onRingColor = {},
                     onResetAll = {},
                 )

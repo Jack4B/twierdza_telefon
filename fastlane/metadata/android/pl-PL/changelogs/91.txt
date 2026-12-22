@@ -1,0 +1,5 @@
+• Nowa góra Startu: pięć modułów z dzisiejszymi liczbami zamiast karty z pierścieniem
+• Gdy czegoś brakuje, od razu widać co i dlaczego, z przyciskiem, który to włącza
+• Dotknięcie modułu otwiera jego ekran
+• Niżej jeden kafelek z ostatnimi 7 dniami
+• Ochrona → Wygląd: osobny kolor napisu i ikon na Starcie

@@ -1,17 +1,13 @@
 package io.github.jack4b.shield.feature.home
 
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +24,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -40,21 +35,17 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.TipsAndUpdates
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,8 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
@@ -80,12 +69,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,15 +81,10 @@ import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.engine.input.QuickInput
 import io.github.jack4b.shield.feature.calls.rememberCallShieldAccess
 import io.github.jack4b.shield.feature.messages.rememberMessageAccess
-import io.github.jack4b.shield.ui.components.CounterTile
-import io.github.jack4b.shield.ui.components.SectionHeader
 import io.github.jack4b.shield.ui.components.TechLabel
-import io.github.jack4b.shield.ui.components.TileGrid
-import io.github.jack4b.shield.ui.components.fits
 import io.github.jack4b.shield.ui.components.rememberClipboard
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
-import io.github.jack4b.shield.ui.theme.TechType
 
 @Composable
 fun HomeScreen(
@@ -199,11 +180,7 @@ fun HomeScreen(
     )
 }
 
-/**
- * Start (3.6.2): zwięzły, nowoczesny i informacyjny kokpit ochrony (Taste Design) —
- * karta Hero „Pełna ochrona 4/4” z subtelną animacją impulsu sonarowego i orbitującego punktu,
- * smukłymi paskami modułów oraz żywą telemetrią VPN (kolory elementów konfigurowane w Ochrona → Wygląd).
- */
+/** Start: góra „Moduły” ([CalmHero]), pole „Sprawdź”, „Wymaga uwagi”, 7 dni i „Szybko”. */
 @Composable
 fun HomeContent(
     state: HomeUiState,
@@ -266,7 +243,6 @@ fun HomeContent(
         }
     }
     var editProfiles by remember { mutableStateOf(false) }
-    val (statusLine, statusColor) = calmStatusLine(state)
     val attention = remember(state.recent) {
         val since = System.currentTimeMillis() - 24L * 3600 * 1000
         state.recent.filter { it.timestamp >= since }
@@ -276,8 +252,7 @@ fun HomeContent(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         topBar = {
             StartHeader(
-                subtitle = if (easy) stringResource(R.string.mode_easy_badge) else statusLine,
-                subtitleColor = if (easy) null else statusColor,
+                subtitle = if (easy) stringResource(R.string.mode_easy_badge) else null,
                 easy = easy,
                 heroAccent = heroColors.primary,
                 onSelfTest = onOpenDiagnostics,
@@ -292,8 +267,9 @@ fun HomeContent(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                CalmStatusCard(
+                CalmHero(
                     state = state,
+                    stats = stats,
                     heroColors = heroColors,
                     onPrimary = { p ->
                         when (p) {
@@ -308,7 +284,11 @@ fun HomeContent(
                             else -> blockerClick()
                         }
                     },
-                    onOpenDetails = if (easy) onOpenHelp else onOpenDiagnostics,
+                    onOpenLinks = onOpenLinks,
+                    onOpenCalls = onOpenCalls,
+                    onOpenMessages = onOpenMessages,
+                    onOpenScanner = onOpenScanner,
+                    onOpenAdblock = onOpenAdblock,
                     onSelectProfile = onSelectProfile,
                     onEditProfiles = { editProfiles = true },
                 )
@@ -358,21 +338,15 @@ fun HomeContent(
                     )
                 }
             }
-            item {
-                val savedBytes = if (state.savedBytesToday > 0L) {
-                    state.savedBytesToday
-                } else {
-                    io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(stats.today.ads.toLong())
+            if (stats.days.sum() > 0) {
+                item {
+                    val savedBytes = if (state.savedBytesToday > 0L) {
+                        state.savedBytesToday
+                    } else {
+                        io.github.jack4b.shield.engine.dns.DataSaved.estimateBytesForCount(stats.today.ads.toLong())
+                    }
+                    WeekCard(stats = stats, savedBytes = savedBytes, heroColors = heroColors, onOpen = onOpenNetwork)
                 }
-                TodayCard(
-                    stats = stats,
-                    savedBytes = savedBytes,
-                    heroColors = heroColors,
-                    onOpen = onOpenHistory,
-                    onOpenCalls = onOpenCallManager,
-                    onOpenHistory = onOpenHistory,
-                    onOpenNetwork = onOpenNetwork,
-                )
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -399,12 +373,11 @@ fun HomeContent(
 /** Nagłówek: znak Tarczy z akcentem Hero, nazwa, podpis oraz skrót do Pomocy (Łatwy) lub Testu działania (Ekspert). */
 @Composable
 private fun StartHeader(
-    subtitle: String,
+    subtitle: String?,
     easy: Boolean,
     heroAccent: Color,
     onSelfTest: () -> Unit,
     onOpenHelp: () -> Unit,
-    subtitleColor: Color? = null,
     onSos: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -432,7 +405,7 @@ private fun StartHeader(
                 stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
             )
-            if (subtitleColor != null) TechLabel(subtitle, color = subtitleColor) else TechLabel(subtitle)
+            subtitle?.let { TechLabel(it) }
         }
         Surface(
             onClick = if (easy) onOpenHelp else onSelfTest,
@@ -605,192 +578,6 @@ private fun ProfileEditorSheet(
         }
     }
 }
-
-/**
- * 76 dp nowoczesny pierścień tarczy z subtelnym pulsem sonarowym i wolno orbitującym punktem świetlnym.
- * Przy `animate = false` (zrzuty ekranu) utrzymuje stabilny, ostry kadr z punktem na godz. 12.
- */
-@Composable
-internal fun LivePulseRing(
-    active: Int,
-    total: Int,
-    accent: Color,
-    secondaryAccent: Color,
-    animate: Boolean,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val track = scheme.surfaceContainerHighest
-    val muted = ShieldTheme.muted
-    val progress = if (total > 0) (active.toFloat() / total).coerceIn(0f, 1f) else 0f
-
-    val sonar: Float
-    val orbitDeg: Float
-    val glowAlpha: Float
-    if (animate) {
-        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "heroRing")
-        val s by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(
-                    durationMillis = 2_600,
-                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                ),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-            ),
-            label = "ringSonar",
-        )
-        val o by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(
-                    durationMillis = 4_800,
-                    easing = androidx.compose.animation.core.LinearEasing,
-                ),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-            ),
-            label = "ringOrbit",
-        )
-        val g by transition.animateFloat(
-            initialValue = 0.14f,
-            targetValue = 0.28f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(
-                    durationMillis = 2_400,
-                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                ),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-            ),
-            label = "ringGlow",
-        )
-        sonar = s
-        orbitDeg = o
-        glowAlpha = g
-    } else {
-        sonar = -1f
-        orbitDeg = 0f
-        glowAlpha = 0.20f
-    }
-
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(76.dp)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val half = size.minDimension / 2f
-            val stroke = 5.5.dp.toPx()
-            val ringInset = 8.dp.toPx()
-            val ringRadius = half - ringInset
-            val arcSize = androidx.compose.ui.geometry.Size(ringRadius * 2f, ringRadius * 2f)
-            val topLeft = Offset(center.x - ringRadius, center.y - ringRadius)
-
-            if (active > 0) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0f to accent.copy(alpha = glowAlpha),
-                        0.68f to secondaryAccent.copy(alpha = glowAlpha * 0.35f),
-                        1f to Color.Transparent,
-                        center = center,
-                        radius = half,
-                    ),
-                    radius = half,
-                    center = center,
-                )
-            }
-
-            // Rozchodząca się delikatna fala sonarowa poza pierścieniem
-            if (active == total && total > 0) {
-                if (sonar >= 0f) {
-                    val waveR = ringRadius + stroke * 0.4f + sonar * (half - ringRadius - stroke * 0.4f)
-                    drawCircle(
-                        color = accent.copy(alpha = (1f - sonar) * 0.36f),
-                        radius = waveR,
-                        center = center,
-                        style = Stroke(width = 1.4.dp.toPx()),
-                    )
-                } else {
-                    drawCircle(
-                        color = accent.copy(alpha = 0.16f),
-                        radius = half - 1.8.dp.toPx(),
-                        center = center,
-                        style = Stroke(width = 1.dp.toPx()),
-                    )
-                }
-            }
-
-            // Tor tła pierścienia
-            drawArc(
-                color = track,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-
-            // Świecący łuk aktywnej ochrony
-            if (progress > 0f) {
-                val sweep = 360f * progress
-                drawArc(
-                    color = accent.copy(alpha = 0.24f),
-                    startAngle = -90f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke + 4.dp.toPx(), cap = StrokeCap.Round),
-                )
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(accent, secondaryAccent, accent), center = center),
-                    startAngle = -90f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-            }
-
-            // Orbitujący punkt świetlny (przy pełnej ochronie)
-            if (active == total && total > 0) {
-                val rad = Math.toRadians((orbitDeg - 90f).toDouble())
-                val dotCenter = Offset(
-                    x = center.x + kotlin.math.cos(rad).toFloat() * ringRadius,
-                    y = center.y + kotlin.math.sin(rad).toFloat() * ringRadius,
-                )
-                drawCircle(
-                    color = accent.copy(alpha = 0.42f),
-                    radius = 5.5.dp.toPx(),
-                    center = dotCenter,
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.92f),
-                    radius = 2.4.dp.toPx(),
-                    center = dotCenter,
-                )
-            }
-        }
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)) {
-                    append(active.toString())
-                }
-                withStyle(SpanStyle(color = muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)) {
-                    append("/$total")
-                }
-            },
-            style = TechType.number.copy(lineHeight = 22.sp),
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-private data class HeroSegmentSpec(
-    val labelRes: Int,
-    val status: ModuleStatus,
-    val onClick: () -> Unit,
-)
 
 /**
  * Jedno pole do wszystkiego: numer → Połączenia (ocena numeru), link → Link Shield, tekst → tester wiadomości.

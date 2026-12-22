@@ -45,7 +45,6 @@ class SettingsViewModel(
     fun setCustomAccentColor(argb: Int) = launch { repository.setCustomAccentColor(argb) }
     fun setAmoledBlack(enabled: Boolean) = launch { repository.setAmoledBlack(enabled) }
     fun setHeroTitleColor(argb: Int) = launch { repository.setHeroTitleColor(argb) }
-    fun setHeroBarColor(argb: Int) = launch { repository.setHeroBarColor(argb) }
     fun setHeroRingColor(argb: Int) = launch { repository.setHeroRingColor(argb) }
     fun resetHeroColors() = launch { repository.resetHeroColors() }
     fun setHideRecents(enabled: Boolean) = launch { repository.setHideRecents(enabled) }

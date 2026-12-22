@@ -130,7 +130,6 @@ fun SettingsScreen(
         onCustomAccent = viewModel::setCustomAccentColor,
         onAmoledBlack = viewModel::setAmoledBlack,
         onHeroTitleColor = viewModel::setHeroTitleColor,
-        onHeroBarColor = viewModel::setHeroBarColor,
         onHeroRingColor = viewModel::setHeroRingColor,
         onResetHeroColors = viewModel::resetHeroColors,
         onHideRecents = viewModel::setHideRecents,
@@ -154,7 +153,6 @@ fun SettingsContent(
     onCustomAccent: (Int) -> Unit = {},
     onAmoledBlack: (Boolean) -> Unit = {},
     onHeroTitleColor: (Int) -> Unit = {},
-    onHeroBarColor: (Int) -> Unit = {},
     onHeroRingColor: (Int) -> Unit = {},
     onResetHeroColors: () -> Unit = {},
     onHideRecents: (Boolean) -> Unit = {},
@@ -166,12 +164,10 @@ fun SettingsContent(
     if (heroSheetOpen) {
         io.github.jack4b.shield.feature.home.HeroAppearanceSheet(
             heroTitleColor = settings.heroTitleColor,
-            heroBarColor = settings.heroBarColor,
             heroRingColor = settings.heroRingColor,
             heroAccentColor = settings.heroAccentColor,
             heroTintTitle = settings.heroTintTitle,
             onTitleColor = onHeroTitleColor,
-            onBarColor = onHeroBarColor,
             onRingColor = onHeroRingColor,
             onResetAll = onResetHeroColors,
             onDismiss = { heroSheetOpen = false },
@@ -374,7 +370,7 @@ fun SettingsContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                listOf(heroPreview.titleColor, heroPreview.barStart, heroPreview.ringStart).forEach { dot ->
+                                listOf(heroPreview.titleColor, heroPreview.ringStart).forEach { dot ->
                                     androidx.compose.foundation.layout.Box(
                                         modifier = Modifier
                                             .size(11.dp)

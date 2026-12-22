@@ -196,7 +196,6 @@ class HomeViewModel(
     fun setHeroAccentColor(argb: Int) = viewModelScope.launch { settings.setHeroAccentColor(argb) }
     fun setHeroTintTitle(tint: Boolean) = viewModelScope.launch { settings.setHeroTintTitle(tint) }
     fun setHeroTitleColor(argb: Int) = viewModelScope.launch { settings.setHeroTitleColor(argb) }
-    fun setHeroBarColor(argb: Int) = viewModelScope.launch { settings.setHeroBarColor(argb) }
     fun setHeroRingColor(argb: Int) = viewModelScope.launch { settings.setHeroRingColor(argb) }
     fun resetHeroColors() = viewModelScope.launch { settings.resetHeroColors() }
 

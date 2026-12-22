@@ -1,0 +1,5 @@
+• New top of Start: five modules with today's numbers instead of the ring card
+• When something is missing, you see what and why, with a button that turns it on
+• Tap a module to open its screen
+• One tile below shows the last 7 days
+• Protection → Appearance: separate color for the headline and icons on Start
