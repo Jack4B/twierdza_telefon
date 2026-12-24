@@ -48,6 +48,11 @@ val phoneBackupCrypto by tasks.registering {
 }
 kotlin.sourceSets.named("test") { kotlin.srcDir(phoneBackupCrypto) }
 
+// Testy zależne od Windows działają tylko w jobie wydania — bez pełnego komunikatu w logu nie da się ich naprawić.
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
 // Czcionki jak w telefonie (Space Grotesk, JetBrains Mono — OFL 1.1) — z zasobów aplikacji, bez kopii w repozytorium.
 tasks.processResources {
     from(rootProject.file("app/src/main/res/font")) { into("font") }

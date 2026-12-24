@@ -190,7 +190,7 @@ class Desktop350Test {
         assertTrue(NetWatch.snapshot().cards.isNotEmpty())
         for (script in listOf(WinDns.enableScript("127.0.0.1", "::1"), WinDns.disableScript())) {
             val dry = script.replace("Set-DnsClientServerAddress ", "Set-DnsClientServerAddress -WhatIf ")
-            val (code, out) = WinDns.ps("\$Error.Clear(); $dry; 'BLEDY=' + \$Error.Count + ' ' + (\$Error -join '; ')", 60)
+            val (code, out) = WinDns.ps("\$Error.Clear(); $dry; 'BLEDY=' + \$Error.Count + ' ' + ((\$Error | ForEach-Object { [string]\$_ + ' @ ' + \$_.InvocationInfo.Line.Substring([Math]::Max(0, \$_.InvocationInfo.OffsetInLine - 1)) }) -join ' ;; ')", 60)
             println(out)
             assertEquals(0, code, out)
             assertTrue("BLEDY=0" in out, out)
