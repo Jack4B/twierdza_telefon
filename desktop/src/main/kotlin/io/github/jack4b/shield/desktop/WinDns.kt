@@ -78,8 +78,14 @@ object WinDns {
         return run("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", outer, timeoutSec = 120).first == 0
     }
 
+    /**
+     * Karty, które mają ustawienia DNS. Karta bez protokołu IP (np. podpięta do przełącznika Hyper-V) ich nie ma,
+     * a pytanie o nią kończy się błędem (wykrył to test na Windows).
+     */
+    private const val WITH_DNS = "\$ix = @(Get-DnsClientServerAddress | ForEach-Object { \$_.InterfaceIndex }); Get-NetAdapter | Where-Object { \$ix -contains \$_.ifIndex }"
+
     /** Aktywne karty (bez pętli zwrotnej). */
-    private const val ADAPTERS = "Get-NetAdapter | Where-Object { \$_.Status -eq 'Up' -and \$_.InterfaceDescription -notmatch 'Loopback' }"
+    private const val ADAPTERS = "$WITH_DNS | Where-Object { \$_.Status -eq 'Up' -and \$_.InterfaceDescription -notmatch 'Loopback' }"
 
     /**
      * Karty tuneli (WireGuard) zostają nietknięte. Gdy WireGuard kieruje cały ruch przez serwer, przepuszcza port 53
@@ -101,7 +107,7 @@ object WinDns {
      * linią `DNS = 127.0.0.1, …` zostaje — jej dalsze serwery działają bez Tarczy.
      */
     internal fun disableScript(): String =
-        "Get-NetAdapter | Where-Object { $NOT_TUNNEL -or @((Get-DnsClientServerAddress -InterfaceIndex \$_.ifIndex).ServerAddresses | Where-Object { \$_ -notmatch '^(127\\.|::1$)' }).Count -eq 0 } | " +
+        "$WITH_DNS | Where-Object { $NOT_TUNNEL -or @((Get-DnsClientServerAddress -InterfaceIndex \$_.ifIndex).ServerAddresses | Where-Object { \$_ -notmatch '^(127\\.|::1$)' }).Count -eq 0 } | " +
             "ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ResetServerAddresses }; Clear-DnsClientCache"
 
     /** Kieruje DNS wszystkich aktywnych kart na Tarczę: IPv4 na [v4], IPv6 na [v6] (gdy brak — IPv6 też na [v4]). */
