@@ -18,10 +18,21 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Jeden folder na cały przebieg: JavaCPP ładuje biblioteki raz na proces. Na Windows z literami spoza strony kodowej. */
+/** Jeden folder na cały przebieg: JavaCPP ładuje biblioteki raz na proces. */
 internal object OcrTestDir {
-    private val dir: File by lazy { Files.createTempDirectory(if (WinDns.isWindows) "Łucja Żółć 日本" else "tarcza-ocr").toFile() }
+    private val dir: File by lazy { Files.createTempDirectory("tarcza-ocr").toFile() }
     fun use() { Ocr.dir = dir }
+}
+
+/** Osobny proces: odczyt z folderu podanego w zmiennej środowiska (biblioteki ładują się od zera). */
+internal object OcrProbe {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        Ocr.dir = File(String(java.util.Base64.getDecoder().decode(args[0]), Charsets.UTF_8))
+        runCatching { Ocr.read(OcrTest.page(listOf("Przyniosę ciasto i materiały."), 18)) }
+            .onSuccess { println(if ("Przyniosę ciasto" in it) "ODCZYT OK" else "ZLY TEKST") }
+            .onFailure { it.printStackTrace(System.out) }
+    }
 }
 
 /** Odczyt zrzutów z komputera prawdziwym Tesseractem (na Windows w jobie wydania, tu na Linuksie). */
@@ -36,12 +47,11 @@ class OcrTest {
     @Test
     fun `rozmowa w komunikatorze obok listy rozmow`() {
         val s = Shot.check(m, chat())
-        println(s.text)
+        assertNull(s.error)
         assertEquals(listOf("https://olx-odbior.top/pl/8812"), LinkExtractor.extract(s.text))
         assertContains(s.text, "Dzień dobry, kupiłem Twój przedmiot.")
         assertTrue(s.report!!.isFlagged, "${s.report}")
         assertNull(s.qr)
-        assertNull(s.error)
     }
 
     @Test
@@ -74,6 +84,19 @@ class OcrTest {
         val r = Diagnostics.screenshotCheck()
         println(r)
         assertEquals(CheckState.PASS, r.state, r.toString())
+    }
+
+    /** Konto Windows może mieć w nazwie litery, których nie zna strona kodowa systemu. */
+    @Test
+    fun `folder ze znakami spoza strony kodowej`() {
+        val odd = Files.createTempDirectory(if (WinDns.isWindows) "Łucja Żółć 日本" else "tarcza-ocr").toFile()
+        val p = ProcessBuilder(
+            File(System.getProperty("java.home"), "bin/java").path, "-Dorg.bytedeco.javacpp.logger.debug=true",
+            OcrProbe::class.java.name, java.util.Base64.getEncoder().encodeToString(odd.path.toByteArray()),
+        ).redirectErrorStream(true).apply { environment()["CLASSPATH"] = System.getProperty("java.class.path") }.start()
+        val out = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        assertContains(out, "ODCZYT OK", message = out.lines().filterNot { "xtract" in it }.takeLast(80).joinToString("\n"))
     }
 
     @Test
