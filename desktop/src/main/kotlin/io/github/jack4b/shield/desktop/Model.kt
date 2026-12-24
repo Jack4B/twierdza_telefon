@@ -55,6 +55,7 @@ sealed interface CheckRequest {
     data class Message(val text: String) : CheckRequest
     data class FileCheck(val file: File) : CheckRequest
     data class Password(val text: String = "") : CheckRequest
+    data object Image : CheckRequest
 }
 
 /** Moduł ochrony na Windows — segmenty paska stanu na Starcie. */
@@ -78,6 +79,28 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
     var autostart by mutableStateOf(false)
     var diagnostics by mutableStateOf<List<CheckResult>?>(null)
     var diagnosticsRunning by mutableStateOf(false)
+
+    // Sprawdzanie zrzutu ekranu
+    var shot by mutableStateOf<ShotState?>(null)
+
+    fun checkImage(image: java.awt.image.BufferedImage) {
+        check = CheckRequest.Image
+        go(Screen.CHECK)
+        val started = ShotState(image, busy = true)
+        shot = started
+        io {
+            val done = Shot.check(this, image)
+            // W międzyczasie mógł zostać wklejony następny zrzut.
+            if (shot === started) shot = done
+        }
+    }
+
+    fun checkImageFile(file: File) {
+        Shot.load(file)?.let(::checkImage) ?: run { message = "Nie udało się otworzyć obrazu. Zapisz go jako PNG lub JPG." }
+    }
+
+    /** Obraz ze schowka → sprawdzenie; false = w schowku nie ma obrazu. */
+    fun pasteImage(): Boolean = Clipboard.image()?.let { checkImage(it); true } ?: false
 
     // „Coś nie działa?” i „Podejrzewam oszustwo”
     var problem by mutableStateOf<Problem?>(null)
@@ -440,4 +463,8 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
             ),
         ),
     )
+
+    companion object {
+        const val NO_IMAGE = "W schowku nie ma obrazu. Zrób zrzut: Win + Shift + S."
+    }
 }

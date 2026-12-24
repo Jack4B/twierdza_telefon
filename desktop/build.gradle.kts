@@ -28,6 +28,13 @@ dependencies {
     implementation(libs.bouncycastle.pkix)
     implementation(libs.jna.platform)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.zxing.core)
+    // Odczyt tekstu ze zrzutów (Tesseract 5, Apache-2.0): biblioteki natywne tylko dla systemu, na którym trwa budowanie.
+    val natives = if (System.getProperty("os.name").startsWith("Windows")) "windows-x86_64" else "linux-x86_64"
+    listOf(libs.tesseract.desktop, libs.leptonica.desktop, libs.javacpp).forEach { lib ->
+        implementation(lib)
+        runtimeOnly(variantOf(lib) { classifier(natives) })
+    }
     testImplementation(kotlin("test"))
 }
 
@@ -56,6 +63,9 @@ tasks.withType<Test>().configureEach {
 // Czcionki jak w telefonie (Space Grotesk, JetBrains Mono — OFL 1.1) — z zasobów aplikacji, bez kopii w repozytorium.
 tasks.processResources {
     from(rootProject.file("app/src/main/res/font")) { into("font") }
+    // Te same modele odczytu tekstu co w telefonie (tessdata_fast: polski i angielski).
+    from(rootProject.file("app/src/main/assets/tessdata")) { into("tessdata") }
+    from(rootProject.file("app/src/main/assets/licenses/tesseract-LICENSE.txt")) { into("licenses") }
 }
 
 tasks.jar {

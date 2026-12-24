@@ -31,6 +31,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -117,6 +123,7 @@ fun main(args: Array<String>) = application {
             Item("Otwórz Tarczę", onClick = { visible = true })
             Item(if (model.protectionOn) "Wyłącz ochronę" else "Włącz ochronę", onClick = { model.setProtection(!model.protectionOn) })
             if (model.protectionOn) Item(if (model.blocker.paused) "Wznów blokowanie" else "Wstrzymaj na 1 godz.", onClick = { model.pause(if (model.blocker.paused) 0 else 60) })
+            Item("Sprawdź zrzut ze schowka", onClick = { visible = true; if (!model.pasteImage()) { model.check = CheckRequest.Image; model.go(Screen.CHECK); model.message = AppModel.NO_IMAGE } })
             Item("Sprawdź aktualizacje", onClick = { visible = true; model.openPage(Page.UPDATES); model.checkUpdates() })
             Separator()
             Item("Zakończ (przywróć DNS)", onClick = { quit() })
@@ -128,6 +135,8 @@ fun main(args: Array<String>) = application {
         onCloseRequest = { visible = false }, visible = visible, title = "Tarcza",
         icon = remember(C.palette) { ShieldPainter(C.accent, C.accentContainer) },
         state = rememberWindowState(size = DpSize(1180.dp, 840.dp)),
+        // Ctrl+V z obrazem w schowku działa na każdym ekranie; tekst trafia jak zwykle do pola.
+        onPreviewKeyEvent = { e -> e.type == KeyEventType.KeyDown && e.isCtrlPressed && !e.isAltPressed && e.key == Key.V && model.pasteImage() },
     ) {
         window.minimumSize = java.awt.Dimension(900, 640)
         ShieldTheme { AppContent(model) }

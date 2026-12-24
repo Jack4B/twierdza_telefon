@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -119,7 +120,7 @@ fun StartScreen(m: AppModel) {
         m.go(Screen.CHECK)
     }
     TechField(input, { input = it }, "Sprawdź link, numer telefonu, wiadomość lub plik", leading = Icons.Rounded.Search, onSubmit = ::submit) {
-        IconTile(Icons.Rounded.ContentPaste, "Wklej ze schowka") { Clipboard.text()?.let { input = it } }
+        IconTile(Icons.Rounded.ContentPaste, "Wklej ze schowka (tekst albo zrzut ekranu)") { if (!m.pasteImage()) Clipboard.text()?.let { input = it } }
         IconTile(Icons.Rounded.FolderOpen, "Sprawdź plik") {
             pickFile("Wybierz plik do sprawdzenia", save = false)?.let { m.check = CheckRequest.FileCheck(it); m.go(Screen.CHECK) }
         }
@@ -186,8 +187,8 @@ fun StartScreen(m: AppModel) {
             else -> ActionTile(Icons.Rounded.Pause, "Wstrzymaj 1 godz.", Modifier.weight(1f).fillMaxHeight()) { m.pause(60) }
         }
         ActionTile(Icons.Rounded.FilterList, "Listy filtrów", Modifier.weight(1f).fillMaxHeight(), subtitle = "${m.blocker.enabledLists().size} włączonych") { m.networkTab = 2; m.go(Screen.NETWORK) }
-        ActionTile(Icons.Rounded.FolderOpen, "Sprawdź plik", Modifier.weight(1f).fillMaxHeight()) {
-            pickFile("Wybierz plik do sprawdzenia", save = false)?.let { m.check = CheckRequest.FileCheck(it); m.go(Screen.CHECK) }
+        ActionTile(Icons.Rounded.Image, "Sprawdź zrzut", Modifier.weight(1f).fillMaxHeight(), subtitle = "Win + Shift + S") {
+            if (!m.pasteImage()) { m.check = CheckRequest.Image; m.go(Screen.CHECK) }
         }
         ActionTile(Icons.Rounded.Block, "Zablokuj domenę", Modifier.weight(1f).fillMaxHeight(), tint = C.danger) { m.networkTab = 3; m.go(Screen.NETWORK) }
     }
@@ -295,6 +296,20 @@ object QuickInput {
 object Clipboard {
     fun text(): String? = runCatching {
         java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String
+    }.getOrNull()
+
+    /** Obraz ze schowka (zrzut albo plik graficzny skopiowany w Eksploratorze). Gdy jest też tekst, np. z Worda, liczy się tekst. */
+    fun image(): java.awt.image.BufferedImage? = runCatching {
+        val c = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+        val flavors = java.awt.datatransfer.DataFlavor.stringFlavor to java.awt.datatransfer.DataFlavor.imageFlavor
+        if (c.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
+            val file = (c.getData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as? List<*>)?.singleOrNull() as? java.io.File
+            return@runCatching file?.takeIf(Shot::isImage)?.let(Shot::load)
+        }
+        if (c.isDataFlavorAvailable(flavors.first) || !c.isDataFlavorAvailable(flavors.second)) return@runCatching null
+        val img = c.getData(flavors.second) as? java.awt.Image ?: return@runCatching null
+        img as? java.awt.image.BufferedImage ?: java.awt.image.BufferedImage(img.getWidth(null), img.getHeight(null), java.awt.image.BufferedImage.TYPE_INT_RGB)
+            .also { b -> b.createGraphics().run { drawImage(img, 0, 0, null); dispose() } }
     }.getOrNull()
 
     fun copy(text: String) = runCatching {

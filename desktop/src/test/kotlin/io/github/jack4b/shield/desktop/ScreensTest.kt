@@ -40,8 +40,8 @@ class ScreensTest {
         return AppModel(store, b, CoroutineScope(Dispatchers.Unconfined), WebShield(store, b, File(dir, "web"))).apply { protectionOn = true; autostart = true }
     }
 
-    private fun shot(name: String, m: AppModel) {
-        ImageComposeScene(1180, 840, Density(1f)) { ShieldTheme { AppContent(m) } }.use { scene ->
+    private fun shot(name: String, m: AppModel, height: Int = 840) {
+        ImageComposeScene(1180, height, Density(1f)) { ShieldTheme { AppContent(m) } }.use { scene ->
             scene.render(0)
             scene.render(500_000_000)
             val img = scene.render(1_000_000_000)
@@ -72,6 +72,11 @@ class ScreensTest {
         m.check = CheckRequest.Link("https://bit.ly/3xYz"); m.go(Screen.CHECK); shot("7e-skrot", m)
         m.tunnelBypass = "dom"; m.go(Screen.START); shot("7f-start-vpn", m)
         m.tunnelBypass = null
+        OcrTestDir.use()
+        m.check = CheckRequest.Image; m.go(Screen.CHECK); shot("8-zrzut-pusty", m)
+        m.shot = Shot.check(m, OcrTest.chat()); m.check = CheckRequest.Image; shot("8b-zrzut-rozmowa", m, 1300)
+        m.shot = Shot.check(m, OcrTest.quishing()); m.check = CheckRequest.Image; shot("8c-zrzut-qr", m, 1300)
+        m.shot = Shot.check(m, java.awt.image.BufferedImage(300, 200, java.awt.image.BufferedImage.TYPE_INT_RGB)); m.check = CheckRequest.Image; shot("8d-zrzut-nic", m)
         m.explainHost = "ads.wp.pl"; m.go(Screen.START); shot("6-dlaczego", m)
         m.explainHost = null
         m.protectionOn = false; shot("1b-start-wylaczona", m)

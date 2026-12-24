@@ -95,20 +95,22 @@ fun CheckScreen(m: AppModel) {
             is CheckRequest.Link -> { tab = 0; linkSeed = c.text }
             is CheckRequest.Phone -> { tab = 1; phoneSeed = c.text }
             is CheckRequest.Message -> { tab = 2; messageSeed = c.text }
-            is CheckRequest.FileCheck -> { tab = 3; fileSeed = c.file }
-            is CheckRequest.Password -> { tab = 4 }
+            is CheckRequest.Image -> { tab = 3 }
+            is CheckRequest.FileCheck -> { tab = 4; fileSeed = c.file }
+            is CheckRequest.Password -> { tab = 5 }
             null -> {}
         }
         m.check = null
     }
     ScreenHeader("Sprawdź", "offline · ten sam silnik co w telefonie + polskie bazy spamu, HIBP, IBAN i EXIF")
-    TechTabs(listOf("Link", "Numer", "Wiadomość", "Plik", "Hasło / IBAN", "EXIF"), tab) { tab = it }
+    TechTabs(listOf("Link", "Numer", "Wiadomość", "Zrzut", "Plik", "Hasło / IBAN", "EXIF"), tab) { tab = it }
     when (tab) {
         0 -> LinkCheck(m, linkSeed)
         1 -> PhoneCheck(m, phoneSeed)
         2 -> MessageCheck(m, messageSeed)
-        3 -> FileCheck(m, fileSeed)
-        4 -> PasswordCheck()
+        3 -> ShotCheck(m)
+        4 -> FileCheck(m, fileSeed)
+        5 -> PasswordCheck()
         else -> ExifStripCheck(m)
     }
 }
@@ -315,9 +317,14 @@ private fun MessageCheck(m: AppModel, seed: String) {
     TechField(text, { text = it }, "Treść SMS-a, e-maila albo wiadomości z komunikatora", singleLine = false, minHeight = 120)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TechButton("Sprawdź", Icons.Rounded.Search, filled = true, enabled = text.isNotBlank()) { analyze() }
-        TechButton("Wklej ze schowka", Icons.Rounded.ContentPaste) { Clipboard.text()?.let { text = it; analyze() } }
+        TechButton("Wklej ze schowka", Icons.Rounded.ContentPaste) { if (!m.pasteImage()) Clipboard.text()?.let { text = it; analyze() } }
     }
-    val r = result ?: return
+    result?.let { MessageResult(m, it) }
+}
+
+/** Werdykt, sygnały i linki — wspólne dla wpisanej wiadomości i zrzutu ekranu. */
+@Composable
+internal fun MessageResult(m: AppModel, r: MessageReport) {
     val st = verdictStatus(r.verdict)
     Tile(border = st.color.copy(alpha = 0.5f), tint = st.color) {
         Row {

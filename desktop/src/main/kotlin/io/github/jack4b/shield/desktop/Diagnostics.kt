@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.desktop
 
+import io.github.jack4b.shield.engine.message.MessageAnalyzer
+import io.github.jack4b.shield.engine.message.MessageSignal
+import io.github.jack4b.shield.engine.message.ScreenshotText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +41,28 @@ data class CheckResult(val title: String, val state: CheckState, val detail: Str
  * trafień) → przeglądarki nie omijają Tarczy szyfrowanym DNS → serwer DoH odpowiada.
  */
 object Diagnostics {
+    /** Obrazek z wiadomością → odczyt → ta sama ocena co w Sprawdź → Zrzut (jak w telefonie). */
+    internal fun screenshotCheck(): CheckResult = runCatching {
+        val img = java.awt.image.BufferedImage(620, 150, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        img.createGraphics().run {
+            setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+            color = java.awt.Color.WHITE
+            fillRect(0, 0, img.width, img.height)
+            color = java.awt.Color.BLACK
+            font = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 22)
+            listOf("Mamo, to mój nowy numer.", "Prześlij mi szybko", "kod BLIK na 500 zł").forEachIndexed { i, l -> drawString(l, 24, 42 + i * 36) }
+            dispose()
+        }
+        val t0 = System.nanoTime()
+        val signals = MessageAnalyzer().analyze(null, ScreenshotText.clean(Ocr.read(img))).findings.map { it.signal }
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        if (MessageSignal.FAMILY_NEW_NUMBER in signals && MessageSignal.CREDENTIALS_REQUEST in signals) {
+            CheckResult("Odczyt zrzutów ekranu", CheckState.PASS, "Tarcza odczytała obrazek testowy i rozpoznała w nim oszustwo ($ms ms, bez internetu).")
+        } else {
+            CheckResult("Odczyt zrzutów ekranu", CheckState.WARN, "Tekst z obrazka testowego został odczytany błędnie. Wiadomości lepiej wklejać jako tekst.")
+        }
+    }.getOrElse { CheckResult("Odczyt zrzutów ekranu", CheckState.WARN, "Odczyt nie działa: ${it.message}. Wiadomości można wklejać jako tekst.") }
+
     fun run(m: AppModel): List<CheckResult> {
         val b = m.blocker
         val s = b.state.value
@@ -62,6 +87,7 @@ object Diagnostics {
         }
 
         if (!WinDns.isWindows) {
+            out += screenshotCheck()
             out += CheckResult("Windows", CheckState.INFO, "Pozostałe testy działają tylko na Windows.")
             return out
         }
@@ -196,6 +222,7 @@ object Diagnostics {
                 "Nie wykryto popularnych narzędzi zdalnego pulpitu (AnyDesk, TeamViewer, RustDesk).",
             )
         }
+        out += screenshotCheck()
         return out
     }
 

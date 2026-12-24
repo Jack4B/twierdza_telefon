@@ -1,5 +1,7 @@
 package io.github.jack4b.shield.desktop
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -269,7 +271,7 @@ fun SegmentBar(total: Int, colors: (Int) -> Color, modifier: Modifier = Modifier
 @Composable
 fun TechTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Row(Modifier.clip(shape).background(C.tile).border(1.dp, C.line, shape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.clip(shape).background(C.tile).border(1.dp, C.line, shape).horizontalScroll(rememberScrollState()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         tabs.forEachIndexed { i, t ->
             val sel = i == selected
             Box(
