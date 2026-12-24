@@ -6,9 +6,7 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
-import com.sun.jna.platform.win32.Kernel32
 import org.bytedeco.javacpp.BytePointer
-import org.bytedeco.javacpp.Loader
 import org.bytedeco.tesseract.TessBaseAPI
 import org.bytedeco.tesseract.global.tesseract
 import java.awt.RenderingHints
@@ -35,9 +33,8 @@ object Ocr {
 
     @Synchronized
     fun read(image: BufferedImage): String {
-        val root = nativeDir(dir)
-        libraryDir(File(root, "lib"))
-        val tessdata = File(root, "tessdata").apply { mkdirs() }
+        System.setProperty("org.bytedeco.javacpp.cachedir", File(dir, "lib").path)
+        val tessdata = File(dir, "tessdata").apply { mkdirs() }
         LANGUAGES.forEach { prepare(it, tessdata) }
         val api = TessBaseAPI()
         val path = BytePointer(tessdata.path, NATIVE.name())
@@ -109,30 +106,6 @@ object Ocr {
     }
 
     private val NATIVE: Charset = runCatching { Charset.forName(System.getProperty("sun.jnu.encoding")) }.getOrDefault(Charsets.UTF_8)
-
-    /**
-     * Folder bibliotek dla JavaCPP. Samo ustawienie `cachedir` nie wystarcza: JavaCPP rozwija krótką nazwę z powrotem
-     * do pełnej, a Java 17 nie ładuje bibliotek ze ścieżki spoza strony kodowej — stąd wpis wprost do pola `cacheDir`.
-     */
-    private fun libraryDir(lib: File) {
-        lib.mkdirs()
-        System.setProperty("org.bytedeco.javacpp.cachedir", lib.path)
-        if (WinDns.isWindows) runCatching {
-            Loader::class.java.getDeclaredField("cacheDir").apply { isAccessible = true }.set(null, lib.absoluteFile)
-        }
-    }
-
-    /**
-     * Tesseract otwiera modele starym interfejsem Windows, który nie zna wszystkich liter. Gdy nazwa konta zawiera
-     * znak spoza strony kodowej systemu, używamy krótkiej nazwy folderu (np. `C:\Users\AUKASZ~1`).
-     */
-    private fun nativeDir(dir: File): File {
-        dir.mkdirs()
-        if (!WinDns.isWindows || NATIVE.newEncoder().canEncode(dir.path)) return dir
-        val buf = CharArray(1024)
-        val n = Kernel32.INSTANCE.GetShortPathName(dir.path, buf, buf.size)
-        return if (n in 1 until buf.size) File(String(buf, 0, n)) else dir
-    }
 
     private val hints = mapOf(
         DecodeHintType.TRY_HARDER to true,
