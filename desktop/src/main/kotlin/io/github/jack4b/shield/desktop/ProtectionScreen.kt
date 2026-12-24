@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Dns
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +50,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import io.github.jack4b.shield.engine.dns.DnsLink
 import io.github.jack4b.shield.engine.link.Domains
 
 val appVersion: String = Store::class.java.`package`?.implementationVersion ?: System.getProperty("jpackage.app-version") ?: "dev"
@@ -66,13 +70,21 @@ fun ProtectionScreen(m: AppModel) {
     val page = m.page
     if (page != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconTile(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") { m.page = null }
+            IconTile(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") {
+                when {
+                    page == Page.TROUBLE && m.problem != null -> m.problem = null
+                    page == Page.SCAM && m.scamCase != null -> m.scamCase = null
+                    else -> m.page = null
+                }
+            }
             Column {
                 TechLabel("ochrona")
                 Text(page.title, style = MaterialTheme.typography.headlineMedium)
             }
         }
         when (page) {
+            Page.TROUBLE -> TroublePage(m)
+            Page.SCAM -> ScamGuidePage(m)
             Page.DIAGNOSTICS -> DiagnosticsPage(m)
             Page.WEB -> WebPage(m)
             Page.SERVICES -> ServicesPage(m)
@@ -116,6 +128,15 @@ fun ProtectionScreen(m: AppModel) {
         }
     }
 
+    SectionHeader("pomoc")
+    GroupCard(
+        rows = listOf(
+            { SettingsRow(Icons.Rounded.Build, Page.TROUBLE.title, "strona się nie otwiera, wracają reklamy, przeszkadza VPN") { m.openProblem(null) } },
+            { SettingsRow(Icons.Rounded.Warning, Page.SCAM.title, "co zrobić po kolei: bank, hasła, PESEL, zgłoszenie") { m.scamCase = null; m.openPage(Page.SCAM) } },
+            { SettingsRow(Icons.Rounded.MonitorHeart, Page.DIAGNOSTICS.title, "czy zapytania Windows trafiają do Tarczy · audyt bezpieczeństwa") { m.diagnostics = null; m.openPage(Page.DIAGNOSTICS) } },
+        ),
+    )
+
     SectionHeader("narzędzia sprawdzania")
     TileRow {
         ActionTile(Icons.Rounded.Link, "Sprawdź link", Modifier.weight(1f).fillMaxHeight(), subtitle = "${m.store.domains(true).size + m.store.domains(false).size} reguł") { m.check = CheckRequest.Link(""); m.go(Screen.CHECK) }
@@ -153,7 +174,6 @@ fun ProtectionScreen(m: AppModel) {
     val keys = listOf("virustotal", "kaspersky_opentip", "koodous", "phoneblock").count { m.store.apiKey(it) != null }
     GroupCard(
         rows = listOf(
-            { SettingsRow(Icons.Rounded.MonitorHeart, Page.DIAGNOSTICS.title, "czy zapytania Windows trafiają do Tarczy · audyt bezpieczeństwa") { m.diagnostics = null; m.openPage(Page.DIAGNOSTICS) } },
             { SettingsRow(Icons.Rounded.Cloud, Page.SERVICES.title, "$keys z 4 kluczy · CIRCL i polskie bazy numerów bez klucza") { m.openPage(Page.SERVICES) } },
             { SettingsRow(Icons.Rounded.Link, Page.LINK_RULES.title, "${m.store.domains(true).size} zaufanych · ${m.store.domains(false).size} zablokowanych") { m.openPage(Page.LINK_RULES) } },
             { SettingsRow(Icons.Rounded.Mail, Page.MESSAGE_RULES.title, "${m.store.messageRules("KEYWORD").size} słów · ${m.store.messageRules("TRUSTED_SENDER").size} zaufanych nadawców") { m.openPage(Page.MESSAGE_RULES) } },
@@ -270,7 +290,19 @@ private fun MessageRulesPage(m: AppModel) {
 private fun DnsPage(m: AppModel) {
     @Suppress("UNUSED_VARIABLE") val rev = m.revision
     var custom by remember { mutableStateOf(m.blocker.customDoh().orEmpty()) }
-    Text("Zapytania, których Tarcza nie blokuje, idą szyfrowanym DNS (DoH) do wybranego serwera — operator ani sieć Wi-Fi nie widzą, jakie strony odwiedzasz. Gdy serwer nie odpowiada, Tarcza pyta go zwykłym DNS.", color = C.textVariant)
+    val state by m.blocker.state.collectAsState()
+    Text("Zapytania, których Tarcza nie blokuje, idą szyfrowanym DNS (DoH) do wybranego serwera — operator ani sieć Wi-Fi nie widzą, o jakie strony pytasz.", color = C.textVariant)
+    if (m.protectionOn && state.dnsLink != DnsLink.AS_CONFIGURED) {
+        val down = state.dnsLink == DnsLink.ENCRYPTED_DOWN
+        Tile(border = C.warn.copy(alpha = 0.5f), tint = C.warn) {
+            TechLabel(if (down) "▲ szyfrowany dns nie odpowiada" else "▲ dns chwilowo bez szyfrowania", color = C.warn)
+            Text(
+                if (down) "Strony mogą się nie otwierać. Tarcza próbuje ponownie co kilka sekund. Możesz wybrać inny serwer albo wyłączyć „Tylko szyfrowany DNS”."
+                else "Wybrany serwer nie odpowiada, więc zapytania idą zwykłym DNS. Tarcza wróci do szyfrowania sama, gdy serwer odpowie (sprawdza co 30 s).",
+                color = C.textVariant,
+            )
+        }
+    }
     SectionHeader("serwer dns")
     GroupCard(
         rows = Upstream.entries.filter { it != Upstream.CUSTOM }.map<Upstream, @Composable () -> Unit> { u ->
@@ -296,6 +328,11 @@ private fun DnsPage(m: AppModel) {
     SectionHeader("zaawansowana ochrona dns")
     GroupCard(
         rows = listOf(
+            {
+                ListRow("Tylko szyfrowany DNS", "Gdy serwer nie odpowiada, strony się nie otworzą, zamiast pytać bez szyfrowania. Wyłącz, jeśli nie działa strona logowania do Wi-Fi w hotelu lub pociągu." + if (m.blocker.upstream() == Upstream.CUSTOM) " Przy własnym serwerze zwykłym DNS idzie tylko pytanie o jego adres." else "") {
+                    TechSwitch(m.blocker.strictDns()) { m.blocker.setStrictDns(it); m.changed() }
+                }
+            },
             {
                 ListRow("Ochrona przed CNAME cloaking", "Blokuje trackery zamaskowane pod własną subdomeną odwiedzanej strony (np. metrics.strona.pl → CNAME → tracker). Zablokowano dziś: ${m.blocker.cnameHits.get()}.") {
                     TechSwitch(m.blocker.cnameUncloaking()) { m.blocker.setCnameUncloaking(it); m.changed() }

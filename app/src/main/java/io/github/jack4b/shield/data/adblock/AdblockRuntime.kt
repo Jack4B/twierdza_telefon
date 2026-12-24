@@ -1,12 +1,13 @@
 package io.github.jack4b.shield.data.adblock
 
+import io.github.jack4b.shield.engine.dns.DnsLink
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.atomic.AtomicInteger
 
 enum class VpnStatus { OFF, STARTING, ON, STANDBY, ERROR }
 

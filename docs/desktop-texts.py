@@ -49,6 +49,8 @@ out = "\n".join([
     block("findingText", codes, "lf_", "_text"),
     block("signal", signals, "ms_"),
     block("signalText", signals, "ms_", "_text"),
+    "    /** Przewodnik „Podejrzewam oszustwo” (sg_*) — kroki tylko o telefonie zastępuje ScamGuide.kt. */",
+    block("guide", sorted(k[3:] for k in strings if k.startswith("sg_") and not k.startswith("sg_panic")), "sg_"),
     "}",
     "",
 ])

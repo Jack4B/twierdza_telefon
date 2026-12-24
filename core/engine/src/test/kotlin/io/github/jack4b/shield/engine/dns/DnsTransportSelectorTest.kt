@@ -1,4 +1,4 @@
-package io.github.jack4b.shield.data.adblock
+package io.github.jack4b.shield.engine.dns
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

@@ -1362,7 +1362,7 @@ open class ScreenshotTest {
                     ),
                     vpn = io.github.jack4b.shield.data.adblock.VpnState(
                         status = io.github.jack4b.shield.data.adblock.VpnStatus.ON, blocked = 1_284, total = 9_731, blockedDomains = 412_380,
-                        dnsLink = io.github.jack4b.shield.data.adblock.DnsLink.ENCRYPTED_DOWN, httpsActive = true, fullFirewallActive = true,
+                        dnsLink = io.github.jack4b.shield.engine.dns.DnsLink.ENCRYPTED_DOWN, httpsActive = true, fullFirewallActive = true,
                     ),
                 ),
                 actions = io.github.jack4b.shield.feature.adblock.AdblockActions(),

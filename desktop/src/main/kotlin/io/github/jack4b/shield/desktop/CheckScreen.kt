@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.jack4b.shield.engine.link.FindingCode
+import io.github.jack4b.shield.engine.link.LinkAnalyzer
 import io.github.jack4b.shield.engine.link.LinkReport
 import io.github.jack4b.shield.engine.link.Severity
 import io.github.jack4b.shield.engine.link.Verdict
@@ -60,12 +63,12 @@ import io.github.jack4b.shield.engine.scan.FileSource
 import io.github.jack4b.shield.engine.scan.FileVerdict
 import io.github.jack4b.shield.engine.scan.SourceLevel
 import io.github.jack4b.shield.engine.scan.SourceResult
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.io.File
 import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun openUrl(url: String) = runCatching { Desktop.getDesktop().browse(URI(url)) }
 
@@ -119,6 +122,7 @@ private fun LinkCheck(m: AppModel, seed: String) {
     var online by remember { mutableStateOf<SourceResult?>(null) }
     var onlineBusy by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
+    var expanding by remember { mutableStateOf(false) }
     var notLink by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun analyze() {
@@ -261,6 +265,27 @@ private fun LinkCheck(m: AppModel, seed: String) {
             openUrl(r.cleanedUrl)
         }
     }
+    val shortener = LinkAnalyzer.isShortener(r.registrableDomain)
+    val risky = r.verdict == Verdict.DANGEROUS || r.verdict == Verdict.SUSPICIOUS
+    if (shortener || risky) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (shortener) TechButton(if (expanding) "Rozwijam…" else "Rozwiń skrót", Icons.Rounded.Link, filled = true, enabled = !expanding) {
+                expanding = true
+                scope.launch {
+                    Online.unshorten(r.originalUrl).fold(
+                        onSuccess = { input = it; analyze() },
+                        onFailure = { m.message = it.message ?: "Nie udało się rozwinąć skrótu" },
+                    )
+                    expanding = false
+                }
+            }
+            if (risky) {
+                TechButton("Zgłoś stronę", Icons.Rounded.Campaign) { ScamGuide.reportSite(m, r.cleanedUrl) }
+                TechButton("Coś tu już wpisano?") { m.scamCase = null; m.openPage(Page.SCAM) }
+            }
+        }
+        if (shortener) Text("Tarcza zapyta tylko serwis skracający, dokąd prowadzi link. Nie połączy się ze stroną docelową.", style = MaterialTheme.typography.bodySmall, color = C.muted)
+    }
     if (rule) TechLabel("werdykt wynika z twojej reguły domeny")
     if (onlineBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = C.accent, trackColor = C.line)
     online?.let { SourcesTile(listOf(it), null) }
@@ -319,13 +344,14 @@ private fun MessageCheck(m: AppModel, seed: String) {
             }
         })
         if (r.verdict == Verdict.DANGEROUS) Text("Nie klikaj w linki, nie podawaj kodów BLIK, PIN-ów ani haseł. Bank i kurier nigdy o nie nie proszą.", color = C.text)
+        if (r.verdict != Verdict.SAFE && r.verdict != Verdict.UNKNOWN) TechButton("Już kliknięto albo wpisano dane?") { m.scamCase = null; m.openPage(Page.SCAM) }
     }
     if (r.findings.isNotEmpty()) {
         SectionHeader("sygnały · ${r.findings.size}")
         r.findings.sortedByDescending { it.signal.points }.forEach { f ->
             Tile(padding = 14) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    val strong = f.signal in setOf(MessageSignal.DANGEROUS_LINK, MessageSignal.CREDENTIALS_REQUEST, MessageSignal.USER_KEYWORD)
+                    val strong = f.signal in setOf(MessageSignal.DANGEROUS_LINK, MessageSignal.CREDENTIALS_REQUEST, MessageSignal.USER_KEYWORD, MessageSignal.FOREIGN_LINK)
                     Box(Modifier.width(56.dp)) {
                         Badge("+${f.signal.points}", if (strong) C.danger else C.warn, if (strong) C.dangerContainer else C.warnContainer)
                     }

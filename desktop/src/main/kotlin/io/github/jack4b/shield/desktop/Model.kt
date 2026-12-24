@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.jack4b.shield.engine.dns.DnsLink
 import io.github.jack4b.shield.engine.link.CompositeDomainReputation
 import io.github.jack4b.shield.engine.link.DomainReputation
 import io.github.jack4b.shield.engine.link.InMemoryDomainReputation
@@ -34,6 +35,8 @@ enum class Screen(val label: String, val icon: ImageVector) {
 
 /** Podstrony Ochrony (jak `SettingsSection` w telefonie). */
 enum class Page(val title: String) {
+    TROUBLE("Coś nie działa?"),
+    SCAM("Podejrzewam oszustwo"),
     DIAGNOSTICS("Test działania"),
     WEB("Filtrowanie stron (HTTPS)"),
     SERVICES("Serwisy zewnętrzne"),
@@ -75,6 +78,43 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
     var autostart by mutableStateOf(false)
     var diagnostics by mutableStateOf<List<CheckResult>?>(null)
     var diagnosticsRunning by mutableStateOf(false)
+
+    // „Coś nie działa?” i „Podejrzewam oszustwo”
+    var problem by mutableStateOf<Problem?>(null)
+    var trouble by mutableStateOf<TroubleState?>(null)
+    var troubleLoading by mutableStateOf(false)
+    var scamCase by mutableStateOf<ScamCase?>(null)
+
+    /** Tunel VPN, który pyta własny DNS i omija filtr (null = nie ma takiego). */
+    var tunnelBypass by mutableStateOf<String?>(null)
+
+    fun openProblem(p: Problem?) {
+        trouble = null
+        problem = p
+        openPage(Page.TROUBLE)
+    }
+
+    fun loadTrouble() {
+        if (troubleLoading) return
+        troubleLoading = true
+        io {
+            trouble = runCatching { TroubleState.read(this) }.getOrNull()
+            troubleLoading = false
+        }
+    }
+
+    /** Po naprawie: ustalenia na otwartej stronie „Coś nie działa?” od nowa. */
+    private fun refreshTrouble() {
+        if (page == Page.TROUBLE && problem != null) trouble = runCatching { TroubleState.read(this) }.getOrNull()
+    }
+
+    fun tunnelDnsLine(tunnels: List<AdapterDns>) = WinDns.tunnelDnsLine(tunnels, blocker.boundV4 ?: "127.0.0.1", blocker.boundV6)
+
+    /** Po zmianie sieci: świeże połączenie z serwerem DNS i sprawdzenie, czy VPN nie omija Tarczy. */
+    fun onNetworkChanged(changed: Boolean, tunnelUp: Boolean) {
+        if (changed) blocker.networkChanged()
+        tunnelBypass = if (tunnelUp && protectionOn) WinDns.adapters().firstOrNull { it.tunnelBypasses }?.name else null
+    }
 
     // Aktualizacje (wyłącznie na żądanie użytkownika)
     var updateChecking by mutableStateOf(false)
@@ -148,7 +188,22 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
     }
 
     fun applyFix(f: Fix) {
-        if (f == Fix.ENABLE) { setProtection(true); return }
+        when (f) {
+            Fix.ENABLE -> { setProtection(true); return }
+            Fix.DISABLE -> { setProtection(false); return }
+            Fix.OPEN_WEB -> { openPage(Page.WEB); return }
+            else -> {}
+        }
+        if (page == Page.TROUBLE) {
+            troubleLoading = true
+            io {
+                val msg = runCatching { Diagnostics.fix(this, f) }.getOrElse { it.message ?: "Nie udało się" }
+                changed(msg)
+                refreshTrouble()
+                troubleLoading = false
+            }
+            return
+        }
         diagnosticsRunning = true
         io {
             val msg = runCatching { Diagnostics.fix(this, f) }.getOrElse { it.message ?: "Nie udało się" }
@@ -224,6 +279,7 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
             }
             autostart = WinDns.autostartEnabled()
             busy = false
+            refreshTrouble()
         }
     }
 
@@ -239,6 +295,7 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
         io {
             message = runCatching { if (on) enableWeb() else disableWeb() }.getOrElse { it.message ?: "Błąd filtrowania stron" }
             webBusy = false
+            refreshTrouble()
             revision++
         }
     }
@@ -293,7 +350,7 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
 
     fun pause(minutes: Int) {
         blocker.pause(minutes)
-        changed(if (minutes > 0) "Blokowanie wstrzymane na ${minutes / 60} godz." else "Blokowanie wznowione")
+        changed(when { minutes <= 0 -> "Blokowanie wznowione"; minutes < 60 -> "Blokowanie wstrzymane na $minutes min"; else -> "Blokowanie wstrzymane na ${minutes / 60} godz." })
     }
 
     fun allow(host: String) {
@@ -317,9 +374,10 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
         return listOf(
             Module(
                 "Bloker reklam",
-                when { !protectionOn -> Status.OFF; paused -> Status.WARN; else -> Status.ON },
+                when { !protectionOn -> Status.OFF; paused || tunnelBypass != null -> Status.WARN; else -> Status.ON },
                 when {
                     !protectionOn -> "wyłączony"
+                    tunnelBypass != null -> "omijany przez VPN $tunnelBypass"
                     paused -> "wstrzymany do ${pausedUntilText()}"
                     else -> "${ads.size} list · ${fmt(blocker.state.value.todayBlocked)} dziś"
                 },
@@ -335,8 +393,13 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
             ),
             Module(
                 "Szyfrowany DNS",
-                if (protectionOn) Status.ON else Status.OFF,
-                "${blocker.upstream().label.substringBefore(" (")} · DoH",
+                when { !protectionOn -> Status.OFF; blocker.state.value.dnsLink == DnsLink.AS_CONFIGURED -> Status.ON; else -> Status.WARN },
+                when {
+                    !protectionOn -> "wyłączony"
+                    blocker.state.value.dnsLink == DnsLink.PLAIN_FALLBACK -> "chwilowo bez szyfrowania"
+                    blocker.state.value.dnsLink == DnsLink.ENCRYPTED_DOWN -> "serwer nie odpowiada"
+                    else -> "${blocker.upstream().label.substringBefore(" (")} · DoH"
+                },
             ),
             Module(
                 "Filtrowanie stron",

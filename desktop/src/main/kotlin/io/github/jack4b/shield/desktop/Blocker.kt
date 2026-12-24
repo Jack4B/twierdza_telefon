@@ -1,14 +1,17 @@
 package io.github.jack4b.shield.desktop
 
 import io.github.jack4b.shield.engine.dns.DnsFilter
+import io.github.jack4b.shield.engine.dns.DnsLink
 import io.github.jack4b.shield.engine.dns.DnsQuery
 import io.github.jack4b.shield.engine.dns.DnsResponse
+import io.github.jack4b.shield.engine.dns.DnsTransportSelector
 import io.github.jack4b.shield.engine.dns.DnsVerdict
 import io.github.jack4b.shield.engine.dns.DomainSet
 import io.github.jack4b.shield.engine.dns.FilterListParser
 import io.github.jack4b.shield.engine.dns.ListSubscription
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -67,7 +70,10 @@ object Catalog {
     val defaults: Set<String> = builtin.filter { it.defaultOn }.map { it.id }.toSet()
 }
 
-/** Serwery DNS — nazwy jak `DnsUpstream` w telefonie. */
+/**
+ * Serwery DNS — nazwy jak `DnsUpstream` w telefonie. [udp] to także stały adres serwera DoH: Tarcza sama odpowiada nim na pytanie
+ * o nazwę tego serwera, więc szyfrowany DNS nie potrzebuje ani jednego zapytania bez szyfrowania (WireGuard z blokadą ruchu i tak je odrzuca).
+ */
 enum class Upstream(val label: String, val doh: String?, val udp: String) {
     QUAD9("Quad9 (DoH)", "https://dns.quad9.net/dns-query", "9.9.9.9"),
     CLOUDFLARE("Cloudflare (DoH)", "https://cloudflare-dns.com/dns-query", "1.1.1.1"),
@@ -96,6 +102,8 @@ data class BlockerState(
     val todayRules: Long = 0,
     val cnameBlocked: Long = 0,
     val rebindingBlocked: Long = 0,
+    /** Jak zapytania wychodzą teraz z komputera (szyfrowany, chwilowo zwykły, brak odpowiedzi). */
+    val dnsLink: DnsLink = DnsLink.AS_CONFIGURED,
     val hourly: List<Int> = List(24) { 0 },
     val top: List<Pair<String, Int>> = emptyList(),
     val log: List<LogEntry> = emptyList(),
@@ -104,7 +112,8 @@ data class BlockerState(
 /**
  * Bloker reklam dla Windows: lokalny serwer DNS (127.0.0.1 i ::1, port 53) z tym samym filtrem co VPN w telefonie
  * (`DnsFilter`, `FilterListParser`, `DnsQuery`) oraz ochroną CNAME cloaking, DNS Rebinding i pamięcią podręczną 60 s.
- * Dozwolone zapytania idą szyfrowanym DNS (DoH po HTTP/2), a gdy DoH zawiedzie — zwykłym UDP.
+ * Dozwolone zapytania idą szyfrowanym DNS (DoH po HTTP/2), a gdy DoH zawiedzie — zwykłym UDP przez 30 s
+ * (widoczne w [BlockerState.dnsLink]) albo wcale, gdy włączono „Tylko szyfrowany DNS” ([strictDns]).
  */
 class Blocker(
     private val store: Store,
@@ -158,6 +167,20 @@ class Blocker(
     @Volatile private var cachedTop: List<Pair<String, Int>> = emptyList()
     private val publishPending = AtomicBoolean(false)
 
+    // Przed `init`: wczytanie statystyk dnia publikuje stan razem z [dnsLink].
+    /** Droga zapytania: DoH, a przy błędzie zwykły DNS na 30 s albo — „Tylko szyfrowany” — wcale (wspólne z telefonem). */
+    private val transport = DnsTransportSelector(
+        dot = { _, _ -> null },
+        doh = { url, q -> dohCall(url, q) },
+        plain = { q -> udpCall(q) },
+        onLink = { l -> dnsLink = l; _state.update { it.copy(dnsLink = l) } },
+    )
+    @Volatile private var dnsLink = DnsLink.AS_CONFIGURED
+
+    // Podmieniane w testach.
+    internal var dohCall: (String, ByteArray) -> ByteArray? = ::dohQuery
+    internal var udpCall: (ByteArray) -> ByteArray? = ::udpQuery
+
     init {
         loadToday()
         saver.scheduleWithFixedDelay({ runCatching { saveToday() } }, 30, 30, TimeUnit.SECONDS)
@@ -189,7 +212,20 @@ class Blocker(
     fun setUpstream(u: Upstream, custom: String? = null) {
         store.setStr("adblock", "upstream", u.name)
         if (custom != null) store.setStr("adblock", "custom_doh", custom.trim())
+        networkChanged()
+    }
+
+    /** „Tylko szyfrowany DNS” — ten sam klucz co w telefonie, więc przechodzi z kopią. */
+    fun strictDns() = store.bool("adblock", "strict_encrypted_dns") ?: false
+    fun setStrictDns(v: Boolean) {
+        store.setBool("adblock", "strict_encrypted_dns", v)
+        networkChanged()
+    }
+
+    /** Inna sieć, VPN albo serwer: od razu spróbuj znowu szyfrowanego DNS i nie używaj starych odpowiedzi. */
+    fun networkChanged() {
         cache.clear()
+        transport.reset()
     }
     fun nxdomain() = store.bool("adblock", "nxdomain") ?: false
     fun setNxdomain(v: Boolean) = store.setBool("adblock", "nxdomain", v)
@@ -360,9 +396,10 @@ class Blocker(
         val u = upstream()
         val doh = if (u == Upstream.CUSTOM) customDoh() else u.doh
         val t0 = System.nanoTime()
-        doh?.let { dohQuery(it, q) }?.let { return true to (System.nanoTime() - t0) / 1_000_000 }
+        doh?.let { dohCall(it, q) }?.let { return true to (System.nanoTime() - t0) / 1_000_000 }
+        if (strictDns()) return null
         val t1 = System.nanoTime()
-        return forward(q, "example.com")?.let { false to (System.nanoTime() - t1) / 1_000_000 }
+        return udpCall(q)?.let { false to (System.nanoTime() - t1) / 1_000_000 }
     }
 
     @Synchronized
@@ -398,6 +435,11 @@ class Blocker(
             dohAttempts.incrementAndGet()
             lastDohHost = host
             return q.blockedResponse(nxdomain = true)
+        }
+        // Nazwa serwera DoH Tarczy: stały adres od ręki, bez pytania kogokolwiek zwykłym DNS.
+        val builtin = upstream().takeIf { it != Upstream.CUSTOM }
+        if (builtin != null && host == ownDohHost() && (q.type == DnsQuery.TYPE_A || q.type == DnsQuery.TYPE_AAAA)) {
+            return q.addressResponse(InetAddress.getByName(builtin.udp).address, null)
         }
         val decision = if (paused && host != FIREFOX_CANARY) null else filter.decide(host)
         val block = decision?.verdict == DnsVerdict.BLOCK
@@ -450,7 +492,8 @@ class Blocker(
         }
         // Kanarek Firefoksa to sprawa techniczna — nie liczy się jako blokada.
         if (host != FIREFOX_CANARY) record(host, BlockKind.NONE, reason)
-        return resp
+        // „Tylko szyfrowany”: program od razu wie, że się nie udało, zamiast czekać na limit czasu.
+        return resp ?: if (strictDns()) q.failureResponse() else null
     }
 
     private val inFlightDns = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<ByteArray?>>()
@@ -537,32 +580,47 @@ class Blocker(
         upstreamForward?.let { return it(data, host) }
         val u = upstream()
         val doh = if (u == Upstream.CUSTOM) customDoh() else u.doh
-        // Adres serwera DoH Windows (i Java) rozwiązuje przez Tarczę — to zapytanie musi iść UDP, inaczej pętla.
-        val dohHost = doh?.let { runCatching { URI(it).host?.lowercase() }.getOrNull() }
-        if (doh != null && host != dohHost) dohQuery(doh, data)?.let { return it }
-        return runCatching {
-            DatagramSocket().use { s ->
-                s.soTimeout = 3_000
-                s.send(DatagramPacket(data, data.size, InetAddress.getByName(u.udp), 53))
-                val buf = ByteArray(4096)
-                val p = DatagramPacket(buf, buf.size)
-                s.receive(p)
-                buf.copyOf(p.length)
-            }
-        }.getOrNull()
+        // Nazwę własnego serwera DoH Windows (i Java) rozwiązuje przez Tarczę — to jedno pytanie musi iść UDP, inaczej pętla.
+        if (host != null && host == ownDohHost()) return udpCall(data)
+        return transport.forward(data, null, doh, strictDns())
     }
 
-    private fun dohQuery(url: String, payload: ByteArray): ByteArray? = runCatching {
-        val req = HttpRequest.newBuilder(URI(url))
-            .timeout(Duration.ofSeconds(4))
-            .header("Content-Type", "application/dns-message")
-            .header("Accept", "application/dns-message")
-            .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
-            .build()
-        val resp = dohClient.send(req, HttpResponse.BodyHandlers.ofByteArray())
-        if (resp.statusCode() != 200) return@runCatching null
-        resp.body().takeIf { it.size >= 12 }
+    private fun udpQuery(data: ByteArray): ByteArray? = runCatching {
+        DatagramSocket().use { s ->
+            s.soTimeout = 3_000
+            s.send(DatagramPacket(data, data.size, InetAddress.getByName(upstream().udp), 53))
+            val buf = ByteArray(4096)
+            val p = DatagramPacket(buf, buf.size)
+            s.receive(p)
+            buf.copyOf(p.length)
+        }
     }.getOrNull()
+
+    private fun dohQuery(url: String, payload: ByteArray): ByteArray? {
+        // Serwer zamyka bezczynne połączenie bez uprzedzenia, a Java nie ponawia POST-a — jedna szybka powtórka,
+        // żeby zwykłe zamknięcie nie wyglądało na awarię szyfrowanego DNS.
+        repeat(2) {
+            try {
+                val req = HttpRequest.newBuilder(URI(url))
+                    .timeout(Duration.ofSeconds(4))
+                    .header("Content-Type", "application/dns-message")
+                    .header("Accept", "application/dns-message")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
+                    .build()
+                val resp = dohClient.send(req, HttpResponse.BodyHandlers.ofByteArray())
+                return if (resp.statusCode() == 200) resp.body().takeIf { it.size >= 12 } else null
+            } catch (_: java.net.http.HttpTimeoutException) {
+                return null
+            } catch (_: java.net.ConnectException) {
+                return null
+            } catch (_: java.io.IOException) {
+                // powtórka
+            } catch (_: Exception) {
+                return null
+            }
+        }
+        return null
+    }
 
     @Synchronized
     private fun record(host: String, kind: BlockKind, reason: String) {
@@ -613,7 +671,7 @@ class Blocker(
         }
         _state.value = _state.value.copy(
             todayQueries = queries.get(), todayBlocked = blockedCount.get(), todayThreats = threats.get(), todayRules = rules.get(),
-            cnameBlocked = cnameHits.get(), rebindingBlocked = rebindingHits.get(),
+            cnameBlocked = cnameHits.get(), rebindingBlocked = rebindingHits.get(), dnsLink = dnsLink,
             hourly = hourly.toList(),
             top = cachedTop,
             log = log.toList(),

@@ -2,7 +2,7 @@ package io.github.jack4b.shield.feature.troubleshoot
 
 import androidx.annotation.StringRes
 import io.github.jack4b.shield.R
-import io.github.jack4b.shield.data.adblock.DnsLink
+import io.github.jack4b.shield.engine.dns.DnsLink
 import io.github.jack4b.shield.data.adblock.VpnStatus
 import io.github.jack4b.shield.feature.adblock.AdblockUiState
 

@@ -323,7 +323,7 @@ class ShieldVpnService : VpnService() {
                 wireGuard = wg?.let { w -> WgStatus(w.name, everything = w.config.routesEverything, dns = dnsOnlyViaServer) }
                     ?: keyLost?.let { k -> WgStatus(k.name, WgLink.KEY_LOST) },
                 // Stan drogi do serwera DNS z Blokera nie ma znaczenia, gdy pyta za nas serwer WireGuard.
-                dnsLink = if (dnsOnlyViaServer) io.github.jack4b.shield.data.adblock.DnsLink.AS_CONFIGURED else it.dnsLink,
+                dnsLink = if (dnsOnlyViaServer) io.github.jack4b.shield.engine.dns.DnsLink.AS_CONFIGURED else it.dnsLink,
             )
         }
         reader = Thread({ if (keyLost != null) drain(fd) else loop(fd, full, wg?.config) }, if (full) "tarcza-fw" else "tarcza-dns").also { it.start() }
@@ -1122,7 +1122,7 @@ class ShieldVpnService : VpnService() {
     }
 
     /** Szyfrowany DNS (DoT / DoH) z zapasem UDP albo — w trybie „tylko szyfrowany” — bez niego. */
-    private val dnsTransport = io.github.jack4b.shield.data.adblock.DnsTransportSelector(
+    private val dnsTransport = io.github.jack4b.shield.engine.dns.DnsTransportSelector(
         dot = io.github.jack4b.shield.data.adblock.DotClient::query,
         doh = DohClient::query,
         plain = ::udpForward,

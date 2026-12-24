@@ -316,8 +316,8 @@ fun AdblockContent(
                 val starting = vpn.status == VpnStatus.STARTING
                 val error = vpn.status == VpnStatus.ERROR
                 val upstream = settings.customDohHost ?: stringResource(settings.upstream.label)
-                val dnsPlain = settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.PLAIN_FALLBACK
-                val dnsDown = settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.ENCRYPTED_DOWN
+                val dnsPlain = settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.engine.dns.DnsLink.PLAIN_FALLBACK
+                val dnsDown = settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.engine.dns.DnsLink.ENCRYPTED_DOWN
                 io.github.jack4b.shield.ui.components.ModuleHero(
                     stateLabel = when {
                         error -> stringResource(R.string.ab_state_error)
@@ -487,8 +487,8 @@ fun AdblockContent(
                         modifier = Modifier.clickable(onClick = actions.onOpenProtection),
                     )
                     val upstream = settings.customDohHost ?: stringResource(settings.upstream.label)
-                    val plain = on && settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.PLAIN_FALLBACK
-                    val down = on && settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.ENCRYPTED_DOWN
+                    val plain = on && settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.engine.dns.DnsLink.PLAIN_FALLBACK
+                    val down = on && settings.isDnsEncryptedEffective && vpn.dnsLink == io.github.jack4b.shield.engine.dns.DnsLink.ENCRYPTED_DOWN
                     ListRow(
                         title = stringResource(R.string.blk_dns),
                         subtitle = if (on && vpn.dnsViaServer) stringResource(R.string.wg_dns_row) else stringResource(

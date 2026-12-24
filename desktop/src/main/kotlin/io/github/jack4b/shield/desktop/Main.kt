@@ -76,6 +76,24 @@ fun main(args: Array<String>) = application {
         }
     }
 
+    // Nowe Wi-Fi, kabel albo VPN: świeże połączenie z serwerem DNS i ostrzeżenie, gdy tunel omija Tarczę.
+    LaunchedEffect(model.protectionOn) {
+        var prev: NetWatch.Snapshot? = null
+        var checkedAt = 0L
+        while (WinDns.isWindows) {
+            withContext(Dispatchers.IO) {
+                val now = NetWatch.snapshot()
+                val t = System.nanoTime() / 1_000_000
+                if (NetWatch.needsCheck(prev, now, model.tunnelBypass != null, t - checkedAt)) {
+                    model.onNetworkChanged(changed = prev != null && now != prev, tunnelUp = now.tunnel)
+                    checkedAt = t
+                }
+                prev = now
+            }
+            delay(NetWatch.PERIOD_MS)
+        }
+    }
+
     fun quit() {
         scope.launch {
             // Wyjście przy włączonej ochronie: najpierw DNS Windows z powrotem, żeby internet działał bez Tarczy.
@@ -187,7 +205,7 @@ private fun Sidebar(m: AppModel) {
         val st = when {
             s.error != null -> Status.DANGER
             !m.protectionOn -> Status.OFF
-            m.blocker.paused -> Status.WARN
+            m.blocker.paused || m.tunnelBypass != null -> Status.WARN
             else -> Status.ON
         }
         Column(
@@ -195,7 +213,7 @@ private fun Sidebar(m: AppModel) {
                 .clickable { m.go(Screen.START) }.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            TechLabel("${st.glyph} " + when (st) { Status.ON -> "ochrona aktywna"; Status.WARN -> "wstrzymana"; Status.DANGER -> "błąd dns"; else -> "ochrona wyłączona" }, color = st.color)
+            TechLabel("${st.glyph} " + when (st) { Status.ON -> "ochrona aktywna"; Status.WARN -> if (m.blocker.paused) "wstrzymana" else "vpn omija tarczę"; Status.DANGER -> "błąd dns"; else -> "ochrona wyłączona" }, color = st.color)
             Text("${fmt(s.todayBlocked)} zablokowanych dziś", style = T.value, color = C.textVariant)
         }
     }

@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jack4b.shield.R
-import io.github.jack4b.shield.data.adblock.DnsLink
+import io.github.jack4b.shield.engine.dns.DnsLink
 import io.github.jack4b.shield.data.adblock.DnsTransport
 import io.github.jack4b.shield.data.adblock.DnsUpstream
 import io.github.jack4b.shield.data.adblock.VpnStatus

@@ -8,7 +8,7 @@ import io.github.jack4b.shield.R
 import io.github.jack4b.shield.data.adblock.AdblockSettings
 import io.github.jack4b.shield.data.adblock.AppStat
 import io.github.jack4b.shield.data.adblock.DayReport
-import io.github.jack4b.shield.data.adblock.DnsLink
+import io.github.jack4b.shield.engine.dns.DnsLink
 import io.github.jack4b.shield.data.adblock.NetworkProtections
 import io.github.jack4b.shield.data.adblock.ProtectionLevel
 import io.github.jack4b.shield.data.adblock.VpnState

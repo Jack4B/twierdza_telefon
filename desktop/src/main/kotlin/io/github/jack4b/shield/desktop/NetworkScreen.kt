@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Pause
@@ -35,20 +36,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.jack4b.shield.engine.dns.DnsLink
 import io.github.jack4b.shield.engine.link.Domains
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val pl = Locale.forLanguageTag("pl-PL")
 private val dayFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
 /** Podtytuł stanu blokera jak w nagłówku Sieci w telefonie. */
-fun blockerSubtitle(m: AppModel): Pair<String, androidx.compose.ui.graphics.Color> = when {
+fun blockerSubtitle(m: AppModel, link: DnsLink): Pair<String, androidx.compose.ui.graphics.Color> = when {
     !m.protectionOn -> "○ bloker wyłączony" to C.muted
     m.blocker.paused -> "▲ wstrzymany do ${m.pausedUntilText()}" to C.warn
+    link == DnsLink.PLAIN_FALLBACK -> "▲ dns chwilowo bez szyfrowania" to C.warn
+    link == DnsLink.ENCRYPTED_DOWN -> "▲ szyfrowany dns nie odpowiada" to C.warn
     else -> "● bloker · doh ${m.blocker.upstream().name.lowercase()}" to C.safe
 }
 
@@ -112,8 +116,10 @@ fun dayTitle(d: LocalDate): String {
 
 @Composable
 fun NetworkScreen(m: AppModel) {
-    val (sub, color) = blockerSubtitle(m)
+    val s by m.blocker.state.collectAsState()
+    val (sub, color) = blockerSubtitle(m, s.dnsLink)
     ScreenHeader("Sieć", sub, color) {
+        TechButton("Coś nie działa?", Icons.Rounded.Build) { m.openProblem(null) }
         if (m.protectionOn) {
             if (m.blocker.paused) TechButton("Wznów", Icons.Rounded.PlayArrow, filled = true) { m.pause(0) }
             else TechButton("1 godz.", Icons.Rounded.Pause) { m.pause(60) }
@@ -170,7 +176,7 @@ private fun Overview(m: AppModel) {
     TileRow {
         CounterTile("listy", "${on.size}", "${fmtShort(s.domains)} domen · ${mb(bytes)}", C.accent, Modifier.weight(1f).fillMaxHeight()) { m.networkTab = 2 }
         CounterTile("twoje reguły", "${m.blocker.userBlocked().size + m.blocker.userAllowed().size}", "${m.blocker.userBlocked().size} blokuj · ${m.blocker.userAllowed().size} zezwól", C.warn, Modifier.weight(1f).fillMaxHeight()) { m.networkTab = 3 }
-        CounterTile("serwer dns", m.blocker.upstream().label.substringBefore(" ("), "szyfrowany (DoH), cache 60 s", C.safe, Modifier.weight(1f).fillMaxHeight()) { m.openPage(Page.DNS) }
+        CounterTile("serwer dns", m.blocker.upstream().label.substringBefore(" ("), when { !m.protectionOn -> "ochrona wyłączona"; s.dnsLink == DnsLink.PLAIN_FALLBACK -> "chwilowo bez szyfrowania"; s.dnsLink == DnsLink.ENCRYPTED_DOWN -> "nie odpowiada"; m.blocker.strictDns() -> "zawsze szyfrowany (DoH)"; else -> "szyfrowany (DoH)" }, when { !m.protectionOn -> C.muted; s.dnsLink == DnsLink.AS_CONFIGURED -> C.safe; else -> C.warn }, Modifier.weight(1f).fillMaxHeight()) { m.openPage(Page.DNS) }
         CounterTile("ochrona dns", "${fmt(s.cnameBlocked + s.rebindingBlocked)}", "CNAME: ${s.cnameBlocked} · Rebinding: ${s.rebindingBlocked}", if (m.blocker.cnameUncloaking() && m.blocker.dnsRebinding()) C.safe else C.warn, Modifier.weight(1f).fillMaxHeight()) { m.openPage(Page.DNS) }
     }
 }

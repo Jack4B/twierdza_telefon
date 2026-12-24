@@ -6,7 +6,13 @@ import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 /** DNS jednej karty sieciowej (rodzina: IPv4 / IPv6). */
-data class AdapterDns(val name: String, val family: String, val servers: List<String>) {
+data class AdapterDns(val name: String, val family: String, val servers: List<String>, val description: String = "") {
+    /** Karta WireGuarda albo innego VPN-a na jego sterowniku („WireGuard Tunnel”, „ProtonVPN Tunnel”…). */
+    val tunnel: Boolean get() = WinDns.isTunnel(description)
+
+    /** Tunel z własnym DNS: Windows pyta jego serwer, więc filtr Tarczy nie działa. Liczy się pierwszy serwer z listy. */
+    val tunnelBypasses: Boolean get() = tunnel && servers.isNotEmpty() && !WinDns.isTarczaAddress(servers.first())
+
     val usesTarcza: Boolean get() = servers.isNotEmpty() && servers.all { WinDns.isTarczaAddress(it) }
     val bypasses: Boolean get() = servers.any { !WinDns.isTarczaAddress(it) }
 }
@@ -25,6 +31,17 @@ object WinDns {
 
     fun isTarczaAddress(a: String) = a.startsWith("127.") || a == "::1"
 
+    /** Ten sam wzorzec w PowerShellu ([TUNNEL]) i w Kotlinie. */
+    private const val TUNNEL = "WireGuard|Wintun| Tunnel$"
+    private val tunnelRegex = Regex(TUNNEL, RegexOption.IGNORE_CASE)
+    fun isTunnel(description: String) = tunnelRegex.containsMatchIn(description)
+
+    /** Linia `DNS =` do konfiguracji tunelu: najpierw Tarcza, dalej dotychczasowe serwery (działają, gdy Tarcza jest wyłączona). */
+    fun tunnelDnsLine(tunnel: List<AdapterDns>, v4: String = "127.0.0.1", v6: String? = "::1"): String {
+        val old = tunnel.flatMap { it.servers }.filterNot { isTarczaAddress(it) }
+        return "DNS = " + (listOf(v4) + listOfNotNull(v6?.takeIf { old.any { s -> ':' in s } }) + old).distinct().joinToString(", ")
+    }
+
     private fun run(vararg cmd: String, timeoutSec: Long = 60): Pair<Int, String> = runCatching {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
@@ -34,7 +51,6 @@ object WinDns {
 
     private fun encoded(script: String) = Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
 
-    /** PowerShell bez administratora; wynik w UTF-8. */
     /**
      * PowerShell bez administratora; wynik tylko ze standardowego wyjścia. Strumień błędów jest odrzucany: PowerShell
      * w tle wypisuje tam komunikaty postępu w formacie CLIXML (np. przy pierwszym ładowaniu modułu certyfikatów) —
@@ -65,35 +81,46 @@ object WinDns {
     /** Aktywne karty (bez pętli zwrotnej). */
     private const val ADAPTERS = "Get-NetAdapter | Where-Object { \$_.Status -eq 'Up' -and \$_.InterfaceDescription -notmatch 'Loopback' }"
 
-    /** Kieruje DNS wszystkich aktywnych kart na Tarczę: IPv4 na [v4], IPv6 na [v6] (gdy brak — IPv6 też na [v4]). */
-    fun enable(v4: String = "127.0.0.1", v6: String? = "::1"): Boolean {
-        if (!isWindows) return false
+    /**
+     * Karty tuneli (WireGuard) zostają nietknięte. Gdy WireGuard kieruje cały ruch przez serwer, przepuszcza port 53
+     * tylko do adresów z `DNS =` w swojej konfiguracji — DNS karty ustawiony na 127.0.0.1 odciąłby wtedy internet.
+     */
+    private const val NOT_TUNNEL = "\$_.InterfaceDescription -notmatch '$TUNNEL'"
+
+    /** Skrypty dla administratora — osobno, żeby test na Windows mógł je wykonać z `-WhatIf`. */
+    internal fun enableScript(v4: String, v6: String?): String {
         val servers = listOfNotNull(v4, v6).joinToString(",") { "'$it'" }
-        val ok = elevated(
-            "$ADAPTERS | ForEach-Object { " +
-                "Write-Output (\"karta: \" + \$_.Name); " +
-                "Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ServerAddresses ($servers) }; " +
-                "Clear-DnsClientCache; Get-DnsClientServerAddress | Format-Table -AutoSize | Out-String -Width 200",
-        )
-        return ok && systemUsesTarcza()
+        return "$ADAPTERS | Where-Object { $NOT_TUNNEL } | ForEach-Object { " +
+            "Write-Output (\"karta: \" + \$_.Name); " +
+            "Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ServerAddresses ($servers) }; " +
+            "Clear-DnsClientCache; Get-DnsClientServerAddress | Format-Table -AutoSize | Out-String -Width 200"
     }
 
+    /**
+     * Tunel, któremu starsza wersja wpisała wyłącznie adres Tarczy, też wraca do swoich ustawień. Lista z własną
+     * linią `DNS = 127.0.0.1, …` zostaje — jej dalsze serwery działają bez Tarczy.
+     */
+    internal fun disableScript(): String =
+        "Get-NetAdapter | Where-Object { $NOT_TUNNEL -or @((Get-DnsClientServerAddress -InterfaceIndex \$_.ifIndex).ServerAddresses | Where-Object { \$_ -notmatch '^(127\\.|::1$)' }).Count -eq 0 } | " +
+            "ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ResetServerAddresses }; Clear-DnsClientCache"
+
+    /** Kieruje DNS wszystkich aktywnych kart na Tarczę: IPv4 na [v4], IPv6 na [v6] (gdy brak — IPv6 też na [v4]). */
+    fun enable(v4: String = "127.0.0.1", v6: String? = "::1"): Boolean = isWindows && elevated(enableScript(v4, v6)) && systemUsesTarcza()
+
     /** Przywraca DNS z DHCP (stan sprzed Tarczy dla typowej sieci domowej). */
-    fun disable(): Boolean = isWindows && elevated(
-        "Get-NetAdapter | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex \$_.ifIndex -ResetServerAddresses }; Clear-DnsClientCache",
-    )
+    fun disable(): Boolean = isWindows && elevated(disableScript())
 
     /** DNS aktywnych kart (bez administratora). */
     fun adapters(): List<AdapterDns> {
         if (!isWindows) return emptyList()
         val (code, out) = ps(
             "$ADAPTERS | ForEach-Object { \$a = \$_; Get-DnsClientServerAddress -InterfaceIndex \$a.ifIndex | ForEach-Object { " +
-                "\$a.Name + '|' + \$(if (\$_.AddressFamily -eq 2) { 'IPv4' } else { 'IPv6' }) + '|' + (\$_.ServerAddresses -join ',') } }",
+                "\$a.Name + '|' + \$(if (\$_.AddressFamily -eq 2) { 'IPv4' } else { 'IPv6' }) + '|' + (\$_.ServerAddresses -join ',') + '|' + \$a.InterfaceDescription } }",
         )
         if (code != 0) return emptyList()
         return out.lines().mapNotNull { l ->
-            val p = l.trim().split('|')
-            if (p.size < 3) null else AdapterDns(p[0], p[1], p[2].split(',').map { it.trim() }.filter { it.isNotEmpty() })
+            val p = l.trim().split('|', limit = 4)
+            if (p.size < 3) null else AdapterDns(p[0], p[1], p[2].split(',').map { it.trim() }.filter { it.isNotEmpty() }, p.getOrElse(3) { "" })
         }
     }
 

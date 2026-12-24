@@ -506,9 +506,9 @@ fun NetworkContent(
             standby -> stringResource(R.string.net_state_standby)
             paused -> stringResource(R.string.net_state_paused, java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(st.settings.pausedUntil)))
             on && st.vpn.serverDown -> stringResource(R.string.wg_net_down)
-            on && st.settings.isDnsEncryptedEffective && st.vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.ENCRYPTED_DOWN ->
+            on && st.settings.isDnsEncryptedEffective && st.vpn.dnsLink == io.github.jack4b.shield.engine.dns.DnsLink.ENCRYPTED_DOWN ->
                 stringResource(R.string.net_state_dns_down)
-            on && st.settings.isDnsEncryptedEffective && st.vpn.dnsLink == io.github.jack4b.shield.data.adblock.DnsLink.PLAIN_FALLBACK ->
+            on && st.settings.isDnsEncryptedEffective && st.vpn.dnsLink == io.github.jack4b.shield.engine.dns.DnsLink.PLAIN_FALLBACK ->
                 stringResource(R.string.net_state_dns_plain)
             easyMode && on -> stringResource(R.string.net_state_easy_on)
             on && st.vpn.dnsViaServer -> stringResource(R.string.wg_net_on)

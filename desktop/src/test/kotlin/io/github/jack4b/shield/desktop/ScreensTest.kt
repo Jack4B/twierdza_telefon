@@ -65,6 +65,13 @@ class ScreensTest {
         m.check = CheckRequest.Password(); m.go(Screen.CHECK); shot("4d-sprawdz-haslo", m)
         m.go(Screen.PROTECTION); shot("5-ochrona", m)
         Page.entries.forEach { p -> m.openPage(p); shot("5-${p.name.lowercase()}", m) }
+        m.trouble = TroubleState(protectionOn = true, webOn = false, tunnel = "dom" to "DNS = 127.0.0.1, 10.8.0.1"); m.problem = Problem.ADS; m.page = Page.TROUBLE; shot("7-reklamy", m)
+        m.trouble = TroubleState(protectionOn = true, webOn = true); m.problem = Problem.SITE; shot("7b-strona", m)
+        m.openPage(Page.SCAM); m.scamCase = ScamCase.REMOTE; shot("7c-zdalny-pulpit", m)
+        m.scamCase = ScamCase.CARD; shot("7d-karta", m)
+        m.check = CheckRequest.Link("https://bit.ly/3xYz"); m.go(Screen.CHECK); shot("7e-skrot", m)
+        m.tunnelBypass = "dom"; m.go(Screen.START); shot("7f-start-vpn", m)
+        m.tunnelBypass = null
         m.explainHost = "ads.wp.pl"; m.go(Screen.START); shot("6-dlaczego", m)
         m.explainHost = null
         m.protectionOn = false; shot("1b-start-wylaczona", m)

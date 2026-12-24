@@ -1,8 +1,8 @@
-package io.github.jack4b.shield.data.adblock
+package io.github.jack4b.shield.engine.dns
 
-/** Jak zapytania DNS wychodzą teraz z telefonu. */
+/** Jak zapytania DNS wychodzą teraz z urządzenia (telefon i Windows). */
 enum class DnsLink {
-    /** Tak, jak ustawiono w blokerze. */
+    /** Tak, jak ustawiono. */
     AS_CONFIGURED,
 
     /** Serwer szyfrowany nie odpowiada — zapytania idą chwilowo bez szyfrowania. */

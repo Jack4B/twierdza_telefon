@@ -16,14 +16,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +57,14 @@ fun StartScreen(m: AppModel) {
     }
 
     ScreenHeader("Tarcza", "windows · ${fmtShort(s.domains)} domen w listach") {
-        TechButton("Test działania", Icons.Rounded.MonitorHeart) { m.diagnostics = null; m.openPage(Page.DIAGNOSTICS) }
+        TechButton("Podejrzewam oszustwo", Icons.Rounded.Warning, color = C.danger) { m.scamCase = null; m.openPage(Page.SCAM) }
+        TechButton("Coś nie działa?", Icons.Rounded.Build) { m.openProblem(null) }
+    }
+    m.tunnelBypass?.takeIf { m.protectionOn }?.let { name ->
+        Tile(border = C.warn.copy(alpha = 0.5f), tint = C.warn, onClick = { m.openProblem(Problem.VPN) }) {
+            TechLabel("▲ vpn omija tarczę", color = C.warn)
+            Text("„$name” pyta własny serwer DNS, więc reklamy i groźne strony nie są blokowane. Naprawia to jedna linia w konfiguracji.", color = C.textVariant)
+        }
     }
 
     // ---- stan

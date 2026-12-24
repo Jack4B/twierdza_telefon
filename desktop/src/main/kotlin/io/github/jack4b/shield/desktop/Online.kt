@@ -1,5 +1,8 @@
 package io.github.jack4b.shield.desktop
 
+import io.github.jack4b.shield.engine.link.Domains
+import io.github.jack4b.shield.engine.link.LinkAnalyzer
+import io.github.jack4b.shield.engine.link.ParsedUrl
 import io.github.jack4b.shield.engine.scan.FileReputation
 import io.github.jack4b.shield.engine.scan.FileSource
 import io.github.jack4b.shield.engine.scan.SourceLevel
@@ -33,6 +36,43 @@ object Online {
         } finally {
             c.disconnect()
         }
+    }
+
+    /**
+     * Rozwija skrócony link, pytając wyłącznie serwisy skracające o nagłówek Location (jak `Unshortener` w telefonie).
+     * Nigdy nie łączy się ze stroną docelową — ta może rejestrować, że link „zadziałał”.
+     */
+    suspend fun unshorten(url: String, location: (String) -> String? = ::redirect): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            var current = url
+            repeat(5) {
+                val p = ParsedUrl.parse(current) ?: error("Niepoprawny adres")
+                if (!LinkAnalyzer.isShortener(Domains.registrableDomain(p.hostKey))) return@runCatching current
+                val next = location(p.toUrlString()) ?: if (current != url) return@runCatching current else error("Serwis nie podał adresu docelowego")
+                current = URI(p.toUrlString()).resolve(next).toString()
+            }
+            current
+        }
+    }
+
+    private fun redirect(url: String): String? {
+        // Część skracaczy nie obsługuje HEAD — wtedy GET, też bez podążania za przekierowaniem.
+        for (method in listOf("HEAD", "GET")) {
+            val c = URI(url).toURL().openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = method
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 10_000
+                c.readTimeout = 10_000
+                c.setRequestProperty("User-Agent", "Tarcza (FOSS, Windows)")
+                val code = c.responseCode
+                if (code in 300..399) return c.getHeaderField("Location")?.takeIf { it.isNotBlank() }
+                if (code !in setOf(400, 403, 405, 501)) return null
+            } finally {
+                c.disconnect()
+            }
+        }
+        return null
     }
 
     fun sha256(file: File): String {

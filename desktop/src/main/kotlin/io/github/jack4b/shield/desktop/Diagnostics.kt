@@ -27,6 +27,7 @@ enum class Fix(val label: String) {
     ENABLE("Włącz ochronę"), START_SERVER("Uruchom serwer"), REAPPLY_DNS("Ustaw DNS ponownie"), FLUSH("Wyczyść pamięć DNS"),
     DOWNLOAD("Pobierz listy"), RESUME("Wznów"), BLOCK_DOH("Blokuj DoH przeglądarek"), AUTOSTART("Włącz autostart"),
     WEB("Napraw filtrowanie stron"), FIREFOX("Firefox: ufaj certyfikatom Windows"),
+    PAUSE("Wstrzymaj na 5 min"), DISABLE("Wyłącz ochronę"), STRICT_OFF("Pozwól na zwykły DNS"), VPN_DNS("Kopiuj linię DNS"), OPEN_WEB("Filtrowanie stron"),
 }
 
 data class CheckResult(val title: String, val state: CheckState, val detail: String, val fix: Fix? = null)
@@ -68,7 +69,9 @@ object Diagnostics {
         // 3. karty sieciowe
         val adapters = WinDns.adapters()
         val v4 = adapters.filter { it.family == "IPv4" }
-        val bypass = adapters.filter { it.bypasses }
+        // Karty tuneli osobno: ich DNS ustawia program VPN przy każdym połączeniu, Tarcza ich nie rusza.
+        val bypass = adapters.filter { it.bypasses && !it.tunnel }
+        val tunnels = adapters.filter { it.tunnelBypasses }
         out += when {
             adapters.isEmpty() -> CheckResult("DNS kart sieciowych", CheckState.WARN, "Nie udało się odczytać ustawień kart (PowerShell).")
             v4.none { it.usesTarcza } -> CheckResult(
@@ -84,6 +87,13 @@ object Diagnostics {
             else -> CheckResult("DNS kart sieciowych", CheckState.PASS, adapters.filter { it.servers.isNotEmpty() }.joinToString("\n") { "${it.name} ${it.family}: ${it.servers.joinToString()}" })
         }
 
+        if (m.protectionOn && tunnels.isNotEmpty()) {
+            out += CheckResult(
+                "VPN: ${tunnels.map { it.name }.distinct().joinToString()}", CheckState.FAIL,
+                Troubleshooter.tunnelHelp(m.tunnelDnsLine(tunnels)), Fix.VPN_DNS,
+            )
+        }
+
         // 4. czy Windows naprawdę pyta Tarczę (unikalna nazwa — bez pamięci podręcznej)
         if (s.running) {
             val before = b.testHits.get()
@@ -92,11 +102,11 @@ object Diagnostics {
             val reached = b.testHits.get() > before
             out += when {
                 reached && "0.0.0.0" in answer -> CheckResult("Windows pyta Tarczę", CheckState.PASS, "Zapytanie systemowe trafiło do Tarczy i zostało zablokowane — tak jak reklamy.")
-                reached -> CheckResult("Windows pyta Tarczę", CheckState.WARN, "Zapytanie dotarło, ale Windows dostał inną odpowiedź ($answer) — inny serwer odpowiedział szybciej.", Fix.REAPPLY_DNS)
+                reached -> CheckResult("Windows pyta Tarczę", CheckState.WARN, "Zapytanie dotarło, ale Windows dostał inną odpowiedź ($answer) — inny serwer odpowiedział szybciej.", if (tunnels.isEmpty()) Fix.REAPPLY_DNS else null)
                 else -> CheckResult(
                     "Windows pyta Tarczę", CheckState.FAIL,
                     "Zapytanie nie dotarło do Tarczy (odpowiedź: ${answer.ifEmpty { "brak" }}). Windows pyta inny serwer — np. VPN, druga karta albo zasady DNS.",
-                    if (m.protectionOn) Fix.REAPPLY_DNS else Fix.ENABLE,
+                    when { !m.protectionOn -> Fix.ENABLE; tunnels.isEmpty() -> Fix.REAPPLY_DNS; else -> null },
                 )
             }
         }
@@ -148,8 +158,8 @@ object Diagnostics {
         if (s.running) {
             val up = b.upstreamTest()
             out += when {
-                up == null -> CheckResult("Serwer DNS (${b.upstream().label})", CheckState.FAIL, "Nie odpowiada ani przez DoH, ani zwykłym DNS — strony nie będą się otwierać.")
-                !up.first -> CheckResult("Serwer DNS (${b.upstream().label})", CheckState.WARN, "DoH nie odpowiada, Tarcza używa zwykłego DNS (${up.second} ms).")
+                up == null -> CheckResult("Serwer DNS (${b.upstream().label})", CheckState.FAIL, if (b.strictDns()) "Szyfrowany DNS nie odpowiada, a „Tylko szyfrowany DNS” jest włączone — strony nie będą się otwierać." else "Nie odpowiada ani przez DoH, ani zwykłym DNS — strony nie będą się otwierać.", if (b.strictDns()) Fix.STRICT_OFF else null)
+                !up.first -> CheckResult("Serwer DNS (${b.upstream().label})", CheckState.WARN, "Szyfrowany DNS nie odpowiada, więc Tarcza pyta zwykłym DNS (${up.second} ms). Operator i sieć Wi-Fi widzą nazwy odwiedzanych stron.")
                 else -> CheckResult("Serwer DNS (${b.upstream().label})", CheckState.PASS, "Szyfrowany DNS odpowiada w ${up.second} ms.")
             }
         }
@@ -189,7 +199,8 @@ object Diagnostics {
         return out
     }
 
-    private fun detectRemoteDesktopTools(): List<String> {
+    /** Zainstalowane albo działające teraz (także przenośne, z folderu Pobrane) programy do zdalnego pulpitu. */
+    fun detectRemoteDesktopTools(): List<String> {
         if (!WinDns.isWindows) return emptyList()
         val roots = listOfNotNull(
             System.getenv("ProgramFiles"),
@@ -200,11 +211,17 @@ object Diagnostics {
             "AnyDesk" to listOf("AnyDesk/AnyDesk.exe", "AnyDesk/anydesk.exe"),
             "TeamViewer" to listOf("TeamViewer/TeamViewer.exe"),
             "RustDesk" to listOf("RustDesk/rustdesk.exe"),
+            "UltraViewer" to listOf("UltraViewer/UltraViewer_Desktop.exe"),
+            "Supremo" to listOf("Supremo/Supremo.exe"),
         )
+        val running = runCatching {
+            ProcessHandle.allProcesses().toList().mapNotNull { p -> p.info().command().orElse(null)?.substringAfterLast('\\')?.lowercase() }
+        }.getOrDefault(emptyList())
         return candidates.mapNotNull { (name, rels) ->
             val found = roots.any { r -> rels.any { java.io.File(r, it).isFile } }
-            if (found) name else null
-        }
+            val exe = name.lowercase()
+            if (found || running.any { it.startsWith(exe) }) name else null
+        } + (if ("quickassist.exe" in running) listOf("Szybka pomoc Windows") else emptyList())
     }
 
     private fun modeText(mode: String) = when (mode) {
@@ -222,6 +239,14 @@ object Diagnostics {
             Fix.DOWNLOAD -> b.refresh(all = false).let { if (it.isEmpty()) "Listy pobrane" else it.joinToString("\n") }
             Fix.RESUME -> { b.pause(0); "Blokowanie wznowione" }
             Fix.BLOCK_DOH -> { b.setBlockBrowserDoh(true); "Blokada DoH przeglądarek włączona — uruchom przeglądarkę ponownie" }
+            Fix.PAUSE -> { m.pause(5); "Blokowanie wstrzymane na 5 min — odśwież stronę" }
+            Fix.DISABLE -> { m.setProtection(false); "Wyłączam ochronę…" }
+            Fix.STRICT_OFF -> { b.setStrictDns(false); "Gdy szyfrowany DNS nie odpowie, Tarcza zapyta zwykłym" }
+            Fix.VPN_DNS -> {
+                Clipboard.copy(m.tunnelDnsLine(WinDns.adapters().filter { it.tunnel }))
+                "Skopiowano linię DNS — wklej ją w konfiguracji tunelu"
+            }
+            Fix.OPEN_WEB -> ""
             Fix.WEB -> { m.setWeb(true); "Naprawiam filtrowanie stron…" }
             Fix.FIREFOX -> "Firefox: ustawione w ${WinWeb.firefoxTrustWindowsRoots()} profilu — uruchom Firefoksa ponownie"
             Fix.AUTOSTART -> { WinDns.setAutostart(true); m.autostart = WinDns.autostartEnabled(); "Autostart włączony" }
