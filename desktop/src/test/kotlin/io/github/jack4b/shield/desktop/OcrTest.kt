@@ -54,6 +54,16 @@ class OcrTest {
         assertNull(s.qr)
     }
 
+    /** Kilka kolorów tła naraz: jeden próg jasności dla całego obrazu gubił tu cały tekst. */
+    @Test
+    fun `ciemne okno z dymkami w dwoch kolorach przy malych literach`() {
+        for (size in listOf(12, 13, 18, 22)) {
+            val s = Shot.check(m, chat(size))
+            assertEquals(listOf("https://olx-odbior.top/pl/8812"), LinkExtractor.extract(s.text), "litery $size px: ${s.text}")
+            assertContains(s.text, "Super, kiedy przyjdą pieniądze?")
+        }
+    }
+
     @Test
     fun `zwykla wiadomosc nie jest oszustwem`() {
         val s = Shot.check(m, page(listOf("Cześć, spotkanie przenosimy na piątek o 10:00.", "Przyniosę ciasto i wydrukowane materiały.", "Pozdrawiam, Zofia"), 18))
@@ -129,8 +139,7 @@ class OcrTest {
         }
 
         /** Ciemny komunikator na całym ekranie: lista rozmów po lewej, dymki po prawej. */
-        fun chat() = canvas(1920, 1080, Color(17, 27, 33)) {
-            val size = 15
+        fun chat(size: Int = 15) = canvas(1920, 1080, Color(17, 27, 33)) {
             val lh = size * 3 / 2
             color = Color(30, 42, 48)
             fillRect(0, 0, 500, 1080)

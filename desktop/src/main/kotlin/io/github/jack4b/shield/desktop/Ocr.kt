@@ -8,6 +8,7 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.sun.jna.platform.win32.Kernel32
 import org.bytedeco.javacpp.BytePointer
+import org.bytedeco.javacpp.Loader
 import org.bytedeco.tesseract.TessBaseAPI
 import org.bytedeco.tesseract.global.tesseract
 import java.awt.RenderingHints
@@ -35,7 +36,7 @@ object Ocr {
     @Synchronized
     fun read(image: BufferedImage): String {
         val root = nativeDir(dir)
-        System.setProperty("org.bytedeco.javacpp.cachedir", File(root, "lib").path)
+        libraryDir(File(root, "lib"))
         val tessdata = File(root, "tessdata").apply { mkdirs() }
         LANGUAGES.forEach { prepare(it, tessdata) }
         val api = TessBaseAPI()
@@ -46,7 +47,7 @@ object Ocr {
             // Okna na komputerze mają kolumny (lista rozmów, treść), więc układ strony ustala Tesseract.
             api.SetPageSegMode(tesseract.PSM_AUTO)
             val g = gray(image)
-            val bytes = (g.raster.dataBuffer as DataBufferByte).data
+            val bytes = flatten((g.raster.dataBuffer as DataBufferByte).data, g.width, g.height)
             api.SetImage(bytes, g.width, g.height, 1, g.width)
             val out = api.GetUTF8Text() ?: return ""
             return try { out.getString(Charsets.UTF_8) } finally { out.deallocate() }
@@ -73,6 +74,30 @@ object Ocr {
         return out
     }
 
+    /**
+     * Ciemny tekst na białym tle niezależnie od kolorów okna: każdy punkt = odległość od najczęstszej jasności w okolicy.
+     * Tesseract dobiera jeden próg dla całego obrazu, więc w ciemnym komunikatorze z dymkami w dwóch kolorach
+     * potrafił nie odczytać ani jednej litery.
+     */
+    private fun flatten(src: ByteArray, w: Int, h: Int): ByteArray {
+        val cols = (w + TILE - 1) / TILE
+        val background = IntArray(cols * ((h + TILE - 1) / TILE)) { i ->
+            val left = i % cols * TILE
+            val top = i / cols * TILE
+            val histogram = IntArray(256)
+            for (y in maxOf(0, top - TILE / 2) until minOf(h, top + TILE * 3 / 2) step 2) {
+                for (x in maxOf(0, left - TILE / 2) until minOf(w, left + TILE * 3 / 2) step 2) histogram[src[y * w + x].toInt() and 255]++
+            }
+            histogram.indices.maxBy { histogram[it] }
+        }
+        return ByteArray(src.size) { i ->
+            val distance = Math.abs((src[i].toInt() and 255) - background[i / w / TILE * cols + i % w / TILE])
+            (255 - minOf(255, distance * 3 / 2)).toByte()
+        }
+    }
+
+    private const val TILE = 32
+
     private fun prepare(lang: String, dir: File) {
         val target = File(dir, "$lang.traineddata")
         val data = checkNotNull(javaClass.getResource("/tessdata/$lang.traineddata")) { "brak modelu $lang" }
@@ -84,6 +109,18 @@ object Ocr {
     }
 
     private val NATIVE: Charset = runCatching { Charset.forName(System.getProperty("sun.jnu.encoding")) }.getOrDefault(Charsets.UTF_8)
+
+    /**
+     * Folder bibliotek dla JavaCPP. Samo ustawienie `cachedir` nie wystarcza: JavaCPP rozwija krótką nazwę z powrotem
+     * do pełnej, a Java 17 nie ładuje bibliotek ze ścieżki spoza strony kodowej — stąd wpis wprost do pola `cacheDir`.
+     */
+    private fun libraryDir(lib: File) {
+        lib.mkdirs()
+        System.setProperty("org.bytedeco.javacpp.cachedir", lib.path)
+        if (WinDns.isWindows) runCatching {
+            Loader::class.java.getDeclaredField("cacheDir").apply { isAccessible = true }.set(null, lib.absoluteFile)
+        }
+    }
 
     /**
      * Tesseract otwiera modele starym interfejsem Windows, który nie zna wszystkich liter. Gdy nazwa konta zawiera
