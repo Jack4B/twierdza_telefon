@@ -195,6 +195,15 @@ class ShieldApp : Application() {
             container.settingsRepository.settings.map { it.weeklySummary }.distinctUntilChanged()
                 .collect { runCatching { io.github.jack4b.shield.data.refresh.WeeklySummary.schedule(this@ShieldApp, it) } }
         }
+        // Bloker, który miał działać: przywróć go po zamknięciu procesu przez telefon i pilnuj co jakiś czas.
+        container.applicationScope.launch {
+            kotlinx.coroutines.delay(5_000)
+            runCatching { io.github.jack4b.shield.feature.adblock.VpnKeeper.restoreIfStopped(this@ShieldApp) }
+        }
+        container.applicationScope.launch {
+            container.adblockRepository.settings.map { io.github.jack4b.shield.feature.adblock.VpnKeeper.keepsAlive(it) }.distinctUntilChanged()
+                .collect { runCatching { io.github.jack4b.shield.feature.adblock.VpnKeeper.schedule(this@ShieldApp, it) } }
+        }
         // Automatyczne odświeżanie baz — planowane w systemie (JobScheduler), zgodnie z ustawieniami.
         container.applicationScope.launch {
             container.settingsRepository.settings.map { Triple(it.autoRefresh, it.autoRefreshDays, it.autoRefreshWifiOnly) }.distinctUntilChanged()

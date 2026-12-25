@@ -250,15 +250,10 @@ class MainActivity : ComponentActivity() {
         if (hasFeeds || hasRole || hasAccess) c.settingsRepository.setOnboardingDone(true)
     }
 
-    /** Bloker był włączony (np. przed restartem telefonu albo innym VPN), zgoda na VPN nadal jest — uruchom ponownie. */
+    /** Bloker był włączony (np. przed restartem telefonu albo innym VPN), a nie działa — uruchom ponownie. */
     private fun resumeAdblockIfNeeded() {
-        val c = appContainer
-        if (c.adblockRuntime.state.value.status != io.github.jack4b.shield.data.adblock.VpnStatus.OFF) return
-        if (io.github.jack4b.shield.feature.adblock.ShieldVpnService.hasOtherVpn(this)) return
-        c.applicationScope.launch {
-            if (c.adblockRepository.current().enabled && android.net.VpnService.prepare(this@MainActivity) == null) {
-                runCatching { io.github.jack4b.shield.feature.adblock.ShieldVpnService.start(this@MainActivity) }
-            }
+        appContainer.applicationScope.launch {
+            io.github.jack4b.shield.feature.adblock.VpnKeeper.restoreIfStopped(applicationContext, byUser = true)
         }
     }
 

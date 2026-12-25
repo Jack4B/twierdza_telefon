@@ -1,0 +1,4 @@
+• Fixed: after using another VPN, Shield could turn off for good. It now waits until that VPN disconnects and resumes blocking on its own
+• Shield no longer interrupts another VPN while it is connecting
+• If the phone closes Shield in the background, the blocker comes back by itself (checked about every 15 minutes)
+• Turning the blocker off from the tile or notification also works while waiting for another VPN

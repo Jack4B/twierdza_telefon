@@ -1552,8 +1552,8 @@
     <string name="vpn_reason_schedule">Schedule: %1$s</string>
     <string name="ch_adblock_resume">Ad blocker resume</string>
     <string name="ch_adblock_resume_desc">One-tap prompt to resume ad blocking after another VPN disconnects</string>
-    <string name="vpn_resume_notif_title">Other VPN disconnected</string>
-    <string name="vpn_resume_notif_text">Tap to resume Shield ad blocker</string>
+    <string name="vpn_resume_notif_title">Ad blocker is waiting to resume</string>
+    <string name="vpn_resume_notif_text">Another VPN took over the connection. Tap to turn Shield back on</string>
     <string name="vpn_resume_action">Resume blocker</string>
     <string name="net_state_standby">▲ standby · other VPN active</string>
     <string name="net_saved_title">estimated data saved</string>

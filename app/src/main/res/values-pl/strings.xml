@@ -1578,8 +1578,8 @@
     <string name="vpn_reason_schedule">Harmonogram: %1$s</string>
     <string name="ch_adblock_resume">Wznowienie blokera</string>
     <string name="ch_adblock_resume_desc">Szybkie wznowienie blokera reklam jednym dotknięciem po rozłączeniu innego VPN</string>
-    <string name="vpn_resume_notif_title">Inny VPN rozłączony</string>
-    <string name="vpn_resume_notif_text">Dotknij, aby wznowić bloker reklam Tarczy</string>
+    <string name="vpn_resume_notif_title">Bloker czeka na wznowienie</string>
+    <string name="vpn_resume_notif_text">Inny VPN przejął połączenie. Dotknij, aby włączyć Tarczę z powrotem</string>
     <string name="vpn_resume_action">Wznów bloker</string>
     <string name="net_state_standby">▲ gotowość · aktywny inny VPN</string>
     <string name="net_saved_title">szacowany oszczędzony transfer</string>

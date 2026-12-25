@@ -111,6 +111,10 @@ class ShieldVpnService : VpnService() {
     private val anomalyDetector = io.github.jack4b.shield.engine.dns.DnsAnomalyDetector()
     private var watchers: Job? = null
     private var standbyJob: Job? = null
+    private var startJob: Job? = null
+    /** Tunel ma być zamknięty (inny VPN albo Tryb Bankowy): zmiana sieci lub ustawień nie może go wtedy zestawić. */
+    @Volatile private var suspended = false
+    private var failedStarts = 0
     private var bankingJob: Job? = null
     private var activeNetCallback: ConnectivityManager.NetworkCallback? = null
     private var standbyVpnCallback: ConnectivityManager.NetworkCallback? = null
@@ -118,18 +122,26 @@ class ShieldVpnService : VpnService() {
 
     private val container get() = applicationContext.appContainer
 
+    override fun onCreate() {
+        super.onCreate()
+        // Wyłącznik z kafelka i powiadomienia działa w każdym stanie, także w gotowości i Trybie Bankowym.
+        scope.launch { container.adblockRuntime.stopRequests.collect { shutdown() } }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        // Bez intencji = system przywraca usługę po zamknięciu procesu.
+        when (if (intent == null) ACTION_RESUME else intent.action) {
             ACTION_STOP -> {
                 standbyJob?.cancel()
                 bankingJob?.cancel()
                 unregisterStandbyCallback()
-                scope.launch { container.adblockRepository.setEnabled(false) }
+                // Poza zakresem usługi, która zaraz się kończy: inaczej zapis mógłby przepaść i strażnik włączyłby bloker z powrotem.
+                container.applicationScope.launch { container.adblockRepository.setEnabled(false) }
                 shutdown()
                 return START_NOT_STICKY
             }
             ACTION_BANKING_MODE -> {
-                val mins = intent.getIntExtra(EXTRA_MINUTES, 5).coerceIn(1, 30)
+                val mins = intent?.getIntExtra(EXTRA_MINUTES, 5)?.coerceIn(1, 30) ?: 5
                 bankingJob?.cancel()
                 bankingJob = scope.launch { enterBankingMode(mins) }
                 return START_STICKY
@@ -140,7 +152,7 @@ class ShieldVpnService : VpnService() {
                 container.adblockRuntime.update { it.copy(bankingModeUntil = 0L) }
                 if (!running.get()) {
                     runCatching { showNotification(initial = true) }
-                    scope.launch { start() }
+                    launchStart()
                 }
                 return START_STICKY
             }
@@ -153,6 +165,16 @@ class ShieldVpnService : VpnService() {
                 }
                 return START_STICKY
             }
+            ACTION_RESUME -> {
+                val busy = running.get() || listOf(startJob, standbyJob, bankingJob).any { it?.isActive == true }
+                if (!busy) {
+                    container.adblockRuntime.update {
+                        it.copy(status = if (hasOtherVpn(this)) VpnStatus.STANDBY else VpnStatus.STARTING, error = null, bankingModeUntil = 0L)
+                    }
+                    runCatching { showNotification(initial = true) }
+                    startJob = scope.launch { resumeByItself() }
+                }
+            }
             else -> if (!running.get()) {
                 standbyJob?.cancel()
                 bankingJob?.cancel()
@@ -162,10 +184,26 @@ class ShieldVpnService : VpnService() {
                 NotificationManagerCompat.from(this).cancel(RESUME_NOTIFICATION_ID)
                 // Od razu powiadomienie pierwszoplanowe (start z widżetu/kafelka/boot przez startForegroundService).
                 runCatching { showNotification(initial = true) }
-                scope.launch { start() }
+                launchStart()
             }
         }
         return START_STICKY
+    }
+
+    private fun launchStart() {
+        if (startJob?.isActive == true) return
+        startJob = scope.launch { start() }
+    }
+
+    /** Powrót bez udziału użytkownika: nigdy nie odbiera połączenia innemu VPN-owi. */
+    private suspend fun resumeByItself() {
+        settings = container.adblockRepository.current()
+        when {
+            !settings.enabled -> shutdown()
+            hasOtherVpn(this) -> if (settings.autoResumeAfterVpn) enterStandby() else shutdown()
+            VpnService.prepare(this) == null -> start()
+            else -> stopAndAskToResume()
+        }
     }
 
     /**
@@ -175,6 +213,9 @@ class ShieldVpnService : VpnService() {
      */
     private suspend fun enterBankingMode(minutes: Int) {
         val until = System.currentTimeMillis() + minutes * 60_000L
+        suspended = true
+        standbyJob?.cancel()
+        startJob?.cancel()
         watchers?.cancel()
         unregisterActiveNetworkCallback()
         unregisterScreenReceiver()
@@ -186,12 +227,7 @@ class ShieldVpnService : VpnService() {
         runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
         delay((until - System.currentTimeMillis()).coerceAtLeast(1_000L))
         container.adblockRuntime.update { it.copy(bankingModeUntil = 0L) }
-        if (VpnService.prepare(this) == null) {
-            start()
-        } else {
-            showResumeNeededNotification()
-            shutdown()
-        }
+        startJob = scope.launch { resumeByItself() }
     }
 
     private fun registerScreenReceiver() {
@@ -231,12 +267,17 @@ class ShieldVpnService : VpnService() {
 
     private suspend fun start() {
         val runtime = container.adblockRuntime
+        suspended = false
         runtime.update { it.copy(status = VpnStatus.STARTING, error = null, bankingModeUntil = 0L) }
         settings = container.adblockRepository.current()
         container.adblockRepository.setEnabled(true)
         val filter = container.adblockRepository.rebuild(settings)
         runtime.update { it.copy(blockedDomains = filter.blockedCount) }
-        if (!establish(container.wireGuardStore.active())) return
+        if (!establish(container.wireGuardStore.active())) {
+            onEstablishFailed()
+            return
+        }
+        failedStarts = 0
         runtime.reset()
         flushedBlocked = 0
         container.adblockLifetime.seedIfNeeded()
@@ -309,11 +350,7 @@ class ShieldVpnService : VpnService() {
         } catch (e: Exception) {
             Log.w(TAG, "establish", e); null
         }
-        if (fd == null) {
-            runtime.update { it.copy(status = VpnStatus.ERROR, fullFirewallActive = false, error = getString(R.string.vpn_err_denied)) }
-            stopSelf()
-            return false
-        }
+        if (fd == null) return false
         // Nowy tunel przejął ruch; stary zamykamy dopiero teraz, żeby nic nie wyszło w przerwie zwykłym łączem.
         tun = fd
         running.set(true)
@@ -522,7 +559,6 @@ class ShieldVpnService : VpnService() {
                     }
                 }
             }
-            launch { container.adblockRuntime.stopRequests.collect { shutdown() } }
             launch {
                 var tick = 0
                 while (isActive) {
@@ -542,7 +578,26 @@ class ShieldVpnService : VpnService() {
         }
     }
 
+    /**
+     * System nie dał tunelu: najczęściej połączenie przejął właśnie inny VPN, więc trzeba poczekać, a nie kończyć
+     * pracy (po zatrzymaniu usługi nikt nie wznowiłby blokera). Inne przyczyny dostają trzy próby.
+     */
+    private suspend fun onEstablishFailed() {
+        // Równoległe onRevoke() albo Tryb Bankowy już zdecydowały, co dalej.
+        if (suspended || !kotlinx.coroutines.currentCoroutineContext().isActive) return
+        failedStarts++
+        if (settings.autoResumeAfterVpn && (hasOtherVpn(this) || failedStarts < 3)) {
+            enterStandby()
+        } else {
+            shutdown()
+            container.adblockRuntime.update {
+                it.copy(status = VpnStatus.ERROR, fullFirewallActive = false, error = getString(R.string.vpn_err_denied))
+            }
+        }
+    }
+
     private suspend fun restartTunnel() = tunnelMutex.withLock {
+        if (suspended) return@withLock
         // Zawsze wczytujemy najświeższe ustawienia z DataStore przed zestawieniem tunelu,
         // żeby zmiana trybu aplikacji (np. „Omiń filtr” dla Proton Mail) nigdy nie przegrała wyścigu z innym kolektorem.
         settings = container.adblockRepository.current()
@@ -559,8 +614,16 @@ class ShieldVpnService : VpnService() {
         uidPackagesCache.clear()
         val ok = establish(active)
         if (old != null && old !== tun) runCatching { old.close() }
-        if (!ok) running.set(false)
-        if (ok) container.adblockRuntime.update { it.copy(status = VpnStatus.ON) }
+        if (ok && suspended) {
+            // Tryb Bankowy albo inny VPN włączył się w trakcie zestawiania.
+            closeTunnel()
+        } else if (ok) {
+            container.adblockRuntime.update { it.copy(status = VpnStatus.ON) }
+        } else {
+            running.set(false)
+            // Osobno, bo gotowość zatrzymuje obserwatorów ustawień, a to jeden z nich mógł nas tu wywołać.
+            scope.launch { onEstablishFailed() }
+        }
     }
 
     /** Zapisanego klucza nie da się odczytać: ruch trafia donikąd, dopóki użytkownik nie doda konfiguracji albo nie wyłączy WireGuarda. */
@@ -1474,6 +1537,8 @@ class ShieldVpnService : VpnService() {
     }
 
     private fun shutdown() {
+        suspended = true
+        startJob?.cancel()
         watchers?.cancel()
         standbyJob?.cancel()
         bankingJob?.cancel()
@@ -1496,6 +1561,20 @@ class ShieldVpnService : VpnService() {
      * przechodzi w lekki stan gotowości ([VpnStatus.STANDBY]) i wznawia blokowanie natychmiast po jego rozłączeniu.
      */
     override fun onRevoke() {
+        suspended = true
+        startJob?.cancel()
+        if (!settings.autoResumeAfterVpn) {
+            container.applicationScope.launch { container.adblockRepository.setEnabled(false) }
+            container.adblockRuntime.update { it.copy(error = getString(R.string.vpn_err_revoked)) }
+            shutdown()
+            return
+        }
+        enterStandby()
+    }
+
+    /** Zamyka tunel i czeka, aż inny VPN się rozłączy. */
+    private fun enterStandby() {
+        suspended = true
         watchers?.cancel()
         bankingJob?.cancel()
         unregisterActiveNetworkCallback()
@@ -1503,100 +1582,60 @@ class ShieldVpnService : VpnService() {
         saveDayStats()
         runCatching { saveDayReport() }
         closeTunnel()
-
-        if (!settings.autoResumeAfterVpn) {
-            scope.launch { container.adblockRepository.setEnabled(false) }
-            container.adblockRuntime.update { it.copy(error = getString(R.string.vpn_err_revoked)) }
-            shutdown()
-            return
-        }
-
         standbyJob?.cancel()
         standbyJob = scope.launch { standbyAndWatch() }
     }
 
     private suspend fun standbyAndWatch() {
-        val runtime = container.adblockRuntime
-        runtime.update { it.copy(status = VpnStatus.STANDBY, error = null) }
+        container.adblockRuntime.update { it.copy(status = VpnStatus.STANDBY, error = null, bankingModeUntil = 0L) }
         showNotification(initial = true)
         runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
 
-        // Android czasem wywołuje onRevoke() ułamek sekundy zanim zarejestruje interfejs nowego VPN.
-        var otherActive = false
-        repeat(10) {
-            if (hasOtherVpn(this)) {
-                otherActive = true
-                return@repeat
-            }
-            delay(250)
-        }
-
-        if (!otherActive) {
-            // Brak innego VPN: albo chwilowe zerwanie (zgoda nadal jest), albo ręczne odebranie zgody w ustawieniach.
-            if (VpnService.prepare(this) == null) {
-                start()
-            } else {
-                container.adblockRepository.setEnabled(false)
-                runtime.update { it.copy(error = getString(R.string.vpn_err_revoked)) }
-                shutdown()
-            }
-            return
-        }
-
-        // Obserwujemy inny VPN (0 CPU, tunel zamknięty) — powiadomienie z kanału onLost albo bezpieczny check co 5 s.
-        val lostSignal = Channel<Unit>(Channel.CONFLATED)
-        val cm = getSystemService(ConnectivityManager::class.java)
-        if (cm != null) {
-            val req = NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
-                .build()
-            val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onLost(network: Network) {
-                    lostSignal.trySend(Unit)
-                }
-            }
-            runCatching {
-                cm.registerNetworkCallback(req, cb)
-                standbyVpnCallback = cb
+        // Rozłączenie zgłasza system; odpytywanie co kilka sekund to zabezpieczenie na nakładki producentów.
+        val lost = Channel<Unit>(Channel.CONFLATED)
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                lost.trySend(Unit)
             }
         }
-
+        unregisterStandbyCallback()
+        runCatching {
+            getSystemService(ConnectivityManager::class.java)?.registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build(),
+                cb,
+            )
+            standbyVpnCallback = cb
+        }
         try {
-            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                // Czekaj na sygnał rozłączenia albo sprawdzaj co 5 s (zabezpieczenie na OEM-y).
-                withTimeoutOrNull(5_000) { lostSignal.receive() }
-                if (!hasOtherVpn(this)) {
-                    // Krótka pauza na wypadek przełączania serwera przez drugi VPN.
-                    delay(1_500)
-                    if (!hasOtherVpn(this)) break
-                }
-            }
+            VpnHandover(
+                otherVpn = { hasOtherVpn(this) },
+                sleep = { delay(it) },
+                awaitChange = { withTimeoutOrNull(it) { lost.receive() } },
+            ).awaitRelease()
         } finally {
-            unregisterStandbyCallback()
+            if (standbyVpnCallback === cb) unregisterStandbyCallback()
         }
+        startJob = scope.launch { resumeByItself() }
+    }
 
-        if (!kotlinx.coroutines.currentCoroutineContext().isActive) return
-        // Inny VPN rozłączony! Jeśli mamy zgodę — startujemy całkowicie automatycznie; jeśli system wymaga „OK” — 1-tap powiadomienie.
-        if (VpnService.prepare(this) == null) {
-            start()
-        } else {
-            // Zostawiamy enabled = true, żeby otwarcie Tarczy / 1-tap powiadomienie natychmiast wznowiło ochronę.
-            showResumeNeededNotification()
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-            NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID)
-            runtime.update { it.copy(status = VpnStatus.OFF, error = null) }
-            runCatching { io.github.jack4b.shield.feature.widget.ShieldWidget.update(applicationContext) }
-            stopSelf()
-        }
+    /** Zgody na VPN już nie ma: bloker zostaje włączony w ustawieniach, a powiadomienie wznawia go jednym dotknięciem. */
+    private fun stopAndAskToResume() {
+        showResumeNeededNotification()
+        shutdown()
     }
 
     override fun onDestroy() {
         unregisterActiveNetworkCallback()
         unregisterStandbyCallback()
         unregisterScreenReceiver()
+        scope.cancel()
         closeTunnel()
         pool.shutdownNow()
-        scope.cancel()
+        // Usługa kończy się także bez shutdown() (zamyka ją system): stan nie może wtedy udawać, że ochrona działa.
+        container.adblockRuntime.update { if (it.status == VpnStatus.ERROR) it else it.copy(status = VpnStatus.OFF) }
         super.onDestroy()
     }
 
@@ -1618,6 +1657,8 @@ class ShieldVpnService : VpnService() {
         const val V6_CLIENT = "fd00:7a72::2"
         const val V6_DNS = "fd00:7a72::1"
         const val ACTION_STOP = "io.github.jack4b.shield.adblock.STOP"
+        /** Powrót bez udziału użytkownika (po zamknięciu procesu, restarcie telefonu); czeka, gdy działa inny VPN. */
+        const val ACTION_RESUME = "io.github.jack4b.shield.adblock.RESUME"
         const val ACTION_BANKING_MODE = "io.github.jack4b.shield.adblock.BANKING_MODE"
         const val ACTION_RESUME_BANKING = "io.github.jack4b.shield.adblock.RESUME_BANKING"
         const val ACTION_RESTART_HTTPS = "io.github.jack4b.shield.adblock.RESTART_HTTPS"
@@ -1636,12 +1677,19 @@ class ShieldVpnService : VpnService() {
             val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
             @Suppress("DEPRECATION")
             return cm.allNetworks.any { n ->
-                cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                val caps = cm.getNetworkCapabilities(n)
+                // Własny tunel znika z listy z małym opóźnieniem; system podaje właściciela tylko jemu samemu.
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+                    !(Build.VERSION.SDK_INT >= 30 && caps.ownerUid == android.os.Process.myUid())
             }
         }
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, ShieldVpnService::class.java))
+        }
+
+        fun resume(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, ShieldVpnService::class.java).setAction(ACTION_RESUME))
         }
 
         fun stop(context: Context) {

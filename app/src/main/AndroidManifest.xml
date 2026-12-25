@@ -270,6 +270,12 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Przywraca bloker, gdy telefon zamknie Tarczę w tle (np. podczas działania innego VPN-u). -->
+        <service
+            android:name=".feature.adblock.VpnKeeperJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".feature.adblock.AdblockActionReceiver"
             android:exported="false" />

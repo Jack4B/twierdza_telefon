@@ -147,9 +147,9 @@ Builds:
     subdir: app
     gradle:
       - yes
-  - versionName: 6.1.0
-    versionCode: 95
-    commit: v6.1.0
+  - versionName: 6.1.1
+    versionCode: 96
+    commit: v6.1.1
     subdir: app
     gradle:
       - yes
@@ -161,5 +161,5 @@ AllowedAPKSigningKeys: 167567d26fb8b276b131157d1adc97abbdc7ff3dee5b39f25e102d7d7
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 6.1.0
-CurrentVersionCode: 95
+CurrentVersion: 6.1.1
+CurrentVersionCode: 96

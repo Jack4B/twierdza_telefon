@@ -3,7 +3,6 @@ package io.github.jack4b.shield.feature.adblock
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.VpnService
 import io.github.jack4b.shield.appContainer
 import kotlinx.coroutines.launch
 
@@ -15,10 +14,7 @@ class AdblockBootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         c.applicationScope.launch {
             try {
-                val s = c.adblockRepository.current()
-                if (s.enabled && s.autostart && VpnService.prepare(context) == null) {
-                    runCatching { ShieldVpnService.start(context) }
-                }
+                if (c.adblockRepository.current().autostart) VpnKeeper.restoreIfStopped(context, byUser = true)
             } finally {
                 pending.finish()
             }

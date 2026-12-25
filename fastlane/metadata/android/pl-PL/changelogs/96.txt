@@ -1,0 +1,4 @@
+• Naprawione: po użyciu innego VPN-u Tarcza mogła wyłączyć się na stałe. Teraz czeka, aż tamten się rozłączy, i wznawia blokowanie sama
+• Tarcza nie przerywa już innemu VPN-owi łączenia się z serwerem
+• Jeśli telefon zamknie Tarczę w tle, bloker wraca sam (sprawdzanie co ok. 15 minut)
+• Wyłączanie blokera z kafelka i powiadomienia działa także podczas czekania na inny VPN

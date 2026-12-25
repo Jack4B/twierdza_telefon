@@ -124,6 +124,7 @@ Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dol
 - [ ] WireGuard: Wi-Fi ↔ LTE, tryb samolotowy, noc w bezczynności → połączenie wraca samo; wyłącz serwer → po ok. 15–25 s „nie odpowiada”, internet wstrzymany, „Wyłącz WireGuard” przywraca łącze.
 - [ ] WireGuard: bank otwiera się normalnie (omija serwer); tunel tylko do domowej sieci (AllowedIPs = 192.168.x.0/24) → router i NAS dostępne, reszta zwykłym łączem.
 - [ ] Ustawienia → VPN → Tarcza → Zawsze włączony VPN → restart telefonu → blokowanie działa samo.
+- [ ] Inny VPN: przy włączonym blokerze połącz się innym VPN-em → powiadomienie „Bloker w gotowości”, tamten VPN działa bez przerw → rozłącz go → po kilkunastu sekundach bloker działa sam. To samo po usunięciu Tarczy z listy ostatnich aplikacji (powrót najpóźniej po ok. 15 minutach).
 - [ ] Jeśli Prywatny DNS ma wpisany serwer — ekran pokazuje ostrzeżenie.
 
 ### Nowe w 0.9.0
