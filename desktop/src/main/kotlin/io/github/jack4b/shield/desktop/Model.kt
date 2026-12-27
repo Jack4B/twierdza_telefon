@@ -39,6 +39,7 @@ enum class Page(val title: String) {
     SCAM("Podejrzewam oszustwo"),
     DIAGNOSTICS("Test działania"),
     WEB("Filtrowanie stron (HTTPS)"),
+    REMOTE("Strażnik zdalnego pulpitu"),
     SERVICES("Serwisy zewnętrzne"),
     LINK_RULES("Reguły linków"),
     MESSAGE_RULES("Reguły wiadomości"),
@@ -137,6 +138,68 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
     fun onNetworkChanged(changed: Boolean, tunnelUp: Boolean) {
         if (changed) blocker.networkChanged()
         tunnelBypass = if (tunnelUp && protectionOn) WinDns.adapters().firstOrNull { it.tunnelBypasses }?.name else null
+    }
+
+    // Strażnik zdalnego pulpitu
+    private val remoteGuard = RemoteGuard().also { g -> blocker.onHost = { g.onHost(it, System.currentTimeMillis()) } }
+    var remoteActive by mutableStateOf<ActiveRemote?>(null)
+    var remoteWarning by mutableStateOf<RemoteWarning?>(null)
+    var remoteEndFailed by mutableStateOf(false)
+    val remoteGuardOn: Boolean get() = store.bool("remote", "enabled") ?: true
+
+    fun remoteIgnored(): Set<String> = store.ss("remote", "ignored") ?: emptySet()
+
+    fun setRemoteGuard(on: Boolean) {
+        store.setBool("remote", "enabled", on)
+        if (!on) { remoteActive = null; remoteWarning = null }
+        changed()
+    }
+
+    fun setRemoteIgnored(tool: String, ignore: Boolean) {
+        store.setSs("remote", "ignored", if (ignore) remoteIgnored() + tool else remoteIgnored() - tool)
+        changed()
+    }
+
+    /** Jeden przebieg (co 2 s): działające programy i tytuły okien, wyłącznie w pamięci. */
+    fun remoteTick(procs: List<Proc>, windows: () -> List<Win>, now: Long = System.currentTimeMillis()) {
+        if (!remoteGuardOn) return
+        val wins = windows()
+        val active = RemoteTools.active(procs, wins)
+        remoteActive = active.firstOrNull()
+        val counted = active.map { it.name } - remoteIgnored()
+        remoteGuard.step(now, counted, if (counted.isEmpty()) emptyList() else RemoteTools.browserTitles(procs, wins))?.let {
+            remoteEndFailed = false
+            remoteWarning = it
+        }
+    }
+
+    fun previewRemoteWarning() {
+        remoteEndFailed = false
+        remoteWarning = RemoteWarning("AnyDesk", "mBank (przykład)", example = true)
+    }
+
+    /**
+     * Zamyka zdalny pulpit na kliknięcie. Sukces dopiero wtedy, gdy nie został żaden proces programu: usługa działająca
+     * w tle mogłaby dalej pokazywać ekran, a Tarcza bez uprawnień administratora jej nie zamknie.
+     */
+    fun endRemote(procs: () -> List<Proc> = WinProcesses::list, kill: (Set<Long>) -> Unit = WinProcesses::kill) {
+        val warning = remoteWarning
+        if (warning?.example == true) { remoteWarning = null; return }
+        val name = warning?.tool ?: remoteActive?.name ?: return
+        val known = remoteActive?.takeIf { it.name == name }?.pids.orEmpty()
+        fun left() = procs().filter { RemoteTools.byExe(it.exe)?.name == name || it.pid in known }.map { it.pid }.toSet()
+        io {
+            kill(left())
+            kotlinx.coroutines.delay(1_500)
+            remoteEndFailed = left().isNotEmpty()
+            if (!remoteEndFailed) {
+                remoteActive = null
+                remoteWarning = null
+                changed("$name zamknięty")
+            } else if (remoteWarning == null) {
+                changed("Część programu $name nadal działa w tle. Wyjmij kabel sieciowy albo wyłącz Wi-Fi.")
+            }
+        }
     }
 
     // Aktualizacje (wyłącznie na żądanie użytkownika)
@@ -444,6 +507,12 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
                 "CNAME ${if (blocker.cnameUncloaking()) "WŁ." else "WYŁ."} · Rebinding ${if (blocker.dnsRebinding()) "WŁ." else "WYŁ."}",
             ),
             Module("Start z Windows", if (autostart) Status.ON else Status.OFF, if (autostart) "w zasobniku po zalogowaniu" else "wyłączony"),
+            Module(
+                "Zdalny pulpit",
+                // Działający zdalny pulpit ma osobny kafelek na Starcie; sam strażnik jest wtedy sprawny.
+                if (remoteGuardOn) Status.ON else Status.OFF,
+                when { !remoteGuardOn -> "wyłączony"; remoteActive != null -> "teraz działa ${remoteActive?.name}"; else -> "ostrzega przy stronie banku" },
+            ),
         )
     }
 

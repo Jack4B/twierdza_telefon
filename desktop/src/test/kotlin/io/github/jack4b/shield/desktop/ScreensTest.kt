@@ -50,6 +50,12 @@ class ScreensTest {
         }
     }
 
+    private fun warning(name: String, failed: Boolean, height: Int) =
+        ImageComposeScene(600, height, Density(1f)) { ShieldTheme { RemoteWarningContent(RemoteWarning("Pomoc zdalna Windows", "Bank Millennium"), failed, {}, {}, {}) } }.use { scene ->
+            scene.render(0)
+            File("build/screens/$name.png").writeBytes(scene.render(500_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        }
+
     @Test
     fun `wszystkie ekrany`() {
         val m = model()
@@ -72,6 +78,12 @@ class ScreensTest {
         m.check = CheckRequest.Link("https://bit.ly/3xYz"); m.go(Screen.CHECK); shot("7e-skrot", m)
         m.tunnelBypass = "dom"; m.go(Screen.START); shot("7f-start-vpn", m)
         m.tunnelBypass = null
+        m.remoteActive = ActiveRemote("AnyDesk", setOf(1)); m.go(Screen.START); shot("9-start-zdalny", m)
+        m.openPage(Page.REMOTE); shot("9b-straznik", m)
+        m.go(Screen.PROTECTION); shot("9c-ochrona-zdalny", m)
+        m.remoteActive = null
+        warning("9d-ostrzezenie", failed = false, height = 470)
+        warning("9e-ostrzezenie-nadal", failed = true, height = 560)
         OcrTestDir.use()
         m.check = CheckRequest.Image; m.go(Screen.CHECK); shot("8-zrzut-pusty", m)
         m.shot = Shot.check(m, OcrTest.chat()); m.check = CheckRequest.Image; shot("8b-zrzut-rozmowa", m, 1300)

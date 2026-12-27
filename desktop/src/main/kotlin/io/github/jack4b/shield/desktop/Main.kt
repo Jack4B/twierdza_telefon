@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +101,14 @@ fun main(args: Array<String>) = application {
         }
     }
 
+    // Zdalny pulpit + strona banku = ostrzeżenie na wierzchu ekranu.
+    LaunchedEffect(Unit) {
+        while (WinDns.isWindows) {
+            withContext(Dispatchers.IO) { runCatching { model.remoteTick(WinProcesses.list(), WinProcesses::windows) } }
+            delay(RemoteGuard.PERIOD_MS)
+        }
+    }
+
     fun quit() {
         scope.launch {
             // Wyjście przy włączonej ochronie: najpierw DNS Windows z powrotem, żeby internet działał bez Tarczy.
@@ -130,6 +139,10 @@ fun main(args: Array<String>) = application {
         },
     )
 
+    model.remoteWarning?.let { w ->
+        RemoteWarningWindow(model, w) { model.remoteWarning = null; model.scamCase = ScamCase.REMOTE; model.openPage(Page.SCAM); visible = true }
+    }
+
     // Zamknięcie okna chowa Tarczę do zasobnika — ochrona działa dalej (jak AdGuard).
     Window(
         onCloseRequest = { visible = false }, visible = visible, title = "Tarcza",
@@ -140,6 +153,19 @@ fun main(args: Array<String>) = application {
     ) {
         window.minimumSize = java.awt.Dimension(900, 640)
         ShieldTheme { AppContent(model) }
+    }
+}
+
+/** Osobne okno: widać je także wtedy, gdy Tarcza jest schowana przy zegarze. */
+@Composable
+private fun RemoteWarningWindow(m: AppModel, w: RemoteWarning, onGuide: () -> Unit) {
+    Window(
+        onCloseRequest = {}, title = "Tarcza: nie loguj się teraz do banku", undecorated = true, resizable = false, alwaysOnTop = true,
+        icon = remember(C.palette) { ShieldPainter(C.accent, C.accentContainer) },
+        state = rememberWindowState(size = DpSize(600.dp, if (m.remoteEndFailed) 560.dp else 470.dp), position = WindowPosition(Alignment.Center)),
+    ) {
+        LaunchedEffect(w) { window.toFront() }
+        ShieldTheme { RemoteWarningContent(w, m.remoteEndFailed, onEnd = m::endRemote, onGuide = onGuide, onClose = { m.remoteWarning = null }) }
     }
 }
 

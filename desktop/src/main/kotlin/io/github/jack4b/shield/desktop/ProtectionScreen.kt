@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
@@ -87,6 +88,7 @@ fun ProtectionScreen(m: AppModel) {
             Page.SCAM -> ScamGuidePage(m)
             Page.DIAGNOSTICS -> DiagnosticsPage(m)
             Page.WEB -> WebPage(m)
+            Page.REMOTE -> RemoteGuardPage(m)
             Page.SERVICES -> ServicesPage(m)
             Page.LINK_RULES -> LinkRulesPage(m)
             Page.MESSAGE_RULES -> MessageRulesPage(m)
@@ -100,13 +102,13 @@ fun ProtectionScreen(m: AppModel) {
     @Suppress("UNUSED_VARIABLE") val rev = m.revision
     ScreenHeader("Ochrona", "moduły · reguły · wygląd · aktualizacje")
     val modules = m.modules()
-    val icons = listOf(Icons.Rounded.FilterList, Icons.Rounded.GppMaybe, Icons.Rounded.Lock, Icons.Rounded.Language, Icons.Rounded.VerifiedUser, Icons.Rounded.PowerSettingsNew)
+    val icons = listOf(Icons.Rounded.FilterList, Icons.Rounded.GppMaybe, Icons.Rounded.Lock, Icons.Rounded.Language, Icons.Rounded.VerifiedUser, Icons.Rounded.PowerSettingsNew, Icons.Rounded.ScreenShare)
     modules.chunked(2).forEachIndexed { row, pair ->
         TileRow {
             pair.forEachIndexed { col, mod ->
                 val i = row * 2 + col
                 ModuleTile(mod, icons[i], Modifier.weight(1f).fillMaxHeight(), onClick = {
-                    when (i) { 0 -> m.go(Screen.NETWORK); 1 -> { m.networkTab = 2; m.go(Screen.NETWORK) }; 2, 4 -> m.openPage(Page.DNS); 3 -> m.openPage(Page.WEB); else -> {} }
+                    when (i) { 0 -> m.go(Screen.NETWORK); 1 -> { m.networkTab = 2; m.go(Screen.NETWORK) }; 2, 4 -> m.openPage(Page.DNS); 3 -> m.openPage(Page.WEB); 6 -> m.openPage(Page.REMOTE); else -> {} }
                 }) {
                     when (i) {
                         0 -> TechSwitch(m.protectionOn, enabled = !m.busy) { m.setProtection(it) }
@@ -120,6 +122,7 @@ fun ProtectionScreen(m: AppModel) {
                         }
                         3 -> TechSwitch(m.web.enabled(), enabled = !m.webBusy) { m.setWeb(it) }
                         5 -> if (WinDns.isWindows) TechSwitch(m.autostart) { WinDns.setAutostart(it); m.autostart = WinDns.autostartEnabled(); m.changed() }
+                        6 -> TechSwitch(m.remoteGuardOn) { m.setRemoteGuard(it) }
                         else -> {}
                     }
                 }

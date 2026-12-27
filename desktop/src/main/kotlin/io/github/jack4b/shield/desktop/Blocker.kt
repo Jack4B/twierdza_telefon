@@ -334,6 +334,9 @@ class Blocker(
     @Volatile var boundV6: String? = null
         private set
 
+    /** Przepuszczone zapytanie (strażnik zdalnego pulpitu szuka wśród nich stron banków). */
+    @Volatile var onHost: ((String) -> Unit)? = null
+
     /** Zapytania testowe (Test działania) i próby szyfrowanego DNS przeglądarek. */
     val testHits = AtomicLong()
     val dohAttempts = AtomicLong()
@@ -490,6 +493,7 @@ class Blocker(
                 lastAnomaly = "Wykryto anomalię DNS (DGA): ${alert.uniqueSuspiciousCount} losowych domen w minutę (np. ${alert.sampleDomain})"
             }
         }
+        onHost?.invoke(host)
         // Kanarek Firefoksa to sprawa techniczna — nie liczy się jako blokada.
         if (host != FIREFOX_CANARY) record(host, BlockKind.NONE, reason)
         // „Tylko szyfrowany”: program od razu wie, że się nie udało, zamiast czekać na limit czasu.

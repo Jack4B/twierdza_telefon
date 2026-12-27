@@ -341,7 +341,7 @@ fun TechButton(text: String, icon: ImageVector? = null, filled: Boolean = false,
     Row(
         modifier.clip(shape).background(if (enabled) bg else Color.Transparent).border(1.dp, if (filled && enabled) color else C.line, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         icon?.let { Icon(it, null, tint = fg, modifier = Modifier.size(18.dp)) }
         Text(text, color = fg, style = MaterialTheme.typography.labelLarge)

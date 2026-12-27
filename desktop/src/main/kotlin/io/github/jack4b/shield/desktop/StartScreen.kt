@@ -67,6 +67,17 @@ fun StartScreen(m: AppModel) {
             Text("„$name” pyta własny serwer DNS, więc reklamy i groźne strony nie są blokowane. Naprawia to jedna linia w konfiguracji.", color = C.textVariant)
         }
     }
+    m.remoteActive?.takeIf { it.name !in m.remoteIgnored() }?.let { r ->
+        Tile(border = C.warn.copy(alpha = 0.5f), tint = C.warn, onClick = { m.openPage(Page.REMOTE) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TechLabel("▲ działa ${r.name}", color = C.warn)
+                    Text("Ktoś może widzieć ten ekran i klikać za Ciebie. Nie loguj się teraz do banku.", color = C.textVariant)
+                }
+                TechButton("Zamknij ${r.name}", color = C.danger) { m.endRemote() }
+            }
+        }
+    }
 
     // ---- stan
     Tile(border = status.color.copy(alpha = 0.45f), tint = status.color) {

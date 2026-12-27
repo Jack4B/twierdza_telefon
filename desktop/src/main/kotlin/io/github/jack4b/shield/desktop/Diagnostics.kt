@@ -222,8 +222,20 @@ object Diagnostics {
                 "Nie wykryto popularnych narzędzi zdalnego pulpitu (AnyDesk, TeamViewer, RustDesk).",
             )
         }
+        out += remoteGuardCheck(m, WinProcesses.list(), WinProcesses.windows())
         out += screenshotCheck()
         return out
+    }
+
+    /** Strażnik widzi programy i okna Windows — bez tego nie ostrzeże. */
+    internal fun remoteGuardCheck(m: AppModel, procs: List<Proc>, windows: List<Win>): CheckResult {
+        val t = Page.REMOTE.title
+        return when {
+            !m.remoteGuardOn -> CheckResult(t, CheckState.INFO, "Wyłączony. Włączysz go w Ochronie.")
+            procs.isEmpty() || windows.isEmpty() -> CheckResult(t, CheckState.WARN, "Windows nie pokazuje Tarczy działających programów, więc ostrzeżenie się nie pojawi.")
+            else -> RemoteTools.active(procs, windows).firstOrNull()?.let { CheckResult(t, CheckState.WARN, "Teraz działa ${it.name}. Nie loguj się przy nim do banku.") }
+                ?: CheckResult(t, CheckState.PASS, "Działa. Tarcza widzi ${procs.size} procesów, żaden zdalny pulpit nie jest otwarty.")
+        }
     }
 
     /** Zainstalowane albo działające teraz (także przenośne, z folderu Pobrane) programy do zdalnego pulpitu. */
@@ -234,21 +246,16 @@ object Diagnostics {
             System.getenv("ProgramFiles(x86)"),
             System.getenv("LOCALAPPDATA"),
         ).map { java.io.File(it) }
-        val candidates = listOf(
+        val installed = listOf(
             "AnyDesk" to listOf("AnyDesk/AnyDesk.exe", "AnyDesk/anydesk.exe"),
             "TeamViewer" to listOf("TeamViewer/TeamViewer.exe"),
             "RustDesk" to listOf("RustDesk/rustdesk.exe"),
             "UltraViewer" to listOf("UltraViewer/UltraViewer_Desktop.exe"),
             "Supremo" to listOf("Supremo/Supremo.exe"),
         )
-        val running = runCatching {
-            ProcessHandle.allProcesses().toList().mapNotNull { p -> p.info().command().orElse(null)?.substringAfterLast('\\')?.lowercase() }
-        }.getOrDefault(emptyList())
-        return candidates.mapNotNull { (name, rels) ->
-            val found = roots.any { r -> rels.any { java.io.File(r, it).isFile } }
-            val exe = name.lowercase()
-            if (found || running.any { it.startsWith(exe) }) name else null
-        } + (if ("quickassist.exe" in running) listOf("Szybka pomoc Windows") else emptyList())
+        val found = installed.filter { (_, rels) -> roots.any { r -> rels.any { java.io.File(r, it).isFile } } }.map { it.first }
+        val running = runCatching { WinProcesses.list().mapNotNull { RemoteTools.byExe(it.exe)?.name } }.getOrDefault(emptyList())
+        return (found + running).distinct()
     }
 
     private fun modeText(mode: String) = when (mode) {
