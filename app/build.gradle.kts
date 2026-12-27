@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.jack4b.shield"
         minSdk = 29
         targetSdk = 36
-        versionCode = 96
-        versionName = "6.1.1"
+        versionCode = 97
+        versionName = "6.2.0"
         // Telefony są na ARM; bez bibliotek x86 APK jest o ok. 6 MB mniejszy.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

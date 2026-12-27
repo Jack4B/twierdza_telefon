@@ -110,6 +110,7 @@ fun ShieldNavHost(
                     onOpenPanic = { navController.navigate(PanicRoute) },
                     onOpenHardening = { navController.navigate(HardeningRoute) },
                     onOpenHelp = { navController.navigate(HelpRoute) },
+                    onOpenTransfer = { navController.navigate(TransferRoute) },
                 )
             }
             composable<CallManagerRoute> { entry ->
@@ -141,6 +142,16 @@ fun ShieldNavHost(
                     onOpenService = { navController.navigate(ServiceRoute(it.id)) },
                     onOpenSection = { navController.navigate(SettingsSectionRoute(it.name)) },
                     onScanQr = { navController.navigate(QrRoute) },
+                    onOpenTransfer = { navController.navigate(TransferRoute) { launchSingleTop = true } },
+                )
+            }
+            composable<TransferRoute> {
+                io.github.jack4b.shield.feature.setup.TransferScreen(
+                    onBack = { navController.popBackStack() },
+                    onDone = { navController.navigateToTopLevel(TopLevelDestination.HOME) },
+                    onOpenServices = { navController.navigate(SettingsSectionRoute(SettingsSection.SERVICES.name)) },
+                    onOpenHttps = { navController.navigate(HttpsShieldRoute) },
+                    onOpenGuard = { navController.navigate(CallGuardRoute) },
                 )
             }
             composable<ScamGuideRoute> {

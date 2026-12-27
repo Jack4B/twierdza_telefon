@@ -76,7 +76,7 @@ fun AutoRefreshCard(
             GroupItem(Modifier.padding(Spacing.l)) {
                 Text(stringResource(R.string.ar_3), style = MaterialTheme.typography.titleMedium)
                 Column(Modifier.selectableGroup()) {
-                    listOf(1 to stringResource(R.string.ar_4), 3 to "Co 3 dni", 7 to stringResource(R.string.ar_5)).forEach { (d, label) ->
+                    listOf(1 to stringResource(R.string.ar_4), 3 to stringResource(R.string.ar_3days), 7 to stringResource(R.string.ar_5)).forEach { (d, label) ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()

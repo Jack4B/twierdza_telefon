@@ -38,6 +38,7 @@ import io.github.jack4b.shield.ui.navigation.SettingsSectionRoute
 import io.github.jack4b.shield.ui.navigation.WireGuardRoute
 import io.github.jack4b.shield.ui.navigation.TrackerRadarRoute
 import io.github.jack4b.shield.ui.navigation.TroubleshootRoute
+import io.github.jack4b.shield.ui.navigation.TransferRoute
 import java.text.Normalizer
 
 /**
@@ -101,6 +102,7 @@ object SettingsSearch {
         SettingEntry(R.string.set_app_lock, listOf(HOME, R.string.och_privacy), R.string.srch_k_lock, SettingsSectionRoute(SettingsSection.PRIVACY.name), SettingToggle.APP_LOCK),
         SettingEntry(R.string.set_hide_recents, listOf(HOME, R.string.och_privacy), R.string.srch_k_recents, SettingsSectionRoute(SettingsSection.PRIVACY.name), SettingToggle.HIDE_RECENTS),
         SettingEntry(R.string.set_backup, listOf(HOME), R.string.srch_k_backup, SettingsSectionRoute(SettingsSection.BACKUP.name)),
+        SettingEntry(R.string.mv_title, listOf(HOME, R.string.set_backup), R.string.srch_k_transfer, TransferRoute, check = true),
         SettingEntry(R.string.mode_card_title, listOf(HOME), R.string.srch_k_mode, SettingsSectionRoute(SettingsSection.MODE.name)),
         SettingEntry(R.string.set_updates, listOf(HOME), R.string.srch_k_updates, SettingsSectionRoute(SettingsSection.UPDATES.name)),
         SettingEntry(R.string.set_about, listOf(HOME), R.string.srch_k_about, SettingsSectionRoute(SettingsSection.ABOUT.name)),
@@ -117,7 +119,7 @@ object SettingsSearch {
         SettingEntry(R.string.srch_t_check_msg, listOf(R.string.module_messages), R.string.srch_k_checkmsg, MessageShieldRoute(), check = true),
         SettingEntry(R.string.qr_label, listOf(R.string.module_links), R.string.srch_k_qr, QrRoute, check = true),
         SettingEntry(R.string.pa_anti_trojan_title, listOf(R.string.module_scanner), R.string.srch_k_audit, PermissionAuditRoute, check = true),
-        SettingEntry(R.string.tr_title, listOf(R.string.module_scanner), R.string.srch_k_radar, TrackerRadarRoute, check = true),
+        SettingEntry(R.string.mv_title, listOf(R.string.module_scanner), R.string.srch_k_radar, TrackerRadarRoute, check = true),
         SettingEntry(R.string.och_system, listOf(HOME), R.string.srch_k_system, HardeningRoute, check = true, expert = true),
         SettingEntry(R.string.tools_chip_label, listOf(HOME), R.string.srch_k_tools, SecurityToolsRoute, check = true),
         SettingEntry(R.string.sg_title, listOf(HOME), R.string.srch_k_scam, ScamGuideRoute, check = true),

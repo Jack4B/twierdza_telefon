@@ -52,7 +52,19 @@ Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamię
 - Skrót: Tarcza → Wiadomości → **Działanie w tle**.
 - Call Shield działa nawet bez tego (system sam budzi usługę przy połączeniu), Message Shield — może się zatrzymywać.
 
+### Xiaomi, Redmi, POCO (HyperOS / MIUI)
+
+Autostart jest tu osobnym przełącznikiem, domyślnie wyłączonym: Ochrona → Kopia zapasowa → „Dokończ ustawianie telefonu” → Autostart
+(albo Bloker → Działanie w tle). Tarcza otwiera listę systemową; jeśli na danej wersji systemu tego ekranu nie ma, otwiera informacje
+o aplikacji. Stanu przełącznika aplikacja nie może odczytać.
+
 ## 5. Lista kontrolna testu
+
+### Nowe w 6.2.0 — przenosiny na drugi telefon
+- [ ] Wczytanie kopii otwiera „Dokończ ustawianie telefonu”, a pobieranie rusza samo
+- [ ] Wyjście z aplikacji w trakcie: pobieranie i tak się kończy (najpóźniej po kilku minutach)
+- [ ] Bez internetu: po powrocie sieci brakujące listy pobierają się same
+- [ ] Xiaomi 14T: „Autostart” otwiera listę z przełącznikiem przy Tarczy
 
 ### Najpierw: Test działania (0.7.0) — 1 tapnięcie
 Start → **Test działania** (ikona w nagłówku, lub Ochrona → Test działania). Tarcza sama sprawdza na tym telefonie:

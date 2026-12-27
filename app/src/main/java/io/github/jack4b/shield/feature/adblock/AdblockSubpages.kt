@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,7 +69,13 @@ fun AdblockBackgroundScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun AdblockBackgroundContent(state: AdblockUiState, actions: AdblockActions, onBack: () -> Unit) {
+fun AdblockBackgroundContent(
+    state: AdblockUiState,
+    actions: AdblockActions,
+    onBack: () -> Unit,
+    maker: io.github.jack4b.shield.feature.setup.PhoneMaker = io.github.jack4b.shield.feature.setup.PhoneMaker.current(),
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val settings = state.settings
     AdblockSubpage(stringResource(R.string.blk_bg), onBack) {
         item {
@@ -107,6 +114,16 @@ fun AdblockBackgroundContent(state: AdblockUiState, actions: AdblockActions, onB
                     leading = { IconBubble(Icons.Rounded.Shield, size = 40) },
                     modifier = Modifier.clickable(onClick = actions.onOpenVpnSettings),
                 )
+                maker.autostartText?.let { text ->
+                    ListRow(
+                        title = stringResource(R.string.mv_autostart),
+                        subtitle = stringResource(text),
+                        leading = { IconBubble(Icons.Rounded.RestartAlt, size = 40) },
+                        modifier = Modifier.clickable {
+                            io.github.jack4b.shield.feature.setup.BackgroundGuide.run { openFirst(context, autostartIntents(context, maker)) }
+                        },
+                    )
+                }
             }
         }
     }

@@ -113,6 +113,7 @@ fun SettingsScreen(
     onOpenService: (ExternalService) -> Unit = {},
     onOpenSection: (SettingsSection) -> Unit = {},
     onScanQr: () -> Unit = {},
+    onOpenTransfer: () -> Unit = {},
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -122,8 +123,13 @@ fun SettingsScreen(
         onOpenSection = onOpenSection,
         onBack = onBack,
         onOpenService = onOpenService,
-        autoRefresh = { AutoRefreshCardConnected(state.settings) },
-        backup = { BackupSection(onScanQr = onScanQr) },
+        autoRefresh = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                io.github.jack4b.shield.feature.setup.DownloadCardConnected()
+                AutoRefreshCardConnected(state.settings)
+            }
+        },
+        backup = { BackupSection(onScanQr = onScanQr, onOpenTransfer = onOpenTransfer) },
         onThemeMode = viewModel::setThemeMode,
         onThemePalette = viewModel::setThemePalette,
         onDynamicColor = viewModel::setDynamicColor,

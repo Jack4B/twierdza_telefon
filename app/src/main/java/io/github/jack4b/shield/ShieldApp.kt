@@ -74,6 +74,16 @@ class AppContainer(context: Context) {
     val refresher: io.github.jack4b.shield.data.refresh.Refresher by lazy {
         io.github.jack4b.shield.data.refresh.Refresher(context.applicationContext, settingsRepository, feedRepository, apiKeyStore, adblockRepository, adblockRuntime)
     }
+    /** Pobiera naraz wszystkie włączone bazy i listy, których brakuje (po wczytaniu kopii albo z przycisku). */
+    val setupDownloader: io.github.jack4b.shield.data.refresh.SetupDownloader by lazy {
+        io.github.jack4b.shield.data.refresh.SetupDownloader(
+            context.applicationContext, applicationScope, settingsRepository, feedRepository, apiKeyStore, adblockRepository, adblockRuntime,
+        )
+    }
+    /** Przenosiny na ten telefon: kopia wczytana, zgody i pobieranie jeszcze do dokończenia. */
+    val transferStore: io.github.jack4b.shield.data.backup.TransferStore by lazy {
+        io.github.jack4b.shield.data.backup.TransferStore(context.applicationContext)
+    }
     val backup: io.github.jack4b.shield.data.backup.BackupManager by lazy {
         io.github.jack4b.shield.data.backup.BackupManager(
             settingsRepository, adblockRepository, callShieldRepository, messageShieldRepository, BuildConfig.VERSION_NAME, apiKeyStore,
@@ -203,6 +213,10 @@ class ShieldApp : Application() {
         container.applicationScope.launch {
             container.adblockRepository.settings.map { io.github.jack4b.shield.feature.adblock.VpnKeeper.keepsAlive(it) }.distinctUntilChanged()
                 .collect { runCatching { io.github.jack4b.shield.feature.adblock.VpnKeeper.schedule(this@ShieldApp, it) } }
+        }
+        // Pobieranie po wczytaniu kopii, przerwane zamknięciem aplikacji.
+        container.applicationScope.launch {
+            if (container.setupDownloader.pending) runCatching { container.setupDownloader.resumeIfPending() }
         }
         // Automatyczne odświeżanie baz — planowane w systemie (JobScheduler), zgodnie z ustawieniami.
         container.applicationScope.launch {

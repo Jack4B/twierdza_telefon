@@ -117,6 +117,7 @@ fun HomeScreen(
     onOpenPanic: () -> Unit = {},
     onOpenHardening: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
+    onOpenTransfer: () -> Unit = {},
     onOpenLog: () -> Unit = {},
     onOpenGuard: () -> Unit = {},
 ) {
@@ -179,6 +180,8 @@ fun HomeScreen(
         onOpenLog = onOpenLog,
         onOpenGuard = onOpenGuard,
         onHideGuardTip = viewModel::hideGuardTip,
+        onOpenTransfer = onOpenTransfer,
+        onHideTransfer = { viewModel.hideTransfer() },
         stats = stats,
         live = { liveBlocks.value },
         snackbarHostState = snackbar,
@@ -236,6 +239,8 @@ fun HomeContent(
     onOpenLog: () -> Unit = {},
     onOpenGuard: () -> Unit = {},
     onHideGuardTip: () -> Unit = {},
+    onOpenTransfer: () -> Unit = {},
+    onHideTransfer: () -> Unit = {},
     stats: HomeStats = HomeStats(),
     live: () -> List<LiveBlock> = { emptyList() },
     animate: Boolean = true,
@@ -333,6 +338,9 @@ fun HomeContent(
                     onEditProfiles = { editProfiles = true },
                 )
             }
+            state.transfer?.let { t ->
+                item { TransferTip(t, onOpen = onOpenTransfer, onHide = onHideTransfer) }
+            }
             state.wireGuard?.let { wg ->
                 item { WireGuardRow(wg, onToggle = onWireGuard, onConnect = onConnectServer, onOpen = onOpenWireGuard) }
             }
@@ -370,7 +378,7 @@ fun HomeContent(
                 item { LiveTicker(live = live, moving = motion, clock = clock, onOpen = onOpenLog) }
             }
             item { UniversalCheck(onCheck = check, onScanQr = onScanQr) }
-            if (state.feedEntries == 0 && !easy) {
+            if (state.feedEntries == 0 && !easy && state.transfer == null) {
                 item { BoostTip(onClick = { onOpenService(ExternalService.CERT_POLSKA) }) }
             }
             if (state.showGuardTip) {
@@ -744,6 +752,30 @@ internal fun Sparkline(values: List<Int>, primary: Color, tertiary: Color, modif
         val end = points.last()
         drawCircle(tertiary.copy(alpha = 0.25f), radius = stroke * 3.4f, center = end)
         drawCircle(tertiary, radius = stroke * 1.5f, center = end)
+    }
+}
+
+/** Kopia wczytana, ale telefon nie jest jeszcze gotowy: postęp pobierania i droga do brakujących zgód. */
+@Composable
+private fun TransferTip(progress: io.github.jack4b.shield.data.refresh.DownloadProgress, onOpen: () -> Unit, onHide: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    GlassCard(RoundedCornerShape(24.dp), onClick = onOpen) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Icon(Icons.Rounded.Download, null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.mv_tip_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (progress.running) stringResource(R.string.dl_running, progress.done, progress.total) else stringResource(R.string.mv_tip_text),
+                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(Modifier.align(Alignment.End)) {
+                TextButton(onClick = onHide) { Text(stringResource(R.string.mv_tip_hide), color = scheme.onSurfaceVariant) }
+                TextButton(onClick = onOpen) { Text(stringResource(R.string.mv_tip_open)) }
+            }
+        }
     }
 }
 

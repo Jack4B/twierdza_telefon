@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.AlertDialog
@@ -50,6 +51,7 @@ import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -59,7 +61,7 @@ import java.util.Locale
 
 /** Kopia zapasowa ustawień i reguł do pliku wybranego przez użytkownika (SAF) oraz przenoszenie przez kod QR — bez chmury. */
 @Composable
-fun BackupSection(onScanQr: () -> Unit = {}) {
+fun BackupSection(onScanQr: () -> Unit = {}, onOpenTransfer: () -> Unit = {}) {
     val context = LocalContext.current
     val strings = androidx.compose.ui.platform.LocalResources.current
     val c = context.appContainer
@@ -74,6 +76,10 @@ fun BackupSection(onScanQr: () -> Unit = {}) {
     var locked by remember { mutableStateOf<String?>(null) }
     var passwordError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var restored by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(restored) {
+        if (restored) { restored = false; onOpenTransfer() }
+    }
     val savedKeys by c.apiKeyStore.savedKeys.collectAsStateWithLifecycle()
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
 
@@ -182,6 +188,12 @@ fun BackupSection(onScanQr: () -> Unit = {}) {
             leading = { IconBubble(Icons.Rounded.Restore, size = 40) },
             modifier = Modifier.clickable(onClick = onScanQr),
         )
+        ListRow(
+            title = stringResource(R.string.mv_title),
+            subtitle = stringResource(R.string.mv_row_sub),
+            leading = { IconBubble(Icons.Rounded.PhoneAndroid, size = 40) },
+            modifier = Modifier.clickable(onClick = onOpenTransfer),
+        )
     }
 
     preview?.let { p ->
@@ -215,12 +227,15 @@ fun BackupSection(onScanQr: () -> Unit = {}) {
                     gate.guard {
                         c.applicationScope.launch {
                             val r = runCatching { c.backup.restore(chosen) }
-                            // Listy blokera z kopii — pobranie brakujących w tle.
-                            runCatching {
-                                val s = c.adblockRepository.current()
-                                s.allLists.filter { it.id in s.lists && it.id !in c.adblockRepository.listStatus.value }.forEach { c.adblockRepository.download(it) }
+                            r.onSuccess {
+                                // Ustawienie z kopii ma też włączyć albo wyłączyć „Otwórz za pomocą” w systemie.
+                                runCatching { c.linkShieldToggle.setEnabled(c.settingsRepository.settings.first().linkShieldEnabled) }
+                                c.transferStore.begin()
+                                // Kopia nie ma w sobie baz i list: pobierz wszystko, co było włączone.
+                                c.setupDownloader.start(suggest = false)
                             }
                             withContext(Dispatchers.Main) {
+                                restored = r.isSuccess
                                 toast(
                                     r.fold(
                                         { strings.getString(R.string.bk_restored, it.rulesAdded, it.rulesExisting) + (if (it.keysRestored > 0) strings.getString(R.string.bk_restored_keys, it.keysRestored) else ".") },

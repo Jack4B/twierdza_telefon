@@ -297,7 +297,7 @@
     <string name="bk_5">Restore from file</string>
     <string name="bk_6">E.g. after reinstalling or on a new phone. You’ll see what’s in the backup first.</string>
     <string name="bk_7">Restore backup?</string>
-    <string name="bk_8">"Settings will be replaced, rules added. Databases and lists will download again. "</string>
+    <string name="bk_8">"Settings will be replaced, rules added. Databases and lists will download on their own (usually a few MB). "</string>
     <string name="bk_9">API keys from the backup will replace those saved on the phone.</string>
     <string name="bk_10">API keys need to be entered again.</string>
     <string name="bk_11">Restore</string>
@@ -3053,4 +3053,54 @@
     <string name="wg_home_state">%1$s · WireGuard</string>
     <string name="wg_home_manage">Servers and settings</string>
     <string name="wg_selected_cd">Selected</string>
+
+    <!-- 6.2.0: przenosiny na nowy telefon -->
+    <string name="ar_3days">Every 3 days</string>
+    <string name="dl_running">Downloading databases and lists: %1$d of %2$d</string>
+    <string name="dl_background">You can leave this screen. If the connection drops, Shield will finish on its own.</string>
+    <string name="dl_done">All databases and lists downloaded</string>
+    <string name="dl_done_text">From now on they refresh on their own.</string>
+    <string name="dl_failed_line">%1$s: %2$s</string>
+    <string name="dl_consent">By tapping, you agree to download and use these databases. Shield only downloads files and sends no data of yours.</string>
+    <string name="dl_all">Download everything</string>
+    <string name="dl_retry">Try again</string>
+    <string name="dl_bad_key">the service rejected the API key</string>
+    <string name="dl_no_key">an API key is needed</string>
+    <string name="mv_title">Finish setting up this phone</string>
+    <string name="mv_row_sub">Missing databases and lists, plus the permissions a backup cannot carry over.</string>
+    <string name="mv_intro">The backup carries over rules and settings. Shield downloads the databases on its own, but Android wants you to grant permissions on each phone separately.</string>
+    <string name="mv_downloads">Databases and lists</string>
+    <string name="mv_consents">Permissions on this phone</string>
+    <string name="mv_contacts">Contacts</string>
+    <string name="mv_contacts_text">You turned on “contacts only”, so Shield needs to know who your contacts are.</string>
+    <string name="mv_blocker_text">Android will ask you to allow a VPN connection. It is a filter on this phone, not an external server.</string>
+    <string name="mv_https">HTTPS Shield certificate</string>
+    <string name="mv_https_text">Each phone has its own. Create it and install it here.</string>
+    <string name="mv_keys">API keys</string>
+    <string name="mv_keys_text">These databases will not download without a key: %1$s.</string>
+    <string name="mv_battery">Run in the background</string>
+    <string name="mv_battery_text">So the phone does not put Shield to sleep. It uses little battery: most of the time it waits for events.</string>
+    <string name="mv_autostart">Autostart</string>
+    <string name="mv_autostart_xiaomi">Xiaomi, Redmi and POCO: turn on autostart for Shield (newer systems call it “Background autostart”). Without it the phone may not start Shield after a restart.</string>
+    <string name="mv_autostart_oplus">Oppo, Realme and OnePlus: open battery usage, then allow auto launch and background activity.</string>
+    <string name="mv_cannot_check">Shield cannot check whether it is on.</string>
+    <string name="mv_open">Open</string>
+    <string name="mv_not_moved">A backup never contains history, WireGuard servers, your trusted person’s number, the family password or the watched folder. Set those up again.</string>
+    <string name="mv_tip_title">Backup loaded. Finish setting up this phone</string>
+    <string name="mv_tip_text">Check downloads and grant the missing permissions.</string>
+    <string name="mv_tip_hide">Hide</string>
+    <string name="mv_tip_open">Finish</string>
+    <string name="srch_k_transfer">new phone transfer move download all lists databases permissions autostart xiaomi redmi poco</string>
+    <plurals name="dl_missing">
+        <item quantity="one">%1$d item to download</item>
+        <item quantity="other">%1$d items to download</item>
+    </plurals>
+    <plurals name="dl_failed">
+        <item quantity="one">%1$d item failed to download</item>
+        <item quantity="other">%1$d items failed to download</item>
+    </plurals>
+    <plurals name="mv_later">
+        <item quantity="one">Finish later (%1$d left)</item>
+        <item quantity="other">Finish later (%1$d left)</item>
+    </plurals>
 </resources>

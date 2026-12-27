@@ -1827,7 +1827,7 @@ open class ScreenshotTest {
     @Config(qualifiers = "+h1200dp")
     fun blocker_background() = capture("78_blocker_background") {
         ShieldTheme(ThemeMode.DARK) {
-            io.github.jack4b.shield.feature.adblock.AdblockBackgroundContent(blocker(), io.github.jack4b.shield.feature.adblock.AdblockActions(), onBack = {})
+            io.github.jack4b.shield.feature.adblock.AdblockBackgroundContent(blocker(), io.github.jack4b.shield.feature.adblock.AdblockActions(), onBack = {}, maker = io.github.jack4b.shield.feature.setup.PhoneMaker.OPLUS)
         }
     }
 
@@ -2057,6 +2057,69 @@ open class ScreenshotTest {
                 Column { io.github.jack4b.shield.feature.home.WireGuardMenuItems(wgHome(io.github.jack4b.shield.feature.wireguard.WgQuick.ON), {}, {}) }
             }
         }
+    }
+
+    private fun transferUi(done: Boolean): io.github.jack4b.shield.feature.setup.TransferUi {
+        val lists = listOf("majkiit_ads", "hagezi_light", "easylist").mapNotNull(io.github.jack4b.shield.data.adblock.FilterCatalog::byId)
+            .map { io.github.jack4b.shield.data.refresh.DownloadItem.Blocklist(it) }
+        val feeds = listOf(io.github.jack4b.shield.data.feeds.FeedSource.CERT_POLSKA, io.github.jack4b.shield.data.feeds.FeedSource.HAGEZI)
+            .map { io.github.jack4b.shield.data.refresh.DownloadItem.Feed(it) }
+        val plan = io.github.jack4b.shield.data.refresh.DownloadPlan(
+            items = if (done) emptyList() else feeds + lists,
+            missingKeys = if (done) emptyList() else listOf(ExternalService.URLHAUS, ExternalService.PHONEBLOCK),
+        )
+        val maker = io.github.jack4b.shield.feature.setup.PhoneMaker.XIAOMI
+        return io.github.jack4b.shield.feature.setup.TransferUi(
+            items = io.github.jack4b.shield.feature.setup.TransferSteps.of(
+                AppSettings(callGuard = true, callPolicy = io.github.jack4b.shield.engine.call.CallPolicy(contactsOnly = true)),
+                io.github.jack4b.shield.data.adblock.AdblockSettings(enabled = true, fullFirewall = true, httpsFiltering = true),
+                plan.missingKeys,
+                io.github.jack4b.shield.feature.setup.PhoneState(
+                    notifications = true, callRole = true, contacts = done, messageAccess = done, blockerRunning = done, httpsCertificate = done,
+                    usageAccess = done, batteryUnrestricted = done, autostartOpened = done, maker = maker,
+                ),
+            ),
+            plan = plan,
+            progress = if (done) io.github.jack4b.shield.data.refresh.DownloadProgress() else {
+                io.github.jack4b.shield.data.refresh.DownloadProgress(running = true, done = 2, total = 5, current = setOf("HaGeZi TIF mini", "EasyList"))
+            },
+            maker = maker,
+        )
+    }
+
+    /** Po wczytaniu kopii na nowym Xiaomi: pobieranie w toku, większość zgód przed nami. */
+    @Test
+    @Config(qualifiers = "+h2200dp")
+    fun transfer() = capture("109_transfer") {
+        ShieldTheme(ThemeMode.DARK) { io.github.jack4b.shield.feature.setup.TransferContent(transferUi(false), {}, {}, {}, {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "+h2200dp")
+    fun transfer_done() = capture("110_transfer_done") {
+        ShieldTheme(ThemeMode.LIGHT) { io.github.jack4b.shield.feature.setup.TransferContent(transferUi(true), {}, {}, {}, {}) }
+    }
+
+    /** Karta „Pobierz wszystko”: brakujące pozycje, propozycja na pustym telefonie, błąd i pobieranie. */
+    @Test
+    @Config(qualifiers = "+h1300dp")
+    fun download_card() = capture("111_download_card") {
+        val plan = transferUi(false).plan
+        val idle = io.github.jack4b.shield.data.refresh.DownloadProgress()
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                io.github.jack4b.shield.feature.setup.DownloadCard(plan, idle, {})
+                io.github.jack4b.shield.feature.setup.DownloadCard(plan.copy(items = plan.items.take(2), recommended = setOf(io.github.jack4b.shield.data.feeds.FeedSource.CERT_POLSKA)), idle, {})
+                io.github.jack4b.shield.feature.setup.DownloadCard(plan, idle.copy(failed = listOf(io.github.jack4b.shield.data.refresh.DownloadFailure("CERT Polska", "HTTP 503"))), {})
+            }
+        }
+    }
+
+    /** Start po wczytaniu kopii, zanim telefon jest gotowy. */
+    @Test
+    fun transfer_home() = capture("112_transfer_home") {
+        val state = HomeUiState(transfer = io.github.jack4b.shield.data.refresh.DownloadProgress(running = true, done = 5, total = 12))
+        ShieldTheme(ThemeMode.DARK) { HomeContent(state, {}, {}, animate = false) }
     }
 
     private val NOW = System.currentTimeMillis()

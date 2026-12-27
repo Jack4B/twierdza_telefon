@@ -71,6 +71,8 @@ data class HomeUiState(
     val recent: List<RecentItem> = emptyList(),
     /** Strażnik rozmowy jeszcze niewłączony, a podpowiedź nie została schowana. */
     val guardTip: Boolean = false,
+    /** Kopia wczytana na tym telefonie, a zgody lub pobieranie jeszcze niedokończone. */
+    val transfer: io.github.jack4b.shield.data.refresh.DownloadProgress? = null,
     /** Aktywny profil ochrony 1-tap. */
     val activeProfile: io.github.jack4b.shield.engine.backup.ProtectionProfile = io.github.jack4b.shield.engine.backup.ProtectionProfile.DAILY,
     /** Poziom złożoności interfejsu (Łatwy / Ekspert). */
@@ -132,6 +134,8 @@ class HomeViewModel(
     links: io.github.jack4b.shield.data.links.LinkHistoryRepository? = null,
     private val profileManager: io.github.jack4b.shield.data.profiles.ProfileManager? = null,
     wireGuard: io.github.jack4b.shield.data.wireguard.WireGuardStore? = null,
+    private val transferStore: io.github.jack4b.shield.data.backup.TransferStore? = null,
+    downloader: io.github.jack4b.shield.data.refresh.SetupDownloader? = null,
 ) : ViewModel() {
 
     /** „Odblokuj” z sekcji Wymaga uwagi — jak w Historii (zawsze z „Cofnij”). */
@@ -206,7 +210,13 @@ class HomeViewModel(
         kotlinx.coroutines.flow.flowOf(null)
     }
 
-    val uiState: StateFlow<HomeUiState> = combine(withAdblock, recent, wgHome) { s, r, wg -> s.copy(recent = r, wireGuard = wg) }
+    private val transfer = if (transferStore != null && downloader != null) {
+        combine(transferStore.state, downloader.progress) { t, p -> p.takeIf { t.open } }.distinctUntilChanged()
+    } else {
+        kotlinx.coroutines.flow.flowOf(null)
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(withAdblock, recent, wgHome, transfer) { s, r, wg, t -> s.copy(recent = r, wireGuard = wg, transfer = t) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     /** Ostatnie blokady dla żywej tarczy i paska na żywo — próbkowane, żeby lawina zapytań nie męczyła ekranu. */
@@ -216,6 +226,7 @@ class HomeViewModel(
         .map { entries -> entries.take(8).map { LiveBlock(it.id, it.name.substringBefore('/'), it.app) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    fun hideTransfer() = transferStore?.finish()
     fun hideGuardTip() = viewModelScope.launch { settings.hideGuardTip() }
     fun pauseAdblock() = viewModelScope.launch { adblockRepo?.pauseFor(60) }
     fun resumeAdblock() = viewModelScope.launch { adblockRepo?.resume() }
@@ -254,6 +265,7 @@ class HomeViewModel(
                 HomeViewModel(
                     c.settingsRepository, c.callShieldRepository, c.messageShieldRepository, c.feedRepository, c.linkShieldToggle,
                     c.adblockRuntime, c.adblockRepository, c.linkHistoryRepository, c.profileManager, c.wireGuardStore,
+                    c.transferStore, c.setupDownloader,
                 )
             }
         }

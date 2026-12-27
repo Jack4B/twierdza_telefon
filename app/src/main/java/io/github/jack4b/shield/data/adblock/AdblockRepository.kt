@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import java.util.concurrent.ConcurrentHashMap
 import java.io.File
 import java.io.IOException
 import java.net.URL
@@ -696,7 +698,21 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     private fun file(id: String) = File(dir, "$id.txt")
 
     /** Pobiera listę (tylko po akcji użytkownika albo przy pierwszym włączeniu modułu). */
-    suspend fun download(list: FilterList): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun download(list: FilterList): Result<Int> {
+        val asked = System.currentTimeMillis()
+        return downloadLocks.getOrPut(list.id) { Mutex() }.withLock {
+            // Ktoś inny (np. „Pobierz wszystko”) pobrał tę listę, gdy czekaliśmy na swoją kolej.
+            listStatus.value[list.id]?.takeIf { it.updatedAt >= asked }?.let { return@withLock Result.success(it.entries) }
+            downloadNow(list)
+        }
+    }
+
+    private val downloadLocks = ConcurrentHashMap<String, Mutex>()
+
+    /** Listy pobierają się równolegle, więc odczyt katalogu i podmiana stanu muszą iść razem. */
+    private fun publishStatus() = synchronized(downloadLocks) { _status.value = readStatus() }
+
+    private suspend fun downloadNow(list: FilterList): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val tmp = File(dir, "${list.id}.part")
             try {
@@ -734,7 +750,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
                 }
                 meta.edit().putInt("${list.id}.count", count).putInt("${list.id}.browser", browserRules)
                     .putLong("${list.id}.updated", System.currentTimeMillis()).apply()
-                _status.value = readStatus()
+                publishStatus()
                 count
             } catch (e: Throwable) {
                 tmp.delete()
@@ -762,7 +778,7 @@ class AdblockRepository(context: Context, private val feeds: FeedDao, private va
     suspend fun deleteList(list: FilterList) = withContext(Dispatchers.IO) {
         file(list.id).delete()
         meta.edit().remove("${list.id}.browser").remove("${list.id}.count").remove("${list.id}.updated").apply()
-        _status.value = readStatus()
+        publishStatus()
     }
 
     // ---------- Filtr ----------

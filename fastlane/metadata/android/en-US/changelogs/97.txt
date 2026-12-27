@@ -1,0 +1,4 @@
+• New phone: after loading a backup, Shield downloads every list and database you had on by itself, even if the connection drops
+• “Download everything” button in External services and Lists, with progress and reasons for errors
+• “Finish setting up this phone”: one list of permissions a backup cannot carry over
+• Xiaomi, Redmi, POCO, Oppo, Realme and OnePlus: shortcut to autostart

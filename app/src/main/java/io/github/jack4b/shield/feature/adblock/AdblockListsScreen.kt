@@ -139,6 +139,7 @@ fun AdblockListsScreen(onBack: () -> Unit, subscribe: String? = null) {
         check = check,
         snackbar = snackbar,
         onBack = onBack,
+        downloads = { io.github.jack4b.shield.feature.setup.DownloadCardConnected() },
         actions = ListsActions(
             onToggle = { l, on -> if (on) vm.setList(l, true) else gate.guard { vm.setList(l, false) } },
             onRefresh = vm::refreshList,
@@ -164,6 +165,7 @@ fun AdblockListsContent(
     actions: ListsActions,
     onBack: () -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    downloads: (@Composable () -> Unit)? = null,
 ) {
     val settings = state.settings
     var filter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
@@ -270,6 +272,7 @@ fun AdblockListsContent(
                 )
             }
             if (state.downloading.isNotEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            downloads?.let { slot -> item(key = "downloads") { slot() } }
             item { DomainChecker(check, settings.securityFeeds, actions) }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {

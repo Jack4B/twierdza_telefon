@@ -1,0 +1,4 @@
+• Nowy telefon: po wczytaniu kopii Tarcza sama pobiera wszystkie włączone listy i bazy, także po utracie internetu
+• Przycisk „Pobierz wszystko” w Serwisach zewnętrznych i Listach, z postępem i przyczyną błędów
+• „Dokończ ustawianie telefonu”: jedna lista zgód, których kopia nie przenosi
+• Xiaomi, Redmi, POCO, Oppo, Realme i OnePlus: skrót do autostartu

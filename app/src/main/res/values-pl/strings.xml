@@ -299,7 +299,7 @@
     <string name="bk_5">Przywróć z pliku</string>
     <string name="bk_6">Np. po reinstalacji albo na nowym telefonie. Najpierw zobaczysz, co jest w kopii.</string>
     <string name="bk_7">Przywrócić kopię?</string>
-    <string name="bk_8">"Ustawienia zostaną zastąpione, reguły dopisane. Bazy i listy pobiorą się ponownie. "</string>
+    <string name="bk_8">"Ustawienia zostaną zastąpione, reguły dopisane. Bazy i listy pobiorą się same (zwykle kilka MB). "</string>
     <string name="bk_9">Klucze API z kopii zastąpią zapisane na telefonie.</string>
     <string name="bk_10">Klucze API trzeba wpisać jeszcze raz.</string>
     <string name="bk_11">Przywróć</string>
@@ -3093,4 +3093,60 @@
     <string name="wg_home_state">%1$s · WireGuard</string>
     <string name="wg_home_manage">Serwery i ustawienia</string>
     <string name="wg_selected_cd">Wybrany</string>
+
+    <!-- 6.2.0: przenosiny na nowy telefon -->
+    <string name="ar_3days">Co 3 dni</string>
+    <string name="dl_running">Pobieram bazy i listy: %1$d z %2$d</string>
+    <string name="dl_background">Możesz wyjść z tego ekranu. Gdy zniknie internet, Tarcza dokończy sama.</string>
+    <string name="dl_done">Wszystkie bazy i listy pobrane</string>
+    <string name="dl_done_text">Od teraz odświeżają się same.</string>
+    <string name="dl_failed_line">%1$s: %2$s</string>
+    <string name="dl_consent">Dotknięcie to zgoda na pobranie i używanie tych baz. Tarcza tylko pobiera pliki, nie wysyła Twoich danych.</string>
+    <string name="dl_all">Pobierz wszystko</string>
+    <string name="dl_retry">Spróbuj ponownie</string>
+    <string name="dl_bad_key">serwis odrzucił klucz API</string>
+    <string name="dl_no_key">potrzebny klucz API</string>
+    <string name="mv_title">Dokończ ustawianie telefonu</string>
+    <string name="mv_row_sub">Brakujące bazy i listy oraz zgody, których kopia nie przenosi.</string>
+    <string name="mv_intro">Kopia przenosi reguły i ustawienia. Bazy Tarcza pobiera sama, ale zgody Android każe nadać na każdym telefonie osobno.</string>
+    <string name="mv_downloads">Bazy i listy</string>
+    <string name="mv_consents">Zgody na tym telefonie</string>
+    <string name="mv_contacts">Kontakty</string>
+    <string name="mv_contacts_text">Masz włączone „tylko kontakty”, więc Tarcza musi wiedzieć, kto w nich jest.</string>
+    <string name="mv_blocker_text">Android zapyta o zgodę na połączenie VPN. To filtr na telefonie, nie obcy serwer.</string>
+    <string name="mv_https">Certyfikat Tarczy HTTPS</string>
+    <string name="mv_https_text">Każdy telefon ma swój własny. Utwórz go i zainstaluj tutaj.</string>
+    <string name="mv_keys">Klucze API</string>
+    <string name="mv_keys_text">Bez klucza nie pobiorą się: %1$s.</string>
+    <string name="mv_battery">Działanie w tle</string>
+    <string name="mv_battery_text">Żeby telefon nie usypiał Tarczy. Zużywa mało baterii, bo głównie czeka na zdarzenia.</string>
+    <string name="mv_autostart">Autostart</string>
+    <string name="mv_autostart_xiaomi">Xiaomi, Redmi i POCO: włącz autostart dla Tarczy (w nowszym systemie „Autostart w tle”). Bez niego telefon może nie uruchomić Tarczy po restarcie.</string>
+    <string name="mv_autostart_oplus">Oppo, Realme i OnePlus: wejdź w użycie baterii i zezwól na autostart oraz działanie w tle.</string>
+    <string name="mv_cannot_check">Tarcza nie może sprawdzić, czy jest włączony.</string>
+    <string name="mv_open">Otwórz</string>
+    <string name="mv_not_moved">Kopia nie zawiera historii, serwerów WireGuard, numeru bliskiej osoby, hasła rodzinnego ani pilnowanego folderu. Te rzeczy ustaw od nowa.</string>
+    <string name="mv_tip_title">Kopia wczytana. Dokończ ustawianie telefonu</string>
+    <string name="mv_tip_text">Sprawdź pobieranie i nadaj brakujące zgody.</string>
+    <string name="mv_tip_hide">Ukryj</string>
+    <string name="mv_tip_open">Dokończ</string>
+    <string name="srch_k_transfer">nowy telefon przenoszenie przenosiny pobierz wszystkie listy bazy zgody uprawnienia autostart xiaomi redmi poco</string>
+    <plurals name="dl_missing">
+        <item quantity="one">Do pobrania: %1$d pozycja</item>
+        <item quantity="few">Do pobrania: %1$d pozycje</item>
+        <item quantity="many">Do pobrania: %1$d pozycji</item>
+        <item quantity="other">Do pobrania: %1$d pozycji</item>
+    </plurals>
+    <plurals name="dl_failed">
+        <item quantity="one">Nie udało się pobrać %1$d pozycji</item>
+        <item quantity="few">Nie udało się pobrać %1$d pozycji</item>
+        <item quantity="many">Nie udało się pobrać %1$d pozycji</item>
+        <item quantity="other">Nie udało się pobrać %1$d pozycji</item>
+    </plurals>
+    <plurals name="mv_later">
+        <item quantity="one">Dokończę później (został %1$d)</item>
+        <item quantity="few">Dokończę później (zostały %1$d)</item>
+        <item quantity="many">Dokończę później (zostało %1$d)</item>
+        <item quantity="other">Dokończę później (zostało %1$d)</item>
+    </plurals>
 </resources>
