@@ -244,4 +244,10 @@ class Shield400Test {
         assertEquals(HelplineRegion.PL, ScamGuide.defaultRegion("de", "pl"))
         assertEquals(HelplineRegion.UK, ScamGuide.defaultRegion(null, "en"))
     }
+
+    @Test
+    fun `kazda pozycja wyszukiwarki ma wlasny tytul`() {
+        val twice = SettingsSearch.entries.groupBy { it.title }.filterValues { it.size > 1 }.values.map { l -> l.map { it.route } }
+        assertEquals(emptyList<List<Any>>(), twice)
+    }
 }

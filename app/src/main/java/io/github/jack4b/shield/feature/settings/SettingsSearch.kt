@@ -119,7 +119,7 @@ object SettingsSearch {
         SettingEntry(R.string.srch_t_check_msg, listOf(R.string.module_messages), R.string.srch_k_checkmsg, MessageShieldRoute(), check = true),
         SettingEntry(R.string.qr_label, listOf(R.string.module_links), R.string.srch_k_qr, QrRoute, check = true),
         SettingEntry(R.string.pa_anti_trojan_title, listOf(R.string.module_scanner), R.string.srch_k_audit, PermissionAuditRoute, check = true),
-        SettingEntry(R.string.mv_title, listOf(R.string.module_scanner), R.string.srch_k_radar, TrackerRadarRoute, check = true),
+        SettingEntry(R.string.tr_title, listOf(R.string.module_scanner), R.string.srch_k_radar, TrackerRadarRoute, check = true),
         SettingEntry(R.string.och_system, listOf(HOME), R.string.srch_k_system, HardeningRoute, check = true, expert = true),
         SettingEntry(R.string.tools_chip_label, listOf(HOME), R.string.srch_k_tools, SecurityToolsRoute, check = true),
         SettingEntry(R.string.sg_title, listOf(HOME), R.string.srch_k_scam, ScamGuideRoute, check = true),
