@@ -195,6 +195,7 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(EXTRA_OPEN_SERVICE)?.let { pendingRoute = ServiceRoute(it) }
         if (intent?.getBooleanExtra(EXTRA_OPEN_HISTORY, false) == true) pendingRoute = HistoryRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_SERVICES, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.SettingsSectionRoute("SERVICES")
+        if (intent?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.SettingsSectionRoute("UPDATES")
         if (intent?.getBooleanExtra(EXTRA_OPEN_SCANNER, false) == true) pendingRoute = ScanRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADBLOCK, false) == true) pendingRoute = AdblockRoute
         if (intent?.getBooleanExtra(EXTRA_OPEN_HOME, false) == true) pendingRoute = io.github.jack4b.shield.ui.navigation.HomeRoute
@@ -269,6 +270,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_FOCUS_NUMBER = "io.github.jack4b.shield.FOCUS_NUMBER"
         const val EXTRA_CALL_NUMBER = "io.github.jack4b.shield.CALL_NUMBER"
         const val EXTRA_OPEN_QR = "io.github.jack4b.shield.OPEN_QR"
+        const val EXTRA_OPEN_UPDATES = "io.github.jack4b.shield.OPEN_UPDATES"
         const val EXTRA_OPEN_AUDIT = "io.github.jack4b.shield.OPEN_AUDIT"
         const val EXTRA_OPEN_PANIC = "io.github.jack4b.shield.OPEN_PANIC"
         const val EXTRA_OPEN_GUIDE = "io.github.jack4b.shield.OPEN_GUIDE"

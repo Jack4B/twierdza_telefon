@@ -62,10 +62,10 @@ internal fun AdblockSubpage(
 
 /** Bloker → Działanie w tle: kiedy bloker wraca sam, kiedy odświeża listy i co pokazuje w powiadomieniu. */
 @Composable
-fun AdblockBackgroundScreen(onBack: () -> Unit) {
+fun AdblockBackgroundScreen(onBack: () -> Unit, onOpenKeepAlive: () -> Unit) {
     val vm: AdblockViewModel = viewModel(factory = AdblockViewModel.Factory)
     val state by vm.uiState.collectAsStateWithLifecycle()
-    AdblockBackgroundContent(state, rememberAdblockActions(vm, state), onBack)
+    AdblockBackgroundContent(state, rememberAdblockActions(vm, state), onBack, onOpenKeepAlive)
 }
 
 @Composable
@@ -73,9 +73,8 @@ fun AdblockBackgroundContent(
     state: AdblockUiState,
     actions: AdblockActions,
     onBack: () -> Unit,
-    maker: io.github.jack4b.shield.feature.setup.PhoneMaker = io.github.jack4b.shield.feature.setup.PhoneMaker.current(),
+    onOpenKeepAlive: () -> Unit = {},
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     val settings = state.settings
     AdblockSubpage(stringResource(R.string.blk_bg), onBack) {
         item {
@@ -114,16 +113,12 @@ fun AdblockBackgroundContent(
                     leading = { IconBubble(Icons.Rounded.Shield, size = 40) },
                     modifier = Modifier.clickable(onClick = actions.onOpenVpnSettings),
                 )
-                maker.autostartText?.let { text ->
-                    ListRow(
-                        title = stringResource(R.string.mv_autostart),
-                        subtitle = stringResource(text),
-                        leading = { IconBubble(Icons.Rounded.RestartAlt, size = 40) },
-                        modifier = Modifier.clickable {
-                            io.github.jack4b.shield.feature.setup.BackgroundGuide.run { openFirst(context, autostartIntents(context, maker)) }
-                        },
-                    )
-                }
+                ListRow(
+                    title = stringResource(R.string.ka_title),
+                    subtitle = stringResource(R.string.ka_row_sub),
+                    leading = { IconBubble(Icons.Rounded.RestartAlt, size = 40) },
+                    modifier = Modifier.clickable(onClick = onOpenKeepAlive),
+                )
             }
         }
     }

@@ -1,0 +1,4 @@
+Protection from being closed: a test of phone settings (battery, Xiaomi autostart, pausing unused apps) and a count of how often the phone closed Shield. Shizuku can set what is missing for you.
+Background updates (opt-in): Shield downloads and installs new versions itself.
+Simpler Protection screen: one “things left” card, everyday settings, the rest under Advanced.
+New phone: one button takes you step by step, API keys are optional.

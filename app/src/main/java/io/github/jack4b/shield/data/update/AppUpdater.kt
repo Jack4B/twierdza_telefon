@@ -65,7 +65,7 @@ sealed interface DownloadResult {
 
 /**
  * Mechanizm sprawdzania i instalacji aktualizacji z oficjalnego GitHub Releases (`Jack4B/twierdza_telefon`).
- * Działa wyłącznie na wyraźne żądanie użytkownika w Ustawieniach — zero zapytań w tle.
+ * Działa na żądanie z Ustawień; w tle tylko wtedy, gdy użytkownik włączył aktualizacje w tle ([AutoUpdater]).
  * Weryfikuje sumę SHA-256 pobranego APK oraz zgodność certyfikatu podpisu przed uruchomieniem instalatora.
  */
 object AppUpdater {
@@ -303,6 +303,10 @@ object AppUpdater {
             true
         }.getOrDefault(false)
     }
+
+    /** Pakiet z pliku APK. Podpis tego samego autora nie wystarczy: wersja testowa Tarczy to osobna aplikacja. */
+    fun packageOf(context: Context, apkFile: File): String? =
+        runCatching { context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName }.getOrNull()
 
     private fun verifyApkSignatureMatchesInstalled(context: Context, apkFile: File): Boolean? = runCatching {
         val pm = context.packageManager

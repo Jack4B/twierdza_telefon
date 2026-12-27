@@ -397,6 +397,18 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
 
     // ---------- Wiadomości ----------
 
+    /** Komplet ustawień, od których zależy życie w tle, plus to, czy telefon rzeczywiście zamykał Tarczę. */
+    private fun keepAliveCheck(k: io.github.jack4b.shield.feature.setup.KeepState): CheckResult {
+        fun names(l: List<io.github.jack4b.shield.feature.setup.KeepItem>) = l.joinToString(", ") { app.getString(it.setting.label) }
+        val kills = k.kills?.count ?: 0
+        val seen = if (kills > 0) " " + app.resources.getQuantityString(R.plurals.ka_kills_short, kills, kills) else ""
+        return when {
+            k.missing.isNotEmpty() -> CheckResult(CheckState.WARN, app.getString(R.string.ka_row_todo, names(k.missing)) + seen, Fix.BATTERY)
+            k.unknown.isNotEmpty() -> CheckResult(CheckState.INFO, app.getString(R.string.ka_row_unknown, names(k.unknown)) + seen, Fix.BATTERY)
+            else -> CheckResult(CheckState.OK, app.getString(R.string.dgv_31) + seen)
+        }
+    }
+
     private suspend fun checkMessagesStatic() {
         val settings = c.settingsRepository.settings.first()
         val granted = NotificationAccess.isGranted(app)
@@ -419,15 +431,7 @@ class DiagnosticsViewModel(private val app: Application, private val c: AppConta
         )
         set(
             CheckId.BATTERY,
-            if (SystemChecks.ignoringBatteryOptimizations(app)) {
-                CheckResult(CheckState.OK, app.getString(R.string.dgv_31))
-            } else {
-                CheckResult(
-                    CheckState.WARN,
-                    app.getString(R.string.dgv_32),
-                    Fix.BATTERY,
-                )
-            },
+            keepAliveCheck(io.github.jack4b.shield.feature.setup.KeepAlive.read(app, c.shizukuManager, popups = settings.callGuard)),
         )
         // Prawdziwy odczyt: Tarcza rysuje wiadomość na obrazku i sprawdza, czy odczyta ją i oceni jako groźną.
         set(CheckId.SCREENSHOT_READ, CheckResult(CheckState.RUNNING, app.getString(R.string.dgv_36)))

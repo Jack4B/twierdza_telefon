@@ -37,8 +37,10 @@
         tools:ignore="QueryAllPackagesPermission" />
     <!-- Skaner: przycisk "Odinstaluj" przy wykrytej aplikacji (systemowe okno potwierdzenia). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-    <!-- Aktualizacje w Ustawieniach: przekazanie zweryfikowanego APK z GitHub Releases do instalatora systemu (wyłącznie na żądanie). -->
+    <!-- Aktualizacje Tarczy: przekazanie zweryfikowanego APK z GitHub Releases do instalatora systemu. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Aktualizacje w tle (domyślnie wyłączone): Android 12+ pozwala aplikacji zaktualizować samą siebie bez okna. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Tylko okno systemowe "Zezwól na działanie w tle" na żądanie z Testu działania (Message Shield, skan nowych aplikacji). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -275,6 +277,15 @@
             android:name=".data.refresh.WeeklySummaryJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".data.update.AutoUpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
+            android:name=".data.update.UpdateStatusReceiver"
+            android:exported="false" />
 
         <!-- Przywraca bloker, gdy telefon zamknie Tarczę w tle (np. podczas działania innego VPN-u). -->
         <service

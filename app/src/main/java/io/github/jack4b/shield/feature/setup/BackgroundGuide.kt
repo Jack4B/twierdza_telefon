@@ -10,7 +10,7 @@ import io.github.jack4b.shield.R
 
 /**
  * Producenci, którzy poza optymalizacją baterii mają własny przełącznik autostartu. Bez niego telefon potrafi nie
- * uruchomić Tarczy po restarcie ani po zamknięciu w tle. Aplikacja nie może go włączyć ani odczytać.
+ * uruchomić Tarczy po restarcie ani po zamknięciu w tle. Odczytuje go i włącza [KeepAlive], o ile telefon na to pozwala.
  */
 enum class PhoneMaker(@StringRes val autostartText: Int?) {
     /** Xiaomi, Redmi, POCO (MIUI i HyperOS). */

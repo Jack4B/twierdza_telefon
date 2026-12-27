@@ -109,6 +109,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object HelpRoute
 /** Przenosiny na ten telefon: pobieranie i zgody. */
 @Serializable data object TransferRoute
+@Serializable data object KeepAliveRoute
+@Serializable data object AdvancedRoute
 
 /** Cele dolnego paska — zawsze widoczne na ekranach głównych. */
 enum class TopLevelDestination(

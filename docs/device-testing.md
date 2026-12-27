@@ -54,11 +54,21 @@ Tarcza **nie** prosi o: SMS, rejestr połączeń, lokalizację, mikrofon, pamię
 
 ### Xiaomi, Redmi, POCO (HyperOS / MIUI)
 
-Autostart jest tu osobnym przełącznikiem, domyślnie wyłączonym: Ochrona → Kopia zapasowa → „Dokończ ustawianie telefonu” → Autostart
-(albo Bloker → Działanie w tle). Tarcza otwiera listę systemową; jeśli na danej wersji systemu tego ekranu nie ma, otwiera informacje
-o aplikacji. Stanu przełącznika aplikacja nie może odczytać.
+Autostart jest tu osobnym przełącznikiem, domyślnie wyłączonym. Komplet ustawień z testem: Ochrona → „Dokończ” → **Ochrona przed
+zamykaniem** (albo Zaawansowane, Bloker → Działanie w tle, Test działania). Ekran pokazuje baterię, pracę w tle, wstrzymywanie
+nieużywanych aplikacji, autostart i okna z tła (gdy włączony jest Strażnik rozmowy), a u góry, ile razy telefon zamknął pracującą Tarczę.
+
+„Ustaw za mnie” robi to przez **Shizuku** (potrzebne raz). Na Xiaomi w opcjach programisty trzeba do tego włączyć też „Debugowanie USB
+(ustawienia zabezpieczeń)”. Numery uprawnień Xiaomi (10008 autostart, 10021 okna z tła) pochodzą z projektów społeczności, nie
+z dokumentacji, więc wynik zawsze trzeba sprawdzić na telefonie.
 
 ## 5. Lista kontrolna testu
+
+### Nowe w 6.3.0 — ochrona przed zamykaniem i aktualizacje w tle
+- [ ] Xiaomi: czy „Autostart” pokazuje ✓/„Otwórz”, czy „Tego telefon nie pozwala odczytać”; czy zgadza się z ustawieniami systemu
+- [ ] „Ustaw za mnie” przez Shizuku: po powrocie wszystko ma ✓; po restarcie telefonu nadal
+- [ ] Wyczyszczenie ostatnich aplikacji: bloker działa dalej, a licznik zamknięć się zgadza
+- [ ] Ochrona → O aplikacji → Aktualizacje → „Aktualizuj w tle”: przy następnym wydaniu Tarcza aktualizuje się przy wygaszonym ekranie, bloker wraca, zostaje powiadomienie
 
 ### Nowe w 6.2.0 — przenosiny na drugi telefon
 - [ ] Wczytanie kopii otwiera „Dokończ ustawianie telefonu”, a pobieranie rusza samo
@@ -79,7 +89,7 @@ Start → **Test działania** (ikona w nagłówku, lub Ochrona → Test działan
 | | reguły | symulowane połączenie z +48 700 100 200 przez silnik z Twoimi regułami |
 | Wiadomości | dostęp i usługa | czy usługa nasłuchu jest połączona (jeśli nie — „Połącz ponownie”) |
 | | **test na żywo** | Tarcza wysyła sobie powiadomienie w stylu SMS-a z oszustwem, usługa je odbiera, ocenia i usuwa (≤ 4 s); gdy zdarzenie nie dotrze — sprawdza, czy usługa w ogóle widzi powiadomienia, i mówi, co poprawić |
-| | działanie w tle | optymalizacja baterii |
+| | działanie w tle | bateria, praca w tle, wstrzymywanie nieużywanych, autostart producenta i liczba zamknięć przez telefon |
 | Skaner | baza, wykrywanie | skanuje niegroźny plik testowy (jak EICAR); „Zapisz plik testowy” → Skanuj folder… sprawdza całą ścieżkę |
 
 Każdy problem ma przycisk prowadzący prosto do właściwego ustawienia. Na dole ekranu: 4 testy „w prawdziwym życiu”.

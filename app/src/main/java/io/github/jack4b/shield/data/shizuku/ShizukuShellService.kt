@@ -1,6 +1,8 @@
 package io.github.jack4b.shield.data.shizuku
 
+import android.os.ParcelFileDescriptor
 import android.os.Process
+import io.github.jack4b.shield.BuildConfig
 import io.github.jack4b.shield.shizuku.IShizukuShellService
 import kotlin.system.exitProcess
 
@@ -49,6 +51,31 @@ class ShizukuShellService : IShizukuShellService.Stub() {
     override fun getAppOpsSummary(packageName: String?): String {
         val pkg = validPackage(packageName) ?: return ""
         return execOutput("cmd", "appops", "get", pkg)
+    }
+
+    override fun applySelf(settings: Array<out String>?): Boolean {
+        val chosen = settings.orEmpty().mapNotNull { name -> SelfSetting.entries.firstOrNull { it.name == name } }
+        // Bez listy skrótów: jedno odrzucone polecenie nie może zatrzymać pozostałych.
+        return chosen.flatMap { it.commands(BuildConfig.APPLICATION_ID) }.map { exec(*it.toTypedArray()) == 0 }.all { it }
+    }
+
+    override fun readSelfOp(op: Int): String =
+        if (op in SelfSetting.READABLE_OPS) execOutput("cmd", "appops", "get", BuildConfig.APPLICATION_ID, op.toString()) else ""
+
+    override fun installUpdate(apk: ParcelFileDescriptor?, size: Long, installer: String?): String {
+        if (apk == null || size <= 0) return ""
+        return runCatching {
+            val cmd = buildList {
+                addAll(listOf("cmd", "package", "install", "-r"))
+                validPackage(installer)?.let { addAll(listOf("-i", it)) }
+                addAll(listOf("-S", size.toString()))
+            }
+            val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
+            ParcelFileDescriptor.AutoCloseInputStream(apk).use { input -> proc.outputStream.use { input.copyTo(it) } }
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            proc.waitFor()
+            out.take(500)
+        }.getOrElse { it.message.orEmpty() }
     }
 
     override fun destroy() {

@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.jack4b.shield.data.adblock.AdblockSettings
 import io.github.jack4b.shield.data.backup.TransferStore
+import io.github.jack4b.shield.data.services.ExternalService
 import io.github.jack4b.shield.data.settings.AppSettings
+import io.github.jack4b.shield.data.shizuku.SelfSetting
 import io.github.jack4b.shield.engine.call.CallPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,25 +22,47 @@ import org.robolectric.annotation.Config
 class TransferStepsTest {
     private val ctx = ApplicationProvider.getApplicationContext<Application>()
 
+    private fun keep(vararg items: Pair<SelfSetting, Boolean?>) = KeepState(items.map { KeepItem(it.first, it.second) })
+
     @Test
     fun `lista pyta tylko o to, co bylo wlaczone na starym telefonie`() {
         val off = AppSettings(callPolicy = CallPolicy(enabled = false), messageShieldEnabled = false)
         assertEquals(
-            listOf(TransferStep.NOTIFICATIONS, TransferStep.BATTERY),
+            listOf(TransferStep.NOTIFICATIONS, TransferStep.BACKGROUND),
             TransferSteps.of(off, AdblockSettings(httpsFiltering = true), emptyList(), PhoneState()).map { it.step },
         )
-        val on = TransferSteps.of(AppSettings(), AdblockSettings(enabled = true), emptyList(), PhoneState(callRole = true, maker = PhoneMaker.XIAOMI))
-        assertEquals(
-            listOf(TransferStep.NOTIFICATIONS, TransferStep.CALLS, TransferStep.MESSAGES, TransferStep.BLOCKER, TransferStep.BATTERY, TransferStep.AUTOSTART),
-            on.map { it.step },
-        )
-        assertEquals(5, TransferSteps.left(on))
+        val on = TransferSteps.of(AppSettings(), AdblockSettings(enabled = true), emptyList(), PhoneState(callRole = true, keep = keep(SelfSetting.BATTERY to false)))
+        assertEquals(listOf(TransferStep.NOTIFICATIONS, TransferStep.MESSAGES, TransferStep.BLOCKER, TransferStep.BACKGROUND), TransferSteps.missing(on))
     }
 
     @Test
-    fun `autostartu nie da sie sprawdzic, wiec po otwarciu nie jest ani gotowy, ani brakujacy`() {
-        val item = TransferSteps.of(AppSettings(), AdblockSettings(), emptyList(), PhoneState(autostartOpened = true, maker = PhoneMaker.OPLUS)).last()
-        assertEquals(TransferItem(TransferStep.AUTOSTART, null), item)
+    fun `klucze i certyfikat sa nieobowiazkowe, wiec nie licza sie do brakow`() {
+        val items = TransferSteps.of(
+            AppSettings(callPolicy = CallPolicy(enabled = false), messageShieldEnabled = false),
+            AdblockSettings(enabled = true, fullFirewall = true, httpsFiltering = true),
+            listOf(ExternalService.URLHAUS),
+            PhoneState(notifications = true, blockerRunning = true),
+        )
+        assertEquals(listOf(TransferStep.HTTPS, TransferStep.KEYS), items.filter { it.done == false }.map { it.step })
+        assertTrue(TransferSteps.missing(items).isEmpty())
+    }
+
+    @Test
+    fun `ustawienie, ktorego nie da sie odczytac, po otwarciu nie jest ani gotowe, ani brakujace`() {
+        fun background(k: KeepState, opened: Set<String> = emptySet()) =
+            TransferSteps.of(AppSettings(), AdblockSettings(), emptyList(), PhoneState(keep = k, opened = opened)).first { it.step == TransferStep.BACKGROUND }.done
+        val unknown = keep(SelfSetting.BATTERY to true, SelfSetting.AUTOSTART to null)
+        assertEquals(false, background(unknown))
+        assertEquals(null, background(unknown, setOf("AUTOSTART")))
+        assertEquals(false, background(keep(SelfSetting.BATTERY to false, SelfSetting.AUTOSTART to null), setOf("AUTOSTART")))
+        assertEquals(true, background(keep(SelfSetting.BATTERY to true)))
+    }
+
+    @Test
+    fun `Shizuku dostaje tylko brakujace rzeczy, bez zgody na VPN`() {
+        val k = keep(SelfSetting.BATTERY to true, SelfSetting.AUTOSTART to null, SelfSetting.UNUSED to false)
+        val items = TransferSteps.of(AppSettings(callGuard = true), AdblockSettings(enabled = true), emptyList(), PhoneState(notifications = true, callRole = true, keep = k))
+        assertEquals(listOf(SelfSetting.MESSAGES, SelfSetting.USAGE, SelfSetting.AUTOSTART, SelfSetting.UNUSED), TransferSteps.byShizuku(items, k))
     }
 
     @Test

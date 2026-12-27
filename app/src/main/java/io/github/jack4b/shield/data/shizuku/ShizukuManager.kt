@@ -206,6 +206,36 @@ class ShizukuManager(context: Context) {
         parseAppOps(raw)
     }
 
+    /** Ustawia zgody i wyjątki samej Tarczy. Wynik trzeba potem odczytać z systemu, bo producent może coś cofnąć. */
+    suspend fun applySelf(settings: Collection<SelfSetting>): Boolean = withContext(Dispatchers.IO) {
+        val s = ensureService() ?: return@withContext false
+        runCatching { s.applySelf(settings.map { it.name }.toTypedArray()) }.getOrDefault(false)
+    }
+
+    /** true = dozwolone, false = zabronione, null = nie da się odczytać. */
+    suspend fun readSelfOp(op: Int): Boolean? = withContext(Dispatchers.IO) {
+        val s = ensureService() ?: return@withContext null
+        SelfSetting.parseOp(runCatching { s.readSelfOp(op) }.getOrDefault(""), op)
+    }
+
+    /** Instaluje zweryfikowany APK nowej wersji Tarczy bez okna systemu. Po sukcesie proces zwykle już nie żyje. */
+    suspend fun installUpdate(apk: java.io.File): Boolean = withContext(Dispatchers.IO) {
+        val s = ensureService() ?: return@withContext false
+        runCatching {
+            android.os.ParcelFileDescriptor.open(apk, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { s.installUpdate(it, apk.length(), currentInstaller()) }.contains("Success")
+        }.getOrDefault(false)
+    }
+
+    /** Sklep, z którego jest Tarcza (np. Obtainium). Zostaje ten sam, żeby po aktualizacji nadal mógł jej pilnować. */
+    private fun currentInstaller(): String = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            app.packageManager.getInstallSourceInfo(app.packageName).installingPackageName
+        } else {
+            @Suppress("DEPRECATION")
+            app.packageManager.getInstallerPackageName(app.packageName)
+        }
+    }.getOrNull().orEmpty()
+
     companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         private const val REQUEST_CODE = 7401

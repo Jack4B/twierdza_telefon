@@ -95,6 +95,8 @@ data class AppSettings(
     val antiVishingAlert: Boolean = true,
     /** Strażnik rozmowy: ostrzeżenie, gdy w rozmowie z nieznanym numerem otwiera się bank lub zdalny pulpit. */
     val callGuard: Boolean = false,
+    /** Aktualizacje Tarczy z GitHuba bez pytania: raz dziennie po Wi-Fi, przy wygaszonym ekranie. */
+    val autoUpdate: Boolean = false,
     /** Podpowiedź o strażniku na Starcie schowana przez użytkownika. */
     val guardTipHidden: Boolean = false,
     /** Clean View 2.0: domyślnie otwieraj podejrzane strony bez JavaScriptu. */
@@ -148,6 +150,7 @@ class SettingsRepository(context: Context) {
             weeklySummary = p[WEEKLY_SUMMARY] ?: true,
             antiVishingAlert = p[ANTI_VISHING] ?: true,
             callGuard = p[CALL_GUARD] ?: false,
+            autoUpdate = p[AUTO_UPDATE] ?: false,
             guardTipHidden = p[GUARD_TIP_HIDDEN] ?: false,
             cleanViewNoJs = p[CLEAN_VIEW_NO_JS] ?: false,
             activeProfile = p[ACTIVE_PROFILE]?.let { runCatching { io.github.jack4b.shield.engine.backup.ProtectionProfile.valueOf(it) }.getOrNull() }
@@ -206,6 +209,7 @@ class SettingsRepository(context: Context) {
     suspend fun setAntiVishingAlert(v: Boolean) = store.edit { it[ANTI_VISHING] = v }
 
     suspend fun setCallGuard(v: Boolean) = store.edit { it[CALL_GUARD] = v }
+    suspend fun setAutoUpdate(v: Boolean) = store.edit { it[AUTO_UPDATE] = v }
 
     suspend fun hideGuardTip() = store.edit { it[GUARD_TIP_HIDDEN] = true }
 
@@ -334,6 +338,7 @@ class SettingsRepository(context: Context) {
         val AUTO_REFRESH_WIFI = booleanPreferencesKey("auto_refresh_wifi")
         val ANTI_VISHING = booleanPreferencesKey("anti_vishing_alert")
         val CALL_GUARD = booleanPreferencesKey("call_guard")
+        val AUTO_UPDATE = booleanPreferencesKey("auto_update")
         val GUARD_TIP_HIDDEN = booleanPreferencesKey("guard_tip_hidden")
         val CLEAN_VIEW_NO_JS = booleanPreferencesKey("clean_view_no_js")
         val ACTIVE_PROFILE = stringPreferencesKey("active_profile")

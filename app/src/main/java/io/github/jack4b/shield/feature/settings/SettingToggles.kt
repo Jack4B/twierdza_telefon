@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 enum class SettingToggle {
     ADBLOCK, LINKS, CALLS, MESSAGES, SCAN_NEW,
     FEEDS, FRESH_DOMAINS, ANOMALY, HIDDEN_TRACKERS, BROWSER_DOH, FULL_FIREWALL, OPEN_WIFI, LOCAL_NETWORK, NEW_APPS,
-    STRICT_DNS, BANKS, AUTOSTART, AMOLED, HIDE_RECENTS, APP_LOCK, CALL_GUARD, WIREGUARD,
+    STRICT_DNS, BANKS, AUTOSTART, AMOLED, HIDE_RECENTS, APP_LOCK, CALL_GUARD, WIREGUARD, AUTO_UPDATE,
 }
 
 /** Bieżące wartości. Brak klucza = przełącznika nie da się teraz użyć (np. zapora wymagana przez czyszczenie stron). */
@@ -53,6 +53,7 @@ internal fun toggleValues(app: AppSettings, ad: AdblockSettings, blockerOn: Bool
     put(SettingToggle.AMOLED, app.amoledBlack)
     put(SettingToggle.HIDE_RECENTS, app.hideRecents)
     put(SettingToggle.APP_LOCK, app.appLockEnabled)
+    put(SettingToggle.AUTO_UPDATE, app.autoUpdate)
     // Bez wybranego serwera nie ma czego włączać — wynik prowadzi do listy serwerów.
     if (wireGuard != WgQuick.NO_SERVER) put(SettingToggle.WIREGUARD, wireGuard.running)
     // Bez dostępu do użycia przełącznik nic by nie dał — wtedy wynik prowadzi do ekranu ze zgodami.
@@ -102,6 +103,7 @@ internal fun rememberToggles(): ToggleState {
             SettingToggle.AMOLED -> scope.launch { repo.setAmoledBlack(on) }
             SettingToggle.CALL_GUARD -> scope.launch { repo.setCallGuard(on) }
             SettingToggle.WIREGUARD -> if (on) WireGuardControl.connect(context) else WireGuardControl.disconnect(context)
+            SettingToggle.AUTO_UPDATE -> scope.launch { repo.setAutoUpdate(on) }
             SettingToggle.HIDE_RECENTS -> scope.launch { repo.setHideRecents(on) }
             SettingToggle.APP_LOCK -> if (canLockApp(context, on)) scope.launch { repo.setAppLockEnabled(on) }
         }

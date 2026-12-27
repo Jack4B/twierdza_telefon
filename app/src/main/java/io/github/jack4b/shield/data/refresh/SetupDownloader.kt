@@ -234,7 +234,7 @@ class SetupDownloader(
     }
 
     companion object {
-        private const val JOB_ID = 4_101
+        private const val JOB_ID = 4_104
         private const val PENDING = "pending"
         private const val ATTEMPTS = "attempts"
         /** Bazy (do 170 tys. wpisów wczytywanych do pamięci) idą pojedynczo, a listy, czytane wierszami, po dwie obok nich. */

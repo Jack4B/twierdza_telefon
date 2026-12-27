@@ -1,0 +1,4 @@
+Ochrona przed zamykaniem: test ustawień telefonu (bateria, autostart Xiaomi, wstrzymywanie nieużywanych aplikacji) i licznik, ile razy telefon zamknął Tarczę. Brakujące rzeczy ustawi za Ciebie Shizuku.
+Aktualizacje w tle (do włączenia): Tarcza sama pobiera i instaluje nową wersję.
+Prostsza Ochrona: jedna karta „Zostało N rzeczy”, codzienne ustawienia, reszta w Zaawansowanych.
+Nowy telefon: jeden przycisk prowadzi po kolei, klucze API są nieobowiązkowe.

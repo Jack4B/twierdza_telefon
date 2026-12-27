@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhoneInTalk
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,65 +31,79 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.R
 import io.github.jack4b.shield.appContainer
-import io.github.jack4b.shield.data.adblock.AdblockSettings
-import io.github.jack4b.shield.data.adblock.VpnStatus
-import io.github.jack4b.shield.data.refresh.DownloadPlan
 import io.github.jack4b.shield.data.refresh.DownloadProgress
 import io.github.jack4b.shield.data.services.ExternalService
-import io.github.jack4b.shield.data.settings.AppSettings
+import io.github.jack4b.shield.data.settings.UiExperienceMode
+import io.github.jack4b.shield.data.shizuku.ShizukuStatus
 import io.github.jack4b.shield.feature.adblock.VpnResumeActivity
 import io.github.jack4b.shield.feature.calls.CallScreeningRole
-import io.github.jack4b.shield.feature.calls.Contacts
 import io.github.jack4b.shield.feature.diagnostics.SystemChecks
-import io.github.jack4b.shield.feature.guard.GuardAccess
 import io.github.jack4b.shield.feature.messages.NotificationAccess
 import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
+import io.github.jack4b.shield.ui.components.StatusCard
+import io.github.jack4b.shield.ui.components.SwitchRow
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
+import kotlinx.coroutines.launch
 
 data class TransferUi(
-    val items: List<TransferItem> = emptyList(),
-    val plan: DownloadPlan = DownloadPlan(),
+    val setup: PhoneSetup = PhoneSetup(),
     val progress: DownloadProgress = DownloadProgress(),
     val maker: PhoneMaker = PhoneMaker.OTHER,
+    /** Kopia właśnie wczytana. Bez niej ten sam ekran prowadzi przez brakujące zgody z Ochrony. */
+    val restored: Boolean = false,
+    val easy: Boolean = false,
+    val shizuku: ShizukuStatus = ShizukuStatus.NotInstalled,
+    val busy: Boolean = false,
+)
+
+data class TransferActions(
+    val onDownload: () -> Unit = {},
+    val onDone: () -> Unit = {},
+    val onStep: (TransferStep) -> Unit = {},
+    val onEasy: (Boolean) -> Unit = {},
+    val shizuku: ShizukuCardActions = ShizukuCardActions(),
 )
 
 /**
- * Przenosiny na ten telefon: u góry pobieranie baz i list, pod spodem zgody, których potrzebują moduły włączone
- * w kopii. Otwiera się samo po wczytaniu kopii; można tu też wejść z Ochrona → Kopia zapasowa.
+ * Prowadzi przez to, czego Tarczy brakuje na tym telefonie: jeden duży przycisk nadaje kolejne zgody po kolei, a bazy
+ * pobierają się obok same. Otwiera się po wczytaniu kopii, ze Startu i z karty na górze Ochrony.
  */
 @Composable
-fun TransferScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenServices: () -> Unit, onOpenHttps: () -> Unit, onOpenGuard: () -> Unit) {
+fun TransferScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenServices: () -> Unit, onOpenHttps: () -> Unit, onOpenGuard: () -> Unit, onOpenKeepAlive: () -> Unit) {
     val context = LocalContext.current
     val c = context.appContainer
+    val scope = rememberCoroutineScope()
     val settings by c.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = null)
-    val adblock by c.adblockRepository.settings.collectAsStateWithLifecycle(initialValue = null)
-    val vpn by c.adblockRuntime.state.collectAsStateWithLifecycle()
-    val plan by remember { c.setupDownloader.plan }.collectAsStateWithLifecycle(initialValue = DownloadPlan())
     val progress by c.setupDownloader.progress.collectAsStateWithLifecycle()
     val transfer by c.transferStore.state.collectAsStateWithLifecycle()
-    val maker = remember { PhoneMaker.current() }
+    val shizuku by c.shizukuManager.status.collectAsStateWithLifecycle()
+    var busy by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         tick++
+        c.shizukuManager.refresh()
         onPauseOrDispose { }
     }
     val role = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { tick++ }
@@ -105,51 +118,51 @@ fun TransferScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenServices: () ->
         val canAsk = (context as? android.app.Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS) == true
         if (!granted && !canAsk) BackgroundGuide.openFirst(context, listOf(BackgroundGuide.appInfo(context)))
     }
-    val phone = remember(tick, vpn.status, transfer) {
-        PhoneState(
-            notifications = SystemChecks.notificationsAllowed(context),
-            callRoleAvailable = CallScreeningRole.isAvailable(context),
-            callRole = CallScreeningRole.isHeld(context),
-            contacts = Contacts.hasPermission(context),
-            messageAccess = NotificationAccess.isGranted(context),
-            blockerRunning = vpn.status == VpnStatus.ON || vpn.status == VpnStatus.STANDBY,
-            httpsCertificate = runCatching { c.httpsShieldManager.isCaInstalledInSystem() }.getOrDefault(false),
-            usageAccess = GuardAccess.usage(context),
-            batteryUnrestricted = SystemChecks.ignoringBatteryOptimizations(context),
-            autostartOpened = TransferStep.AUTOSTART.name in transfer.openedSettings,
-            maker = maker,
-        )
-    }
-    val s: AppSettings = settings ?: return
-    val a: AdblockSettings = adblock ?: return
+    val setup = rememberPhoneSetup(tick) ?: return
     TransferContent(
-        ui = TransferUi(TransferSteps.of(s, a, plan.missingKeys, phone), plan, progress, maker),
+        ui = TransferUi(setup, progress, remember { PhoneMaker.current() }, transfer.open, settings?.isEasy == true, shizuku, busy),
         onBack = onBack,
-        onDownload = { c.setupDownloader.start() },
-        onDone = { c.transferStore.finish(); onDone() },
-        onStep = { step ->
-            when (step) {
-                TransferStep.NOTIFICATIONS ->
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else BackgroundGuide.openFirst(context, SystemChecks.notificationSettingsIntents(context))
-                TransferStep.CALLS -> runCatching { role.launch(CallScreeningRole.requestIntent(context)) }
-                TransferStep.CONTACTS -> contacts.launch(Manifest.permission.READ_CONTACTS)
-                TransferStep.MESSAGES -> BackgroundGuide.openFirst(context, listOf(NotificationAccess.settingsIntent(context), NotificationAccess.listIntent()))
-                TransferStep.BLOCKER -> BackgroundGuide.openFirst(context, listOf(VpnResumeActivity.intent(context)))
-                TransferStep.HTTPS -> onOpenHttps()
-                TransferStep.GUARD -> onOpenGuard()
-                TransferStep.KEYS -> onOpenServices()
-                TransferStep.BATTERY -> BackgroundGuide.openFirst(context, SystemChecks.batteryIntents(context))
-                TransferStep.AUTOSTART -> if (BackgroundGuide.openFirst(context, BackgroundGuide.autostartIntents(context, maker))) c.transferStore.markOpened(step.name)
-            }
-        },
+        actions = TransferActions(
+            onDownload = { c.setupDownloader.start() },
+            onDone = {
+                val restored = transfer.open
+                c.transferStore.finish()
+                if (restored) onDone() else onBack()
+            },
+            onEasy = { easy -> scope.launch { c.settingsRepository.setUiMode(if (easy) UiExperienceMode.EASY else UiExperienceMode.EXPERT) } },
+            onStep = { step ->
+                when (step) {
+                    TransferStep.NOTIFICATIONS ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else BackgroundGuide.openFirst(context, SystemChecks.notificationSettingsIntents(context))
+                    TransferStep.CALLS -> runCatching { role.launch(CallScreeningRole.requestIntent(context)) }
+                    TransferStep.CONTACTS -> contacts.launch(Manifest.permission.READ_CONTACTS)
+                    TransferStep.MESSAGES -> BackgroundGuide.openFirst(context, listOf(NotificationAccess.settingsIntent(context), NotificationAccess.listIntent()))
+                    TransferStep.BLOCKER -> BackgroundGuide.openFirst(context, listOf(VpnResumeActivity.intent(context)))
+                    TransferStep.GUARD -> onOpenGuard()
+                    TransferStep.BACKGROUND -> onOpenKeepAlive()
+                    TransferStep.HTTPS -> onOpenHttps()
+                    TransferStep.KEYS -> onOpenServices()
+                }
+            },
+            shizuku = shizukuActions(context) { todo ->
+                scope.launch {
+                    busy = true
+                    KeepAlive.apply(context, c.shizukuManager, todo)
+                    busy = false
+                    tick++
+                }
+            },
+        ),
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransferContent(ui: TransferUi, onBack: () -> Unit, onDownload: () -> Unit, onDone: () -> Unit, onStep: (TransferStep) -> Unit) {
-    val left = TransferSteps.left(ui.items)
+fun TransferContent(ui: TransferUi, onBack: () -> Unit, actions: TransferActions) {
+    val items = ui.setup.items
+    val missing = ui.setup.missing
+    val optional = items.filter { it.step.optional }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Scaffold(
         topBar = {
@@ -165,60 +178,106 @@ fun TransferContent(ui: TransferUi, onBack: () -> Unit, onDownload: () -> Unit, 
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                Text(stringResource(R.string.mv_intro), style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.padding(horizontal = Spacing.xs))
+                Text(
+                    stringResource(if (ui.restored) R.string.mv_intro else R.string.mv_intro_phone),
+                    style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.padding(horizontal = Spacing.xs),
+                )
             }
+            item { NextCard(missing, TransferSteps.required(items).size, ui, actions) }
             item { SectionHeader(stringResource(R.string.mv_downloads)) }
-            item { DownloadCard(ui.plan, ui.progress, onDownload, showWhenDone = true) }
+            item { DownloadCard(ui.setup.plan, ui.progress, actions.onDownload, showWhenDone = true) }
+            // Karta Shizuku tylko tam, gdzie już jest: komuś, kto go nie zna, dołożyłaby kolejną rzecz do zrozumienia.
+            val todo = TransferSteps.byShizuku(items, ui.setup.keep)
+            if (ui.shizuku != ShizukuStatus.NotInstalled && (todo.isNotEmpty() || ui.busy)) {
+                item { ShizukuCard(ui.shizuku, todo, ui.maker, ui.busy, actions.shizuku) }
+            }
             item { SectionHeader(stringResource(R.string.mv_consents)) }
-            item {
-                GroupCard { ui.items.forEach { StepRow(it, ui, onClick = { onStep(it.step) }) } }
+            item { GroupCard { TransferSteps.required(items).forEach { StepRow(it, ui) { actions.onStep(it.step) } } } }
+            if (optional.isNotEmpty()) {
+                item { SectionHeader(stringResource(R.string.mv_optional)) }
+                item { GroupCard { optional.forEach { StepRow(it, ui) { actions.onStep(it.step) } } } }
             }
-            if (ui.items.any { it.step == TransferStep.MESSAGES && it.done == false }) {
-                item { Text(stringResource(R.string.onb_restricted_hint), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(horizontal = Spacing.xs)) }
-            }
-            item {
-                Text(stringResource(R.string.mv_not_moved), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.s))
-            }
-            item {
-                Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text(if (left == 0) stringResource(R.string.action_done) else pluralStringResource(R.plurals.mv_later, left, left))
+            if (ui.restored) {
+                item { SectionHeader(stringResource(R.string.mode_card_title)) }
+                item {
+                    GroupCard {
+                        SwitchRow(
+                            title = stringResource(R.string.mv_simple),
+                            subtitle = stringResource(R.string.mv_simple_text),
+                            checked = ui.easy,
+                            onCheckedChange = actions.onEasy,
+                        )
+                    }
+                }
+                item {
+                    Text(stringResource(R.string.mv_not_moved), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.s))
                 }
             }
         }
     }
 }
 
+/** Jedna rzecz naraz: co teraz, po co i jeden przycisk. Po powrocie z ustawień sam przechodzi do następnej. */
+@Composable
+private fun NextCard(missing: List<TransferStep>, total: Int, ui: TransferUi, actions: TransferActions) {
+    val s = ShieldTheme.status
+    val step = missing.firstOrNull()
+    val button = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+    if (step == null) {
+        StatusCard(Icons.Rounded.CheckCircle, s.safe, stringResource(R.string.mv_all_set), stringResource(R.string.mv_all_set_text)) {
+            Button(onClick = actions.onDone, modifier = button) { Text(stringResource(R.string.action_done)) }
+        }
+        return
+    }
+    val (icon, text) = stepLook(step, ui)
+    StatusCard(icon, s.suspicious, stringResource(R.string.mv_step, total - missing.size + 1, total, stringResource(step.title)), text) {
+        if (step == TransferStep.MESSAGES) {
+            Text(stringResource(R.string.onb_restricted_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Button(onClick = { actions.onStep(step) }, modifier = button) { Text(stringResource(stepAction(step))) }
+        TextButton(onClick = actions.onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.mv_later)) }
+    }
+}
+
+private fun stepAction(step: TransferStep): Int = when (step) {
+    TransferStep.KEYS, TransferStep.HTTPS, TransferStep.GUARD, TransferStep.BACKGROUND -> R.string.mv_open
+    TransferStep.BLOCKER -> R.string.action_enable
+    else -> R.string.cg_grant
+}
+
+@Composable
+private fun stepLook(step: TransferStep, ui: TransferUi): Pair<ImageVector, String> = when (step) {
+    TransferStep.NOTIFICATIONS -> Icons.Rounded.Notifications to stringResource(R.string.onb_perm_notifications_text)
+    TransferStep.CALLS -> Icons.Rounded.Call to stringResource(R.string.onb_perm_calls_text)
+    TransferStep.CONTACTS -> Icons.Rounded.Contacts to stringResource(R.string.mv_contacts_text)
+    TransferStep.MESSAGES -> Icons.Rounded.Sms to stringResource(R.string.onb_perm_messages_text)
+    TransferStep.BLOCKER -> Icons.Rounded.Block to stringResource(R.string.mv_blocker_text)
+    TransferStep.GUARD -> Icons.Rounded.PhoneInTalk to stringResource(R.string.mv_guard_text)
+    TransferStep.BACKGROUND -> {
+        val open = ui.setup.keep.items.filter { it.ok != true }
+        Icons.Rounded.BatteryChargingFull to
+            if (open.isEmpty()) stringResource(R.string.ka_row_ok) else stringResource(R.string.ka_row_todo, open.map { stringResource(it.setting.label) }.joinToString(", "))
+    }
+    TransferStep.HTTPS -> Icons.Rounded.Lock to stringResource(R.string.mv_https_text)
+    TransferStep.KEYS -> Icons.Rounded.Key to
+        stringResource(R.string.mv_keys_text, ui.setup.plan.missingKeys.distinctBy(ExternalService::keyId).joinToString { it.displayName })
+}
+
 @Composable
 private fun StepRow(item: TransferItem, ui: TransferUi, onClick: () -> Unit) {
     val s = ShieldTheme.status
-    val (icon, title, text) = when (item.step) {
-        TransferStep.NOTIFICATIONS -> Triple(Icons.Rounded.Notifications, R.string.onb_perm_notifications, stringResource(R.string.onb_perm_notifications_text))
-        TransferStep.CALLS -> Triple(Icons.Rounded.Call, R.string.module_calls, stringResource(R.string.onb_perm_calls_text))
-        TransferStep.CONTACTS -> Triple(Icons.Rounded.Contacts, R.string.mv_contacts, stringResource(R.string.mv_contacts_text))
-        TransferStep.MESSAGES -> Triple(Icons.Rounded.Sms, R.string.module_messages, stringResource(R.string.onb_perm_messages_text))
-        TransferStep.BLOCKER -> Triple(Icons.Rounded.Block, R.string.onb_perm_adblock, stringResource(R.string.mv_blocker_text))
-        TransferStep.HTTPS -> Triple(Icons.Rounded.Lock, R.string.mv_https, stringResource(R.string.mv_https_text))
-        TransferStep.GUARD -> Triple(Icons.Rounded.PhoneInTalk, R.string.cg_title, stringResource(R.string.cg_p_usage))
-        TransferStep.KEYS -> Triple(Icons.Rounded.Key, R.string.mv_keys, stringResource(R.string.mv_keys_text, ui.plan.missingKeys.distinctBy(ExternalService::keyId).joinToString { it.displayName }))
-        TransferStep.BATTERY -> Triple(Icons.Rounded.BatteryChargingFull, R.string.mv_battery, stringResource(R.string.mv_battery_text))
-        TransferStep.AUTOSTART -> Triple(Icons.Rounded.RestartAlt, R.string.mv_autostart, stringResource(ui.maker.autostartText ?: R.string.mv_autostart_oplus))
-    }
+    val (icon, text) = stepLook(item.step, ui)
     val done = item.done == true
-    val action = when (item.step) {
-        TransferStep.KEYS, TransferStep.HTTPS, TransferStep.GUARD, TransferStep.AUTOSTART -> R.string.mv_open
-        TransferStep.BLOCKER -> R.string.action_enable
-        else -> R.string.cg_grant
-    }
     ListRow(
-        title = stringResource(title),
-        subtitle = if (item.done == null) text + " " + stringResource(R.string.mv_cannot_check) else text,
+        title = stringResource(item.step.title),
+        subtitle = text,
         leading = {
-            if (item.done == false) IconBubble(icon, container = s.suspicious.container, content = s.suspicious.content, size = 40)
+            if (item.done == false && !item.step.optional) IconBubble(icon, container = s.suspicious.container, content = s.suspicious.content, size = 40)
             else IconBubble(icon, size = 40)
         },
         trailing = {
             if (done) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.cg_ok), tint = s.safe.content)
-            else Text(stringResource(action), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            else Text(stringResource(stepAction(item.step)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         },
         modifier = if (done) Modifier else Modifier.clickable(onClick = onClick),
     )

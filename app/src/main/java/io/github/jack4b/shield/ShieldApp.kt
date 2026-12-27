@@ -205,6 +205,16 @@ class ShieldApp : Application() {
             container.settingsRepository.settings.map { it.weeklySummary }.distinctUntilChanged()
                 .collect { runCatching { io.github.jack4b.shield.data.refresh.WeeklySummary.schedule(this@ShieldApp, it) } }
         }
+        container.applicationScope.launch {
+            container.settingsRepository.settings.map { it.autoUpdate }.distinctUntilChanged()
+                .collect { runCatching { io.github.jack4b.shield.data.update.AutoUpdater.schedule(this@ShieldApp, it) } }
+        }
+        // Xiaomi potrafi cofnąć autostart po restarcie: gdy Shizuku działa, a użytkownik się na to zgodził, ustaw go ponownie.
+        container.applicationScope.launch {
+            kotlinx.coroutines.delay(10_000)
+            val guard = container.settingsRepository.settings.first().callGuard
+            runCatching { io.github.jack4b.shield.feature.setup.KeepAlive.reapplyIfNeeded(this@ShieldApp, container.shizukuManager, guard) }
+        }
         // Bloker, który miał działać: przywróć go po zamknięciu procesu przez telefon i pilnuj co jakiś czas.
         container.applicationScope.launch {
             kotlinx.coroutines.delay(5_000)

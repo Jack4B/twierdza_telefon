@@ -206,6 +206,7 @@ open class ScreenshotTest {
         ),
         toggles = io.github.jack4b.shield.feature.settings.SettingToggle.entries.associateWith { it.ordinal < 5 },
         pageCleaning = io.github.jack4b.shield.feature.settings.PageCleaning.NEEDS_SETUP,
+        setup = if (easy) io.github.jack4b.shield.feature.setup.PhoneSetup() else transferUi(false).setup,
     )
 
     @Test
@@ -1386,7 +1387,7 @@ open class ScreenshotTest {
                 CheckId.MESSAGE_ACCESS to r(CheckState.OK, "Tarcza czyta powiadomienia z aplikacji SMS i komunikatorów (tylko na telefonie)."),
                 CheckId.MESSAGE_SERVICE to r(CheckState.OK, "Usługa działa i czeka na wiadomości."),
                 CheckId.MESSAGE_E2E to r(CheckState.OK, "Odebrane i ocenione: niebezpieczna (14 pkt). Prawdziwy SMS tego typu da ostrzeżenie.", Fix.RUN_MESSAGE_TEST),
-                CheckId.BATTERY to r(CheckState.WARN, "Realme, Oppo, Xiaomi i inne mogą usypiać Tarczę. Zezwól na działanie w tle.", Fix.BATTERY),
+                CheckId.BATTERY to r(CheckState.WARN, "Do ustawienia: Bez oszczędzania baterii, Autostart. Telefon zamknął Tarczę 3 razy w ostatnich 7 dniach.", Fix.BATTERY),
                 CheckId.SCAN_SIGNATURES to r(CheckState.OK, "2 757 sygnatur złośliwych plików (MalwareBazaar, ThreatFox)."),
                 CheckId.SCAN_DETECTION to r(CheckState.OK, "Skaner wykrył niegroźny plik testowy (jak EICAR).", Fix.SAVE_TEST_FILE),
                 CheckId.SCAN_NEW_APPS to r(CheckState.OK, "Każda instalacja i aktualizacja jest sprawdzana od razu (offline)."),
@@ -1827,7 +1828,7 @@ open class ScreenshotTest {
     @Config(qualifiers = "+h1200dp")
     fun blocker_background() = capture("78_blocker_background") {
         ShieldTheme(ThemeMode.DARK) {
-            io.github.jack4b.shield.feature.adblock.AdblockBackgroundContent(blocker(), io.github.jack4b.shield.feature.adblock.AdblockActions(), onBack = {}, maker = io.github.jack4b.shield.feature.setup.PhoneMaker.OPLUS)
+            io.github.jack4b.shield.feature.adblock.AdblockBackgroundContent(blocker(), io.github.jack4b.shield.feature.adblock.AdblockActions(), onBack = {})
         }
     }
 
@@ -2069,42 +2070,116 @@ open class ScreenshotTest {
             missingKeys = if (done) emptyList() else listOf(ExternalService.URLHAUS, ExternalService.PHONEBLOCK),
         )
         val maker = io.github.jack4b.shield.feature.setup.PhoneMaker.XIAOMI
+        val keep = keepState(done)
         return io.github.jack4b.shield.feature.setup.TransferUi(
-            items = io.github.jack4b.shield.feature.setup.TransferSteps.of(
-                AppSettings(callGuard = true, callPolicy = io.github.jack4b.shield.engine.call.CallPolicy(contactsOnly = true)),
-                io.github.jack4b.shield.data.adblock.AdblockSettings(enabled = true, fullFirewall = true, httpsFiltering = true),
-                plan.missingKeys,
-                io.github.jack4b.shield.feature.setup.PhoneState(
-                    notifications = true, callRole = true, contacts = done, messageAccess = done, blockerRunning = done, httpsCertificate = done,
-                    usageAccess = done, batteryUnrestricted = done, autostartOpened = done, maker = maker,
+            setup = io.github.jack4b.shield.feature.setup.PhoneSetup(
+                items = io.github.jack4b.shield.feature.setup.TransferSteps.of(
+                    AppSettings(callGuard = true, callPolicy = io.github.jack4b.shield.engine.call.CallPolicy(contactsOnly = true)),
+                    io.github.jack4b.shield.data.adblock.AdblockSettings(enabled = true, fullFirewall = true, httpsFiltering = true),
+                    plan.missingKeys,
+                    io.github.jack4b.shield.feature.setup.PhoneState(
+                        notifications = true, callRole = true, contacts = true, messageAccess = done, blockerRunning = done, httpsCertificate = done,
+                        usageAccess = done, keep = keep,
+                    ),
                 ),
+                plan = plan,
+                keep = keep,
             ),
-            plan = plan,
             progress = if (done) io.github.jack4b.shield.data.refresh.DownloadProgress() else {
                 io.github.jack4b.shield.data.refresh.DownloadProgress(running = true, done = 2, total = 5, current = setOf("HaGeZi TIF mini", "EasyList"))
             },
             maker = maker,
+            restored = !done,
+            easy = true,
+            shizuku = if (done) io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotInstalled else io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready(2000, false),
         )
+    }
+
+    private fun keepState(done: Boolean): io.github.jack4b.shield.feature.setup.KeepState {
+        fun item(s: io.github.jack4b.shield.data.shizuku.SelfSetting, ok: Boolean?) = io.github.jack4b.shield.feature.setup.KeepItem(s, if (done) true else ok)
+        return io.github.jack4b.shield.feature.setup.KeepState(
+            items = listOf(
+                item(io.github.jack4b.shield.data.shizuku.SelfSetting.BATTERY, false),
+                item(io.github.jack4b.shield.data.shizuku.SelfSetting.BACKGROUND, true),
+                item(io.github.jack4b.shield.data.shizuku.SelfSetting.UNUSED, false),
+                item(io.github.jack4b.shield.data.shizuku.SelfSetting.AUTOSTART, null),
+                item(io.github.jack4b.shield.data.shizuku.SelfSetting.POPUPS, false),
+            ),
+            kills = if (done) io.github.jack4b.shield.feature.setup.KillHistory() else io.github.jack4b.shield.feature.setup.KillHistory(3, 1_798_354_800_000),
+            maker = io.github.jack4b.shield.feature.setup.PhoneMaker.XIAOMI,
+        )
+    }
+
+    /** Test ustawień Xiaomi: czego brakuje, ile razy telefon zamknął Tarczę i naprawa przez Shizuku. */
+    @Test
+    @Config(qualifiers = "+h1700dp")
+    fun keep_alive() = capture("113_keep_alive") {
+        ShieldTheme(ThemeMode.DARK) {
+            io.github.jack4b.shield.feature.setup.KeepAliveContent(keepState(false), io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready(2000, false), false, {}, {}, io.github.jack4b.shield.feature.setup.ShizukuCardActions())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1700dp")
+    fun keep_alive_ok() = capture("114_keep_alive_ok") {
+        ShieldTheme(ThemeMode.LIGHT) {
+            io.github.jack4b.shield.feature.setup.KeepAliveContent(keepState(true), io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotInstalled, false, {}, {}, io.github.jack4b.shield.feature.setup.ShizukuCardActions())
+        }
+    }
+
+    /** Karta Shizuku w pozostałych stanach, instrukcja dla Xiaomi i lista zmian z okna potwierdzenia. */
+    @Test
+    @Config(qualifiers = "+h2400dp")
+    fun shizuku_card() = capture("115_shizuku_card") {
+        val x = io.github.jack4b.shield.feature.setup.PhoneMaker.XIAOMI
+        val a = io.github.jack4b.shield.feature.setup.ShizukuCardActions()
+        val all = io.github.jack4b.shield.data.shizuku.SelfSetting.entries.toList()
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                io.github.jack4b.shield.feature.setup.ShizukuCard(io.github.jack4b.shield.data.shizuku.ShizukuStatus.NotRunning, all, x, false, a, showGuide = true)
+                io.github.jack4b.shield.feature.setup.ShizukuCard(io.github.jack4b.shield.data.shizuku.ShizukuStatus.NeedsPermission, all, x, false, a)
+                io.github.jack4b.shield.feature.setup.ShizukuCard(io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready(0, true), all, x, true, a)
+                io.github.jack4b.shield.feature.setup.ShizukuCard(io.github.jack4b.shield.data.shizuku.ShizukuStatus.Ready(0, true), emptyList(), x, false, a)
+                io.github.jack4b.shield.feature.setup.ShizukuPlan(all)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+h1100dp")
+    fun advanced() = capture("116_advanced") {
+        ShieldTheme(ThemeMode.DARK) { io.github.jack4b.shield.feature.settings.AdvancedContent(keys = 3, {}, {}) }
+    }
+
+    @Test
+    fun auto_update() = capture("117_auto_update") {
+        ShieldTheme(ThemeMode.DARK) {
+            Sheet {
+                io.github.jack4b.shield.feature.settings.AutoUpdateCard(on = false, silent = false, {}, {})
+                io.github.jack4b.shield.feature.settings.AutoUpdateCard(on = true, silent = false, {}, {})
+                io.github.jack4b.shield.feature.settings.AutoUpdateCard(on = true, silent = true, {}, {})
+            }
+        }
     }
 
     /** Po wczytaniu kopii na nowym Xiaomi: pobieranie w toku, większość zgód przed nami. */
     @Test
     @Config(qualifiers = "+h2200dp")
     fun transfer() = capture("109_transfer") {
-        ShieldTheme(ThemeMode.DARK) { io.github.jack4b.shield.feature.setup.TransferContent(transferUi(false), {}, {}, {}, {}) }
+        ShieldTheme(ThemeMode.DARK) { io.github.jack4b.shield.feature.setup.TransferContent(transferUi(false), {}, io.github.jack4b.shield.feature.setup.TransferActions()) }
     }
 
     @Test
     @Config(qualifiers = "+h2200dp")
     fun transfer_done() = capture("110_transfer_done") {
-        ShieldTheme(ThemeMode.LIGHT) { io.github.jack4b.shield.feature.setup.TransferContent(transferUi(true), {}, {}, {}, {}) }
+        ShieldTheme(ThemeMode.LIGHT) { io.github.jack4b.shield.feature.setup.TransferContent(transferUi(true), {}, io.github.jack4b.shield.feature.setup.TransferActions()) }
     }
 
     /** Karta „Pobierz wszystko”: brakujące pozycje, propozycja na pustym telefonie, błąd i pobieranie. */
     @Test
     @Config(qualifiers = "+h1300dp")
     fun download_card() = capture("111_download_card") {
-        val plan = transferUi(false).plan
+        val plan = transferUi(false).setup.plan
         val idle = io.github.jack4b.shield.data.refresh.DownloadProgress()
         ShieldTheme(ThemeMode.DARK) {
             Sheet {

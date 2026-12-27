@@ -69,6 +69,7 @@ fun DiagnosticsScreen(
     onOpenHttps: () -> Unit = {},
     onOpenWireGuard: () -> Unit = {},
     onOpenGuard: () -> Unit = {},
+    onOpenKeepAlive: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = androidx.compose.ui.platform.LocalResources.current
@@ -119,7 +120,7 @@ fun DiagnosticsScreen(
             Fix.NOTIFICATION_SETTINGS ->
                 launchFirst(listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)))
             Fix.RUN_MESSAGE_TEST -> viewModel.runMessageTest()
-            Fix.BATTERY -> launchFirst(SystemChecks.batteryIntents(context))
+            Fix.BATTERY -> onOpenKeepAlive()
             Fix.SAVE_TEST_FILE -> saveTestFile.launch("tarcza-test.txt")
             Fix.ENABLE_SCAN_NEW -> viewModel.enableScanNewApps()
             Fix.OPEN_ADBLOCK -> onOpenAdblock()

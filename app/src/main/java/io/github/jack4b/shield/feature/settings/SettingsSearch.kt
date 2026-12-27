@@ -27,6 +27,7 @@ import io.github.jack4b.shield.ui.navigation.NetworkProtectionRoute
 import io.github.jack4b.shield.ui.navigation.NetworkRoute
 import io.github.jack4b.shield.ui.navigation.NotificationsRoute
 import io.github.jack4b.shield.ui.navigation.PanicRoute
+import io.github.jack4b.shield.ui.navigation.KeepAliveRoute
 import io.github.jack4b.shield.ui.navigation.PermissionAuditRoute
 import io.github.jack4b.shield.ui.navigation.PrivacyReportRoute
 import io.github.jack4b.shield.ui.navigation.QrRoute
@@ -62,6 +63,7 @@ object SettingsSearch {
     private val BLOCKER = R.string.module_adblock
     private val PROTECT = R.string.blk_protect
     private val HOME = R.string.nav_settings
+    private val ADVANCED = R.string.adv_title
 
     val entries: List<SettingEntry> = listOf(
         SettingEntry(R.string.module_adblock, listOf(HOME), R.string.srch_k_ads, AdblockRoute, SettingToggle.ADBLOCK),
@@ -92,10 +94,10 @@ object SettingsSearch {
         SettingEntry(R.string.fam_title, listOf(HOME), R.string.srch_k_family_person, FamilyRoute),
         SettingEntry(R.string.srch_t_block_number, listOf(R.string.nav_calls), R.string.srch_k_number, CallManagerRoute(focusInput = true)),
         SettingEntry(R.string.module_messages, listOf(HOME), R.string.srch_k_msgs, MessageShieldRoute(), SettingToggle.MESSAGES),
-        SettingEntry(R.string.och_rules, listOf(HOME), R.string.srch_k_rules, RulesRoute, expert = true),
+        SettingEntry(R.string.och_rules, listOf(HOME, ADVANCED), R.string.srch_k_rules, RulesRoute, expert = true),
         SettingEntry(R.string.module_scanner, listOf(HOME), R.string.srch_k_scan, ScanRoute),
         SettingEntry(R.string.srch_t_scan_new, listOf(R.string.module_scanner), R.string.srch_k_scannew, ScanRoute, SettingToggle.SCAN_NEW),
-        SettingEntry(R.string.set_services, listOf(HOME), R.string.srch_k_services, SettingsSectionRoute(SettingsSection.SERVICES.name), expert = true),
+        SettingEntry(R.string.set_services, listOf(HOME, ADVANCED), R.string.srch_k_services, SettingsSectionRoute(SettingsSection.SERVICES.name), expert = true),
         SettingEntry(R.string.onb_perm_notifications, listOf(HOME), R.string.srch_k_notif, NotificationsRoute),
         SettingEntry(R.string.set_appearance, listOf(HOME), R.string.srch_k_theme, SettingsSectionRoute(SettingsSection.APPEARANCE.name)),
         SettingEntry(R.string.set_amoled, listOf(HOME, R.string.set_appearance), R.string.srch_k_amoled, SettingsSectionRoute(SettingsSection.APPEARANCE.name), SettingToggle.AMOLED),
@@ -104,13 +106,15 @@ object SettingsSearch {
         SettingEntry(R.string.set_backup, listOf(HOME), R.string.srch_k_backup, SettingsSectionRoute(SettingsSection.BACKUP.name)),
         SettingEntry(R.string.mv_title, listOf(HOME, R.string.set_backup), R.string.srch_k_transfer, TransferRoute, check = true),
         SettingEntry(R.string.mode_card_title, listOf(HOME), R.string.srch_k_mode, SettingsSectionRoute(SettingsSection.MODE.name)),
-        SettingEntry(R.string.set_updates, listOf(HOME), R.string.srch_k_updates, SettingsSectionRoute(SettingsSection.UPDATES.name)),
+        SettingEntry(R.string.set_updates, listOf(HOME, R.string.set_about), R.string.srch_k_updates, SettingsSectionRoute(SettingsSection.UPDATES.name)),
+        SettingEntry(R.string.au_title, listOf(HOME, R.string.set_about, R.string.set_updates), R.string.srch_k_autoupdate, SettingsSectionRoute(SettingsSection.UPDATES.name), SettingToggle.AUTO_UPDATE),
         SettingEntry(R.string.set_about, listOf(HOME), R.string.srch_k_about, SettingsSectionRoute(SettingsSection.ABOUT.name)),
 
         SettingEntry(R.string.trouble_title, listOf(BLOCKER), R.string.srch_k_trouble, TroubleshootRoute(), check = true),
         SettingEntry(R.string.srch_t_bank_problem, listOf(R.string.trouble_title), R.string.srch_k_bankp, TroubleshootRoute(Problem.BANK.name), check = true),
         SettingEntry(R.string.srch_t_no_net, listOf(R.string.trouble_title), R.string.srch_k_nonet, TroubleshootRoute(Problem.NO_INTERNET.name), check = true),
         SettingEntry(R.string.srch_t_battery, listOf(R.string.trouble_title), R.string.srch_k_battery, TroubleshootRoute(Problem.BATTERY.name), check = true),
+        SettingEntry(R.string.ka_title, listOf(HOME), R.string.srch_k_keepalive, KeepAliveRoute, check = true),
         SettingEntry(R.string.home_selftest, listOf(HOME), R.string.srch_k_test, DiagnosticsRoute, check = true),
         SettingEntry(R.string.srch_t_test_dns, listOf(HOME, R.string.home_selftest), R.string.srch_k_strict, DiagnosticsRoute, check = true, expert = true),
         SettingEntry(R.string.srch_t_log, listOf(R.string.nav_network, R.string.net_tab_log), R.string.srch_k_log, NetworkRoute(NetworkTab.LOG.ordinal), check = true, expert = true),
@@ -120,10 +124,10 @@ object SettingsSearch {
         SettingEntry(R.string.qr_label, listOf(R.string.module_links), R.string.srch_k_qr, QrRoute, check = true),
         SettingEntry(R.string.pa_anti_trojan_title, listOf(R.string.module_scanner), R.string.srch_k_audit, PermissionAuditRoute, check = true),
         SettingEntry(R.string.tr_title, listOf(R.string.module_scanner), R.string.srch_k_radar, TrackerRadarRoute, check = true),
-        SettingEntry(R.string.och_system, listOf(HOME), R.string.srch_k_system, HardeningRoute, check = true, expert = true),
+        SettingEntry(R.string.och_system, listOf(HOME, ADVANCED), R.string.srch_k_system, HardeningRoute, check = true, expert = true),
         SettingEntry(R.string.tools_chip_label, listOf(HOME), R.string.srch_k_tools, SecurityToolsRoute, check = true),
         SettingEntry(R.string.sg_title, listOf(HOME), R.string.srch_k_scam, ScamGuideRoute, check = true),
-        SettingEntry(R.string.panic_title, listOf(HOME), R.string.srch_k_panic, PanicRoute, check = true, expert = true),
+        SettingEntry(R.string.panic_title, listOf(HOME, ADVANCED), R.string.srch_k_panic, PanicRoute, check = true, expert = true),
         SettingEntry(R.string.help_title, listOf(HOME), R.string.srch_k_help, HelpRoute, check = true),
     )
 

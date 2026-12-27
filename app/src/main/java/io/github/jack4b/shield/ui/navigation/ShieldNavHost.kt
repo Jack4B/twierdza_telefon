@@ -152,8 +152,11 @@ fun ShieldNavHost(
                     onOpenServices = { navController.navigate(SettingsSectionRoute(SettingsSection.SERVICES.name)) },
                     onOpenHttps = { navController.navigate(HttpsShieldRoute) },
                     onOpenGuard = { navController.navigate(CallGuardRoute) },
+                    onOpenKeepAlive = { navController.navigate(KeepAliveRoute) },
                 )
             }
+            composable<KeepAliveRoute> { io.github.jack4b.shield.feature.setup.KeepAliveScreen(onBack = { navController.popBackStack() }) }
+            composable<AdvancedRoute> { io.github.jack4b.shield.feature.settings.AdvancedScreen(onBack = { navController.popBackStack() }, onOpen = open) }
             composable<ScamGuideRoute> {
                 io.github.jack4b.shield.feature.security.ScamGuideScreen(onBack = { navController.popBackStack() }, onOpen = open)
             }
@@ -170,6 +173,7 @@ fun ShieldNavHost(
                     onOpenWireGuard = { navController.navigate(WireGuardRoute) },
                     onOpenHttps = { navController.navigate(HttpsShieldRoute) },
                     onOpenGuard = { navController.navigate(CallGuardRoute) },
+                    onOpenKeepAlive = { navController.navigate(KeepAliveRoute) },
                 )
             }
             composable<FamilyRoute> { io.github.jack4b.shield.feature.family.FamilyScreen(onBack = { navController.popBackStack() }) }
@@ -199,7 +203,7 @@ fun ShieldNavHost(
             composable<WireGuardRoute> {
                 io.github.jack4b.shield.feature.wireguard.WireGuardScreen(onBack = { navController.popBackStack() }, onOpenBanks = { navController.navigate(BankingAppsRoute) })
             }
-            composable<AdblockBackgroundRoute> { io.github.jack4b.shield.feature.adblock.AdblockBackgroundScreen(onBack = { navController.popBackStack() }) }
+            composable<AdblockBackgroundRoute> { io.github.jack4b.shield.feature.adblock.AdblockBackgroundScreen(onBack = { navController.popBackStack() }, onOpenKeepAlive = { navController.navigate(KeepAliveRoute) }) }
             composable<BankingAppsRoute> {
                 io.github.jack4b.shield.feature.network.BankingAppsScreen(
                     onBack = { navController.popBackStack() },

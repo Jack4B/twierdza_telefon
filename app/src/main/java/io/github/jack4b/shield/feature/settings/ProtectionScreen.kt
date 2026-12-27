@@ -15,19 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.automirrored.rounded.Rule
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Handyman
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -36,14 +31,26 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Sos
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import io.github.jack4b.shield.ui.navigation.TransferRoute
+import io.github.jack4b.shield.ui.navigation.AdvancedRoute
+import io.github.jack4b.shield.ui.components.StatusCard
+import io.github.jack4b.shield.feature.setup.rememberPhoneSetup
+import io.github.jack4b.shield.feature.setup.PhoneSetup
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -65,7 +72,6 @@ import io.github.jack4b.shield.appContainer
 import io.github.jack4b.shield.data.adblock.VpnState
 import io.github.jack4b.shield.data.adblock.VpnStatus
 import io.github.jack4b.shield.data.settings.ThemeMode
-import io.github.jack4b.shield.data.shizuku.ShizukuStatus
 import io.github.jack4b.shield.feature.adblock.setPageCleaning
 import io.github.jack4b.shield.feature.home.HomeUiState
 import io.github.jack4b.shield.feature.home.HomeViewModel
@@ -74,7 +80,6 @@ import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
-import io.github.jack4b.shield.ui.components.TileAccents
 import io.github.jack4b.shield.ui.components.TileGrid
 import io.github.jack4b.shield.ui.components.TopLevelScaffold
 import io.github.jack4b.shield.ui.navigation.AdblockRoute
@@ -84,14 +89,11 @@ import io.github.jack4b.shield.data.family.Family
 import androidx.compose.material.icons.rounded.Diversity1
 import io.github.jack4b.shield.ui.navigation.CallShieldRoute
 import io.github.jack4b.shield.ui.navigation.DiagnosticsRoute
-import io.github.jack4b.shield.ui.navigation.HardeningRoute
 import io.github.jack4b.shield.ui.navigation.HelpRoute
 import io.github.jack4b.shield.ui.navigation.HttpsShieldRoute
 import io.github.jack4b.shield.ui.navigation.LinkShieldRoute
 import io.github.jack4b.shield.ui.navigation.MessageShieldRoute
 import io.github.jack4b.shield.ui.navigation.NotificationsRoute
-import io.github.jack4b.shield.ui.navigation.PanicRoute
-import io.github.jack4b.shield.ui.navigation.RulesRoute
 import io.github.jack4b.shield.ui.navigation.ScamGuideRoute
 import io.github.jack4b.shield.ui.navigation.ScanRoute
 import io.github.jack4b.shield.ui.navigation.SecurityToolsRoute
@@ -109,8 +111,9 @@ data class ProtectionUi(
     val modules: HomeUiState = HomeUiState(),
     val toggles: Map<SettingToggle, Boolean> = emptyMap(),
     val pageCleaning: PageCleaning = PageCleaning.OFF,
-    val shizuku: ShizukuStatus = ShizukuStatus.NotInstalled,
     val family: Family = Family(),
+    /** null = jeszcze nieodczytane: karta wtedy się nie pokazuje, zamiast straszyć na ułamek sekundy. */
+    val setup: PhoneSetup? = null,
 )
 
 data class ProtectionActions(
@@ -118,7 +121,6 @@ data class ProtectionActions(
     val onOpen: (Any) -> Unit = {},
     val onToggle: (SettingToggle, Boolean) -> Unit = { _, _ -> },
     val onPageCleaning: (Boolean) -> Unit = {},
-    val onShizuku: () -> Unit = {},
 )
 
 internal fun pageCleaning(enabled: Boolean, certInstalled: Boolean, vpn: VpnState): PageCleaning = when {
@@ -141,12 +143,16 @@ fun ProtectionScreen(onOpen: (Any) -> Unit) {
     val modules by home.uiState.collectAsStateWithLifecycle()
     val callAccess = io.github.jack4b.shield.feature.calls.rememberCallShieldAccess(onRoleGranted = {})
     val messageAccess = io.github.jack4b.shield.feature.messages.rememberMessageAccess()
-    val shizuku = c.shizukuManager
-    val shizukuStatus by shizuku.status.collectAsStateWithLifecycle()
     val ca by c.httpsShieldManager.status.collectAsStateWithLifecycle()
     val toggles = rememberToggles()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { shizuku.refresh() }
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        tick++
+        c.shizukuManager.refresh()
+        onPauseOrDispose { }
+    }
+    val setup = rememberPhoneSetup(tick)
     val family by c.familyStore.family.collectAsStateWithLifecycle(initialValue = Family())
     val cleaning = pageCleaning(toggles.adblock.settings.httpsFiltering, ca.installedInSystem, toggles.adblock.vpn)
     ProtectionContent(
@@ -156,7 +162,7 @@ fun ProtectionScreen(onOpen: (Any) -> Unit) {
             modules = modules.copy(callRoleHeld = callAccess.roleHeld, messageAccessGranted = messageAccess.granted),
             toggles = toggles.values,
             pageCleaning = cleaning,
-            shizuku = shizukuStatus,
+            setup = setup,
         ),
         actions = ProtectionActions(
             onOpen = onOpen,
@@ -165,13 +171,6 @@ fun ProtectionScreen(onOpen: (Any) -> Unit) {
             onPageCleaning = { on ->
                 if (on && !ca.installedInSystem) onOpen(HttpsShieldRoute)
                 else scope.launch { setPageCleaning(context, on, toggles.adblock.settings, toggles.adblock.vpn) }
-            },
-            onShizuku = {
-                when (shizukuStatus) {
-                    ShizukuStatus.NeedsPermission -> shizuku.requestPermission()
-                    ShizukuStatus.NotRunning -> shizuku.openShizukuApp()
-                    else -> shizuku.refresh()
-                }
             },
         ),
     )
@@ -200,16 +199,20 @@ fun ProtectionContent(ui: ProtectionUi, actions: ProtectionActions) {
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
+            ui.setup?.let { setup -> item { SetupCard(setup, actions.onOpen) } }
             item { SearchEntryField { actions.onOpen(SettingsSearchRoute) } }
             item { TileGrid(modules.map { spec -> { m -> ModuleTile(spec, { actions.onOpen(spec.route) }, m) } }, columns = 2, wideColumns = 3, wideColumnsFrom = 600.dp) }
-            item { SectionHeader(stringResource(R.string.och_phone)) }
-            item { PhoneGroup(ui, actions, easy) }
+            item { SectionHeader(stringResource(R.string.och_daily)) }
+            item { DailyGroup(ui, actions) }
             item { SectionHeader(stringResource(R.string.och_settings)) }
-            item { SettingsGroup(ui, actions, easy) }
-            item { SectionHeader(stringResource(R.string.och_emergency)) }
-            item { EmergencyGroup(actions, easy) }
-            item { SectionHeader(stringResource(R.string.set_about)) }
-            item { AppGroup(actions, easy) }
+            item { AppGroup(ui, actions, easy) }
+            if (!easy) {
+                item {
+                    GroupCard {
+                        NavRow(Icons.Rounded.Tune, R.string.adv_title, stringResource(R.string.adv_sub)) { actions.onOpen(AdvancedRoute) }
+                    }
+                }
+            }
         }
     }
 }
@@ -343,30 +346,43 @@ private fun SearchEntryField(onClick: () -> Unit) {
     }
 }
 
+/** Odpowiedź na „czy wszystko mam ustawione?” z jednym przyciskiem, który prowadzi przez resztę po kolei. */
 @Composable
-private fun PhoneGroup(ui: ProtectionUi, actions: ProtectionActions, easy: Boolean) {
-    val warn = ShieldTheme.status.suspicious
-    val missing = ui.modules.missingModules
+private fun SetupCard(setup: PhoneSetup, onOpen: (Any) -> Unit) {
+    val s = ShieldTheme.status
+    val missing = setup.missing.map { stringResource(it.title) } +
+        if (setup.plan.items.isNotEmpty()) listOf(stringResource(R.string.mv_downloads)) else emptyList()
+    val ok = missing.isEmpty()
+    StatusCard(
+        icon = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Build,
+        color = if (ok) s.safe else s.suspicious,
+        title = if (ok) stringResource(R.string.mv_all_set) else pluralStringResource(R.plurals.och_left, missing.size, missing.size),
+        subtitle = if (ok) stringResource(R.string.och_all_set_sub) else missing.joinToString(", "),
+    ) {
+        if (!ok) {
+            Button(onClick = { onOpen(TransferRoute) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.och_finish)) }
+        }
+        TextButton(onClick = { onOpen(DiagnosticsRoute) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.och_run_test)) }
+    }
+}
+
+/** To, po co sięga się w codziennym życiu; nic tu nie wymaga wiedzy technicznej. */
+@Composable
+private fun DailyGroup(ui: ProtectionUi, actions: ProtectionActions) {
+    val danger = ShieldTheme.status.danger
     GroupCard {
         ListRow(
-            title = stringResource(R.string.home_selftest),
-            subtitle = if (missing.isEmpty()) stringResource(R.string.och_test_ok) else stringResource(R.string.och_test_fix, missing.map { stringResource(it) }.joinToString()),
-            leading = {
-                if (missing.isEmpty()) IconBubble(Icons.Rounded.MonitorHeart, size = 40)
-                else IconBubble(Icons.Rounded.MonitorHeart, container = warn.container, content = warn.content, size = 40)
-            },
-            modifier = Modifier.clickable { actions.onOpen(DiagnosticsRoute) },
+            title = stringResource(R.string.sg_title),
+            subtitle = stringResource(R.string.sg_row_sub),
+            leading = { IconBubble(Icons.Rounded.Sos, container = danger.container, content = danger.content, size = 40) },
+            modifier = Modifier.clickable { actions.onOpen(ScamGuideRoute) },
         )
-        if (!easy) {
-            NavRow(Icons.Rounded.VerifiedUser, R.string.och_system, stringResource(R.string.och_system_sub)) { actions.onOpen(HardeningRoute) }
-        }
         NavRow(
             Icons.Rounded.PhoneInTalk, R.string.cg_title,
             stringResource(if (ui.settings.settings.callGuard) R.string.cg_row_on else R.string.cg_row_off),
         ) { actions.onOpen(CallGuardRoute) }
         NavRow(Icons.Rounded.Diversity1, R.string.fam_title, familySub(ui.family)) { actions.onOpen(FamilyRoute) }
         NavRow(Icons.Rounded.Handyman, R.string.tools_chip_label, stringResource(R.string.och_tools_sub)) { actions.onOpen(SecurityToolsRoute) }
-        if (!easy) ShizukuRow(ui.shizuku, actions.onShizuku)
     }
 }
 
@@ -379,15 +395,10 @@ private fun familySub(family: Family): String = when {
 }
 
 @Composable
-private fun SettingsGroup(ui: ProtectionUi, actions: ProtectionActions, easy: Boolean) {
+private fun AppGroup(ui: ProtectionUi, actions: ProtectionActions, easy: Boolean) {
     val settings = ui.settings.settings
     fun section(s: SettingsSection) = { actions.onOpen(SettingsSectionRoute(s.name)) }
     GroupCard {
-        if (!easy) {
-            NavRow(Icons.AutoMirrored.Rounded.Rule, R.string.och_rules, stringResource(R.string.och_rules_sub)) { actions.onOpen(RulesRoute) }
-            val keys = ui.settings.savedKeys.size
-            NavRow(Icons.Rounded.Key, R.string.set_services, pluralStringResource(R.plurals.prot_keys, keys, keys), section(SettingsSection.SERVICES))
-        }
         NavRow(Icons.Rounded.Notifications, R.string.onb_perm_notifications, stringResource(R.string.set_t_notifications)) { actions.onOpen(NotificationsRoute) }
         val theme = stringResource(
             when (settings.themeMode) {
@@ -402,68 +413,18 @@ private fun SettingsGroup(ui: ProtectionUi, actions: ProtectionActions, easy: Bo
             stringResource(if (settings.appLockEnabled) R.string.och_privacy_lock_on else R.string.och_privacy_lock_off), section(SettingsSection.PRIVACY),
         )
         NavRow(Icons.Rounded.Download, R.string.set_backup, stringResource(R.string.prot_backup_sub), section(SettingsSection.BACKUP))
-    }
-}
-
-@Composable
-private fun EmergencyGroup(actions: ProtectionActions, easy: Boolean) {
-    val danger = ShieldTheme.status.danger
-    GroupCard {
-        ListRow(
-            title = stringResource(R.string.sg_title),
-            subtitle = stringResource(R.string.sg_row_sub),
-            leading = { IconBubble(Icons.Rounded.Sos, container = danger.container, content = danger.content, size = 40) },
-            modifier = Modifier.clickable { actions.onOpen(ScamGuideRoute) },
-        )
-        if (!easy) {
-            ListRow(
-                title = stringResource(R.string.panic_title),
-                subtitle = stringResource(R.string.sg_panic_sub),
-                leading = { IconBubble(Icons.Rounded.GppBad, container = danger.container, content = danger.content, size = 40) },
-                modifier = Modifier.clickable { actions.onOpen(PanicRoute) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun AppGroup(actions: ProtectionActions, easy: Boolean) {
-    fun section(s: SettingsSection) = { actions.onOpen(SettingsSectionRoute(s.name)) }
-    GroupCard {
         NavRow(Icons.Rounded.Person, R.string.mode_card_title, stringResource(if (easy) R.string.mode_easy_short else R.string.mode_expert_short), section(SettingsSection.MODE))
         NavRow(Icons.AutoMirrored.Rounded.HelpOutline, R.string.help_title, stringResource(R.string.och_help_sub)) { actions.onOpen(HelpRoute) }
-        NavRow(Icons.Rounded.SystemUpdate, R.string.set_updates, stringResource(R.string.och_updates_sub, BuildConfig.VERSION_NAME), section(SettingsSection.UPDATES))
-        NavRow(Icons.Rounded.VerifiedUser, R.string.set_about, stringResource(R.string.set_license), section(SettingsSection.ABOUT))
+        NavRow(Icons.Rounded.SystemUpdate, R.string.set_about, stringResource(if (settings.autoUpdate) R.string.och_updates_auto else R.string.och_updates_sub, BuildConfig.VERSION_NAME), section(SettingsSection.ABOUT))
     }
 }
 
 @Composable
-private fun NavRow(icon: ImageVector, title: Int, sub: String, onClick: () -> Unit) {
+internal fun NavRow(icon: ImageVector, title: Int, sub: String, onClick: () -> Unit) {
     ListRow(
         title = stringResource(title),
         subtitle = sub,
         leading = { IconBubble(icon, size = 40) },
-        modifier = Modifier.clickable(onClick = onClick),
-    )
-}
-
-@Composable
-private fun ShizukuRow(status: ShizukuStatus, onClick: () -> Unit) {
-    val ready = status is ShizukuStatus.Ready
-    val safe = TileAccents.safe
-    ListRow(
-        title = stringResource(R.string.shizuku_title),
-        subtitle = when (status) {
-            is ShizukuStatus.Ready -> if (status.isRoot) stringResource(R.string.shizuku_status_ready_root) else stringResource(R.string.shizuku_status_ready, status.uid)
-            ShizukuStatus.NeedsPermission -> stringResource(R.string.shizuku_status_perm)
-            ShizukuStatus.NotRunning -> stringResource(R.string.shizuku_status_stopped)
-            ShizukuStatus.NotInstalled -> stringResource(R.string.shizuku_status_missing)
-        },
-        leading = {
-            if (ready) IconBubble(Icons.Rounded.AdminPanelSettings, container = safe.container, content = safe.content, size = 40)
-            else IconBubble(Icons.Rounded.AdminPanelSettings, size = 40)
-        },
-        trailing = null,
         modifier = Modifier.clickable(onClick = onClick),
     )
 }

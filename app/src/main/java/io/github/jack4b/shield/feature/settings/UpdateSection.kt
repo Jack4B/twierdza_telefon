@@ -38,8 +38,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jack4b.shield.BuildConfig
 import io.github.jack4b.shield.R
+import io.github.jack4b.shield.appContainer
+import io.github.jack4b.shield.data.shizuku.ShizukuStatus
 import io.github.jack4b.shield.data.update.AppRelease
 import io.github.jack4b.shield.data.update.AppUpdater
 import io.github.jack4b.shield.data.update.DownloadResult
@@ -51,10 +54,12 @@ import io.github.jack4b.shield.ui.components.GroupCard
 import io.github.jack4b.shield.ui.components.IconBubble
 import io.github.jack4b.shield.ui.components.ListRow
 import io.github.jack4b.shield.ui.components.SectionHeader
+import io.github.jack4b.shield.ui.components.SwitchRow
 import io.github.jack4b.shield.ui.components.TechLabel
 import io.github.jack4b.shield.ui.theme.ShieldTheme
 import io.github.jack4b.shield.ui.theme.Spacing
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private sealed interface UpdateUiState {
@@ -168,6 +173,16 @@ fun UpdateSection() {
                 }
             }
         }
+
+        val container = context.appContainer
+        val auto by container.settingsRepository.settings.map { it.autoUpdate }.collectAsStateWithLifecycle(initialValue = false)
+        val shizuku by container.shizukuManager.status.collectAsStateWithLifecycle()
+        AutoUpdateCard(
+            on = auto,
+            silent = canInstall || shizuku is ShizukuStatus.Ready,
+            onToggle = { scope.launch { container.settingsRepository.setAutoUpdate(it) } },
+            onAllow = { AppUpdater.openInstallPermissionSettings(context) },
+        )
 
         when (val st = state) {
             UpdateUiState.Idle -> Unit
@@ -441,6 +456,26 @@ private fun AvailableCard(
                 Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
                 Text(" " + stringResource(R.string.upd_open_github))
             }
+        }
+    }
+}
+
+/** Aktualizacje w tle. [silent] = jest czym zainstalować bez pytania (zgoda na instalowanie albo Shizuku). */
+@Composable
+fun AutoUpdateCard(on: Boolean, silent: Boolean, onToggle: (Boolean) -> Unit, onAllow: () -> Unit) {
+    GroupCard {
+        SwitchRow(
+            title = stringResource(R.string.au_title),
+            subtitle = stringResource(R.string.au_text),
+            checked = on,
+            onCheckedChange = onToggle,
+        )
+        if (on && !silent) {
+            ListRow(
+                title = stringResource(R.string.au_allow),
+                subtitle = stringResource(R.string.au_allow_text),
+                modifier = Modifier.clickable(onClick = onAllow),
+            )
         }
     }
 }
