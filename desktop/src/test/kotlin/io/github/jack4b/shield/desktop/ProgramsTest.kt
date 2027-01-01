@@ -134,7 +134,7 @@ class ProgramsTest {
     @Test
     fun `nazwa pliku nie dopisze niczego do skryptu administratora`() {
         val evil = FreeProgram("x'; Remove-Item C:\\ #’.exe", "C:\\a’; calc; '\\x.exe")
-        val script = LanFirewall.allowScript(evil) + LanFirewall.checkScript(evil.path!!)
+        val script = LanFirewall.allowScript(evil) + LanFirewall.checkScript(evil.path!!) + LanFirewall.ruleName(evil.exe)
         listOf("calc", "Remove-Item", "’").forEach { assertFalse(it in script, it) }
         assertEquals("Localsend", FreeProgram("localsend_app.exe", null).name)
         assertEquals("LocalSend", FreeProgram("localsend_app.exe", "C:\\Program Files\\LocalSend\\localsend_app.exe").name)
@@ -225,24 +225,29 @@ class ProgramsTest {
         }
         assertEquals(was, DnsLog.enabled())
 
-        // Apostrof w ścieżce i reguła „blokuj”, jaką tworzy „Anuluj” w oknie zapory.
-        val exe = File(dir, "pro'gram testowy.exe").apply { writeBytes(File(curl).readBytes()) }
-        val p = FreeProgram(exe.name, exe.absolutePath)
+        // Reguła „blokuj”, jaką tworzy „Anuluj” w oknie zapory, i trzy rodzaje ścieżek: zwykła, z apostrofem, skrócona (8.3).
+        val long = dir.toPath().toRealPath().toFile()
+        val files = listOf(File(long, "program.exe"), File(long, "pro'gram testowy.exe"), File(dir, "pro'gram testowy.exe"))
+        files.forEach { it.writeBytes(File(curl).readBytes()) }
         fun fw(script: String) = WinDns.ps("\$Error.Clear(); $script; 'BLEDY=' + \$Error.Count + ' ' + (\$Error -join ';')", 60).second
-        assertEquals(LanAccess.NOT_ALLOWED, LanFirewall.check(p.path))
-        try {
-            val added = fw("New-NetFirewallRule -Name 'Tarcza-test-blok' -DisplayName 'Tarcza test' -Direction Inbound -Action Block -Program '${exe.absolutePath.replace("'", "''")}' | Out-Null")
-            val seen = WinDns.ps("(New-Object -ComObject HNetCfg.FwPolicy2).Rules | Where-Object { \$_.Name -eq 'Tarcza test' } | ForEach-Object { [string]\$_.ApplicationName + ' | ' + \$_.Direction + ' ' + \$_.Enabled + ' ' + \$_.Action }", 60)
-            assertEquals(LanAccess.ASKED_AND_BLOCKED, LanFirewall.check(p.path), "dodanie: $added; zapora widzi: $seen; program: ${p.path}; skrypt: ${WinDns.ps(LanFirewall.checkScript(p.path!!))}")
-            val out = fw(LanFirewall.allowScript(p))
-            assertTrue("BLEDY=0" in out, out)
-            assertEquals(LanAccess.ALLOWED, LanFirewall.check(p.path))
-            assertTrue(LanFirewall.hasOwnRule(p.exe))
-            val scope = WinDns.ps("(Get-NetFirewallRule -Name '${LanFirewall.ruleName(p.exe)}' | Get-NetFirewallAddressFilter).RemoteAddress").second
-            assertTrue("LocalSubnet" in scope, scope)
-        } finally {
-            fw("${LanFirewall.removeScript(p.exe)}; Remove-NetFirewallRule -Name 'Tarcza-test-blok'")
+        val bad = files.mapNotNull { exe ->
+            val p = FreeProgram(exe.name, exe.absolutePath)
+            runCatching {
+                assertEquals(LanAccess.NOT_ALLOWED, LanFirewall.check(p.path))
+                // Ten sam skrypt z odwróconym działaniem = reguła „blokuj”.
+                val block = LanFirewall.allowScript(p).replace("\$r.Action = 1", "\$r.Action = 0").replace(LanFirewall.ruleName(p.exe), "Tarcza-test")
+                val made = fw(block)
+                assertEquals(LanAccess.ASKED_AND_BLOCKED, LanFirewall.check(p.path), "blokada: $made")
+                val out = fw(LanFirewall.allowScript(p))
+                assertTrue("BLEDY=0" in out, out)
+                assertEquals(LanAccess.ALLOWED, LanFirewall.check(p.path), out)
+                assertTrue(LanFirewall.hasOwnRule(p.exe))
+                val scope = WinDns.ps("(New-Object -ComObject HNetCfg.FwPolicy2).Rules | Where-Object { \$_.Name -eq '${LanFirewall.ruleName(p.exe)}' } | ForEach-Object { \$_.RemoteAddresses }").second
+                assertEquals("LocalSubnet", scope.trim())
+            }.exceptionOrNull().also {
+                fw("${LanFirewall.removeScript(p.exe)}; \$fw.Rules.Remove('Tarcza-test')")
+            }?.let { "${p.path}: ${it.message}" } ?: if (LanFirewall.hasOwnRule(p.exe)) "${p.path}: reguła została" else null
         }
-        assertFalse(LanFirewall.hasOwnRule(p.exe))
+        assertEquals(emptyList(), bad)
     }
 }

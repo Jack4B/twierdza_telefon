@@ -239,7 +239,8 @@ object LanFirewall {
     private const val UDP = 17
     private const val ANY = 256
 
-    fun ruleName(exe: String) = "Tarcza-LAN-" + exe.lowercase().filter { it.isLetterOrDigit() || it in "._-" }
+    /** Nazwa widoczna w Zaporze Windows; sama nazwa pliku bez znaków, które coś znaczą w skrypcie. */
+    fun ruleName(exe: String) = "Tarcza: " + exe.lowercase().filter { it.isLetterOrDigit() || it in "._-" } + " w sieci lokalnej"
 
     /** Reguły dotyczą programu w aktywnym profilu sieci; „blokuj” zawsze wygrywa. */
     fun access(activeProfiles: Int, rules: List<FwRule>): LanAccess {
@@ -268,16 +269,23 @@ object LanFirewall {
 
     fun check(path: String?): LanAccess = if (path == null || !WinDns.isWindows) LanAccess.UNKNOWN else parse(WinDns.ps(checkScript(path)).second)
 
-    /** Wyłącza (nie usuwa) reguły „blokuj” tego programu i dodaje zezwolenie dla urządzeń z tej samej sieci. */
+    /**
+     * Wyłącza (nie usuwa) reguły „blokuj” tego programu i dodaje zezwolenie dla urządzeń z tej samej sieci. Przez COM, jak
+     * odczyt: `New-NetFirewallRule` odrzucał część poprawnych ścieżek („The parameter is incorrect”).
+     */
     internal fun allowScript(p: FreeProgram): String {
         val path = requireNotNull(p.path)
         return "${rulesOf(path)}; \$mine | Where-Object { \$_.Action -eq 0 } | ForEach-Object { \$_.Enabled = \$false }; " +
             "${removeScript(p.exe)}; " +
-            "New-NetFirewallRule -Name '${ruleName(p.exe)}' -DisplayName (${literal("Tarcza: ${p.name} w sieci lokalnej")}) -Direction Inbound -Action Allow -Program \$p -RemoteAddress LocalSubnet -Profile Any | Out-Null"
+            "\$r = New-Object -ComObject HNetCfg.FWRule; \$r.Name = '${ruleName(p.exe)}'; \$r.Description = 'Dodane w Tarczy: Programy bez filtra'; " +
+            "\$r.ApplicationName = \$p; \$r.Direction = 1; \$r.Action = 1; \$r.Protocol = $ANY; \$r.RemoteAddresses = 'LocalSubnet'; \$r.Profiles = 0x7FFFFFFF; \$r.Enabled = \$true; " +
+            "\$fw.Rules.Add(\$r)"
     }
 
-    internal fun removeScript(exe: String) = "Get-NetFirewallRule -Name '${ruleName(exe)}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule"
+    private fun own(exe: String) = "@(\$fw.Rules | Where-Object { \$_.Name -eq '${ruleName(exe)}' })"
+
+    internal fun removeScript(exe: String) = "\$fw = New-Object -ComObject HNetCfg.FwPolicy2; ${own(exe)} | ForEach-Object { \$fw.Rules.Remove(\$_.Name) }"
 
     fun hasOwnRule(exe: String): Boolean = WinDns.isWindows &&
-        WinDns.ps("[bool](Get-NetFirewallRule -Name '${ruleName(exe)}' -ErrorAction SilentlyContinue)").second.lines().any { it.trim().equals("True", true) }
+        WinDns.ps("\$fw = New-Object -ComObject HNetCfg.FwPolicy2; 'ILE ' + ${own(exe)}.Count").second.lines().any { it.trim().startsWith("ILE ") && it.trim() != "ILE 0" }
 }

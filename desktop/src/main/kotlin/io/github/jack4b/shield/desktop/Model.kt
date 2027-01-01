@@ -269,7 +269,7 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
         val scripts = listOfNotNull(LanFirewall.removeScript(exe).takeIf { LanFirewall.hasOwnRule(exe) }, DnsLog.script(false).takeIf { dropLog })
         if (scripts.isNotEmpty()) WinDns.elevated(scripts.joinToString("; "))
         if (dropLog && !DnsLog.enabled()) programs.ownsLog = false
-        if (LanFirewall.hasOwnRule(exe)) "$name znowu jest filtrowany, ale bez zgody administratora reguła „Tarcza: $name w sieci lokalnej” została w Zaporze Windows."
+        if (LanFirewall.hasOwnRule(exe)) "$name znowu jest filtrowany, ale bez zgody administratora reguła „${LanFirewall.ruleName(exe)}” została w Zaporze Windows."
         else "$name znowu jest filtrowany"
     }
 
