@@ -256,7 +256,10 @@ object LanFirewall {
     /** Ścieżka w Base64: nazwa pliku z apostrofem nie może dopisać niczego do skryptu administratora. */
     private fun literal(s: String) = "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Base64.getEncoder().encodeToString(s.toByteArray())}'))"
 
-    private fun rulesOf(path: String) = "\$p = ${literal(path)}; \$fw = New-Object -ComObject HNetCfg.FwPolicy2; " +
+    /** Zapora odrzuca ścieżki skrócone („C:\\Users\\JANKOW~1”), a reguły zapisuje i porównuje z pełną. */
+    private fun fullPath(path: String): String = runCatching { java.nio.file.Path.of(path).toRealPath().toString() }.getOrDefault(path)
+
+    private fun rulesOf(path: String) = "\$p = ${literal(fullPath(path))}; \$fw = New-Object -ComObject HNetCfg.FwPolicy2; " +
         "\$mine = @(\$fw.Rules | Where-Object { \$_.ApplicationName -and \$_.Direction -eq 1 -and \$_.Enabled -and [Environment]::ExpandEnvironmentVariables(\$_.ApplicationName) -eq \$p })"
 
     internal fun checkScript(path: String) = "${rulesOf(path)}; 'AKTYWNE ' + \$fw.CurrentProfileTypes; \$mine | ForEach-Object { 'REGULA ' + \$_.Action + ' ' + \$_.Profiles + ' ' + \$_.Protocol }"
@@ -271,7 +274,7 @@ object LanFirewall {
 
     /**
      * Wyłącza (nie usuwa) reguły „blokuj” tego programu i dodaje zezwolenie dla urządzeń z tej samej sieci. Przez COM, jak
-     * odczyt: `New-NetFirewallRule` odrzucał część poprawnych ścieżek („The parameter is incorrect”).
+     * odczyt: moduł NetSecurity ładuje się wiele razy dłużej.
      */
     internal fun allowScript(p: FreeProgram): String {
         val path = requireNotNull(p.path)
