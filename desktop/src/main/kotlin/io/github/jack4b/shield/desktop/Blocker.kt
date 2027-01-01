@@ -337,6 +337,26 @@ class Blocker(
     /** Przepuszczone zapytanie (strażnik zdalnego pulpitu szuka wśród nich stron banków). */
     @Volatile var onHost: ((String) -> Unit)? = null
 
+    /** Domeny „Programów bez filtra”, które teraz działają (dokładne nazwy, bez subdomen) — ustawia [Programs]. */
+    @Volatile var programHosts: Set<String> = emptySet()
+        set(v) {
+            if (v != field) cache.clear()
+            field = v
+        }
+
+    /**
+     * Czy domena była przed chwilą zablokowana jako reklama, tracker albo adres w sieci domowej. Groźnych stron i reguł
+     * użytkownika program nie odblokuje. Przeglądarka nie dostaje wyjątku od ochrony routera (DNS Rebinding).
+     */
+    @Synchronized
+    fun blockedForProgram(host: String, browser: Boolean = false): Boolean {
+        val since = java.time.LocalDateTime.now().minusSeconds(PROGRAM_WINDOW_S)
+        return log.any { e ->
+            e.host == host && java.time.LocalDateTime.of(e.date, e.time) >= since &&
+                (e.kind == BlockKind.AD || (!browser && e.reason.startsWith(REBINDING)))
+        }
+    }
+
     /** Zapytania testowe (Test działania) i próby szyfrowanego DNS przeglądarek. */
     val testHits = AtomicLong()
     val dohAttempts = AtomicLong()
@@ -444,10 +464,13 @@ class Blocker(
         if (builtin != null && host == ownDohHost() && (q.type == DnsQuery.TYPE_A || q.type == DnsQuery.TYPE_AAAA)) {
             return q.addressResponse(InetAddress.getByName(builtin.udp).address, null)
         }
-        val decision = if (paused && host != FIREFOX_CANARY) null else filter.decide(host)
+        val decided = if (paused && host != FIREFOX_CANARY) null else filter.decide(host)
+        // Program bez filtra: nigdy nie odblokowuje groźnych stron ani własnych reguł „blokuj”.
+        val forProgram = host in programHosts && decided?.reason?.startsWith("Twoja lista") != true && !security.matches(host)
+        val decision = decided.takeUnless { forProgram }
         val block = decision?.verdict == DnsVerdict.BLOCK
-        val reason = decision?.reason.orEmpty()
-        val userExplicitAllow = !block && reason.startsWith("Twoja")
+        val reason = if (forProgram) "Program bez filtra" else decision?.reason.orEmpty()
+        val userExplicitAllow = forProgram || (!block && reason.startsWith("Twoja"))
         if (block) {
             val kind = when {
                 reason.startsWith("Twoja lista") -> BlockKind.RULE
@@ -461,6 +484,10 @@ class Blocker(
         val cacheKey = "$host:${q.type}"
         val fromCache = if (!paused && !userExplicitAllow && host != FIREFOX_CANARY) getCached(cacheKey, data) else null
         val resp = fromCache ?: coalescedForward(cacheKey, data, host)
+        if (resp != null && forProgram && DnsResponse.extractCnames(resp).any(security::matches)) {
+            record(host, BlockKind.THREAT, "Program bez filtra: groźna domena pod aliasem")
+            return q.blockedResponse(nxdomain = nxdomain())
+        }
         if (resp != null && fromCache == null && !paused && !userExplicitAllow && host != FIREFOX_CANARY) {
             // 1. Ochrona przed CNAME cloaking (tracker ukryty pod subdomeną odwiedzanej strony)
             if (cnameUncloaking()) {
@@ -480,7 +507,7 @@ class Blocker(
                 val reboundIp = io.github.jack4b.shield.engine.dns.DnsRebindingGuard.findReboundAddress(host, resp)
                 if (reboundIp != null) {
                     rebindingHits.incrementAndGet()
-                    record(host, BlockKind.THREAT, "DNS Rebinding ($reboundIp)")
+                    record(host, BlockKind.THREAT, "$REBINDING ($reboundIp)")
                     return q.blockedResponse(nxdomain = true)
                 }
             }
@@ -774,5 +801,8 @@ class Blocker(
         }
         const val SECURITY = "Bezpieczeństwo"
         private const val CACHE_TTL_MS = 60_000L
+        private const val REBINDING = "DNS Rebinding"
+        /** Wpis w dzienniku Windows pojawia się po ok. 1 s, a odczyt jest co sekundę. */
+        private const val PROGRAM_WINDOW_S = 15L
     }
 }

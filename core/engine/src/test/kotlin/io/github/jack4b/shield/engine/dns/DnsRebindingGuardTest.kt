@@ -73,4 +73,12 @@ class DnsRebindingGuardTest {
         val sinkhole6 = ByteArray(16)
         assertFalse(DnsRebindingGuard.isPrivateOrLoopback(sinkhole6))
     }
+
+    /** Windows uznaje sieć IPv6 za działającą dopiero wtedy, gdy ta nazwa wskaże na adres prywatny. */
+    @Test
+    fun `test polaczenia Windows nie jest atakiem`() {
+        assertFalse(DnsRebindingGuard.isPublicDomain("dns.msftncsi.com"))
+        assertTrue(DnsRebindingGuard.isPublicDomain("www.msftncsi.com"))
+        assertTrue(DnsRebindingGuard.isPublicDomain("x.dns.msftncsi.com"))
+    }
 }

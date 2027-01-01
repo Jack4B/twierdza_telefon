@@ -45,7 +45,7 @@ object RemoteTools {
         RemoteTool("Pulpit zdalny Chrome", listOf("remoting_desktop", "remoting_assistance_host"), session = listOf("remoting_desktop", "remoting_assistance_host")),
     )
 
-    private val BROWSERS = listOf("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "chromium.exe", "librewolf.exe", "waterfox.exe", "zen.exe", "arc.exe", "duckduckgo.exe", "iexplore.exe")
+    val BROWSERS = listOf("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "chromium.exe", "librewolf.exe", "waterfox.exe", "zen.exe", "arc.exe", "duckduckgo.exe", "iexplore.exe")
 
     fun byExe(exe: String): RemoteTool? = exe.lowercase().let { e -> ALL.firstOrNull { t -> t.exes.any(e::startsWith) } }
 

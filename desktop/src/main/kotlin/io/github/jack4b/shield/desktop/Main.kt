@@ -104,8 +104,16 @@ fun main(args: Array<String>) = application {
     // Zdalny pulpit + strona banku = ostrzeżenie na wierzchu ekranu.
     LaunchedEffect(Unit) {
         while (WinDns.isWindows) {
-            withContext(Dispatchers.IO) { runCatching { model.remoteTick(WinProcesses.list(), WinProcesses::windows) } }
+            withContext(Dispatchers.IO) { runCatching { WinProcesses.list().let { procs -> model.programs.onProcesses(procs); model.remoteTick(procs, WinProcesses::windows) } } }
             delay(RemoteGuard.PERIOD_MS)
+        }
+    }
+
+    // Programy bez filtra: o które zablokowane domeny pytają. Dziennik jest czytany tylko wtedy, gdy któryś działa.
+    LaunchedEffect(Unit) {
+        while (WinDns.isWindows) {
+            if (model.protectionOn) withContext(Dispatchers.IO) { runCatching { model.programs.tick() } }.onSuccess { if (it > 0) model.changed() }
+            delay(Programs.PERIOD_MS)
         }
     }
 

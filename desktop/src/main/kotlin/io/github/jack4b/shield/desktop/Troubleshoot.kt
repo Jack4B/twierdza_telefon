@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.GppMaybe
@@ -34,6 +35,7 @@ import java.time.format.DateTimeFormatter
 /** Z czym przychodzi użytkownik — opis objawu, nie nazwa funkcji (jak `Problem` w telefonie). */
 enum class Problem(val title: String, val subtitle: String, val icon: ImageVector) {
     SITE("Jedna strona nie działa", "Nie otwiera się albo brakuje przycisków, zdjęć lub filmu", Icons.Rounded.BrokenImage),
+    PROGRAM("Jeden program nie działa", "LocalSend nie widzi telefonu, gra albo komunikator się nie łączy", Icons.Rounded.Apps),
     NO_INTERNET("Nic się nie otwiera", "Żadna strona, w żadnej przeglądarce", Icons.Rounded.WifiOff),
     ADS("Dalej widzę reklamy", "W przeglądarce albo w programie", Icons.Rounded.Campaign),
     CERT("Ostrzeżenie o certyfikacie", "„Połączenie nie jest prywatne” albo „Potencjalne zagrożenie”", Icons.Rounded.GppMaybe),
@@ -63,12 +65,16 @@ data class TroubleState(
     val blocksBrowserDoh: Boolean = true,
     /** Nazwa i linia `DNS =` tunelu, który pyta własny serwer. */
     val tunnel: Pair<String, String>? = null,
+    /** Połączony VPN na sterowniku WireGuarda (także taki, który nie omija Tarczy). */
+    val vpnUp: Boolean = false,
+    val freePrograms: List<String> = emptyList(),
 ) {
     companion object {
         fun read(m: AppModel): TroubleState {
             val s = m.blocker.state.value
             val web = m.web.enabled()
-            val tunnels = WinDns.adapters().filter { it.tunnelBypasses }
+            val adapters = WinDns.adapters()
+            val tunnels = adapters.filter { it.tunnelBypasses }
             return TroubleState(
                 protectionOn = m.protectionOn, running = s.running, error = s.error,
                 pausedUntil = if (m.blocker.paused) m.pausedUntilText() else null,
@@ -79,6 +85,7 @@ data class TroubleState(
                 ownDnsBrowsers = WinDns.browsers().filter { it.mode == "secure" }.map { it.browser },
                 blocksBrowserDoh = m.blocker.blockBrowserDoh(),
                 tunnel = tunnels.firstOrNull()?.let { it.name to m.tunnelDnsLine(tunnels) },
+                vpnUp = adapters.any { it.tunnel }, freePrograms = m.programs.list().map { it.name },
             )
         }
     }
@@ -116,6 +123,17 @@ object Troubleshooter {
                     else -> tryIt("Wstrzymaj i odśwież stronę", "Jeśli po wstrzymaniu strona działa, znajdź poniżej zablokowaną domenę i zezwól na nią.", Fix.PAUSE)
                 }
                 if (s.webOn) tryIt("Filtr stron mógł wyciąć za dużo", "Dodaj adres strony do wykluczeń. Reklamy z obcych domen dalej będą blokowane.", Fix.OPEN_WEB)
+            }
+            Problem.PROGRAM -> {
+                serverDown()
+                encryptedDown()
+                if (active) {
+                    tryIt("Dodaj go do programów bez filtra", "Tarcza przestanie mu blokować domeny" + (if (s.freePrograms.isEmpty()) "." else " (teraz na liście: ${s.freePrograms.joinToString(", ")})."), Fix.PROGRAMS)
+                    tryIt("Sprawdź, czy to na pewno Tarcza", "Wstrzymaj blokowanie i uruchom program ponownie. Jeśli dalej nie działa, filtr nie jest przyczyną.", Fix.PAUSE)
+                }
+                tryIt("Program nie widzi innych urządzeń?", "LocalSend, drukarki i podobne łączą się bezpośrednio, bez pytania o domeny. Zwykle blokuje je Zapora Windows. Na tej samej stronie Tarcza pokaże, czy tak jest, i ją naprawi.", Fix.PROGRAMS)
+                if (s.vpnUp) tryIt("Rozłącz na próbę VPN", "VPN, który kieruje cały ruch przez serwer, często odcina urządzenia w domowej sieci.")
+                info("Sprawdź też telefon", "Oba urządzenia muszą być w tej samej sieci Wi-Fi, nie w sieci dla gości. Jeśli na telefonie działa Tarcza, ustaw LocalSend jako „Bez filtra”: Sieć → Aplikacje.")
             }
             Problem.NO_INTERNET -> {
                 serverDown()

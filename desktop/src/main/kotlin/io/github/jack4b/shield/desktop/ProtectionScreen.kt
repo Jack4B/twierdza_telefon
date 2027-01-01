@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.FilterListOff
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Info
@@ -74,6 +75,7 @@ fun ProtectionScreen(m: AppModel) {
             IconTile(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") {
                 when {
                     page == Page.TROUBLE && m.problem != null -> m.problem = null
+                    page == Page.PROGRAMS && m.pickedProgram != null -> m.pickedProgram = null
                     page == Page.SCAM && m.scamCase != null -> m.scamCase = null
                     else -> m.page = null
                 }
@@ -89,6 +91,7 @@ fun ProtectionScreen(m: AppModel) {
             Page.DIAGNOSTICS -> DiagnosticsPage(m)
             Page.WEB -> WebPage(m)
             Page.REMOTE -> RemoteGuardPage(m)
+            Page.PROGRAMS -> ProgramsPage(m)
             Page.SERVICES -> ServicesPage(m)
             Page.LINK_RULES -> LinkRulesPage(m)
             Page.MESSAGE_RULES -> MessageRulesPage(m)
@@ -134,7 +137,7 @@ fun ProtectionScreen(m: AppModel) {
     SectionHeader("pomoc")
     GroupCard(
         rows = listOf(
-            { SettingsRow(Icons.Rounded.Build, Page.TROUBLE.title, "strona się nie otwiera, wracają reklamy, przeszkadza VPN") { m.openProblem(null) } },
+            { SettingsRow(Icons.Rounded.Build, Page.TROUBLE.title, "strona, program albo LocalSend nie działa, wracają reklamy") { m.openProblem(null) } },
             { SettingsRow(Icons.Rounded.Warning, Page.SCAM.title, "co zrobić po kolei: bank, hasła, PESEL, zgłoszenie") { m.scamCase = null; m.openPage(Page.SCAM) } },
             { SettingsRow(Icons.Rounded.MonitorHeart, Page.DIAGNOSTICS.title, "czy zapytania Windows trafiają do Tarczy · audyt bezpieczeństwa") { m.diagnostics = null; m.openPage(Page.DIAGNOSTICS) } },
         ),
@@ -177,6 +180,9 @@ fun ProtectionScreen(m: AppModel) {
     val keys = listOf("virustotal", "kaspersky_opentip", "koodous", "phoneblock").count { m.store.apiKey(it) != null }
     GroupCard(
         rows = listOf(
+            {
+                SettingsRow(Icons.Rounded.FilterListOff, Page.PROGRAMS.title, m.programs.list().let { l -> if (l.isEmpty()) "gdy jeden program nie działa z blokerem, na przykład LocalSend" else l.joinToString(", ") { it.name } }) { m.openPage(Page.PROGRAMS) }
+            },
             { SettingsRow(Icons.Rounded.Cloud, Page.SERVICES.title, "$keys z 4 kluczy · CIRCL i polskie bazy numerów bez klucza") { m.openPage(Page.SERVICES) } },
             { SettingsRow(Icons.Rounded.Link, Page.LINK_RULES.title, "${m.store.domains(true).size} zaufanych · ${m.store.domains(false).size} zablokowanych") { m.openPage(Page.LINK_RULES) } },
             { SettingsRow(Icons.Rounded.Mail, Page.MESSAGE_RULES.title, "${m.store.messageRules("KEYWORD").size} słów · ${m.store.messageRules("TRUSTED_SENDER").size} zaufanych nadawców") { m.openPage(Page.MESSAGE_RULES) } },

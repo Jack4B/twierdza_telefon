@@ -34,10 +34,17 @@ object DnsRebindingGuard {
         ".miwifi.com",
     )
 
+    /**
+     * Nazwy, które celowo wskazują na adres prywatny. Windows sprawdza nią połączenie z internetem i oczekuje
+     * fd3e:4f5a:5b81::1 — zablokowana sprawia, że system pokazuje „Brak internetu” w sieci IPv6.
+     */
+    private val EXPECTED_PRIVATE = setOf("dns.msftncsi.com")
+
     /** Czy nazwa hosta jest publiczną domeną internetową (a nie nazwą sieci lokalnej/routera). */
     fun isPublicDomain(host: String): Boolean {
         val h = host.trim().trimEnd('.').lowercase()
         if (h.isEmpty() || '.' !in h) return false
+        if (h in EXPECTED_PRIVATE) return false
         if (h == "localhost" || h.endsWith(".localhost")) return false
         return LOCAL_SUFFIXES.none { h.endsWith(it) || h == it.removePrefix(".") }
     }

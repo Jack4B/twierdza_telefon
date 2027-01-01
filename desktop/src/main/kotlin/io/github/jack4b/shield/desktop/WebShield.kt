@@ -267,6 +267,9 @@ class WebShield(
         }
     }
 
+    /** Czy połączenie przyszło z „Programu bez filtra” (port po stronie programu) — ustawia [AppModel]. */
+    @Volatile var freeClient: ((clientPort: Int) -> Boolean)? = null
+
     private fun handle(client: Socket) {
         client.soTimeout = CLIENT_KEEPALIVE_TIMEOUT_MS
         client.tcpNoDelay = true
@@ -277,16 +280,17 @@ class WebShield(
             req.method == "CONNECT" -> {
                 val host = req.target.substringBeforeLast(':').trim('[', ']').lowercase()
                 val port = req.target.substringAfterLast(':').toIntOrNull() ?: 443
-                if (blocker.isBlockedHost(host)) {
+                val free = freeClient?.invoke(client.port) == true
+                if (!free && blocker.isBlockedHost(host)) {
                     Http.writeSimple(out, 403, "Forbidden", "")
                     return
                 }
                 out.write("HTTP/1.1 200 Connection established\r\n\r\n".toByteArray())
                 out.flush()
-                if (isFiltered(host) && port == 443) mitm(client, input, host, port) else tunnel(client, input, host, port)
+                if (!free && isFiltered(host) && port == 443) mitm(client, input, host, port) else tunnel(client, input, host, port)
             }
             req.target.startsWith("/") -> local(req, out)
-            else -> plainProxy(req, input, out)
+            else -> plainProxy(req, input, out, free = freeClient?.invoke(client.port) == true)
         }
     }
 
@@ -590,10 +594,10 @@ class WebShield(
     }
 
     /** Zwykły HTTP przez proxy (rzadko — filtrowane strony to HTTPS): przekazanie bez zmian. */
-    private fun plainProxy(req: Http.Head, input: InputStream, out: OutputStream) {
+    private fun plainProxy(req: Http.Head, input: InputStream, out: OutputStream, free: Boolean) {
         val u = runCatching { URI(req.target) }.getOrNull() ?: return Http.writeSimple(out, 400, "Bad Request", "")
         val host = u.host ?: return Http.writeSimple(out, 400, "Bad Request", "")
-        if (blocker.isBlockedHost(host)) return Http.writeSimple(out, 403, "Forbidden", "")
+        if (!free && blocker.isBlockedHost(host)) return Http.writeSimple(out, 403, "Forbidden", "")
         Socket().use { up ->
             up.connect(InetSocketAddress(host, if (u.port > 0) u.port else 80), 15_000)
             req.target = (u.rawPath ?: "/").ifEmpty { "/" } + (u.rawQuery?.let { "?$it" } ?: "")

@@ -40,6 +40,7 @@ enum class Page(val title: String) {
     DIAGNOSTICS("Test działania"),
     WEB("Filtrowanie stron (HTTPS)"),
     REMOTE("Strażnik zdalnego pulpitu"),
+    PROGRAMS("Programy bez filtra"),
     SERVICES("Serwisy zewnętrzne"),
     LINK_RULES("Reguły linków"),
     MESSAGE_RULES("Reguły wiadomości"),
@@ -202,6 +203,86 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
         }
     }
 
+    // Programy bez filtra
+    val programs = Programs(store, blocker).also { p ->
+        web.freeClient = { port -> p.running && p.isFree(TcpOwners.pidOf(port, web.state.value.port)) }
+    }
+    var runningPrograms by mutableStateOf<List<RunningProgram>?>(null)
+    var pickedProgram by mutableStateOf<RunningProgram?>(null)
+    var programsBusy by mutableStateOf(false)
+    var dnsLogOn by mutableStateOf<Boolean?>(null)
+
+    /** Zapora Windows dla każdego programu z listy (klucz: nazwa pliku). */
+    var lan by mutableStateOf<Map<String, LanAccess>>(emptyMap())
+
+    /** Zrzuty ekranów pokazują przykładowe programy zamiast tych z komputera. */
+    internal var loadablePrograms = true
+
+    fun loadPrograms() {
+        if (!loadablePrograms) return
+        io {
+            val procs = WinProcesses.list()
+            programs.onProcesses(procs)
+            runningPrograms = ProgramPicker.running(procs)
+            if (WinDns.isWindows) readProgramState()
+            changed()
+        }
+    }
+
+    private fun readProgramState() {
+        dnsLogOn = DnsLog.enabled()
+        lan = programs.list().associate { it.exe to LanFirewall.check(it.path) }
+    }
+
+    /** Skrypty administratora w jednym oknie Windows; wynik zawsze sprawdzany odczytem, nie kodem wyjścia. */
+    private fun programsJob(block: () -> String) {
+        if (programsBusy) return
+        programsBusy = true
+        io {
+            val msg = runCatching(block).getOrElse { it.message ?: "Nie udało się" }
+            if (WinDns.isWindows) readProgramState()
+            programsBusy = false
+            changed(msg)
+        }
+    }
+
+    fun addProgram(p: FreeProgram, allowLan: Boolean) = programsJob {
+        programs.add(p)
+        pickedProgram = null
+        val needLog = !DnsLog.enabled()
+        val scripts = listOfNotNull(DnsLog.script(true).takeIf { needLog }, if (allowLan && p.path != null) LanFirewall.allowScript(p) else null)
+        if (scripts.isNotEmpty() && WinDns.isWindows) WinDns.elevated(scripts.joinToString("; "))
+        programs.onProcesses(WinProcesses.list())
+        val logOk = DnsLog.enabled()
+        if (needLog && logOk) programs.ownsLog = true
+        val lanOk = !allowLan || LanFirewall.check(p.path) == LanAccess.ALLOWED
+        when {
+            !WinDns.isWindows || (logOk && lanOk) -> "${p.name}: dodano do programów bez filtra"
+            else -> "${p.name}: dodano, ale bez zgody administratora część zmian się nie udała. Zobacz wiersze przy programie."
+        }
+    }
+
+    fun removeProgram(exe: String) = programsJob {
+        val name = programs.list().firstOrNull { it.exe.equals(exe, true) }?.name ?: FreeProgram.displayName(exe)
+        programs.remove(exe)
+        val dropLog = programs.list().isEmpty() && programs.ownsLog && DnsLog.enabled()
+        val scripts = listOfNotNull(LanFirewall.removeScript(exe).takeIf { LanFirewall.hasOwnRule(exe) }, DnsLog.script(false).takeIf { dropLog })
+        if (scripts.isNotEmpty()) WinDns.elevated(scripts.joinToString("; "))
+        if (dropLog && !DnsLog.enabled()) programs.ownsLog = false
+        if (LanFirewall.hasOwnRule(exe)) "$name znowu jest filtrowany, ale bez zgody administratora reguła „Tarcza: $name w sieci lokalnej” została w Zaporze Windows."
+        else "$name znowu jest filtrowany"
+    }
+
+    fun allowLan(p: FreeProgram) = programsJob {
+        WinDns.elevated(LanFirewall.allowScript(p))
+        if (LanFirewall.check(p.path) == LanAccess.ALLOWED) "Zapora Windows przepuszcza teraz ${p.name} w Twojej sieci" else "Zapora bez zmian. Potwierdź okno administratora."
+    }
+
+    fun enableDnsLog() = programsJob {
+        WinDns.elevated(DnsLog.script(true))
+        if (DnsLog.enabled()) { programs.ownsLog = true; "Dziennik zapytań DNS włączony" } else "Nie włączono. Potwierdź okno administratora."
+    }
+
     // Aktualizacje (wyłącznie na żądanie użytkownika)
     var updateChecking by mutableStateOf(false)
     var updateRelease by mutableStateOf<DesktopUpdater.ReleaseInfo?>(null)
@@ -278,6 +359,7 @@ class AppModel(val store: Store, val blocker: Blocker, val scope: CoroutineScope
             Fix.ENABLE -> { setProtection(true); return }
             Fix.DISABLE -> { setProtection(false); return }
             Fix.OPEN_WEB -> { openPage(Page.WEB); return }
+            Fix.PROGRAMS -> { openPage(Page.PROGRAMS); return }
             else -> {}
         }
         if (page == Page.TROUBLE) {

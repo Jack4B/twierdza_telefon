@@ -31,6 +31,7 @@ enum class Fix(val label: String) {
     DOWNLOAD("Pobierz listy"), RESUME("Wznów"), BLOCK_DOH("Blokuj DoH przeglądarek"), AUTOSTART("Włącz autostart"),
     WEB("Napraw filtrowanie stron"), FIREFOX("Firefox: ufaj certyfikatom Windows"),
     PAUSE("Wstrzymaj na 5 min"), DISABLE("Wyłącz ochronę"), STRICT_OFF("Pozwól na zwykły DNS"), VPN_DNS("Kopiuj linię DNS"), OPEN_WEB("Filtrowanie stron"),
+    PROGRAMS("Programy bez filtra"),
 }
 
 data class CheckResult(val title: String, val state: CheckState, val detail: String, val fix: Fix? = null)
@@ -280,7 +281,7 @@ object Diagnostics {
                 Clipboard.copy(m.tunnelDnsLine(WinDns.adapters().filter { it.tunnel }))
                 "Skopiowano linię DNS — wklej ją w konfiguracji tunelu"
             }
-            Fix.OPEN_WEB -> ""
+            Fix.OPEN_WEB, Fix.PROGRAMS -> ""
             Fix.WEB -> { m.setWeb(true); "Naprawiam filtrowanie stron…" }
             Fix.FIREFOX -> "Firefox: ustawione w ${WinWeb.firefoxTrustWindowsRoots()} profilu — uruchom Firefoksa ponownie"
             Fix.AUTOSTART -> { WinDns.setAutostart(true); m.autostart = WinDns.autostartEnabled(); "Autostart włączony" }

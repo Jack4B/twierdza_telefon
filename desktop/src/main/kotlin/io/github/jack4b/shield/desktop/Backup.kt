@@ -226,6 +226,8 @@ class Store(private val file: File = defaultFile(), private val secrets: SecretP
         // Klucze zapisane na tym komputerze zostają, gdy kopia ich nie ma (jawna kopia z telefonu nie zawiera kluczy).
         val oldKeys = doc.optJSONObject("apiKeys")
         if (j.optJSONObject("apiKeys") == null && oldKeys != null) j.put("apiKeys", oldKeys)
+        // Ustawienia, których telefon nie ma, zostają z tego komputera.
+        listOf(Programs.SECTION, "remote").forEach { s -> if (j.optJSONObject(s) == null) doc.optJSONObject(s)?.let { j.put(s, it) } }
         j.put(META, JSONObject().put("fromPhone", true))
         doc = j
         save()

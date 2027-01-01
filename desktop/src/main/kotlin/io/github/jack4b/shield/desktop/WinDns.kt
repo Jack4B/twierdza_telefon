@@ -42,7 +42,7 @@ object WinDns {
         return "DNS = " + (listOf(v4) + listOfNotNull(v6?.takeIf { old.any { s -> ':' in s } }) + old).distinct().joinToString(", ")
     }
 
-    private fun run(vararg cmd: String, timeoutSec: Long = 60): Pair<Int, String> = runCatching {
+    internal fun run(vararg cmd: String, timeoutSec: Long = 60): Pair<Int, String> = runCatching {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
         if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) p.destroy()
@@ -70,7 +70,7 @@ object WinDns {
     val logFile: File get() = File(System.getProperty("java.io.tmpdir"), "tarcza-dns.log")
 
     /** Skrypt z uprawnieniami administratora (okno UAC). Zwraca true, gdy użytkownik zgodził się i skrypt się wykonał. */
-    private fun elevated(script: String): Boolean {
+    internal fun elevated(script: String): Boolean {
         val log = logFile.absolutePath.replace("'", "''")
         val wrapped = "\$ErrorActionPreference = 'Continue'; & { $script } *>&1 | Out-File -Encoding utf8 -FilePath '$log'; exit 0"
         val inner = "-NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded(wrapped)}"

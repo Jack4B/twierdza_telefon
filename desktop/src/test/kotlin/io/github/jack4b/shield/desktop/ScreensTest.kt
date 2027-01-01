@@ -82,6 +82,23 @@ class ScreensTest {
         m.openPage(Page.REMOTE); shot("9b-straznik", m)
         m.go(Screen.PROTECTION); shot("9c-ochrona-zdalny", m)
         m.remoteActive = null
+        // Programy bez filtra: pusta lista z wyborem, potwierdzenie i dwa dodane.
+        m.runningPrograms = listOf(
+            RunningProgram("localsend_app.exe", "C:\\Program Files\\LocalSend\\localsend_app.exe", window = true, listens = true),
+            RunningProgram("Discord.exe", "C:\\Users\\Ja\\AppData\\Local\\Discord\\app-1.0\\Discord.exe", window = true),
+            RunningProgram("syncthing.exe", "C:\\Tools\\syncthing.exe", window = false, listens = true),
+        )
+        m.openPage(Page.PROGRAMS); m.loadablePrograms = false; shot("10-programy", m)
+        m.pickedProgram = m.runningPrograms!![0]; shot("10b-programy-dodaj", m)
+        m.pickedProgram = RunningProgram("chrome.exe", "C:\\Program Files\\Google\\Chrome\\chrome.exe", window = true); shot("10c-programy-przegladarka", m)
+        m.pickedProgram = null
+        m.programs.add(FreeProgram("localsend_app.exe", "C:\\Programy\\LocalSend\\localsend_app.exe")); m.programs.add(FreeProgram("Discord.exe", "C:\\y"))
+        m.store.setSs(Programs.SECTION, "domains", setOf("discord.exe\tsentry.io", "discord.exe\tads.wp.pl"))
+        m.programs.onProcesses(listOf(Proc(9, "localsend_app.exe")))
+        m.lan = mapOf("localsend_app.exe" to LanAccess.ASKED_AND_BLOCKED, "Discord.exe" to LanAccess.ALLOWED)
+        m.dnsLogOn = false; shot("10d-programy-lista", m, 1300)
+        m.trouble = TroubleState(protectionOn = true, vpnUp = true); m.problem = Problem.PROGRAM; m.page = Page.TROUBLE; shot("10e-program-nie-dziala", m)
+        m.problem = null
         warning("9d-ostrzezenie", failed = false, height = 470)
         warning("9e-ostrzezenie-nadal", failed = true, height = 560)
         OcrTestDir.use()
