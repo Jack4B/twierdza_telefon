@@ -231,8 +231,9 @@ class ProgramsTest {
         fun fw(script: String) = WinDns.ps("\$Error.Clear(); $script; 'BLEDY=' + \$Error.Count + ' ' + (\$Error -join ';')", 60).second
         assertEquals(LanAccess.NOT_ALLOWED, LanFirewall.check(p.path))
         try {
-            fw("New-NetFirewallRule -Name 'Tarcza-test-blok' -DisplayName 'Tarcza test' -Direction Inbound -Action Block -Program '${exe.absolutePath.replace("'", "''")}' | Out-Null")
-            assertEquals(LanAccess.ASKED_AND_BLOCKED, LanFirewall.check(p.path))
+            val added = fw("New-NetFirewallRule -Name 'Tarcza-test-blok' -DisplayName 'Tarcza test' -Direction Inbound -Action Block -Program '${exe.absolutePath.replace("'", "''")}' | Out-Null")
+            val seen = WinDns.ps("(New-Object -ComObject HNetCfg.FwPolicy2).Rules | Where-Object { \$_.Name -eq 'Tarcza test' } | ForEach-Object { [string]\$_.ApplicationName + ' | ' + \$_.Direction + ' ' + \$_.Enabled + ' ' + \$_.Action }", 60)
+            assertEquals(LanAccess.ASKED_AND_BLOCKED, LanFirewall.check(p.path), "dodanie: $added; zapora widzi: $seen; program: ${p.path}; skrypt: ${WinDns.ps(LanFirewall.checkScript(p.path!!))}")
             val out = fw(LanFirewall.allowScript(p))
             assertTrue("BLEDY=0" in out, out)
             assertEquals(LanAccess.ALLOWED, LanFirewall.check(p.path))
